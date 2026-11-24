@@ -1,0 +1,2 @@
+<?php
+$seenThis = $this->name;
