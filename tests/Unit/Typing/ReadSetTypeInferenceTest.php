@@ -1,0 +1,75 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
+
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use PHPStan\Testing\TypeInferenceTestCase;
+use function array_keys;
+
+final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
+{
+
+	private const Fixtures = __DIR__ . '/Fixtures/ReadSet';
+
+	private const Files = ['page', 'middle', 'leaf', 'by_name'];
+
+	/**
+	 * @return iterable<mixed>
+	 */
+	public static function provideAsserts(): iterable
+	{
+		self::build();
+		foreach (['page', 'leaf', 'by_name'] as $name) {
+			yield from self::gatherAssertTypes(self::Fixtures . '/' . $name . '.php');
+		}
+	}
+
+	/**
+	 * @param mixed ...$args
+	 *
+	 * @dataProvider provideAsserts
+	 */
+	public function testAsserts(string $assertType, string $file, ...$args): void
+	{
+		$this->assertFileAsserts($assertType, $file, ...$args);
+	}
+
+	public function testAFileGetsWhatItOrTheFilesItIncludesMayRead(): void
+	{
+		$store = self::build();
+
+		self::assertSame(['deep'], self::entryNames($store, 'middle'));
+		self::assertSame(['deep'], self::entryNames($store, 'leaf'));
+		self::assertSame(['deep', 'unused', 'named', 'middle'], self::entryNames($store, 'by_name'));
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+	private static function build(): SummaryStore
+	{
+		$files = [];
+		foreach (self::Files as $name) {
+			$files[] = self::Fixtures . '/' . $name . '.php';
+		}
+
+		$store = self::getContainer()->getByType(SummaryStore::class);
+		$store->build($files);
+
+		return $store;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function entryNames(SummaryStore $store, string $name): array
+	{
+		$summary = $store->get(self::Fixtures . '/' . $name . '.php');
+		self::assertNotNull($summary);
+
+		return array_keys($summary->entry);
+	}
+
+}
