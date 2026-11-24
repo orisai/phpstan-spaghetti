@@ -55,9 +55,6 @@ use const LOCK_EX;
 use const LOCK_UN;
 use const SIGKILL;
 
-/**
- * @phpstan-import-type Walk from WalkCache
- */
 final class WalkRunner
 {
 
@@ -116,9 +113,10 @@ final class WalkRunner
 	/**
 	 * Walks the files, several at once in forked processes when they may; the results are in the order of $files.
 	 *
+	 * @template T of array<mixed>
 	 * @param list<string> $files
-	 * @param callable(string): Walk $walk
-	 * @return array<string, Walk>
+	 * @param callable(string): T $walk
+	 * @return array<string, T>
 	 */
 	public function run(array $files, callable $walk): array
 	{
@@ -193,6 +191,7 @@ final class WalkRunner
 			));
 		}
 
+		/** @var array<string, T> $results */
 		return $results;
 	}
 
@@ -230,8 +229,8 @@ final class WalkRunner
 
 	/**
 	 * @param list<string> $queue
-	 * @param callable(string): Walk $walk
-	 * @return array<string, Walk>
+	 * @param callable(string): array<mixed> $walk
+	 * @return array<string, array<mixed>>
 	 */
 	private static function drain(array $queue, callable $walk, string $counter): array
 	{
@@ -267,7 +266,7 @@ final class WalkRunner
 
 	/**
 	 * @param list<string> $queue
-	 * @param callable(string): Walk $walk
+	 * @param callable(string): array<mixed> $walk
 	 * @return never
 	 */
 	private static function child(array $queue, callable $walk, string $counter, string $resultFile): void
@@ -296,7 +295,7 @@ final class WalkRunner
 	}
 
 	/**
-	 * @param array<int, array<string, Walk>> $byProcess
+	 * @param array<int, array<string, array<mixed>>> $byProcess
 	 */
 	private function collect(int $pid, string $resultFile, array &$byProcess, int $index): ?string
 	{
@@ -305,7 +304,7 @@ final class WalkRunner
 		@unlink($resultFile);
 		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : false;
 		if (is_array($data) && isset($data['results']) && is_array($data['results'])) {
-			/** @var array<string, Walk> $results */
+			/** @var array<string, array<mixed>> $results */
 			$results = $data['results'];
 			$byProcess[$index] = $results;
 			$this->workerPeak = max($this->workerPeak, is_int($data['peak'] ?? null) ? $data['peak'] : 0);

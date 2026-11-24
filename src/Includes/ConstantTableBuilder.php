@@ -2,29 +2,19 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
-use PhpParser\Node;
-use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
-use PhpParser\Node\Expr\FuncCall;
-use PhpParser\Node\Name;
-use PhpParser\Node\Scalar\String_;
-use PhpParser\Node\Stmt;
-use PhpParser\NodeTraverser;
-use PhpParser\NodeVisitor;
-use PhpParser\NodeVisitorAbstract;
 use function array_merge;
 use function array_unique;
 use function array_values;
-use function strtolower;
 
 final class ConstantTableBuilder
 {
 
-	private SourceFiles $sources;
+	private SourceFacts $facts;
 
-	public function __construct(SourceFiles $sources)
+	public function __construct(SourceFacts $facts)
 	{
-		$this->sources = $sources;
+		$this->facts = $facts;
 	}
 
 	/**
@@ -35,54 +25,8 @@ final class ConstantTableBuilder
 		/** @var array<string, list<array{Expr, string}>> $definitions */
 		$definitions = [];
 		foreach ($files as $file) {
-			$nodes = $this->sources->parse($file);
-
-			$visitor = new class ($file) extends NodeVisitorAbstract {
-
-				/** @var list<array{string, Expr, string}> */
-				public array $found = [];
-
-				private string $file;
-
-				public function __construct(string $file)
-				{
-					$this->file = $file;
-				}
-
-				public function enterNode(Node $node): ?int
-				{
-					if ($node instanceof Node\FunctionLike || $node instanceof Stmt\ClassLike) {
-						return NodeVisitor::DONT_TRAVERSE_CHILDREN;
-					}
-
-					if (
-						$node instanceof FuncCall
-						&& $node->name instanceof Name
-						&& strtolower($node->name->toString()) === 'define'
-						&& isset($node->args[0], $node->args[1])
-						&& $node->args[0] instanceof Arg
-						&& $node->args[0]->value instanceof String_
-						&& $node->args[1] instanceof Arg
-					) {
-						$this->found[] = [$node->args[0]->value->value, $node->args[1]->value, $this->file];
-					} elseif ($node instanceof Stmt\Const_) {
-						foreach ($node->consts as $const) {
-							$name = $const->namespacedName !== null
-								? $const->namespacedName->toString()
-								: $const->name->toString();
-							$this->found[] = [$name, $const->value, $this->file];
-						}
-					}
-
-					return null;
-				}
-
-			};
-			$traverser = new NodeTraverser();
-			$traverser->addVisitor($visitor);
-			$traverser->traverse($nodes);
-			foreach ($visitor->found as [$name, $value, $definingFile]) {
-				$definitions[$name][] = [$value, $definingFile];
+			foreach ($this->facts->of($file)['constants'] as [$name, $value]) {
+				$definitions[$name][] = [PathExpressions::decode($value), $file];
 			}
 		}
 
