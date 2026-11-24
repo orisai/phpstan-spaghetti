@@ -18,10 +18,9 @@ What is not built, in the order it should be built. Each item names what exists 
    with the variable's PHPDoc type, so `/** @var list<int> $ids */` on an array an include site filled with literals
    (`array{1758, 3072}`) is reported, as it is for a variable a `@var` header types (pinned by
    `Integration\TrialTest`). Forwarding a generalized type (`list<int>`) would silence it at the cost of precision.
-3. **Include resolution, remaining.** Class constants in paths (`Config::ROOT . '/x.php'`: a class constant of the
-   universe folded like a `const`, through the class's file, without reflection); constants defined in bootstrap files
-   or outside the analysed paths resolve only through the scope today, so they work as edges found by the walks but not
-   in the constant table.
+3. **Include resolution, remaining.** Constants defined in bootstrap files or outside the analysed paths, and class
+   constants inherited from a parent or an interface (`parent::`, `static::` of a subclass), resolve only through the
+   scope: they work as edges the walks find (one more graph round), not in the constant table.
 4. **Path-following through calls** (needs the sibling's `Composer::invokeScript()`, wired through
    `OriPhpstan\Spaghetti\Seam\`): an include in a function called from a script — the caller's `_once` flags,
    `global` variables of the caller's global scope, writes through `global`; `chdir()` and `set_include_path()`

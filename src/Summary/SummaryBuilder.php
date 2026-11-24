@@ -198,6 +198,15 @@ final class SummaryBuilder
 			$unsettled = [];
 			/** @var array<string, array<int, array<string, true>>> $found */
 			$found = [];
+			$unresolved = [];
+			foreach ($order as $file) {
+				foreach ($graph->getSitesIn($file) as $site) {
+					if ($site->targets === null || isset($scopeTargets[$file][$site->line])) {
+						$unresolved[$file][$site->line] = true;
+					}
+				}
+			}
+
 			$levels = $this->levels($graph, $order, $noOpSites);
 			for ($sweep = 1; ; $sweep++) {
 				$changed = false;
@@ -316,6 +325,10 @@ final class SummaryBuilder
 						}
 
 						foreach ($walk['resolved'] as $line => $targets) {
+							if (!isset($unresolved[$file][$line])) {
+								continue;
+							}
+
 							foreach ($targets as $target) {
 								$found[$file][$line][$target] = true;
 							}

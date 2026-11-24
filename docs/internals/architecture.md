@@ -12,7 +12,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    (`Includes\SourceFacts`, below) give its include sites with their path expressions, and each site is resolved by
    `Includes\IncludePathResolver`: literal strings,
    `__DIR__`, `__FILE__`, `dirname()`, constants of the `ConstantTable` (every `define()` and `const` outside functions
-   and classes in the universe, folded in the defining file, a few rounds for constants built from constants), then the
+   and classes and every class constant in the universe, as `lowercased\class::NAME`, `self::`/`static::` of the
+   declaring class, folded in the defining file, a few rounds for constants built from constants), then the
    scope's constant strings; a relative path in PHP's order (`./`, `../` from the working directory; any other one
    from the include path, the including file's directory, the working directory — `Behaviour\IncludeBehaviourTest`
    pins it). A file with an include
