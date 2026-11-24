@@ -61,6 +61,8 @@ final class SummaryBuilder
 
 	private ConstantTable $constants;
 
+	private int $rounds = 0;
+
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
@@ -80,6 +82,11 @@ final class SummaryBuilder
 		$this->nodeScopeResolver = $nodeScopeResolver;
 		$this->scopeFactory = $scopeFactory;
 		$this->descriptions = $descriptions;
+	}
+
+	public function getRoundCount(): int
+	{
+		return $this->rounds;
 	}
 
 	/**
@@ -116,6 +123,7 @@ final class SummaryBuilder
 
 		$previous = null;
 		for ($round = 0; $round < self::MaxRounds; $round++) {
+			$this->rounds = $round + 1;
 			$this->round($graph, $order, $asts, $scripts, $store);
 			$current = serialize($store->all());
 			if ($current === $previous) {

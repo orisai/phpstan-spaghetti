@@ -9,7 +9,12 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 
 1. **Include graph** (`Includes\IncludeGraphBuilder`, `IncludeGraph`). Every file of the universe (`%paths%` and
    `%analysedPaths%` through PHPStan's analyse file finder, `Summary\FileUniverse`) is parsed without PHPStan's
-   visitors, and each `include`/`require` site is resolved by `Includes\IncludePathResolver`. A file with an include
+   visitors, and each `include`/`require` site is resolved by `Includes\IncludePathResolver`: literal strings,
+   `__DIR__`, `__FILE__`, `dirname()`, constants of the `ConstantTable` (every `define()` and `const` outside functions
+   and classes in the universe, folded in the defining file, a few rounds for constants built from constants), then the
+   scope's constant strings; a relative path in PHP's order (`./`, `../` from the working directory; any other one
+   from the include path, the including file's directory, the working directory — `Behaviour\IncludeBehaviourTest`
+   pins it). A file with an include
    site is include-only, any other one is an entry point. `getOrder()` sorts includers before the files they include.
    Files on a cycle of plain includes (a strongly connected component of the plain edges) are left out and reported
    (`IncludeCycleRule`); a back edge through `_once` met by a depth-first walk from the ordered files is a no-op site
@@ -27,6 +32,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
      reaches the end or a `return`;
    - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns;
    - its sites, for the header rule.
+
+   A file that only declares (no executable statement, so no `end` marker) returns `1` and writes nothing.
 
    An includer needs the exit of a file it includes *before* that file's entry is final (`header.php` then `menu.php`
    in one page: `menu.php`'s entry depends on `header.php`'s exit). The builder therefore repeats the walk of all files
@@ -51,7 +58,16 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `if` with its empty else makes them possibly undefined. `leave()`/`leaveMaybe()` do the same with the exit of the
    include before them (the node carries it in an attribute). `IncludeTypeExtension` (an expression type resolver)
    types the include expression with the include type; `never` ends the statement, because PHPStan ends a statement
-   whose expression is an explicit `never`. `SyntheticNodeIgnoreExtension` drops any error reported on a marker.
+   whose expression is an explicit `never`; an include of a file that does not exist is `false`, or `never` for
+   `require`. An include assigned to a variable (`$x = include …;`) gets the leave markers too, and the assigned
+   variable keeps the include's value. `SyntheticNodeIgnoreExtension` drops any error reported on a marker.
+
+   **`_once`.** Whether a file was included on the path is the type of the expression `Seed::included('<file>')`
+   (`OnceFlags`), for every file with more than one include site of which one is `_once`: `false` at the start of an
+   entry point, `true` after any include of the file (plain or `_once`), passed into included files and back like a
+   variable (under a name no PHP variable can have). `IncludeRuns` decides at a `_once` site: `true` is a no-op (value
+   `true`, no effects), `false` runs, `bool` maybe runs (value `<include type>|true`, every exit variable applied in the
+   `leaveMaybe` branch, so possibly assigned). A file with a single include site runs there.
 4. **Result cache.** The extensions declare value dependencies (`Summary\SummaryValueExtension`): an included file
    depends on `entry:<file>` (its entry and sites), an includer on `exit:<target>`. The values are digests of the
    summaries, so editing an includer re-analyses the files it includes, and editing an included file re-analyses its
@@ -60,7 +76,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    digest of the universe's contents and this package's source; a worker reads them from there (a forked worker
    inherits them) and rebuilds only when the digest differs.
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
-   `HeaderTypeRule` reports a header `@var` type which does not accept a site's type.
+   `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
+   `HeaderTypeRule` a header `@var` type which does not accept a site's type.
 
 ## The spike: how site types reach PHPStan
 
@@ -132,14 +149,19 @@ from the same summaries.
 - **Closed scope.** Every include of a file is visible. An unresolvable path breaks it and is reported; a file included
   from outside the universe (another project, a dynamic path) gets nothing from there.
 - **Include-only files are not accessed directly.** A file with an include site starts only with its sites' variables.
-- **`_once` runs.** A `_once` include is treated like a plain one: it runs, its value is the file's.
+- **`_once` follows the path inside a file and through include chains**, not through function calls: an include in a
+  called function does not change the caller's flags. A file with a single include site runs there.
 - **Context-insensitive.** One entry per file, the union over the sites; the exit applies the same written variables at
   every site. A variable the file does not write keeps the including site's own type.
-- **Working directory.** `./` and `../` paths resolve from `orisai.spaghetti.workingDirectory`, by default from the
-  including file's directory; other relative paths from it and from the including file's directory, as PHP's
-  `include_path` of `.` does.
-- **Statement includes.** Only an include used as a statement applies the file's exit; one used as an expression gets
-  its value.
+- **Working directory and include path are fixed** (`orisai.spaghetti.workingDirectory`, default the including file's
+  directory; `orisai.spaghetti.includePath`, default `.`); `chdir()` and `set_include_path()` are not followed.
+- **Statement includes.** An include statement and an include assigned to a variable apply the file's exit; an include
+  elsewhere in an expression gets its value only.
+- **Files outside the analysed paths** are not followed: their value is `mixed` and they change nothing.
+- **Function scope.** An include in a function or method gets its local variables, `$this` included (as the class's
+  object type; its members are `*ERROR*` in the included file, which is not analysed in the class), and its writes
+  stay local. `global` in the included file gives `mixed`; a `static` there restarts at every include (pinned).
+- **References** the included file creates give both variables their types but do not link them afterwards.
 
 ## The seam to orisai/phpstan-nette
 
@@ -155,9 +177,32 @@ The summaries themselves come from PHPStan's own walk, not from the sibling's tr
 | phpstan-nette class | Needed for | Nette/Latte-specific (blocks extraction) |
 |---|---|---|
 | `Tracing\Parse\SharedRichParser`, `RetainingParser` | one rich parse per file shared with PHPStan's cache (the builder parses every file again today) | no |
-| `Tracing\Compose\Composer` (`invokeScript()`), `TraceHooks`, `Values`, `PathState`, `ConvergingState`, `Flow`, `Frame` | path-dependent `_once` (first or repeated include on a path), includes reached through function calls | no |
+| `Tracing\Compose\Composer` (`invokeScript()`), `TraceHooks`, `Values`, `PathState`, `ConvergingState`, `Flow`, `Frame` | context-sensitive summaries (an exit per site instead of the union), includes reached through a called function (the caller's variables, `global`, `_once` flags changed by the call), `chdir()`/`set_include_path()` followed along the path. `_once` inside a file and along include chains does not need it: PHPStan's own scope carries the flags. | no |
 | `Tracing\Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | no |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | no (generic, under the sibling's `Support`) |
 | `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | salting the summaries with the configuration | no (generic, under the sibling's `Support`) |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | **yes**: lives in `Latte\Bridge`, uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | **yes**: Latte discovery types |
+
+## Cost
+
+Measured 2026-11-24 on a synthetic tree of the reference application's shape (`template/init.php` with a nested
+`maintenance.php`, `header.php` with a nested `user_status.php`, `menu.php`, `footer.php`, `user_status_holder.php`
+with a nested `project_logo.php`, 32 content parts with one or a few includers; every page includes init, header,
+menu and footer, four of seven the status holder, a third of them 1–3 parts; files of 40–300 lines of assignments,
+array shapes and branches), PHP 8.4, PHPStan 2.3.7, one process, the summary build alone (`SummaryStore::build()`),
+load average 5–12 on 32 cores:
+
+| Pages | Files | Include sites | Build | Rounds | Peak memory |
+|---|---|---|---|---|---|
+| 5 | 45 | ~25 | 9.7 s | 5 | 122 MB |
+| 10 | 50 | ~55 | 23.4 s | 5 | 198 MB |
+| 20 | 60 | ~110 | 75.3 s | 5 | 300 MB |
+| 100 | 140 | 528 | not finished after 4.5 min of the first run, stopped | — | — |
+
+The growth is quadratic in the number of pages: a file included by every page starts with every variable of every
+page (`footer.php` had 926 entry variables, 118 of them certain, with 10 pages), and each round describes, merges and
+seeds them all. Five rounds settle the shape (the last one confirms). The fix to build first: forward only the
+variables an included file can read — the names it and the files it includes read syntactically, falling back to all
+of them for `extract()`, `$$name`, `compact()`, `get_defined_vars()` and `$GLOBALS` — and skip unread names in the
+sites' records; then a worklist instead of whole rounds.
