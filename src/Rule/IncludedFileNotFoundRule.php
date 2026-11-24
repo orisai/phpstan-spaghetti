@@ -35,21 +35,28 @@ final class IncludedFileNotFoundRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		if ($this->pathResolver->resolve($node->expr, $scope->getFile(), $scope) !== []) {
+		$targets = $this->pathResolver->resolve($node->expr, $scope->getFile(), $scope);
+		$missing = $targets === null ? [] : $this->pathResolver->missing($node->expr, $scope->getFile(), $scope);
+		if ($missing === []) {
 			return [];
 		}
 
 		$directory = dirname($scope->getFile()) . '/';
 		$paths = [];
-		foreach ($this->pathResolver->fold($node->expr, $scope->getFile(), $scope) ?? [] as $path) {
+		foreach ($missing as $path) {
 			$paths[] = strpos($path, $directory) === 0 ? substr($path, strlen($directory)) : $path;
 		}
 
 		$require = $node->type === Include_::TYPE_REQUIRE || $node->type === Include_::TYPE_REQUIRE_ONCE;
 
 		return [
-			RuleErrorBuilder::message(sprintf('Included file %s does not exist.', implode(', ', $paths)))
-				->identifier('orisai.spaghetti.includedFileNotFound')
+			RuleErrorBuilder::message(sprintf(
+				$targets === [] ? 'Included file %s does not exist.' : 'Included file %s may not exist: the path may name it.',
+				implode(', ', $paths),
+			))
+				->identifier($targets === []
+					? 'orisai.spaghetti.includedFileNotFound'
+					: 'orisai.spaghetti.includedFilePossiblyNotFound')
 				->tip($require
 					? 'A failed require is a fatal error: the script ends here.'
 					: 'A failed include emits a warning and gives false; the script continues.')

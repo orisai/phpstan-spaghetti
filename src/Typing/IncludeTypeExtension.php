@@ -83,6 +83,15 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 			}
 		}
 
+		// The path may name a file that does not exist: include gives false there, require ends the script.
+		if (
+			$expr->type !== Include_::TYPE_REQUIRE
+			&& $expr->type !== Include_::TYPE_REQUIRE_ONCE
+			&& $this->pathResolver->missing($expr->expr, $scope->getFile(), $scope) !== []
+		) {
+			$types[] = new ConstantBooleanType(false);
+		}
+
 		return $types === [] ? new NeverType(true) : TypeCombinator::union(...$types);
 	}
 

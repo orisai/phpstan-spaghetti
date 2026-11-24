@@ -60,16 +60,41 @@ final class IncludePathResolver
 
 		$files = [];
 		foreach ($strings as $string) {
-			foreach ($this->candidates($string, $file) as $candidate) {
-				if (is_file($candidate)) {
-					$files[$candidate] = true;
-
-					break;
-				}
+			$found = $this->find($string, $file);
+			if ($found !== null) {
+				$files[$found] = true;
 			}
 		}
 
 		return array_keys($files);
+	}
+
+	/**
+	 * The paths the expression may hold that name no file.
+	 *
+	 * @return list<string>
+	 */
+	public function missing(Expr $path, string $file, ?Scope $scope = null): array
+	{
+		$missing = [];
+		foreach ($this->fold($path, $file, $scope) ?? [] as $string) {
+			if ($this->find($string, $file) === null) {
+				$missing[] = $string;
+			}
+		}
+
+		return $missing;
+	}
+
+	private function find(string $path, string $file): ?string
+	{
+		foreach ($this->candidates($path, $file) as $candidate) {
+			if (is_file($candidate)) {
+				return $candidate;
+			}
+		}
+
+		return null;
 	}
 
 	/**

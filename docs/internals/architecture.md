@@ -16,7 +16,14 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    scope's constant strings; a relative path in PHP's order (`./`, `../` from the working directory; any other one
    from the include path, the including file's directory, the working directory — `Behaviour\IncludeBehaviourTest`
    pins it). A file with an include
-   site is include-only, any other one is an entry point. `getOrder()` sorts includers before the files they include.
+   site is include-only, any other one is an entry point. A site the graph cannot resolve without a scope may still be
+   resolved by the walks (a variable holding a few literal strings, a constant defined at runtime): the targets each
+   walk resolves it to are collected, and when a sweep ends with new ones the graph is built again with them as the
+   site's targets and the sweeps resume from the summaries so far (at most four graph rounds, `graphRounds` in the
+   statistics), so such an edge orders the files, makes its targets include-only and gives them entries as a literal
+   one does (`Typing\ScopeEdgeTypeInferenceTest`). A path of which only some strings name a file reports the others
+   (`IncludedFileNotFoundRule`, `includedFilePossiblyNotFound`); `include` then also gives `false` and its effects
+   are possibly applied (an empty exit is one of the targets), `require` ends the script on that path. `getOrder()` sorts includers before the files they include.
    Files on a cycle of plain includes (a strongly connected component of the plain edges) are left out and reported
    (`IncludeCycleRule`); a back edge through `_once` met by a depth-first walk from the ordered files is a no-op site
    (`getNoOpSites()`): its value is `true`, it has no effects and gives the target no entry. The store keeps both for

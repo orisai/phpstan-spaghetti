@@ -213,6 +213,16 @@ final class SeedEffects
 			$perTarget[] = $targetVariables;
 		}
 
+		// An include of a path naming a file that does not exist changes nothing there.
+		if (
+			$perTarget !== []
+			&& $include->type !== Include_::TYPE_REQUIRE
+			&& $include->type !== Include_::TYPE_REQUIRE_ONCE
+			&& $this->pathResolver->missing($include->expr, $scope->getFile(), $scope) !== []
+		) {
+			$perTarget[] = [];
+		}
+
 		return $this->mergeTargets($perTarget, $scope);
 	}
 

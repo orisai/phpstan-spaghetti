@@ -21,7 +21,12 @@ final class IncludedFileNotFoundRuleTest extends RuleTestCase
 	{
 		$this->analyse([__DIR__ . '/Fixtures/Missing/script.php'], [
 			['Included file missing.php does not exist.', 3, 'A failed include emits a warning and gives false; the script continues.'],
-			['Included file sub/missing.php does not exist.', 4, 'A failed require is a fatal error: the script ends here.'],
+			[
+				'Included file gone.php may not exist: the path may name it.',
+				5,
+				'A failed include emits a warning and gives false; the script continues.',
+			],
+			['Included file sub/missing.php does not exist.', 6, 'A failed require is a fatal error: the script ends here.'],
 		]);
 	}
 

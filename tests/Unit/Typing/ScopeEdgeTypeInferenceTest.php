@@ -17,12 +17,13 @@ final class ScopeEdgeTypeInferenceTest extends TypeInferenceTestCase
 	{
 		self::getContainer()->getByType(SummaryStore::class)->build([
 			self::Fixtures . '/page.php',
+			self::Fixtures . '/partly_missing.php',
 			self::Fixtures . '/parts/a.php',
 			self::Fixtures . '/parts/b.php',
 			self::Fixtures . '/parts/leaf.php',
 		]);
 
-		foreach (['page', 'parts/a', 'parts/b', 'parts/leaf'] as $file) {
+		foreach (['page', 'partly_missing', 'parts/a', 'parts/b', 'parts/leaf'] as $file) {
 			yield from self::gatherAssertTypes(self::Fixtures . '/' . $file . '.php');
 		}
 	}
