@@ -2,7 +2,6 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
-use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -26,11 +25,19 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 
 	private IncludePathResolver $pathResolver;
 
-	public function __construct(SummaryStore $store, TypeDescriptions $descriptions, IncludePathResolver $pathResolver)
+	private IncludeRuns $runs;
+
+	public function __construct(
+		SummaryStore $store,
+		TypeDescriptions $descriptions,
+		IncludePathResolver $pathResolver,
+		IncludeRuns $runs
+	)
 	{
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 		$this->pathResolver = $pathResolver;
+		$this->runs = $runs;
 	}
 
 	/**
@@ -50,9 +57,12 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 		$types = [];
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		foreach ($targets as $target) {
-			if ($this->store->isNoOpSite(IncludeGraph::siteKey($scope->getFile(), $expr->getStartLine(), $target))) {
+			$runs = $this->runs->of($expr, $target, $scope);
+			if ($runs !== IncludeRuns::Runs) {
 				$types[] = new ConstantBooleanType(true);
+			}
 
+			if ($runs === IncludeRuns::NoOp) {
 				continue;
 			}
 

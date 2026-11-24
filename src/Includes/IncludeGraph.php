@@ -116,6 +116,31 @@ final class IncludeGraph
 	/**
 	 * @return list<string>
 	 */
+	public function getOnceTargets(): array
+	{
+		$targets = [];
+		foreach ($this->sitesByTarget as $target => $sites) {
+			if (count($sites) < 2) {
+				continue;
+			}
+
+			foreach ($sites as $site) {
+				if ($site->isOnce()) {
+					$targets[] = $target;
+
+					break;
+				}
+			}
+		}
+
+		sort($targets);
+
+		return $targets;
+	}
+
+	/**
+	 * @return list<string>
+	 */
 	private function analyse(): array
 	{
 		$this->findPlainCycles();

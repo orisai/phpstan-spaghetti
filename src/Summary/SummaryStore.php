@@ -47,6 +47,9 @@ final class SummaryStore
 	/** @var array<string, list<string>> */
 	private array $cycleSites = [];
 
+	/** @var list<string> */
+	private array $onceTargets = [];
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
@@ -83,7 +86,7 @@ final class SummaryStore
 	{
 		$this->building = true;
 		$this->summaries = [];
-		$this->putGraph([], []);
+		$this->putGraph([], [], []);
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -110,11 +113,23 @@ final class SummaryStore
 	/**
 	 * @param array<string, true> $noOpSites
 	 * @param array<string, list<string>> $cycleSites
+	 * @param list<string> $onceTargets
 	 */
-	public function putGraph(array $noOpSites, array $cycleSites): void
+	public function putGraph(array $noOpSites, array $cycleSites, array $onceTargets): void
 	{
 		$this->noOpSites = $noOpSites;
 		$this->cycleSites = $cycleSites;
+		$this->onceTargets = $onceTargets;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function getOnceTargets(): array
+	{
+		$this->ensureBuilt();
+
+		return $this->onceTargets;
 	}
 
 	public function isNoOpSite(string $key): bool
@@ -138,7 +153,7 @@ final class SummaryStore
 	{
 		$this->ensureBuilt();
 
-		return sha1(serialize([$this->noOpSites, $this->cycleSites]));
+		return sha1(serialize([$this->noOpSites, $this->cycleSites, $this->onceTargets]));
 	}
 
 	/**
@@ -169,7 +184,9 @@ final class SummaryStore
 				$noOpSites = $data['noOpSites'] ?? [];
 				/** @var array<string, list<string>> $cycleSites */
 				$cycleSites = $data['cycleSites'] ?? [];
-				$this->putGraph($noOpSites, $cycleSites);
+				/** @var list<string> $onceTargets */
+				$onceTargets = $data['onceTargets'] ?? [];
+				$this->putGraph($noOpSites, $cycleSites, $onceTargets);
 
 				return;
 			}
@@ -197,6 +214,7 @@ final class SummaryStore
 			'summaries' => $shapes,
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
+			'onceTargets' => $this->onceTargets,
 		])) !== false) {
 			@rename($temporary, $this->cacheFile);
 		}

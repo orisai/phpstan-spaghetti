@@ -24,6 +24,8 @@ final class Seed
 
 	public const Maybe = 'maybe';
 
+	public const Included = 'included';
+
 	/**
 	 * @phpstan-impure
 	 */
@@ -70,6 +72,14 @@ final class Seed
 	public static function end(): void
 	{
 		// Only analysed, never executed.
+	}
+
+	/**
+	 * @phpstan-pure
+	 */
+	public static function included(string $file): bool
+	{
+		return $file !== '';
 	}
 
 	/**

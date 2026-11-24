@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Node;
@@ -51,6 +52,9 @@ final class SummaryBuilder
 
 	private TypeDescriptions $descriptions;
 
+	/** @var list<string> */
+	private array $onceTargets = [];
+
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
@@ -74,7 +78,8 @@ final class SummaryBuilder
 	public function build(array $files, SummaryStore $store): void
 	{
 		$graph = $this->graphBuilder->build($files);
-		$store->putGraph($graph->getNoOpSites(), $graph->getCycleSites());
+		$store->putGraph($graph->getNoOpSites(), $graph->getCycleSites(), $graph->getOnceTargets());
+		$this->onceTargets = $graph->getOnceTargets();
 		$order = [];
 		foreach ($graph->getOrder() as $file) {
 			if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== []) {
@@ -213,6 +218,10 @@ final class SummaryBuilder
 			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
 				$variables[$name] = [$scope->getVariableType($name), false];
 			}
+		}
+
+		foreach ($this->onceTargets as $target) {
+			$variables[OnceFlags::variableName($target)] = [$scope->getType(OnceFlags::expression($target)), true];
 		}
 
 		return $variables;
