@@ -73,7 +73,13 @@ final class SummaryBuilder
 	public function build(array $files, SummaryStore $store): void
 	{
 		$graph = $this->graphBuilder->build($files);
-		$order = $graph->getOrder();
+		$order = [];
+		foreach ($graph->getOrder() as $file) {
+			if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== []) {
+				$order[] = $file;
+			}
+		}
+
 		$asts = [];
 		foreach ($order as $file) {
 			try {
