@@ -1,0 +1,9 @@
+services:
+	-
+		class: Tests\OriPhpstan\Spaghetti\Unit\Spike\StmtHandler\SeedStatementVisitor
+		tags:
+			- phpstan.parser.richParserNodeVisitor
+	-
+		class: Tests\OriPhpstan\Spaghetti\Unit\Spike\StmtHandler\SeedStatementHandler
+		tags:
+			- phpstan.stmtHandler
