@@ -14,6 +14,8 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
 use function array_splice;
 use function array_values;
@@ -56,6 +58,90 @@ final class SeedVisitor extends NodeVisitorAbstract
 
 		/** @var list<Stmt> $nodes */
 		return $this->seedScript($nodes);
+	}
+
+	/**
+	 * @param array<Node> $nodes
+	 * @return array<Node>|null
+	 */
+	public function afterTraverse(array $nodes): ?array
+	{
+		foreach ($nodes as $node) {
+			if ($node instanceof Stmt\Namespace_) {
+				$node->stmts = self::importFirst($node->stmts);
+
+				return null;
+			}
+		}
+
+		/** @var list<Stmt> $nodes */
+		return self::importFirst($nodes);
+	}
+
+	/**
+	 * PHPStan resolves the names of a file's PHPDocs with the imports before its first statement other than an
+	 * import, a declare, inline HTML or an include. A marker after a leading include would come first, so the imports
+	 * after it are repeated before it, in an empty declare block; this runs after PHP-Parser's name resolution, which would reject the repetition.
+	 *
+	 * @param array<Stmt> $stmts
+	 * @return array<Stmt>
+	 */
+	private static function importFirst(array $stmts): array
+	{
+		$stmts = array_values($stmts);
+		$first = null;
+		$imports = [];
+		foreach ($stmts as $i => $stmt) {
+			if ($stmt instanceof Stmt\Use_ || $stmt instanceof Stmt\GroupUse) {
+				if ($first !== null) {
+					$imports[] = $stmt;
+				}
+
+				continue;
+			}
+
+			if ($stmt->getAttribute(self::SyntheticAttribute) === true) {
+				$first ??= $i;
+
+				continue;
+			}
+
+			if (
+				!$stmt instanceof Stmt\Declare_
+				&& !$stmt instanceof Stmt\Nop
+				&& !$stmt instanceof Stmt\InlineHTML
+				&& !($stmt instanceof Stmt\Expression && $stmt->expr instanceof Include_)
+			) {
+				break;
+			}
+		}
+
+		if ($first === null || $imports === []) {
+			return $stmts;
+		}
+
+		$anchor = $stmts[$first]->getStartTokenPos();
+		$line = $stmts[$first]->getStartLine();
+		// In an empty declare block, which PHPStan's check of the names a file imports does not look into.
+		/** @var list<Stmt> $imports */
+		$imports = (new NodeTraverser(new CloningVisitor()))->traverse($imports);
+		$copies = new Stmt\Declare_([], $imports);
+		self::synthesize($copies, $line, $anchor);
+		array_splice($stmts, $first, 0, [$copies]);
+
+		return $stmts;
+	}
+
+	private static function synthesize(Node $node, int $line, int $anchor): void
+	{
+		foreach ((new NodeFinder())->find([$node], static fn (): bool => true) as $inner) {
+			foreach (self::positions($line, $line, $anchor) as $name => $value) {
+				$inner->setAttribute($name, $value);
+			}
+
+			$inner->setAttribute(self::SyntheticAttribute, true);
+			$inner->setAttribute('comments', []);
+		}
 	}
 
 	/**
