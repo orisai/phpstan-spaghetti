@@ -20,11 +20,12 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    (`IncludeCycleRule`); a back edge through `_once` met by a depth-first walk from the ordered files is a no-op site
    (`getNoOpSites()`): its value is `true`, it has no effects and gives the target no entry. The store keeps both for
    the analysis, under the `graph` value dependency.
-2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). In include order, each file with an include
-   site or included somewhere is walked by
-   PHPStan's own `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension active*, so the file
-   starts with the entry the previous files gave it. The walk records the scope at every include site, at every
-   top-level `return` and at the end of the file. A file's summary (`FileSummary`) is
+2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). Each file with an include site or included
+   somewhere is walked by PHPStan's own `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension
+   active*, so the file starts with the entry its includers gave it. Every file of the universe is parsed once per
+   build with the rich parser (`Includes\SourceFiles`), for the constant table, the graph and the walks. The walk
+   records the scope at every include site, at every top-level `return` and at the end of the file. A file's summary
+   (`FileSummary`) is
    - its entry: the variables of all its include sites, the union of their types, certain only when every site has
      them;
    - its exit: the variables it writes (assigned or unset syntactically at the top level, or whose type or certainty
@@ -33,15 +34,37 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
      possibly undefined at the end (or unset syntactically); written superglobals with their type at the end; `null`
      when no path reaches the end or a `return`;
    - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns;
-   - its sites, for the header rule.
+   - its sites, for the header rule and as the next build's starting point.
 
    A file that only declares (no executable statement, so no `end` marker) returns `1` and writes nothing.
 
-   An includer needs the exit of a file it includes *before* that file's entry is final (`header.php` then `menu.php`
-   in one page: `menu.php`'s entry depends on `header.php`'s exit). The builder therefore repeats the walk of all files
-   until the summaries stop changing (at most 8 rounds); the first round assumes an included file writes nothing.
-   Types are kept as their precise description (`Summary\TypeDescriptions`) and resolved back with
-   `TypeStringResolver`, so the main process, a worker and a warm run read the same strings.
+   **What flows.** A site forwards only the variables its target may read (`ReadVariablesVisitor`: every name the
+   target's top level mentions, its `@var` tags included, and transitively what the files it includes at the top level
+   may read; all of them when the target reads by name: `extract()`, `compact()`, `get_defined_vars()`, `eval`,
+   `parse_str()` without a result, `$$name`, `$GLOBALS`, a dynamic function name, or an include whose path is not
+   resolved). An exit keeps only what an includer needs afterwards: what the includer mentions, what the other files
+   it includes may read (and the file's own read set when it is included again or in a loop or a file with `goto`),
+   and what the includer's own includers need from it; all of it for a site in a function. Neither changes a type a
+   file can observe (pinned by `ReadSetTypeInferenceTest`; the analysis output of every fixture directory and every
+   summary of the synthetic tree were compared before and after).
+
+   **Order.** An includer needs the exit of a file it includes *before* that file's entry is final (`header.php` then
+   `menu.php` in one page: `menu.php`'s entry depends on `header.php`'s exit). The builder sweeps the files in reverse
+   include order (included files first, so an includer sees their exits; their entries come from the includers'
+   previous walks) and walks a file only when its inputs changed: its entry, or the part of a consumed file's exit and
+   include type it needs (the store records which summaries a walk read). It stops when a sweep changes nothing; a
+   file still changing after 16 sweeps keeps its last summary and is reported
+   (`orisai.spaghetti.summaryNotSettled`). Types are kept as their precise description (`Summary\TypeDescriptions`)
+   and resolved back with `TypeStringResolver`, so the main process, a worker and a warm run read the same strings.
+
+   **Cache.** `%tmpDir%/orisai-spaghetti/summaries.ser` holds the summaries under a digest of the universe's contents
+   and a salt: the sibling's `PhpstanConfigSalt` (PHPStan and PHP versions, analysed PHP version, PHP extensions,
+   parameters, installed packages, bootstrap, stub and scanned files, type extension files) through
+   `Seam\ConfigSalt`, and this package's source. A run with the same digest builds nothing. Otherwise the build
+   starts from the previous summaries and sites (when the salt matches) and looks every walk up in `walks/` (one
+   entry per file, `Summary\WalkCache`): a walk is reused when the file's content, entry, read and demand sets, the
+   graph and the salt are the same and every summary it consumed gives the same digest, so an edit walks only the edited
+   file and what its changed exit or sites reach.
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
 
    ```php
@@ -64,7 +87,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    then a sure-not type of `new IssetExpr($variable)`, which `MutatingScope::applySpecifiedTypes()` answers with
    `unsetExpression()` (how PHPStan's own conditional `isset()` holders remove a variable). Should that stop working,
    the variable stays `never` and a read is an error (pinned by `UnsetTypeInferenceTest` and `CliAnalysisTest`,
-   which fail with `*NEVER*`). A possibly unset one is assigned in `leave()` and removed in `leaveMaybe()`. `IncludeTypeExtension` (an expression type resolver)
+   which fail with `*NEVER*`). A possibly unset one is assigned in `leave()` and removed in `leaveMaybe()`.
+   `IncludeTypeExtension` (an expression type resolver)
    types the include expression with the include type; `never` ends the statement, because PHPStan ends a statement
    whose expression is an explicit `never`; an include of a file that does not exist is `false`, or `never` for
    `require`. An include assigned to a variable (`$x = include …;`) gets the leave markers too, and the assigned
@@ -80,9 +104,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    depends on `entry:<file>` (its entry and sites), an includer on `exit:<target>`. The values are digests of the
    summaries, so editing an includer re-analyses the files it includes, and editing an included file re-analyses its
    includers. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
-   before the files go to the workers) builds the summaries and writes them to `%tmpDir%/orisai-spaghetti/` under a
-   digest of the universe's contents and this package's source; a worker reads them from there (a forked worker
-   inherits them) and rebuilds only when the digest differs.
+   before the files go to the workers) builds the summaries and writes them to `%tmpDir%/orisai-spaghetti/` (above); a
+   worker reads them from there (a forked worker inherits them) and rebuilds only when the digest differs.
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
    `HeaderTypeRule` a header `@var` type which does not accept a site's type.
@@ -155,7 +178,8 @@ from the same summaries.
 ## PHPStan API used
 
 - `@api`: `StaticMethodTypeSpecifyingExtension`, `SpecifiedTypes`, `IssetExpr` (its removal behaviour as a sure-not
-  type is PHPStan's own mechanism for conditional `isset()`, not documented; pinned by the unset tests), `ExpressionTypeResolverExtension`,
+  type is PHPStan's own mechanism for conditional `isset()`, not documented; pinned by the unset tests),
+  `ExpressionTypeResolverExtension`,
   `IgnoreErrorExtension`, `ResultCacheValueExtension`, `DependencyTracker`, `ScopeFactory`, `ScopeContext::create()`,
   `NodeScopeResolver::processNodes()`, `TypeStringResolver`, `FileTypeMapper`, `Container`.
 - Not covered by the backward compatibility promise (accepted as in the sibling's ruling of 2026-11-18): the tag
@@ -184,8 +208,9 @@ from the same summaries.
 
 ## The seam to orisai/phpstan-nette
 
-Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds
-`AnalysisRuntime`, which the summary build calls first: in the main process the build runs from the result-cache
+Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds `ConfigSalt`
+(the sibling's `PhpstanConfigSalt`) and `AnalysisRuntime`, which the summary build calls first: in the main process the
+build runs from the result-cache
 hook, before PHPStan loads its runtime stubs for PHP < 8 (`ReflectionAttribute` & co., which BetterReflection's
 adapters extend) and before it runs `bootstrapFiles`. `AnalysisRuntime` loads both through phpstan-nette's
 `Support\PhpstanRuntimeStubs` and `Support\BootstrapFilesLoader`, as the sibling's own pre-analysis build does. A
@@ -195,33 +220,51 @@ The summaries themselves come from PHPStan's own walk, not from the sibling's tr
 
 | phpstan-nette class | Needed for | Nette/Latte-specific (blocks extraction) |
 |---|---|---|
-| `Tracing\Parse\SharedRichParser`, `RetainingParser` | one rich parse per file shared with PHPStan's cache (the builder parses every file again today) | no |
+| `Tracing\Parse\SharedRichParser`, `RetainingParser` | sharing the build's rich parse with PHPStan's own AST cache; not used: the main process does not analyse files (workers do), so `Includes\SourceFiles` parses once per build instead | no |
 | `Tracing\Compose\Composer` (`invokeScript()`), `TraceHooks`, `Values`, `PathState`, `ConvergingState`, `Flow`, `Frame` | context-sensitive summaries (an exit per site instead of the union), includes reached through a called function (the caller's variables, `global`, `_once` flags changed by the call), `chdir()`/`set_include_path()` followed along the path. `_once` inside a file and along include chains does not need it: PHPStan's own scope carries the flags. | no |
 | `Tracing\Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | no |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | no (generic, under the sibling's `Support`) |
-| `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | salting the summaries with the configuration | no (generic, under the sibling's `Support`) |
+| `Support\PhpstanConfigSalt` (used, `Seam\ConfigSalt`), `FileHashes`, `SourceTreeDigest` | salting the summaries and the walk cache with the configuration | no (generic, under the sibling's `Support`) |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | **yes**: lives in `Latte\Bridge`, uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | **yes**: Latte discovery types |
 
 ## Cost
 
-Measured 2026-11-24 on a synthetic tree of the reference application's shape (`template/init.php` with a nested
-`maintenance.php`, `header.php` with a nested `user_status.php`, `menu.php`, `footer.php`, `user_status_holder.php`
-with a nested `project_logo.php`, 32 content parts with one or a few includers; every page includes init, header,
-menu and footer, four of seven the status holder, a third of them 1–3 parts; files of 40–300 lines of assignments,
-array shapes and branches), PHP 8.4, PHPStan 2.3.7, one process, the summary build alone (`SummaryStore::build()`),
-load average 5–12 on 32 cores:
+Measured 2026-11-24, PHP 8.4, PHPStan 2.3.7, one process, the summary build alone (`SummaryStore::ensureBuilt()`), on
+a 32-core machine shared with another agent (the 1-minute load is given; counts do not depend on it).
 
-| Pages | Files | Include sites | Build | Rounds | Peak memory |
-|---|---|---|---|---|---|
-| 5 | 45 | ~25 | 9.7 s | 5 | 122 MB |
-| 10 | 50 | ~55 | 23.4 s | 5 | 198 MB |
-| 20 | 60 | ~110 | 75.3 s | 5 | 300 MB |
-| 100 | 140 | 528 | not finished after 4.5 min of the first run, stopped | — | — |
+**Synthetic tree** of the reference application's shape, regenerated by a script: 100 pages, each including
+`template/init.php` (`require_once`, with a nested `maintenance.php` that exits and `require_once` of three function
+libraries), `header.php` (with a nested `user_status.php` and a conditional top-level `return`), `menu.php`,
+`footer.php`, four of seven `user_status_holder.php` (with a nested `project_logo.php`), and 0–3 of 30 content parts
+(5–9 on every tenth page), several of which include one of 3 sub-parts; a part reads what the previous part wrote.
+144 files, 670 include sites, 24,600 lines of assignments, array shapes, branches, loops and library calls; every page
+includes 4–13 files.
 
-The growth is quadratic in the number of pages: a file included by every page starts with every variable of every
-page (`footer.php` had 926 entry variables, 118 of them certain, with 10 pages), and each round describes, merges and
-seeds them all. Five rounds settle the shape (the last one confirms). The fix to build first: forward only the
-variables an included file can read — the names it and the files it includes read syntactically, falling back to all
-of them for `extract()`, `$$name`, `compact()`, `get_defined_vars()` and `$GLOBALS` — and skip unread names in the
-sites' records; then a worklist instead of whole rounds.
+| Tree | Step | Cold build | Walks (passes) | Peak | Entry variables of `footer.php` | Load |
+|---|---|---|---|---|---|---|
+| 10 pages | before | 82–97 s | 8 rounds × 44 (not settled) | 222 MB | 3,043 | 1–7 |
+| 10 pages | 1. read-set forwarding | 28.7 s | 6 rounds × 44 = 264 | 146 MB | 15 | 3 |
+| 10 pages | 2. worklist | 23.8 s | 156 (5 sweeps) | 148 MB | 15 | 4 |
+| 10 pages | 3. exits limited to what includers need | 16.1 s | 146 (5 sweeps) | 130 MB | 15 | 8 |
+| 100 pages | before | not attempted (the previous measurement of a lighter tree did not finish in 4.5 min) | — | — | — | — |
+| 100 pages | 1. | 131.8 s | 6 rounds × 144 = 864 | 278 MB | 15 | 4 |
+| 100 pages | 2. | 105.5 s | 564 | 264 MB | 15 | 5 |
+| 100 pages | 3. | 51.7–58.3 s | 464 (5 sweeps, at most 4 walks of a file) | 252 MB | 15 | 2–10 |
+
+On the 100-page tree after step 3: a warm run (nothing changed) takes 0.00 s; editing a literal in a part, the header
+or a page walks 1, 2 or 4 files in 3.3–4.2 s, of which the rest is parsing the 144 files for the constants and the
+graph; summed over all files, entries hold 609 variables (header 27, footer 15).
+
+**The reference application** (the build run standalone over `content/`, `template/`, `index.php`,
+`maintenance.php` and `libs/`, with the application's autoloader; 178 files, 126 summaries): 202.7 s cold with
+step 1 (4 rounds; one pass walks the 126 files in 44.5 s, the five largest pages, 1,100–4,100 lines, take 19 s of it);
+98.6 s cold after step 3 (263 walks in 4 sweeps, at most 3 walks of a file, 741 MB peak, load 3–5); 0.01 s warm; 3.4 s
+for a rebuild in which every walk is a cache hit (the floor of an edit); `header.php` gets 150 entry variables,
+`footer.php` 57, the most 349 (`content/new_publishing.php`, which reads by name).
+
+What the profile shows: the walks are PHPStan's own inference (`AssignHandler`, `ForeachHandler`,
+`ScopeOps::invalidateExpressionEntries`); this package's code is under 2 % of a cold build. A cold build therefore
+costs about as many single-process passes of PHPStan's inference over the include graph's files as the chains of
+includes need to settle (a part reading what the previous part wrote adds a sweep). The target of a cold build well
+under 10 s is not met; what would reach it is in [follow-ups.md](follow-ups.md).

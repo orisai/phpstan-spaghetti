@@ -24,3 +24,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   the script for `require`
 - `_once` includes run, maybe run or do nothing depending on whether the path included the file before
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
+- Only the variables an included file may read are passed into it and only what its includers need comes back; the
+  types are built incrementally and cached per file under the configuration (`orisai.spaghetti.summaryNotSettled`
+  when they do not settle)
