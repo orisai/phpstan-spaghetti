@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   files in PHP's order (include path, including file's directory, working directory; options `workingDirectory` and
   `includePath`); unresolvable paths reported (`orisai.spaghetti.includeNotDiscoverable`)
 - Variables of the include sites passed into the included file, unioned over the sites, possibly undefined when a
-  site lacks them
+  site lacks them; forwarded types are PHPDoc types, as from a `@var` tag (native `mixed`)
 - Variables the included file assigns or unsets, its `return` value and whether it always ends the script applied to
   the include statement
 - File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`,
