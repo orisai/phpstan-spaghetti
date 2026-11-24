@@ -63,7 +63,9 @@ includes:
   `include.fileNotFound` may report it too): `include` gives `false` and the script continues, `require` ends it. A
   file outside the analysed paths is not followed: its value is `mixed` and it changes nothing PHPStan knows.
 - An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
-  at some site is possibly undefined.
+  at some site is possibly undefined. The types are PHPDoc types, as if a `@var` tag declared them: PHP guarantees
+  nothing natively about them, so `treatPhpDocTypesAsCertain` applies to them, and an inline `@var` is checked
+  against them as against any PHPDoc type (`varTag.type`).
 - After an include statement, the variables the included file assigned have the types it left them with, the include
   expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
   script (`exit()`, a never-returning call) ends the including code too.

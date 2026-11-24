@@ -22,33 +22,37 @@ What is not built, in the order it should be built. Each item names what exists 
      and tally_hooks, so loading `spx` rebuilds everything (now only the first time, the summaries of four salts are
      kept), and it honours only top-level `parametersNotInvalidatingCache` entries, so changing `orisai.spaghetti.workers`
      (declared there for PHPStan's own result cache) rebuilds the summaries; both are the sibling's to change.
-2. **Include resolution, remaining.** An edge found only through the scope (a variable holding a few literal strings)
+2. **Inline `@var` on a forwarded variable** (owner's decision). PHPStan's `varTag.type` compares an inline `@var`
+   with the variable's PHPDoc type, so `/** @var list<int> $ids */` on an array an include site filled with literals
+   (`array{1758, 3072}`) is reported, as it is for a variable a `@var` header types (pinned by
+   `Integration\TrialTest`). Forwarding a generalized type (`list<int>`) would silence it at the cost of precision.
+3. **Include resolution, remaining.** An edge found only through the scope (a variable holding a few literal strings)
    is followed by the walk and the rules but does not order the files: add such edges to the graph after the first
    round and re-sort. Constants defined in bootstrap files or outside the analysed paths; class constants; partially
    missing targets of a finite string set (only "no file at all" is `false`/reported).
-3. **Path-following through calls** (needs the sibling's `Composer::invokeScript()`, wired through
+4. **Path-following through calls** (needs the sibling's `Composer::invokeScript()`, wired through
    `OriPhpstan\Spaghetti\Seam\`): an include in a function called from a script — the caller's `_once` flags,
    `global` variables of the caller's global scope, writes through `global`; `chdir()` and `set_include_path()`
    followed along the path; members of `$this` in a file included in a method (needs the file analysed in the class,
    like a trait; internal API).
-4. **Context sensitivity.** One entry per file (the union over the sites, as the rulings say) and one exit for all
+5. **Context sensitivity.** One entry per file (the union over the sites, as the rulings say) and one exit for all
    sites: a variable reassigned to a type that differs between sites keeps the site's own type only when the file
    never writes it syntactically; the `_once` flags of a maybe-included file lose the correlation between the branches
    (an `include_once` after a conditional one leaves its variables possibly assigned).
-5. **Header kept on an assignment.** A first statement assigning a variable its doc names keeps the whole doc, so the
+6. **Header kept on an assignment.** A first statement assigning a variable its doc names keeps the whole doc, so the
    other variables it declares are applied after the include sites' types (as with `headerPrecedence: header` in
    both modes). Splitting such a doc into the assignment's tags and the header's would apply the configured mode.
-6. **Cycles, remaining.** A plain back edge of a cycle that also has a `_once` edge only stops ordering the target,
+7. **Cycles, remaining.** A plain back edge of a cycle that also has a `_once` edge only stops ordering the target,
    which then misses that site in its entry.
-7. **Return direction, remaining.** References created by the included file are not linked at the include site; an
+8. **Return direction, remaining.** References created by the included file are not linked at the include site; an
    include inside a larger expression (`if ((include 'x.php') === false)`) applies its value only.
-8. **Fixer and ordering.** Not required by the chosen design. If wanted as documentation of the contract: generate or
+9. **Fixer and ordering.** Not required by the chosen design. If wanted as documentation of the contract: generate or
    update the header from the summaries, in include order, as a PHPStan fixable error on the header.
-9. **Entry-point declaration.** A way to declare a file as both included and directly accessed (a PHPDoc tag or a
+10. **Entry-point declaration.** A way to declare a file as both included and directly accessed (a PHPDoc tag or a
    configured list).
-10. **Extraction of the tracing core.** When the sibling's `src/Tracing` and the generic parts of `src/Support` move to
+11. **Extraction of the tracing core.** When the sibling's `src/Tracing` and the generic parts of `src/Support` move to
     their own package, replace the `orisai/phpstan-nette` requirement with it; only `OriPhpstan\Spaghetti\Seam\`
     changes (`AnalysisRuntime` today). `ScopeValueTyper` and `PhpFactsCache` would have to move out of `Latte\Bridge`
     first if this package is to use them.
-11. **CI.** A GitHub workflow running `make tests` and `make tests-php74`, the lowest dependency set, and a guard
+12. **CI.** A GitHub workflow running `make tests` and `make tests-php74`, the lowest dependency set, and a guard
     failing on a PHPStan release newer than the newest one checked, as the sibling has.
