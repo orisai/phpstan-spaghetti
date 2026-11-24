@@ -10,6 +10,7 @@ use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeFinder;
@@ -80,12 +81,13 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		$line = $node->getEndLine();
+		$anchor = $node->getEndTokenPos() + 1;
 
 		return [
 			$node,
-			$this->call(Seed::Leave, $line, $include),
-			$this->maybe(Seed::LeaveMaybe, $line, $include),
-			$this->call(Seed::LeaveFlags, $line, $include),
+			$this->call(Seed::Leave, $line, $anchor, $include),
+			$this->maybe(Seed::LeaveMaybe, $line, $anchor, $include),
+			$this->call(Seed::LeaveFlags, $line, $anchor, $include),
 		];
 	}
 
@@ -109,12 +111,18 @@ final class SeedVisitor extends NodeVisitorAbstract
 			if (!$this->isDeclaration($stmt)) {
 				$line = $stmts[$first]->getStartLine();
 				$last = $stmts[count($stmts) - 1];
-				$stmts[] = $this->call(Seed::End, $last->getEndLine(), null);
-				$seeds = [
-					$this->call(Seed::Enter, $line, null),
-					$this->maybe(Seed::EnterMaybe, $line, null),
-				];
+				$stmts[] = $this->call(Seed::End, $last->getEndLine(), $last->getEndTokenPos() + 1, null);
+				$comments = $stmts[$first]->getComments();
+				$anchor = $comments !== [] ? $comments[0]->getStartTokenPos() : $stmts[$first]->getStartTokenPos();
 				$header = $this->takeHeader($stmts[$first]);
+				if ($header !== null) {
+					$anchor = $header->getStartTokenPos();
+				}
+
+				$seeds = [
+					$this->call(Seed::Enter, $line, $anchor, null),
+					$this->maybe(Seed::EnterMaybe, $line, $anchor, null),
+				];
 				if ($header !== null) {
 					$seeds = [$header, ...$seeds];
 				}
@@ -162,18 +170,19 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		$first->setAttribute('comments', $kept);
-		$line = $moved[0]->getStartLine();
-		$attributes = [
-			'startLine' => $line,
-			'endLine' => $moved[count($moved) - 1]->getEndLine(),
-			'comments' => $moved,
-			self::HeaderAttribute => true,
-		];
-
-		return new Stmt\Expression(
-			new StaticCall(new FullyQualified(Seed::class, $attributes), Seed::Header, [], $attributes),
+		$attributes = self::positions(
+			$moved[0]->getStartLine(),
+			$moved[count($moved) - 1]->getEndLine(),
+			$moved[count($moved) - 1]->getEndTokenPos() + 1,
+		) + [self::HeaderAttribute => true];
+		$call = new StaticCall(
+			new FullyQualified(Seed::class, $attributes),
+			new Identifier(Seed::Header, $attributes),
+			[],
 			$attributes,
 		);
+
+		return new Stmt\Expression($call, ['comments' => $moved] + $attributes);
 	}
 
 	/**
@@ -223,23 +232,33 @@ final class SeedVisitor extends NodeVisitorAbstract
 			|| $stmt instanceof Stmt\HaltCompiler;
 	}
 
-	private function call(string $method, int $line, ?Include_ $include): Stmt\Expression
+	private function call(string $method, int $line, int $anchor, ?Include_ $include): Stmt\Expression
 	{
-		$attributes = $this->attributes($line, $include);
+		$attributes = $this->attributes($line, $anchor, $include);
 
-		return new Stmt\Expression(
-			new StaticCall(new FullyQualified(Seed::class, $attributes), $method, [], $attributes),
+		return new Stmt\Expression($this->staticCall($method, $attributes), $attributes);
+	}
+
+	private function maybe(string $method, int $line, int $anchor, ?Include_ $include): Stmt\If_
+	{
+		$attributes = $this->attributes($line, $anchor, $include);
+
+		return new Stmt\If_(
+			$this->staticCall(Seed::Maybe, $attributes),
+			['stmts' => [$this->call($method, $line, $anchor, $include)]],
 			$attributes,
 		);
 	}
 
-	private function maybe(string $method, int $line, ?Include_ $include): Stmt\If_
+	/**
+	 * @param array<string, mixed> $attributes
+	 */
+	private function staticCall(string $method, array $attributes): StaticCall
 	{
-		$attributes = $this->attributes($line, $include);
-
-		return new Stmt\If_(
-			new StaticCall(new FullyQualified(Seed::class, $attributes), Seed::Maybe, [], $attributes),
-			['stmts' => [$this->call($method, $line, $include)]],
+		return new StaticCall(
+			new FullyQualified(Seed::class, $attributes),
+			new Identifier($method, $attributes),
+			[],
 			$attributes,
 		);
 	}
@@ -247,13 +266,26 @@ final class SeedVisitor extends NodeVisitorAbstract
 	/**
 	 * @return array<string, mixed>
 	 */
-	private function attributes(int $line, ?Include_ $include): array
+	private function attributes(int $line, int $anchor, ?Include_ $include): array
 	{
-		return [
-			'startLine' => $line,
-			'endLine' => $line,
+		return self::positions($line, $line, $anchor) + [
 			self::SyntheticAttribute => true,
 			self::IncludeAttribute => $include,
+		];
+	}
+
+	/**
+	 * @return array<string, int>
+	 */
+	private static function positions(int $startLine, int $endLine, int $anchor): array
+	{
+		// An empty token range before $anchor: php-parser's format-preserving printer, which PHPStan's fixer runs over
+		// the analysed statements, prints the node as nothing; a node without a range makes the printer fail.
+		return [
+			'startLine' => $startLine,
+			'endLine' => $endLine,
+			'startTokenPos' => $anchor,
+			'endTokenPos' => $anchor - 1,
 		];
 	}
 

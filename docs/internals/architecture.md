@@ -94,6 +94,12 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `require`. An include assigned to a variable (`$x = include …;`) gets the leave markers too, and the assigned
    variable keeps the include's value. `SyntheticNodeIgnoreExtension` drops any error reported on a marker.
 
+   **Inserted statements are seen by more than the analysis** (see [below](#what-sees-the-inserted-statements)).
+   Every marker node (and the `Seed::header()` statement) carries an empty token range, `startTokenPos` = the token it
+   stands before, `endTokenPos` one less: before the first statement's comments for the enter markers, after the
+   moved doc comments for the header and the enter markers following it, after the include statement for the leave
+   markers, after the last statement for `end`. No file positions (`startFilePos`), so a fix can never match one.
+
    **`_once`.** Whether a file was included on the path is the type of the expression `Seed::included('<file>')`
    (`OnceFlags`), for every file with more than one include site of which one is `_once`: `false` at the start of an
    entry point, `true` after any include of the file (plain or `_once`), passed into included files and back like a
@@ -109,6 +115,23 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
    `HeaderTypeRule` a header `@var` type which does not accept a site's type.
+
+## What sees the inserted statements
+
+PHPStan hands the analysed AST, markers included, to more than the scope resolver. Checked on 2.3.6/2.3.7 (php-parser
+5.9):
+
+| Consumer | Hazard | State |
+|---|---|---|
+| Fixes (`RuleErrorTransformer::fix()`, `--fix`, `fixable` in the output, PHPStan Pro, editor mode) | A rule error with a `fixNode()`/`removeNode()` fix (core: useless casts of strict-rules, overriding attributes, backticks, `FunctionCallParametersCheck`, …) is diffed by php-parser's format-preserving printer over the *analysed* statements against the file's tokens. A node without a token range was fatal on PHP 7.4 (`getIndentationBefore(-1)`, an internal error that also leaves the result cache unsaved) and printed garbage on PHP 8 (the whole file appended again, so `--fix` corrupted it). | Fixed: with an empty range a marker is a kept original node that prints as nothing, so the diff is the one PHPStan computes without this extension. Pinned by `Typing\MarkerFixTest` (fixes next to every marker kind, compared with plain PHPStan's output), `Typing\MarkerPositionsTest` (every fixture prints back byte-identical, every statement list keeps its token order) and `Integration\CliFixTest` (`--fix` on a copy, worker and main process, PHP 7.4 and 8.4). Should the printer fall back to pretty-printing a node whose statements hold markers (it does for some removals and insertions without the extension too), each marker is still a cloned original node and prints through its empty range, so at most an empty line, never code (by construction of `PrettyPrinterAbstract::p()`, not pinned: no core fix was found to take that path). |
+| Template-argument inference (`StatementsHandler`, `TemplateArgumentResolver::locateStatement()`) | Binary search over the statements' start token positions; `-1` of a marker broke the order. | Fixed by the same ranges, pinned by `MarkerPositionsTest`. |
+| `deadCode.unreachable` | After an include of a file that always ends the script, the first unreachable statement is a leave marker, so PHPStan's error was dropped with it. | `Typing\UnreachableAfterMarkerRule` reports the first real statement after the markers with PHPStan's message and identifier, only where PHPStan's rule is registered (level 4+); the ignore extension keeps it (metadata). Pinned by `UnreachableAfterMarkerRuleTest`, `CliFixTest`. |
+| `FileNode` | Copies the first statement's attributes, a marker's. | The ignore extension checks the node kind. |
+| `@phpstan-ignore`, error lines, baselines, editor URLs | Lines only; markers have the lines of the statements they follow or precede and never move a real node's line. Errors on markers are dropped before ignore matching sees them as unmatched. | Checked: same output as without the extension for ignores on an include's line and the next one. |
+| `ReplacingNodeVisitor` | Finds fixed nodes by class and file positions. | Markers have none, so no fix can target one. |
+| Result cache (exported nodes, dependencies) | Exported nodes are declarations; the `Seed::…` calls reference a class in `vendor/`, outside the analysed files. | Nothing to do. |
+| Collectors | See the `Seed::…` static calls (a dead-code detector counts them as uses of `Seed`). | Harmless. |
+| Printing in messages and expression keys (`ExprPrinter`) | Prints expressions; a marker is a statement, and only a closure containing an include carries markers in an expression (its key string changes consistently; no core message prints a closure body). | Nothing to do. |
 
 ## The spike: how site types reach PHPStan
 

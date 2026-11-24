@@ -27,3 +27,5 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Only the variables an included file may read are passed into it and only what its includers need comes back; the
   types are built incrementally and cached per file under the configuration (`orisai.spaghetti.summaryNotSettled`
   when they do not settle)
+- Fixes of other rules (`--fix`) work in scripts with includes; dead code after an include of a file that ends the
+  script is reported
