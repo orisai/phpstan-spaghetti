@@ -29,3 +29,4 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   when they do not settle)
 - Fixes of other rules (`--fix`) work in scripts with includes; dead code after an include of a file that ends the
   script is reported
+- The types are computed in parallel forked processes (`workers`)
