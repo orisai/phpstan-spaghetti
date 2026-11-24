@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
@@ -81,17 +82,24 @@ final class SummaryBuilder
 		}
 
 		$asts = [];
+		$scripts = [];
+		$finder = new NodeFinder();
 		foreach ($order as $file) {
 			try {
 				$asts[$file] = $this->parser->parseFile($file);
 			} catch (ParserErrorsException $e) {
 				$asts[$file] = [];
 			}
+
+			$scripts[$file] = $finder->findFirst(
+				$asts[$file],
+				static fn (Node $node): bool => self::isEndMarker($node),
+			) !== null;
 		}
 
 		$previous = null;
 		for ($round = 0; $round < self::MaxRounds; $round++) {
-			$this->round($graph, $order, $asts, $store);
+			$this->round($graph, $order, $asts, $scripts, $store);
 			$current = serialize($store->all());
 			if ($current === $previous) {
 				return;
@@ -104,8 +112,9 @@ final class SummaryBuilder
 	/**
 	 * @param list<string> $order
 	 * @param array<string, array<Node>> $asts
+	 * @param array<string, bool> $scripts
 	 */
-	private function round(IncludeGraph $graph, array $order, array $asts, SummaryStore $store): void
+	private function round(IncludeGraph $graph, array $order, array $asts, array $scripts, SummaryStore $store): void
 	{
 		/** @var array<string, list<array{string, int, TypedVariables}>> $sites */
 		$sites = [];
@@ -151,17 +160,17 @@ final class SummaryBuilder
 						return;
 					}
 
-					if (
-						$node instanceof StaticCall
-						&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true
-						&& $node->name instanceof Identifier
-						&& $node->name->toString() === Seed::End
-					) {
+					if (self::isEndMarker($node)) {
 						$ends[] = $this->variables($scope);
 						$reachesEnd = true;
 					}
 				},
 			);
+
+			if (!$scripts[$file]) {
+				$ends[] = $this->variables($this->scopeFactory->create(ScopeContext::create($file)));
+				$reachesEnd = true;
+			}
 
 			if ($reachesEnd) {
 				$returns[] = new ConstantIntegerType(1);
@@ -174,6 +183,14 @@ final class SummaryBuilder
 				$this->describeSites($fileSites),
 			));
 		}
+	}
+
+	private static function isEndMarker(Node $node): bool
+	{
+		return $node instanceof StaticCall
+			&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true
+			&& $node->name instanceof Identifier
+			&& $node->name->toString() === Seed::End;
 	}
 
 	/**
