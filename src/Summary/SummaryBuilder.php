@@ -232,7 +232,6 @@ final class SummaryBuilder
 			);
 
 			if (!$scripts[$file]) {
-				$ends[] = $this->endVariables($this->scopeFactory->create(ScopeContext::create($file)), $written);
 				$reachesEnd = true;
 			}
 
@@ -242,7 +241,7 @@ final class SummaryBuilder
 
 			$store->put($file, new FileSummary(
 				$this->describeVariables($entry),
-				$ends === [] ? null : $this->exit($base ?? $entry, $ends, $written, $unset),
+				!$scripts[$file] ? [] : ($ends === [] ? null : $this->exit($base ?? $entry, $ends, $written, $unset)),
 				$returns === [] ? 'never' : $this->descriptions->describe(TypeCombinator::union(...$returns)),
 				$this->describeSites($fileSites),
 			));
