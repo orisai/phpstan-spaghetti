@@ -1,0 +1,6 @@
+parameters:
+	orisai:
+		spaghetti: []
+
+parametersSchema:
+	orisai: arrayOf(array(), string())

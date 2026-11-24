@@ -1,0 +1,78 @@
+{
+	"name": "orisai/phpstan-spaghetti",
+	"description": "PHPStan understands legacy PHP scripts glued together with include and require",
+	"keywords": [
+		"include",
+		"legacy",
+		"orisai",
+		"phpstan",
+		"require",
+		"static-analysis"
+	],
+	"type": "phpstan-extension",
+	"license": "MPL-2.0",
+	"homepage": "https://github.com/orisai/phpstan-spaghetti",
+	"authors": [
+		{
+			"name": "Marek Bartoš",
+			"homepage": "https://github.com/mabar"
+		}
+	],
+	"require": {
+		"php": "7.4 - 8.6",
+		"orisai/phpstan-nette": "1.x-dev",
+		"phpstan/phpstan": "^2.3.6"
+	},
+	"require-dev": {
+		"brianium/paratest": "^6.3.0",
+		"orisai/coding-standard": "^3.0.0",
+		"phpstan/extension-installer": "^1.4.0",
+		"phpstan/phpstan-deprecation-rules": "^2.0.5",
+		"phpstan/phpstan-phpunit": "^2.0.6",
+		"phpstan/phpstan-strict-rules": "^2.0.4",
+		"phpunit/phpunit": "^9.5.0"
+	},
+	"repositories": [
+		{
+			"type": "path",
+			"url": "../phpstan-nette",
+			"options": {
+				"symlink": true,
+				"versions": {
+					"orisai/phpstan-nette": "1.x-dev"
+				}
+			}
+		}
+	],
+	"autoload": {
+		"psr-4": {
+			"OriPhpstan\\Spaghetti\\": "src"
+		}
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"Tests\\OriPhpstan\\Spaghetti\\": "tests"
+		}
+	},
+	"minimum-stability": "dev",
+	"prefer-stable": true,
+	"config": {
+		"sort-packages": true,
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true,
+			"phpstan/extension-installer": true
+		}
+	},
+	"extra": {
+		"phpstan": {
+			"includes": [
+				"extension.neon"
+			]
+		},
+		"phpstan/extension-installer": {
+			"ignore": [
+				"orisai/phpstan-nette"
+			]
+		}
+	}
+}
