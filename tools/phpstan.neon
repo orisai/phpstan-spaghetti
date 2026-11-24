@@ -50,12 +50,14 @@ parameters:
 				- staticMethod.impossibleType
 			path: ../tests/Unit/Behaviour/IncludeBehaviourTest.php
 
-		# The spike pins PHPStan's own rules and prototypes seeding through its internal statement handlers.
+		# The spike and the header tests pin PHPStan's own rules; the spike prototypes seeding through its internal statement handlers.
 		-
 			identifier: phpstanApi.classConstant
 			paths:
 				- ../tests/Unit/Spike/NativeHeaderRulesTest.php
 				- ../tests/Unit/Spike/NativeHeaderVarTagRuleTest.php
+				- ../tests/Unit/Rule/HeaderAssignedVarTagRuleTest.php
+				- ../tests/Unit/Rule/HeaderVarTagRuleTest.php
 		-
 			identifiers:
 				- phpstanApi.constructor

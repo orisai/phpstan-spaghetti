@@ -5,6 +5,8 @@ parameters:
 			workingDirectory: null
 			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
 			includePath: null
+			# Which type a variable declared by an included file's header has inside the file: header, the declared type; site, the include sites' type when the declared type accepts it.
+			headerPrecedence: header
 
 parametersSchema:
 	orisai: arrayOf(array(), string())
@@ -81,6 +83,8 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Typing\SeedTypeSpecifyingExtension
+		arguments:
+			headerPrecedence: %orisai.spaghetti.headerPrecedence%
 		tags:
 			- phpstan.typeSpecifier.staticMethodTypeSpecifyingExtension
 

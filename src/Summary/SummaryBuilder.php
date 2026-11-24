@@ -14,6 +14,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
@@ -117,7 +118,7 @@ final class SummaryBuilder
 
 			$scripts[$file] = $finder->findFirst(
 				$asts[$file],
-				static fn (Node $node): bool => self::isEndMarker($node),
+				static fn (Node $node): bool => self::isMarker($node, Seed::End),
 			) !== null;
 		}
 
@@ -159,10 +160,26 @@ final class SummaryBuilder
 			$returns = [];
 			$reachesEnd = false;
 			$nodes = $asts[$file];
+			[$written, $unset] = $this->writtenNames($nodes);
+			$entered = false;
+			$base = null;
 			$this->nodeScopeResolver->processNodes(
 				$nodes,
 				$this->scopeFactory->create(ScopeContext::create($file)),
-				function (Node $node, Scope $scope) use ($file, $noOpSites, &$sites, &$ends, &$returns, &$reachesEnd): void {
+				function (
+					Node $node,
+					Scope $scope
+				) use (
+					$file,
+					$noOpSites,
+					$written,
+					&$sites,
+					&$ends,
+					&$returns,
+					&$reachesEnd,
+					&$entered,
+					&$base
+				): void {
 					if ($node instanceof Include_) {
 						$targets = $this->pathResolver->resolve($node->expr, $file, $scope);
 						if ($targets !== null) {
@@ -181,22 +198,41 @@ final class SummaryBuilder
 						return;
 					}
 
+					if (self::isMarker($node, Seed::Enter)) {
+						$entered = true;
+
+						return;
+					}
+
+					// What the file sees after the header and the include sites' variables are applied.
+					if (
+						$entered
+						&& $base === null
+						&& $node instanceof Stmt
+						&& $node->getAttribute(
+							SeedVisitor::SyntheticAttribute,
+						) !== true
+					) {
+						$base = $this->variables($scope);
+					}
+
 					if ($node instanceof Return_) {
-						$ends[] = $this->variables($scope);
+						$ends[] = $this->endVariables($scope, $written);
 						$returns[] = $node->expr !== null ? $scope->getType($node->expr) : new NullType();
 
 						return;
 					}
 
-					if (self::isEndMarker($node)) {
-						$ends[] = $this->variables($scope);
+					if (self::isMarker($node, Seed::End)) {
+						$base ??= $this->variables($scope);
+						$ends[] = $this->endVariables($scope, $written);
 						$reachesEnd = true;
 					}
 				},
 			);
 
 			if (!$scripts[$file]) {
-				$ends[] = $this->variables($this->scopeFactory->create(ScopeContext::create($file)));
+				$ends[] = $this->endVariables($this->scopeFactory->create(ScopeContext::create($file)), $written);
 				$reachesEnd = true;
 			}
 
@@ -206,19 +242,19 @@ final class SummaryBuilder
 
 			$store->put($file, new FileSummary(
 				$this->describeVariables($entry),
-				$ends === [] ? null : $this->exit($entry, $ends, $this->writtenNames($nodes)),
+				$ends === [] ? null : $this->exit($base ?? $entry, $ends, $written, $unset),
 				$returns === [] ? 'never' : $this->descriptions->describe(TypeCombinator::union(...$returns)),
 				$this->describeSites($fileSites),
 			));
 		}
 	}
 
-	private static function isEndMarker(Node $node): bool
+	private static function isMarker(Node $node, string $method): bool
 	{
 		return $node instanceof StaticCall
 			&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true
 			&& $node->name instanceof Identifier
-			&& $node->name->toString() === Seed::End;
+			&& $node->name->toString() === $method;
 	}
 
 	/**
@@ -245,6 +281,22 @@ final class SummaryBuilder
 
 		foreach ($this->onceTargets as $target) {
 			$variables[OnceFlags::variableName($target)] = [$scope->getType(OnceFlags::expression($target)), true];
+		}
+
+		return $variables;
+	}
+
+	/**
+	 * @param array<string, true> $written
+	 * @return TypedVariables
+	 */
+	private function endVariables(Scope $scope, array $written): array
+	{
+		$variables = $this->variables($scope);
+		foreach (Scope::SUPERGLOBAL_VARIABLES as $name) {
+			if (isset($written[$name])) {
+				$variables[$name] = [$scope->getVariableType($name), true];
+			}
 		}
 
 		return $variables;
@@ -284,9 +336,10 @@ final class SummaryBuilder
 	 * @param TypedVariables $entry
 	 * @param non-empty-list<TypedVariables> $ends
 	 * @param array<string, true> $written
+	 * @param array<string, true> $unset
 	 * @return Exit
 	 */
-	private function exit(array $entry, array $ends, array $written): array
+	private function exit(array $entry, array $ends, array $written, array $unset): array
 	{
 		$atEnd = $this->merge($this->asSites($ends));
 		$names = $written;
@@ -308,9 +361,18 @@ final class SummaryBuilder
 
 		$exit = [];
 		foreach (array_keys($names) as $name) {
-			$exit[$name] = isset($atEnd[$name])
-				? [$this->descriptions->describe($atEnd[$name][0]), $atEnd[$name][1]]
-				: null;
+			if (!isset($atEnd[$name])) {
+				$exit[$name] = null;
+
+				continue;
+			}
+
+			[$type, $certain] = $atEnd[$name];
+			$exit[$name] = [
+				$this->descriptions->describe($type),
+				$certain,
+				!$certain && (isset($unset[$name]) || ($entry[$name][1] ?? false)),
+			];
 		}
 
 		return $exit;
@@ -332,7 +394,7 @@ final class SummaryBuilder
 
 	/**
 	 * @param array<Node> $nodes
-	 * @return array<string, true>
+	 * @return array{array<string, true>, array<string, true>}
 	 */
 	private function writtenNames(array $nodes): array
 	{
@@ -341,7 +403,7 @@ final class SummaryBuilder
 		$traverser->addVisitor($visitor);
 		$traverser->traverse($nodes);
 
-		return $visitor->names;
+		return [$visitor->names, $visitor->unset];
 	}
 
 	/**

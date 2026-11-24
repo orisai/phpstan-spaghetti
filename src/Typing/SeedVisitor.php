@@ -12,12 +12,14 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
 use PhpParser\NodeVisitorAbstract;
 use function array_splice;
 use function array_values;
 use function count;
 use function is_string;
 use function preg_match;
+use function preg_match_all;
 
 final class SeedVisitor extends NodeVisitorAbstract
 {
@@ -83,6 +85,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			$node,
 			$this->call(Seed::Leave, $line, $include),
 			$this->maybe(Seed::LeaveMaybe, $line, $include),
+			$this->call(Seed::LeaveFlags, $line, $include),
 		];
 	}
 
@@ -128,24 +131,29 @@ final class SeedVisitor extends NodeVisitorAbstract
 	private function takeHeader(Stmt $first): ?Stmt\Expression
 	{
 		// The header is applied before the sites' types, which may narrow it, so its doc comments move off the first
-		// statement; a statement a @var may describe by itself keeps them.
-		if (
-			($first instanceof Stmt\Expression
-				&& ($first->expr instanceof Assign || $first->expr instanceof AssignRef || $first->expr instanceof AssignOp))
-			|| $first instanceof Stmt\Foreach_
-			|| $first instanceof Stmt\Static_
-			|| $first instanceof Stmt\Global_
-		) {
+		// statement; a doc a statement's @var may describe by itself stays, an assignment's when it names what is assigned.
+		if ($first instanceof Stmt\Foreach_ || $first instanceof Stmt\Static_ || $first instanceof Stmt\Global_) {
 			return null;
 		}
 
+		$assigned = self::assignedNames($first);
 		$kept = [];
 		$moved = [];
 		foreach ($first->getComments() as $comment) {
-			if ($comment instanceof Doc && preg_match('~@(?:phpstan-|psalm-)?var\s~', $comment->getText()) === 1) {
-				$moved[] = $comment;
-			} else {
+			if (
+				!$comment instanceof Doc
+				|| preg_match_all(
+					'~@(?:phpstan-|psalm-)?var\s([^\n]*)~',
+					$comment->getText(),
+					$tags,
+				) === 0
+			) {
 				$kept[] = $comment;
+			} elseif ($assigned !== null && $this->describesAssigned($tags[1], $assigned)) {
+				$kept[] = $comment;
+				$first->setAttribute(self::HeaderAttribute, true);
+			} else {
+				$moved[] = $comment;
 			}
 		}
 
@@ -166,6 +174,43 @@ final class SeedVisitor extends NodeVisitorAbstract
 			new StaticCall(new FullyQualified(Seed::class, $attributes), Seed::Header, [], $attributes),
 			$attributes,
 		);
+	}
+
+	/**
+	 * @return array<string, true>|null
+	 */
+	public static function assignedNames(Stmt $stmt): ?array
+	{
+		if (
+			!$stmt instanceof Stmt\Expression
+			|| (!$stmt->expr instanceof Assign && !$stmt->expr instanceof AssignRef && !$stmt->expr instanceof AssignOp)
+		) {
+			return null;
+		}
+
+		$names = [];
+		foreach ((new NodeFinder())->findInstanceOf([$stmt->expr->var], Variable::class) as $variable) {
+			if (is_string($variable->name)) {
+				$names[$variable->name] = true;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * @param array<string> $tags
+	 * @param array<string, true> $assigned
+	 */
+	private function describesAssigned(array $tags, array $assigned): bool
+	{
+		foreach ($tags as $tag) {
+			if (preg_match('~\$(\w+)~', $tag, $match) !== 1 || isset($assigned[$match[1]])) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private function isDeclaration(Stmt $stmt): bool

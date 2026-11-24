@@ -69,10 +69,30 @@ includes:
   script (`exit()`, a never-returning call) ends the including code too.
 - A cycle of plain includes is reported (`orisai.spaghetti.includeCycle`) and its files are not followed; an
   `include_once`/`require_once` of a file already included on the way there is a no-op whose value is `true`.
+- A variable the included file `unset()`s is undefined after the include, or possibly undefined when the file unsets
+  it conditionally or maybe runs.
 - A PHPDoc at the top of an included file may declare its variables (`/** @var Foo $foo */`). It documents what the
-  file expects and is checked: a declared type has to accept the type of every include site, otherwise it is reported
-  (`orisai.spaghetti.headerTypeTooNarrow`). Inside the file, the include sites' type is used when it is narrower than
-  the declared one; the declared type is used where no site provides the variable or the sites' type does not fit.
+  file expects and is checked against every include site: a declared type has to accept the site's type
+  (`orisai.spaghetti.headerTypeTooNarrow`), and a declared variable has to be defined there
+  (`orisai.spaghetti.headerVariableUndefined`, or `orisai.spaghetti.headerVariablePossiblyUndefined` where the site
+  may not define it). Inside the file, a declared variable has the declared type; with `headerPrecedence: site` it
+  has the include sites' type instead when the declared type accepts it. PHPStan's own check of the header against
+  the include sites' types (`varTag.nativeType`) is left to these rules.
+
+## Configuration
+
+```neon
+parameters:
+	orisai:
+		spaghetti:
+			# Type of a header-declared variable inside the file: header (the declared type) or site (the include
+			# sites' type when the declared type accepts it)
+			headerPrecedence: header
+			# Directory ./ and ../ paths are resolved from; null: the directory of the including file
+			workingDirectory: null
+			# include_path the scripts run with; null: ['.']
+			includePath: null
+```
 
 ## Assumptions
 
@@ -91,8 +111,8 @@ The analysis is only as good as these assumptions hold for your code:
 ## Known limitations
 
 - A variable which is possibly undefined at the top level of a script is `mixed` in PHPStan, whatever its type at the
-  include sites.
-- A variable the included file `unset()`s stays defined after the include, as `mixed`.
+  include sites, and stays `mixed` (without `null`) after `isset()` or `??`. PHPStan treats any variable defined in
+  only some branches at the top level this way.
 - The effects of an include used inside an expression (`if ((include 'x.php') === false)`) are not applied, only its
   value; an include statement and an include assigned to a variable (`$config = include 'config.php';`) apply them.
 - A reference the included file creates (`$a = &$b;`) gives both variables their types, but does not link them after

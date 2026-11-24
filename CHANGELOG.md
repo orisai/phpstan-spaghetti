@@ -15,10 +15,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `includePath`); unresolvable paths reported (`orisai.spaghetti.includeNotDiscoverable`)
 - Variables of the include sites passed into the included file, unioned over the sites, possibly undefined when a
   site lacks them
-- Variables the included file assigns, its `return` value and whether it always ends the script applied to the
-  include statement
-- File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`) and narrowed
-  to the sites' types inside the file
+- Variables the included file assigns or unsets, its `return` value and whether it always ends the script applied to
+  the include statement
+- File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`,
+  `headerVariableUndefined`, `headerVariablePossiblyUndefined`); inside the file the declared type, or the sites'
+  type with `headerPrecedence: site`
 - Includes of missing files reported (`orisai.spaghetti.includedFileNotFound`), `false` for `include`, the end of
   the script for `require`
 - `_once` includes run, maybe run or do nothing depending on whether the path included the file before

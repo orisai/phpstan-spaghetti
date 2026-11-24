@@ -13,5 +13,6 @@ assertVariableCertainty(TrinaryLogic::createYes(), $fromB);
 assertType('array{1, 2}', $fromC);
 assertType('5', $count);
 assertType('mixed', $removed);
+assertVariableCertainty(TrinaryLogic::createMaybe(), $removed);
 assertType('42', include __DIR__ . '/c.php');
 assertType('1', include __DIR__ . '/no_return.php');

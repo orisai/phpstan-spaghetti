@@ -15,6 +15,9 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 	/** @var array<string, true> */
 	public array $names = [];
 
+	/** @var array<string, true> */
+	public array $unset = [];
+
 	private NodeFinder $finder;
 
 	public function __construct()
@@ -33,6 +36,9 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 		} elseif ($node instanceof Node\Stmt\Unset_) {
 			foreach ($node->vars as $var) {
 				$this->collect($var);
+				if ($var instanceof Expr\Variable && is_string($var->name)) {
+					$this->unset[$var->name] = true;
+				}
 			}
 		} elseif ($node instanceof Node\Stmt\Foreach_) {
 			$this->collect($node->valueVar);
