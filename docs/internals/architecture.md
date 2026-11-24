@@ -256,10 +256,9 @@ from the same summaries.
   `ExpressionTypeResolverExtension`,
   `IgnoreErrorExtension`, `ResultCacheValueExtension`, `DependencyTracker`, `ScopeFactory`, `ScopeContext::create()`,
   `NodeScopeResolver::processNodes()`, `TypeStringResolver`, `FileTypeMapper`, `Container`.
-- Not covered by the backward compatibility promise (accepted as in the sibling's ruling of 2026-11-18): the tag
-  `phpstan.parser.richParserNodeVisitor`; the services `currentPhpVersionRichParser`,
-  `currentPhpVersionSimpleDirectParser` and `fileFinderAnalyse` (`FileFinder::findFiles()`); the deprecated
-  `ResultCacheMetaExtension`.
+- Not covered by the backward compatibility promise (accepted as in the sibling's ruling of 2026-11-18): every such
+  symbol, why it is used and its fallback are listed in [phpstan-internals.md](phpstan-internals.md), and checked by
+  `Unit\PhpstanApi\ApiFreshnessTest` on the floor and the newest PHPStan.
 
 ## Assumptions
 
@@ -288,7 +287,7 @@ build runs from the result-cache
 hook, before PHPStan loads its runtime stubs for PHP < 8 (`ReflectionAttribute` & co., which BetterReflection's
 adapters extend) and before it runs `bootstrapFiles`. `AnalysisRuntime` loads both through phpstan-nette's
 `Support\PhpstanRuntimeStubs` and `Support\BootstrapFilesLoader`, as the sibling's own pre-analysis build does. A
-crash of exactly this kind on PHP 7.4 is pinned by `CliAnalysisTest` under `make tests-php74`.
+crash of exactly this kind on PHP 7.4 is pinned by `CliAnalysisTest` under `make tests PROFILE=php74` and `PROFILE=php74-lowest`.
 
 The summaries themselves come from PHPStan's own walk, not from the sibling's tracing. What the next steps need:
 

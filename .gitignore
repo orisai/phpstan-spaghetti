@@ -12,7 +12,7 @@
 # Generated
 /var
 
-# PHP 7.4 dependency set (make profile-php74)
-/vendor-php74
-/composer.php74.json
-/composer.php74.lock
+# Dependency profiles (make profile PROFILE=…)
+/vendor-*
+/composer.*.json
+/composer.*.lock

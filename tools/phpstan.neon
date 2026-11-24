@@ -56,6 +56,19 @@ parameters:
 				- phpstanApi.method
 			path: ../src/Typing/SeedStatementHandler.php
 
+		# The API freshness test checks the internal API the package relies on, as the package uses it.
+		-
+			identifiers:
+				- classConstant.deprecatedInterface
+				- classConstant.internalClass
+				- method.internalClass
+				- new.internalClass
+				- phpstanApi.classConstant
+				- phpstanApi.constructor
+				- phpstanApi.interface
+				- phpstanApi.method
+			path: ../tests/Unit/PhpstanApi/ApiFreshnessTest.php
+
 		# The tests load the vendor directory of the dependency set they run with.
 		-
 			identifier: orisai.spaghetti.includeNotDiscoverable

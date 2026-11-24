@@ -1,0 +1,328 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\PhpstanApi;
+
+use OriPhpstan\Spaghetti\Typing\Seed;
+use OriPhpstan\Spaghetti\Typing\SeedStatement;
+use OriPhpstan\Spaghetti\Typing\SeedStatementHandler;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Stmt;
+use PHPStan\Analyser\ExpressionResultStorage;
+use PHPStan\Analyser\InternalStatementResult;
+use PHPStan\Analyser\MutatingScope;
+use PHPStan\Analyser\NodeScopeResolver;
+use PHPStan\Analyser\ResultCache\ResultCacheMetaExtension;
+use PHPStan\Analyser\ScopeContext;
+use PHPStan\Analyser\ScopeFactory;
+use PHPStan\Analyser\SpecifiedTypes;
+use PHPStan\Analyser\StatementContext;
+use PHPStan\Analyser\StmtHandler;
+use PHPStan\Analyser\TypeSpecifier;
+use PHPStan\Analyser\TypeSpecifierContext;
+use PHPStan\File\FileFinder;
+use PHPStan\File\FileFinderResult;
+use PHPStan\Internal\ComposerHelper;
+use PHPStan\Node\IssetExpr;
+use PHPStan\Parser\Parser;
+use PHPStan\Process\CpuCoreCounter;
+use PHPStan\Rules\DeadCode\UnreachableStatementRule;
+use PHPStan\Testing\PHPStanTestCase;
+use PHPStan\TrinaryLogic;
+use PHPStan\Type\IntegerType;
+use PHPStan\Type\MixedType;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\StringType;
+use PHPStan\Type\Type;
+use PHPStan\Type\VerbosityLevel;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionType;
+use function array_map;
+use function array_slice;
+use function class_exists;
+use function count;
+use function implode;
+use function interface_exists;
+use function sprintf;
+
+/**
+ * Each internal PHPStan symbol the package relies on (docs/internals/phpstan-internals.md), checked as it is used.
+ */
+final class ApiFreshnessTest extends PHPStanTestCase
+{
+
+	public function testStmtHandlerInterface(): void
+	{
+		self::assertSignature(
+			StmtHandler::class,
+			'processStmt',
+			[
+				NodeScopeResolver::class,
+				Stmt::class,
+				MutatingScope::class,
+				ExpressionResultStorage::class,
+				'callable',
+				StatementContext::class,
+			],
+			InternalStatementResult::class,
+		);
+		self::assertSignature(StmtHandler::class, 'supports', [Stmt::class], 'bool');
+	}
+
+	public function testMarkersReachTheHandler(): void
+	{
+		$marker = new SeedStatement(Seed::Enter);
+		$first = null;
+		foreach (self::getContainer()->getServicesByTag('phpstan.stmtHandler') as $handler) {
+			if ($handler instanceof StmtHandler && $handler->supports($marker)) {
+				$first = $handler;
+
+				break;
+			}
+		}
+
+		self::assertInstanceOf(
+			SeedStatementHandler::class,
+			$first,
+			self::message('the first phpstan.stmtHandler supporting a marker is not the package\'s handler'),
+		);
+	}
+
+	public function testInternalStatementResultConstructor(): void
+	{
+		$method = new ReflectionMethod(InternalStatementResult::class, '__construct');
+		$parameters = array_map(
+			static fn ($parameter): string => $parameter->getName(),
+			$method->getParameters(),
+		);
+		self::assertGreaterThanOrEqual(
+			6,
+			$method->getNumberOfParameters(),
+			self::message('InternalStatementResult::__construct() takes ' . implode(', ', $parameters)),
+		);
+		self::assertLessThanOrEqual(
+			6,
+			$method->getNumberOfRequiredParameters(),
+			self::message('InternalStatementResult::__construct() takes ' . implode(', ', $parameters)),
+		);
+		self::assertSame(
+			['scope', 'hasYield', 'isAlwaysTerminating', 'exitPoints', 'throwPoints', 'impurePoints'],
+			array_slice($parameters, 0, 6),
+			self::message('InternalStatementResult::__construct() parameters changed'),
+		);
+
+		$scope = $this->scope();
+		$result = new InternalStatementResult($scope, false, false, [], [], []);
+		self::assertSame($scope, $result->getScope(), self::message('InternalStatementResult::getScope()'));
+	}
+
+	public function testAssignVariableSeparatesThePhpDocType(): void
+	{
+		self::assertSignature(
+			MutatingScope::class,
+			'assignVariable',
+			['string', Type::class, Type::class, TrinaryLogic::class],
+			'self',
+		);
+
+		$scope = $this->scope()->assignVariable('a', new IntegerType(), new MixedType(), TrinaryLogic::createYes());
+		self::assertSame(
+			['int', 'mixed', 'Yes'],
+			[
+				$scope->getVariableType('a')->describe(VerbosityLevel::precise()),
+				$scope->getNativeType(new Variable('a'))->describe(VerbosityLevel::precise()),
+				$scope->hasVariableType('a')->describe(),
+			],
+			self::message('MutatingScope::assignVariable() no longer keeps the PHPDoc and the native type apart'),
+		);
+
+		$maybe = $this->scope()->assignVariable('b', new StringType(), new MixedType(), TrinaryLogic::createMaybe());
+		self::assertTrue(
+			$maybe->hasVariableType('b')->maybe(),
+			self::message('MutatingScope::assignVariable() no longer keeps the certainty'),
+		);
+	}
+
+	public function testApplySpecifiedTypesOverwrites(): void
+	{
+		self::assertSignature(MutatingScope::class, 'applySpecifiedTypes', [SpecifiedTypes::class], 'self');
+
+		$scope = $this->scope()->assignVariable('a', new StringType(), new StringType(), TrinaryLogic::createYes());
+		$specified = $this->typeSpecifier()->create(
+			new Variable('a'),
+			new IntegerType(),
+			TypeSpecifierContext::createTrue(),
+			$scope,
+		)->setAlwaysOverwriteTypes();
+		$applied = $scope->applySpecifiedTypes($specified);
+		self::assertSame(
+			'int',
+			$applied->getVariableType('a')->describe(VerbosityLevel::precise()),
+			self::message('MutatingScope::applySpecifiedTypes() with overwriting specified types no longer overwrites'),
+		);
+	}
+
+	public function testIssetExprSureNotTypeRemovesTheVariable(): void
+	{
+		$scope = $this->scope()->assignVariable('a', new IntegerType(), new IntegerType(), TrinaryLogic::createYes());
+		$removed = $this->typeSpecifier()->create(
+			new IssetExpr(new Variable('a')),
+			new MixedType(),
+			TypeSpecifierContext::createFalse(),
+			$scope,
+		);
+		self::assertNotSame(
+			[],
+			$removed->getSureNotTypes(),
+			self::message('TypeSpecifier::create() gives no sure-not type for a false IssetExpr'),
+		);
+		$never = $this->typeSpecifier()->create(
+			new Variable('a'),
+			new NeverType(),
+			TypeSpecifierContext::createTrue(),
+			$scope,
+		);
+		$applied = $scope->applySpecifiedTypes(
+			(new SpecifiedTypes($never->getSureTypes(), $removed->getSureNotTypes()))->setAlwaysOverwriteTypes(),
+		);
+		self::assertSame(
+			[[], []],
+			[$applied->getDefinedVariables(), $applied->getMaybeDefinedVariables()],
+			self::message(
+				'a sure-not IssetExpr applied with MutatingScope::applySpecifiedTypes() no longer unsets the variable'
+				. ' (SeedEffects: an unset variable stays never)',
+			),
+		);
+	}
+
+	public function testMergeWithMakesOneSidedVariablesMaybe(): void
+	{
+		self::assertSignature(MutatingScope::class, 'mergeWith', ['?self'], 'self');
+
+		$scope = $this->scope()->assignVariable('b', new StringType(), new MixedType(), TrinaryLogic::createYes());
+		$applied = $scope
+			->assignVariable('a', new IntegerType(), new MixedType(), TrinaryLogic::createYes())
+			->assignVariable('b', new IntegerType(), new MixedType(), TrinaryLogic::createYes());
+		$merged = $scope->mergeWith($applied);
+		self::assertSame(
+			[['b'], ['a'], 'int|string', 'mixed'],
+			[
+				$merged->getDefinedVariables(),
+				$merged->getMaybeDefinedVariables(),
+				$merged->getVariableType('b')->describe(VerbosityLevel::precise()),
+				$merged->getNativeType(new Variable('b'))->describe(VerbosityLevel::precise()),
+			],
+			self::message(
+				'MutatingScope::mergeWith() no longer merges as an if without an else (one side: possibly defined, both: union)',
+			),
+		);
+	}
+
+	public function testInternalServices(): void
+	{
+		$container = self::getContainer();
+		self::assertInstanceOf(
+			Parser::class,
+			$container->getService('currentPhpVersionRichParser'),
+			self::message('service currentPhpVersionRichParser'),
+		);
+		self::assertNotSame(
+			[],
+			$container->findServiceNamesByType(FileFinder::class),
+			self::message('FileFinder services'),
+		);
+		self::assertTrue($container->hasService('fileFinderAnalyse'), self::message('service fileFinderAnalyse'));
+		self::assertSignature(FileFinder::class, 'findFiles', ['array'], FileFinderResult::class);
+		self::assertSignature(CpuCoreCounter::class, 'getNumberOfCpuCores', [], 'int');
+		self::assertNotSame(
+			[],
+			$container->findServiceNamesByType(CpuCoreCounter::class),
+			self::message('CpuCoreCounter service'),
+		);
+		$parallel = $container->getParameter('parallel');
+		self::assertIsArray($parallel);
+		self::assertArrayHasKey(
+			'maximumNumberOfProcesses',
+			$parallel,
+			self::message('parameter parallel.maximumNumberOfProcesses'),
+		);
+		self::assertTrue(
+			class_exists(UnreachableStatementRule::class),
+			self::message('class UnreachableStatementRule'),
+		);
+		self::assertTrue(
+			interface_exists(ResultCacheMetaExtension::class),
+			self::message('interface ResultCacheMetaExtension (deprecated)'),
+		);
+	}
+
+	/**
+	 * @param class-string $class
+	 * @param list<string> $parameterTypes
+	 */
+	private static function assertSignature(
+		string $class,
+		string $method,
+		array $parameterTypes,
+		string $returnType
+	): void
+	{
+		$reflection = new ReflectionMethod($class, $method);
+		$actual = [];
+		foreach ($reflection->getParameters() as $parameter) {
+			$actual[] = self::typeName($parameter->getType());
+		}
+
+		self::assertSame(
+			$parameterTypes,
+			array_slice($actual, 0, count($parameterTypes)),
+			self::message(sprintf('%s::%s() takes (%s)', $class, $method, implode(', ', $actual))),
+		);
+		self::assertLessThanOrEqual(
+			count($parameterTypes),
+			$reflection->getNumberOfRequiredParameters(),
+			self::message(sprintf('%s::%s() requires more parameters', $class, $method)),
+		);
+		self::assertSame(
+			$returnType,
+			self::typeName($reflection->getReturnType()),
+			self::message(
+				sprintf('%s::%s() returns %s', $class, $method, self::typeName($reflection->getReturnType())),
+			),
+		);
+	}
+
+	private static function typeName(?ReflectionType $type): string
+	{
+		if (!$type instanceof ReflectionNamedType) {
+			return $type === null ? '' : (string) $type;
+		}
+
+		return ($type->allowsNull() && $type->getName() !== 'mixed' ? '?' : '') . $type->getName();
+	}
+
+	private static function message(string $what): string
+	{
+		return sprintf(
+			'PHPStan %s changed internal API this package relies on: %s. See docs/internals/phpstan-internals.md.',
+			ComposerHelper::getPhpStanVersion(),
+			$what,
+		);
+	}
+
+	private function scope(): MutatingScope
+	{
+		return self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create(__FILE__));
+	}
+
+	private function typeSpecifier(): TypeSpecifier
+	{
+		return self::getContainer()->getByType(TypeSpecifier::class);
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+}

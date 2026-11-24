@@ -25,11 +25,12 @@
 	},
 	"require-dev": {
 		"brianium/paratest": "^6.3.0",
+		"nikic/php-parser": "^5.9.0",
 		"orisai/coding-standard": "^3.0.0",
 		"phpstan/extension-installer": "^1.4.0",
 		"phpstan/phpstan-deprecation-rules": "^2.0.5",
 		"phpstan/phpstan-phpunit": "^2.0.6",
-		"phpstan/phpstan-strict-rules": "^2.0.4",
+		"phpstan/phpstan-strict-rules": "^2.1.1",
 		"phpunit/phpunit": "^9.5.0"
 	},
 	"repositories": [
