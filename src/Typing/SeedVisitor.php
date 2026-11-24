@@ -268,12 +268,8 @@ final class SeedVisitor extends NodeVisitorAbstract
 			$moved[count($moved) - 1]->getEndLine(),
 			$moved[count($moved) - 1]->getEndTokenPos() + 1,
 		) + [self::HeaderAttribute => true];
-		$call = new StaticCall(
-			new FullyQualified(Seed::class, $attributes),
-			new Identifier(Seed::Header, $attributes),
-			[],
-			$attributes,
-		);
+		// The call is synthetic, so no rule reports on it; the statement keeps the errors of its doc comments.
+		$call = $this->staticCall(Seed::Header, [self::SyntheticAttribute => true] + $attributes);
 
 		return new Stmt\Expression($call, ['comments' => $moved] + $attributes);
 	}
