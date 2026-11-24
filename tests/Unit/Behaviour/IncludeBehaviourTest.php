@@ -6,17 +6,24 @@ use OrisaiSpaghettiDeclaredClass;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use function array_key_exists;
+use function assert;
 use function class_exists;
+use function copy;
 use function fclose;
 use function function_exists;
 use function get_defined_vars;
+use function getmypid;
+use function is_int;
 use function is_resource;
+use function mkdir;
 use function orisai_spaghetti_declared_function;
 use function proc_close;
 use function proc_open;
 use function restore_error_handler;
 use function set_error_handler;
 use function stream_get_contents;
+use function sys_get_temp_dir;
+use function unlink;
 use const E_NOTICE;
 use const E_WARNING;
 use const PHP_BINARY;
@@ -94,6 +101,14 @@ final class IncludeBehaviourTest extends TestCase
 		self::assertSame(1, include_once self::Fixtures . '/once.php');
 		self::assertTrue(include_once self::Fixtures . '/once.php');
 		self::assertTrue(require_once self::Fixtures . '/once.php');
+	}
+
+	public function testAnAssignedIncludeRunsTheFileBeforeTheAssignment(): void
+	{
+		$value = include self::Fixtures . '/assigns_and_returns.php';
+
+		self::assertSame(5, $value);
+		self::assertSame(2, get_defined_vars()['other']);
 	}
 
 	public function testAFailedIncludeWarnsAndReturnsFalse(): void
@@ -181,6 +196,74 @@ final class IncludeBehaviourTest extends TestCase
 	public function testIncludeOnceOfTheRunningMainScriptIsANoOp(): void
 	{
 		self::assertSame([0, 'true'], $this->runScript('script_once_main.php'));
+	}
+
+	public function testIncludeOnceSkipsAFileAPlainIncludeAlreadyRan(): void
+	{
+		include self::Fixtures . '/once_after_plain.php';
+		$second = include_once self::Fixtures . '/once_after_plain.php';
+
+		self::assertSame(1, get_defined_vars()['onceAfterPlainRuns']);
+		self::assertTrue($second);
+	}
+
+	public function testAPlainIncludeRunsAFileIncludeOnceAlreadyRan(): void
+	{
+		include_once self::Fixtures . '/plain_after_once.php';
+		include self::Fixtures . '/plain_after_once.php';
+
+		self::assertSame(2, get_defined_vars()['plainAfterOnceRuns']);
+	}
+
+	/**
+	 * @return iterable<string, array{bool, int}>
+	 */
+	public static function provideConditionalIncludeOnce(): iterable
+	{
+		yield 'included before' => [true, 1];
+		yield 'not included before' => [false, 1];
+	}
+
+	/**
+	 * @dataProvider provideConditionalIncludeOnce
+	 */
+	public function testWhetherIncludeOnceRunsDependsOnThePath(bool $before, int $runs): void
+	{
+		$result = $this->conditionalOnce($before);
+
+		self::assertSame($runs, $result['runs']);
+		self::assertSame($before ? true : 1, $result['second']);
+	}
+
+	/**
+	 * @return array{runs: int, second: int|true}
+	 */
+	private function conditionalOnce(bool $before): array
+	{
+		$maybeOnceRuns = 0;
+		if ($before) {
+			// A fresh copy per case: include_once remembers a file for the whole process.
+			$file = $this->copy('maybe_once.php', 'before');
+			include $file;
+		} else {
+			$file = $this->copy('maybe_once.php', 'not-before');
+		}
+
+		$second = include_once $file;
+		assert(is_int($second) || $second === true);
+		unlink($file);
+
+		return ['runs' => $maybeOnceRuns, 'second' => $second];
+	}
+
+	private function copy(string $fixture, string $name): string
+	{
+		$directory = sys_get_temp_dir() . '/orisai-spaghetti-' . getmypid();
+		@mkdir($directory);
+		$copy = $directory . '/' . $name . '.php';
+		copy(self::Fixtures . '/' . $fixture, $copy);
+
+		return $copy;
 	}
 
 	/**

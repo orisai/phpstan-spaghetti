@@ -9,12 +9,14 @@ use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeVisitorAbstract;
 use function array_splice;
 use function array_values;
 use function count;
+use function is_string;
 use function preg_match;
 
 final class SeedVisitor extends NodeVisitorAbstract
@@ -25,6 +27,8 @@ final class SeedVisitor extends NodeVisitorAbstract
 	public const IncludeAttribute = 'orisai.spaghetti.include';
 
 	public const HeaderAttribute = 'orisai.spaghetti.header';
+
+	public const AssignedAttribute = 'orisai.spaghetti.assigned';
 
 	/**
 	 * @param array<Node> $nodes
@@ -56,16 +60,24 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 */
 	public function leaveNode(Node $node): ?array
 	{
-		if (
-			!$node instanceof Stmt\Expression
-			|| !$node->expr instanceof Include_
-			|| $node->getAttribute(self::SyntheticAttribute) === true
-		) {
+		if (!$node instanceof Stmt\Expression || $node->getAttribute(self::SyntheticAttribute) === true) {
+			return null;
+		}
+
+		$include = $node->expr;
+		if ($include instanceof Assign && $include->expr instanceof Include_) {
+			if ($include->var instanceof Variable && is_string($include->var->name)) {
+				$include->expr->setAttribute(self::AssignedAttribute, $include->var->name);
+			}
+
+			$include = $include->expr;
+		}
+
+		if (!$include instanceof Include_) {
 			return null;
 		}
 
 		$line = $node->getEndLine();
-		$include = $node->expr;
 
 		return [
 			$node,

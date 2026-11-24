@@ -54,6 +54,9 @@ includes:
 
 - Include paths built from literal strings, `__DIR__`, `__FILE__`, `dirname()` and constants, and variables holding a
   few literal strings, are followed; any other path is reported (`orisai.spaghetti.includeNotDiscoverable`).
+- An `include_once`/`require_once` of a file included on every path before is a no-op (`true`); of a file included
+  on some paths it maybe runs (its value is `1|true`, what it assigns is possibly assigned); a file with a single
+  include site is assumed to run there.
 - An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
   at some site is possibly undefined.
 - After an include statement, the variables the included file assigned have the types it left them with, the include
@@ -74,8 +77,7 @@ The analysis is only as good as these assumptions hold for your code:
   this, and is reported.
 - **An included file is never accessed directly.** A file with at least one include site is analysed only with the
   variables of its include sites; a file nobody includes is an entry point, starting with no variables.
-- **`include_once` and `require_once` run.** Whether a `_once` include runs is not yet tracked: each one is assumed to
-  run.
+- **A file with a single include site runs there**, also through `include_once` or `require_once`.
 - Relative paths starting with `./` or `../` are resolved from the including file's directory unless
   `orisai.spaghetti.workingDirectory` names the directory the scripts run in.
 
@@ -84,4 +86,7 @@ The analysis is only as good as these assumptions hold for your code:
 - A variable which is possibly undefined at the top level of a script is `mixed` in PHPStan, whatever its type at the
   include sites.
 - A variable the included file `unset()`s stays defined after the include, as `mixed`.
-- The effects of an include used as an expression (`$config = include 'config.php';`) are not applied, only its value.
+- The effects of an include used inside an expression (`if ((include 'x.php') === false)`) are not applied, only its
+  value; an include statement and an include assigned to a variable (`$config = include 'config.php';`) apply them.
+- A reference the included file creates (`$a = &$b;`) gives both variables their types, but does not link them after
+  the include.

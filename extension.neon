@@ -67,6 +67,8 @@ services:
 		tags:
 			- phpstan.parser.richParserNodeVisitor
 
+	- OriPhpstan\Spaghetti\Typing\IncludeRuns
+
 	-
 		class: OriPhpstan\Spaghetti\Typing\SeedTypeSpecifyingExtension
 		tags:

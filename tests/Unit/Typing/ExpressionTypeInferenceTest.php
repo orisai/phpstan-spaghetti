@@ -1,0 +1,46 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
+
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use PHPStan\Testing\TypeInferenceTestCase;
+use function array_map;
+
+final class ExpressionTypeInferenceTest extends TypeInferenceTestCase
+{
+
+	private const Files = ['main', 'assigns_and_returns', 'reference'];
+
+	private const Asserting = ['main'];
+
+	/**
+	 * @return iterable<mixed>
+	 */
+	public static function provideAsserts(): iterable
+	{
+		$files = array_map(
+			static fn (string $name): string => __DIR__ . '/Fixtures/Expression/' . $name . '.php',
+			self::Files,
+		);
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		foreach (self::Asserting as $name) {
+			yield from self::gatherAssertTypes(__DIR__ . '/Fixtures/Expression/' . $name . '.php');
+		}
+	}
+
+	/**
+	 * @param mixed ...$args
+	 *
+	 * @dataProvider provideAsserts
+	 */
+	public function testAsserts(string $assertType, string $file, ...$args): void
+	{
+		$this->assertFileAsserts($assertType, $file, ...$args);
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+}
