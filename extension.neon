@@ -27,6 +27,18 @@ services:
 			paths: %paths%
 			analysedPaths: %analysedPaths%
 
+	# Runs %bootstrapFiles% before the main-process build, as PHPStan runs them only later (phpstan-nette's loader).
+	orisai.spaghetti.bootstrapFilesLoader:
+		factory: OriPhpstan\Nette\Support\BootstrapFilesLoader::create
+		arguments:
+			files: %bootstrapFiles%
+		autowired: false
+
+	-
+		class: OriPhpstan\Spaghetti\Seam\AnalysisRuntime
+		arguments:
+			bootstrapFilesLoader: @orisai.spaghetti.bootstrapFilesLoader
+
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
 		arguments:

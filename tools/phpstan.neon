@@ -34,6 +34,11 @@ parameters:
 			identifier: impureMethod.pure
 			path: ../src/Typing/Seed.php
 
+		# The tests load the vendor directory of the dependency set they run with.
+		-
+			identifier: orisai.spaghetti.includeNotDiscoverable
+			path: ../tests/bootstrap.php
+
 		# The runtime tests execute real includes; what PHPStan infers about them is not what they test.
 		-
 			identifiers:

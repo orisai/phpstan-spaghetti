@@ -9,10 +9,12 @@ use SplFileInfo;
 use function basename;
 use function fclose;
 use function file_put_contents;
+use function getenv;
 use function getmypid;
 use function is_array;
 use function is_dir;
 use function is_resource;
+use function is_string;
 use function json_decode;
 use function ksort;
 use function mkdir;
@@ -38,7 +40,7 @@ final class CliAnalysisTest extends TestCase
 		@mkdir($this->directory, 0777, true);
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- ../../../extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n"
+			"includes:\n\t- ../../../extension.neon\n\nparameters:\n\tlevel: max\n\tphpVersion: 80200\n\ttmpDir: tmp\n"
 			. "\tpaths:\n\t\t- ../../../tests/Integration/Fixtures/Cli\n",
 		);
 	}
@@ -67,12 +69,19 @@ final class CliAnalysisTest extends TestCase
 		$expected = [
 			'header.php' => ['3: Dumped type: 5|\'x\''],
 			'menu.php' => ['3: Dumped type: \'Title\''],
-			'page.php' => ['6: Dumped type: \'Title\'', '7: Dumped type: array{\'home\'}'],
+			'page.php' => ['9: Dumped type: \'Title\'', '10: Dumped type: array{\'home\'}'],
 		];
 
 		self::assertSame($expected, $this->analyse([]), 'cold, in a worker');
 		self::assertSame($expected, $this->analyse([]), 'warm');
 		self::assertSame($expected, $this->analyse(['--debug']), 'in the main process');
+	}
+
+	private static function vendorDirectory(): string
+	{
+		$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
+
+		return is_string($vendorDirectory) && $vendorDirectory !== '' ? $vendorDirectory : 'vendor';
 	}
 
 	/**
@@ -82,7 +91,16 @@ final class CliAnalysisTest extends TestCase
 	private function analyse(array $options): array
 	{
 		$process = proc_open(
-			[PHP_BINARY, self::Root . '/vendor/bin/phpstan', 'analyse', '--no-progress', '--error-format=json', '-c', 'phpstan.neon', ...$options],
+			[
+				PHP_BINARY,
+				self::Root . '/' . self::vendorDirectory() . '/bin/phpstan',
+				'analyse',
+				'--no-progress',
+				'--error-format=json',
+				'-c',
+				'phpstan.neon',
+				...$options,
+			],
 			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
 			$pipes,
 			$this->directory,

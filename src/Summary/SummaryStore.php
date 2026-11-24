@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use PHPStan\DependencyInjection\Container;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -31,6 +32,8 @@ final class SummaryStore
 
 	private FileUniverse $universe;
 
+	private AnalysisRuntime $runtime;
+
 	private string $cacheFile;
 
 	/** @var array<string, FileSummary>|null */
@@ -38,10 +41,16 @@ final class SummaryStore
 
 	private bool $building = false;
 
-	public function __construct(Container $container, FileUniverse $universe, string $cacheDirectory)
+	public function __construct(
+		Container $container,
+		FileUniverse $universe,
+		AnalysisRuntime $runtime,
+		string $cacheDirectory
+	)
 	{
 		$this->container = $container;
 		$this->universe = $universe;
+		$this->runtime = $runtime;
 		$this->cacheFile = $cacheDirectory . '/orisai-spaghetti/summaries.ser';
 	}
 
@@ -69,6 +78,8 @@ final class SummaryStore
 		$this->building = true;
 		$this->summaries = [];
 		try {
+			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
+			$this->runtime->prepare();
 			$builder = $this->container->getByType(SummaryBuilder::class);
 			$builder->build($files, $this);
 		} finally {
