@@ -4,8 +4,8 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 What is not built, in the order it should be built. Each item names what exists to build on.
 
-1. **Cold build time.** Read-set forwarding, the worklist, the shared parse, the walk cache and parallel walks per
-   level are built (see [architecture.md](architecture.md#cost)); a cold build of the reference application takes
+1. **Cold build time.** Read-set forwarding, the worklist, the per-file facts cache, the walk cache and parallel walks
+   per level are built (see [architecture.md](architecture.md#cost)); a cold build of the reference application takes
    16.5 s (PHP 7.4) to 22–31 s (PHP 8.4) with 8 workers, bounded by the largest page walked in two sweeps and by the
    parse in the main process. In the order of their value:
    - walk a page in segments: stop every walk of a level at its next top-level include, give the included files the
@@ -13,15 +13,7 @@ What is not built, in the order it should be built. Each item names what exists 
      so each page is walked once in a cold build. The scopes cannot leave a forked process, so this needs persistent
      workers that own their files across levels and sweeps (the main process sends them the changed summaries, which
      are plain arrays) instead of a fork per level; the same would resume a later sweep after the last unchanged
-     top-level include;
-   - cache what the parse gives per file (constants, include sites with their path expressions, read and written
-     names) under the file's hash, so a rebuild after an edit does not parse the whole universe (3.3–3.9 s on the
-     synthetic tree, the floor of an edit; 6–7 s of every cold build of the reference application), and parse the
-     files a level walks in the workers instead of all in the main process;
-   - the sibling's `PhpstanConfigSalt` keeps every loaded PHP extension except xdebug, blackfire, phpstan_turbo, pcov
-     and tally_hooks, so loading `spx` rebuilds everything (now only the first time, the summaries of four salts are
-     kept), and it honours only top-level `parametersNotInvalidatingCache` entries, so changing `orisai.spaghetti.workers`
-     (declared there for PHPStan's own result cache) rebuilds the summaries; both are the sibling's to change.
+     top-level include.
 2. **Inline `@var` on a forwarded variable** (owner's decision). PHPStan's `varTag.type` compares an inline `@var`
    with the variable's PHPDoc type, so `/** @var list<int> $ids */` on an array an include site filled with literals
    (`array{1758, 3072}`) is reported, as it is for a variable a `@var` header types (pinned by
@@ -56,3 +48,14 @@ What is not built, in the order it should be built. Each item names what exists 
     first if this package is to use them.
 12. **CI.** A GitHub workflow running `make tests` with each profile (`php74`, `lowest`, `php74-lowest`), and a guard
     failing on a PHPStan release newer than the newest one checked, as the sibling has.
+13. **For the sibling, orisai/phpstan-nette** (not changed here; this package no longer uses its salt).
+    `Support\PhpstanConfigSalt` salts with every loaded PHP extension except a short list, so loading a profiler
+    (`spx`, `excimer`, `memprof`, …) or switching an unrelated extension rebuilds everything; and it honours only
+    two-level `parametersNotInvalidatingCache` paths, so a nested option such as `orisai.spaghetti.workers` still
+    invalidates. What it should do, as `Summary\SummarySalt` here does: drop `get_loaded_extensions()` and salt
+    instead with the internal functions, classes and constants the running PHP defines among the names the analysed
+    code mentions (PHPStan reflects a symbol its stubs lack from the running PHP: `spx_profiler_stop()` is `*ERROR*`
+    without spx and `mixed` with it, pinned by `Integration\SummarySaltTest`; a symbol the stubs know does not depend
+    on the extension being loaded); remove `parametersNotInvalidatingCache` paths of any depth; leave the project's own
+    configuration files out of the file digests (their parameters are salted already, so a change of a cache-neutral
+    option does not invalidate through the file's content).
