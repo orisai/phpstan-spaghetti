@@ -216,21 +216,25 @@ final class SummaryBuilder
 						$demands[$file],
 						$describedEntry,
 					]));
-					$cached = $cache->get($file, $key);
 					$walk = null;
-					if (
-						$cached !== null
-						&& $cached['consumed'] === $this->consumedDigests(
-							array_keys($cached['consumed']),
-							$needs[$file] ?? [],
-							$store,
-						)
-					) {
-						$walk = $cached['walk'];
-						$hits++;
+					$walkConsumed = [];
+					foreach ($cache->get($file, $key) as $cached) {
+						if (
+							$cached['consumed'] === $this->consumedDigests(
+								array_keys($cached['consumed']),
+								$needs[$file] ?? [],
+								$store,
+							)
+						) {
+							$walk = $cached['walk'];
+							$walkConsumed = $cached['consumed'];
+							$hits++;
+
+							break;
+						}
 					}
 
-					$prepared[$file] = [$entry, $describedEntry, $fileSites, $key, $walk];
+					$prepared[$file] = [$entry, $describedEntry, $fileSites, $key, $walk, $walkConsumed];
 				}
 
 				$walked = $this->runner->run(
@@ -254,11 +258,13 @@ final class SummaryBuilder
 					$consumedDigests[$file] = $this->consumedDigests($walk['consumed'], $needs[$file] ?? [], $store);
 				}
 
-				foreach ($prepared as $file => [, $describedEntry, $fileSites, $key, $walk]) {
+				foreach ($prepared as $file => [, $describedEntry, $fileSites, $key, $walk, $walkConsumed]) {
 					if ($walk === null) {
 						$walk = $walked[$file];
-						$cache->put($file, $key, $consumedDigests[$file], $walk);
+						$walkConsumed = $consumedDigests[$file];
 					}
+
+					$cache->put($file, $key, $walkConsumed, $walk);
 
 					$store->put(
 						$file,

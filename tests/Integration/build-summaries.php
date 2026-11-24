@@ -22,7 +22,7 @@ file_put_contents(
 $container = (new ContainerFactory((string) getcwd()))->create($tmpDir, [$config], $paths);
 $container->getByType(SummaryStore::class)->ensureBuilt();
 $data = unserialize(
-	(string) file_get_contents($tmpDir . '/orisai-spaghetti/summaries.ser'),
+	(string) file_get_contents(glob($tmpDir . '/orisai-spaghetti/summaries-*.ser')[0] ?? ''),
 	['allowed_classes' => false],
 );
 if (!is_array($data)) {

@@ -82,14 +82,18 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `pcntl_waitpid` and `posix_kill` (Windows, `disable_functions`), walks in the main process. A forked process holds
    what the main process holds plus its walks (memory is shared until written).
 
-   **Cache.** `%tmpDir%/orisai-spaghetti/summaries.ser` holds the summaries under a digest of the universe's contents
-   and a salt: the sibling's `PhpstanConfigSalt` (PHPStan and PHP versions, analysed PHP version, PHP extensions,
-   parameters, installed packages, bootstrap, stub and scanned files, type extension files) through
-   `Seam\ConfigSalt`, and this package's source. A run with the same digest builds nothing. Otherwise the build
-   starts from the previous summaries and sites (when the salt matches) and looks every walk up in `walks/` (one
-   entry per file, `Summary\WalkCache`): a walk is reused when the file's content, entry, read and demand sets, the
-   graph and the salt are the same and every summary it consumed gives the same digest, so an edit walks only the edited
-   file and what its changed exit or sites reach.
+   **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries under a digest of the universe's
+   contents and a salt: the sibling's `PhpstanConfigSalt` (PHPStan and PHP versions, analysed PHP version, loaded PHP
+   extensions except a few debuggers, parameters, installed packages, bootstrap, stub and scanned files, type
+   extension files) through `Seam\ConfigSalt`, and this package's source. The files of the four most recent salts are
+   kept, so switching back to a configuration (another PHP binary, a profiler extension loaded) is a warm run. A run
+   with the same digest builds nothing. Otherwise the build starts from the previous summaries and sites (when the
+   salt matches) and looks every walk up in `walks/` (`Summary\WalkCache`: up to eight walks per file, the latest
+   first, the provisional walks of earlier sweeps included; an `index` maps the entries to their files, and the
+   entries of a file that no longer exists are deleted at the end of a build): a walk is reused when the file's
+   content, entry, read and demand sets, the graph and the salt are the same and every summary it consumed gives the
+   same digest, so an edit walks only the edited file and what its changed exit or sites reach, and undoing an edit
+   finds the earlier walks.
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
 
    ```php
