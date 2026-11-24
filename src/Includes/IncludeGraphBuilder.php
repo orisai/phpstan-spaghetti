@@ -6,19 +6,17 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitorAbstract;
-use PHPStan\Parser\Parser;
-use PHPStan\Parser\ParserErrorsException;
 
 final class IncludeGraphBuilder
 {
 
-	private Parser $parser;
+	private SourceFiles $sources;
 
 	private IncludePathResolver $pathResolver;
 
-	public function __construct(Parser $parser, IncludePathResolver $pathResolver)
+	public function __construct(SourceFiles $sources, IncludePathResolver $pathResolver)
 	{
-		$this->parser = $parser;
+		$this->sources = $sources;
 		$this->pathResolver = $pathResolver;
 	}
 
@@ -40,11 +38,7 @@ final class IncludeGraphBuilder
 	 */
 	private function collect(string $file): array
 	{
-		try {
-			$nodes = $this->parser->parseFile($file);
-		} catch (ParserErrorsException $e) {
-			return [];
-		}
+		$nodes = $this->sources->parse($file);
 
 		$pathResolver = $this->pathResolver;
 		$visitor = new class ($file, $pathResolver) extends NodeVisitorAbstract {

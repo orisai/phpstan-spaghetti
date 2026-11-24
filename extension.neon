@@ -21,14 +21,12 @@ services:
 	- OriPhpstan\Spaghetti\Includes\ConstantTable
 
 	-
-		class: OriPhpstan\Spaghetti\Includes\ConstantTableBuilder
+		class: OriPhpstan\Spaghetti\Includes\SourceFiles
 		arguments:
-			parser: @currentPhpVersionSimpleDirectParser
+			parser: @currentPhpVersionRichParser
 
-	-
-		class: OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder
-		arguments:
-			parser: @currentPhpVersionSimpleDirectParser
+	- OriPhpstan\Spaghetti\Includes\ConstantTableBuilder
+	- OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder
 
 	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
 
@@ -56,10 +54,7 @@ services:
 		arguments:
 			cacheDirectory: %tmpDir%
 
-	-
-		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
-		arguments:
-			parser: @currentPhpVersionRichParser
+	- OriPhpstan\Spaghetti\Summary\SummaryBuilder
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryValueExtension

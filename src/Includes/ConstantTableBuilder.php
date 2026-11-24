@@ -12,8 +12,6 @@ use PhpParser\Node\Stmt;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
-use PHPStan\Parser\Parser;
-use PHPStan\Parser\ParserErrorsException;
 use function array_merge;
 use function array_unique;
 use function array_values;
@@ -22,11 +20,11 @@ use function strtolower;
 final class ConstantTableBuilder
 {
 
-	private Parser $parser;
+	private SourceFiles $sources;
 
-	public function __construct(Parser $parser)
+	public function __construct(SourceFiles $sources)
 	{
-		$this->parser = $parser;
+		$this->sources = $sources;
 	}
 
 	/**
@@ -37,11 +35,7 @@ final class ConstantTableBuilder
 		/** @var array<string, list<array{Expr, string}>> $definitions */
 		$definitions = [];
 		foreach ($files as $file) {
-			try {
-				$nodes = $this->parser->parseFile($file);
-			} catch (ParserErrorsException $e) {
-				continue;
-			}
+			$nodes = $this->sources->parse($file);
 
 			$visitor = new class ($file) extends NodeVisitorAbstract {
 

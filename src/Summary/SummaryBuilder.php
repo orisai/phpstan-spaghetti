@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Includes\ConstantTableBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
@@ -22,8 +23,6 @@ use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
-use PHPStan\Parser\Parser;
-use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
@@ -56,7 +55,7 @@ final class SummaryBuilder
 
 	private IncludePathResolver $pathResolver;
 
-	private Parser $parser;
+	private SourceFiles $sources;
 
 	private NodeScopeResolver $nodeScopeResolver;
 
@@ -71,13 +70,13 @@ final class SummaryBuilder
 
 	private ConstantTable $constants;
 
-	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int} */
-	private array $statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0];
+	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int, parses: int} */
+	private array $statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0, 'parses' => 0];
 
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
-		Parser $parser,
+		SourceFiles $sources,
 		NodeScopeResolver $nodeScopeResolver,
 		ScopeFactory $scopeFactory,
 		TypeDescriptions $descriptions,
@@ -89,14 +88,14 @@ final class SummaryBuilder
 		$this->constants = $constants;
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
-		$this->parser = $parser;
+		$this->sources = $sources;
 		$this->nodeScopeResolver = $nodeScopeResolver;
 		$this->scopeFactory = $scopeFactory;
 		$this->descriptions = $descriptions;
 	}
 
 	/**
-	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int}
+	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int, parses: int}
 	 */
 	public function getStatistics(): array
 	{
@@ -123,11 +122,7 @@ final class SummaryBuilder
 		$scripts = [];
 		$finder = new NodeFinder();
 		foreach ($order as $file) {
-			try {
-				$asts[$file] = $this->parser->parseFile($file);
-			} catch (ParserErrorsException $e) {
-				$asts[$file] = [];
-			}
+			$asts[$file] = $this->sources->parse($file);
 
 			$scripts[$file] = $finder->findFirst(
 				$asts[$file],
@@ -143,7 +138,7 @@ final class SummaryBuilder
 		$inputs = [];
 		$consumed = [];
 		$unsettled = [];
-		$this->statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0];
+		$this->statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0, 'parses' => 0];
 		$walks = [];
 		// Included files first, so that an includer sees their exits; their entries come from the previous sweep.
 		$reverse = array_reverse($order);
@@ -206,6 +201,8 @@ final class SummaryBuilder
 		}
 
 		$this->statistics['walks'] = array_sum($walks);
+		$this->statistics['parses'] = $this->sources->getParseCount();
+		$this->sources->release();
 		$this->statistics['maxWalksOfAFile'] = $walks === [] ? 0 : max($walks);
 		sort($unsettled);
 		$store->putUnsettled($unsettled);
