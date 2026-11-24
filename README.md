@@ -59,8 +59,10 @@ includes:
 - After an include statement, the variables the included file assigned have the types it left them with, the include
   expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
   script (`exit()`, a never-returning call) ends the including code too.
-- A PHPDoc at the top of an included file may declare its variables (`/** @var Foo $foo */`). A declared type has to
-  accept the type of every include site, otherwise it is reported (`orisai.spaghetti.headerTypeTooNarrow`).
+- A PHPDoc at the top of an included file may declare its variables (`/** @var Foo $foo */`). It documents what the
+  file expects and is checked: a declared type has to accept the type of every include site, otherwise it is reported
+  (`orisai.spaghetti.headerTypeTooNarrow`). Inside the file, the include sites' type is used when it is narrower than
+  the declared one; the declared type is used where no site provides the variable or the sites' type does not fit.
 
 ## Assumptions
 

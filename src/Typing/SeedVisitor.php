@@ -2,7 +2,11 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use PhpParser\Comment\Doc;
 use PhpParser\Node;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Name\FullyQualified;
@@ -11,6 +15,7 @@ use PhpParser\NodeVisitorAbstract;
 use function array_splice;
 use function array_values;
 use function count;
+use function preg_match;
 
 final class SeedVisitor extends NodeVisitorAbstract
 {
@@ -18,6 +23,8 @@ final class SeedVisitor extends NodeVisitorAbstract
 	public const SyntheticAttribute = 'orisai.spaghetti.synthetic';
 
 	public const IncludeAttribute = 'orisai.spaghetti.include';
+
+	public const HeaderAttribute = 'orisai.spaghetti.header';
 
 	/**
 	 * @param array<Node> $nodes
@@ -88,16 +95,65 @@ final class SeedVisitor extends NodeVisitorAbstract
 				$line = $stmts[$first]->getStartLine();
 				$last = $stmts[count($stmts) - 1];
 				$stmts[] = $this->call(Seed::End, $last->getEndLine(), null);
-				array_splice($stmts, $first, 0, [
+				$seeds = [
 					$this->call(Seed::Enter, $line, null),
 					$this->maybe(Seed::EnterMaybe, $line, null),
-				]);
+				];
+				$header = $this->takeHeader($stmts[$first]);
+				if ($header !== null) {
+					$seeds = [$header, ...$seeds];
+				}
+
+				array_splice($stmts, $first, 0, $seeds);
 
 				return $stmts;
 			}
 		}
 
 		return $stmts;
+	}
+
+	private function takeHeader(Stmt $first): ?Stmt\Expression
+	{
+		// The header is applied before the sites' types, which may narrow it, so its doc comments move off the first
+		// statement; a statement a @var may describe by itself keeps them.
+		if (
+			($first instanceof Stmt\Expression
+				&& ($first->expr instanceof Assign || $first->expr instanceof AssignRef || $first->expr instanceof AssignOp))
+			|| $first instanceof Stmt\Foreach_
+			|| $first instanceof Stmt\Static_
+			|| $first instanceof Stmt\Global_
+		) {
+			return null;
+		}
+
+		$kept = [];
+		$moved = [];
+		foreach ($first->getComments() as $comment) {
+			if ($comment instanceof Doc && preg_match('~@(?:phpstan-|psalm-)?var\s~', $comment->getText()) === 1) {
+				$moved[] = $comment;
+			} else {
+				$kept[] = $comment;
+			}
+		}
+
+		if ($moved === []) {
+			return null;
+		}
+
+		$first->setAttribute('comments', $kept);
+		$line = $moved[0]->getStartLine();
+		$attributes = [
+			'startLine' => $line,
+			'endLine' => $moved[count($moved) - 1]->getEndLine(),
+			'comments' => $moved,
+			self::HeaderAttribute => true,
+		];
+
+		return new Stmt\Expression(
+			new StaticCall(new FullyQualified(Seed::class, $attributes), Seed::Header, [], $attributes),
+			$attributes,
+		);
 	}
 
 	private function isDeclaration(Stmt $stmt): bool

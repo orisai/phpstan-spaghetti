@@ -20,6 +20,8 @@ final class Seed
 
 	public const End = 'end';
 
+	public const Header = 'header';
+
 	public const Maybe = 'maybe';
 
 	/**
@@ -50,6 +52,14 @@ final class Seed
 	 * @phpstan-impure
 	 */
 	public static function leaveMaybe(): void
+	{
+		// Only analysed, never executed.
+	}
+
+	/**
+	 * @phpstan-impure
+	 */
+	public static function header(): void
 	{
 		// Only analysed, never executed.
 	}
