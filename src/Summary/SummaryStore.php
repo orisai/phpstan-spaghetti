@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
+use OriPhpstan\Spaghetti\Seam\ConfigSalt;
 use PHPStan\DependencyInjection\Container;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -61,14 +62,23 @@ final class SummaryStore
 	/** @var array<string, true>|null */
 	private ?array $reading = null;
 
+	private ConfigSalt $configSalt;
+
+	private ?string $salt = null;
+
+	private string $walkDirectory;
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
 		AnalysisRuntime $runtime,
+		ConfigSalt $configSalt,
 		ConstantTable $constants,
 		string $cacheDirectory
 	)
 	{
+		$this->configSalt = $configSalt;
+		$this->walkDirectory = $cacheDirectory . '/orisai-spaghetti/walks';
 		$this->constants = $constants;
 		$this->container = $container;
 		$this->universe = $universe;
@@ -130,8 +140,9 @@ final class SummaryStore
 
 	/**
 	 * @param list<string> $files
+	 * @param array<string, FileSummary> $seed
 	 */
-	public function build(array $files): void
+	public function build(array $files, array $seed = []): void
 	{
 		$this->building = true;
 		$this->summaries = [];
@@ -141,10 +152,17 @@ final class SummaryStore
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
 			$builder = $this->container->getByType(SummaryBuilder::class);
-			$builder->build($files, $this);
+			$cache = new WalkCache($this->walkDirectory);
+			$builder->build($files, $this, $cache, $this->salt(), $seed);
+			$cache->flush();
 		} finally {
 			$this->building = false;
 		}
+	}
+
+	public function remove(string $file): void
+	{
+		unset($this->summaries[$file]);
 	}
 
 	/**
@@ -225,16 +243,21 @@ final class SummaryStore
 		$files = $this->universe->getFiles();
 		$digest = $this->digest($files);
 		$contents = is_file($this->cacheFile) ? @file_get_contents($this->cacheFile) : false;
+		$seed = [];
 		if ($contents !== false) {
 			$data = @unserialize($contents, ['allowed_classes' => false]);
-			if (is_array($data) && ($data['digest'] ?? null) === $digest) {
+			$summaries = [];
+			if (is_array($data) && ($data['salt'] ?? null) === $this->salt()) {
 				/** @var array<string, Shape> $shapes */
 				$shapes = $data['summaries'];
-				$summaries = [];
 				foreach ($shapes as $file => $shape) {
 					$summaries[$file] = FileSummary::fromArray($shape);
 				}
 
+				$seed = $summaries;
+			}
+
+			if (is_array($data) && ($data['digest'] ?? null) === $digest && $seed !== []) {
 				$this->summaries = $summaries;
 				/** @var array<string, true> $noOpSites */
 				$noOpSites = $data['noOpSites'] ?? [];
@@ -254,7 +277,7 @@ final class SummaryStore
 			}
 		}
 
-		$this->build($files);
+		$this->build($files, $seed);
 		$this->persist($digest);
 	}
 
@@ -273,6 +296,7 @@ final class SummaryStore
 		$temporary = $this->cacheFile . '.' . getmypid();
 		if (@file_put_contents($temporary, serialize([
 			'digest' => $digest,
+			'salt' => $this->salt(),
 			'summaries' => $shapes,
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
@@ -294,6 +318,15 @@ final class SummaryStore
 			$hashes[$file] = (string) sha1_file($file);
 		}
 
+		return sha1(serialize([$hashes, $this->salt()]));
+	}
+
+	private function salt(): string
+	{
+		if ($this->salt !== null) {
+			return $this->salt;
+		}
+
 		$code = [];
 		$iterator = new RecursiveIteratorIterator(
 			new RecursiveDirectoryIterator(dirname(__DIR__), RecursiveDirectoryIterator::SKIP_DOTS),
@@ -306,7 +339,7 @@ final class SummaryStore
 
 		sort($code);
 
-		return sha1(serialize([$hashes, $code]));
+		return $this->salt = sha1(serialize([$this->configSalt->get(), $code]));
 	}
 
 }

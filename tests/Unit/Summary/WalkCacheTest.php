@@ -1,0 +1,91 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
+
+use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use PHPStan\Testing\PHPStanTestCase;
+use function file_put_contents;
+use function getmypid;
+use function glob;
+use function is_dir;
+use function mkdir;
+use function realpath;
+use function rmdir;
+use function unlink;
+
+final class WalkCacheTest extends PHPStanTestCase
+{
+
+	private string $directory;
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+		$directory = __DIR__ . '/../../../var/tests/walks-' . getmypid();
+		if (!is_dir($directory)) {
+			mkdir($directory, 0777, true);
+		}
+
+		$this->directory = (string) realpath($directory);
+
+		file_put_contents(
+			$this->directory . '/page.php',
+			"<?php\n\$title = 'Page';\ninclude __DIR__ . '/header.php';\ninclude __DIR__ . '/menu.php';\necho \$menu;\n",
+		);
+		file_put_contents(
+			$this->directory . '/other.php',
+			"<?php\n\$title = 'Other';\ninclude __DIR__ . '/menu.php';\n",
+		);
+		file_put_contents($this->directory . '/header.php', "<?php\n\$heading = \$title . '!';\n");
+		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title];\n");
+	}
+
+	protected function tearDown(): void
+	{
+		$files = glob($this->directory . '/*');
+		foreach ($files !== false ? $files : [] as $file) {
+			unlink($file);
+		}
+
+		rmdir($this->directory);
+	}
+
+	public function testAWarmBuildWalksNothingAndAnEditWalksWhatDependsOnIt(): void
+	{
+		$files = [
+			$this->directory . '/header.php',
+			$this->directory . '/menu.php',
+			$this->directory . '/other.php',
+			$this->directory . '/page.php',
+		];
+		$store = self::getContainer()->getByType(SummaryStore::class);
+		$builder = self::getContainer()->getByType(SummaryBuilder::class);
+
+		$store->build($files);
+		$cold = $store->all();
+		self::assertGreaterThan(0, $builder->getStatistics()['walks']);
+
+		$store->build($files, $cold);
+		self::assertSame(0, $builder->getStatistics()['walks']);
+		self::assertEquals($cold, $store->all());
+
+		file_put_contents($this->directory . '/header.php', "<?php\n\$heading = \$title . '?';\n");
+		$store->build($files, $cold);
+		self::assertSame(1, $builder->getStatistics()['walks'], 'only the edited file: its exit is unchanged');
+
+		file_put_contents($this->directory . '/header.php', "<?php\n\$heading = \$title . '?';\n\$title = 1;\n");
+		$store->build($files, $store->all());
+		self::assertSame(
+			4,
+			$builder->getStatistics()['walks'],
+			'the edited file, its includer before and after the file it includes next, and that file',
+		);
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+}
