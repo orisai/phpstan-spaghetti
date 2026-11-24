@@ -317,6 +317,43 @@ for a rebuild in which every walk is a cache hit (the floor of an edit); `header
 
 What the profile shows: the walks are PHPStan's own inference (`AssignHandler`, `ForeachHandler`,
 `ScopeOps::invalidateExpressionEntries`); this package's code is under 2 % of a cold build. A cold build therefore
-costs about as many single-process passes of PHPStan's inference over the include graph's files as the chains of
-includes need to settle (a part reading what the previous part wrote adds a sweep). The target of a cold build well
-under 10 s is not met; what would reach it is in [follow-ups.md](follow-ups.md).
+costs about as many passes of PHPStan's inference over the include graph's files as the chains of includes need to
+settle (a part reading what the previous part wrote adds a sweep).
+
+**Parallel walks** (measured 2026-11-24, PHPStan 2.3.7, the standalone build, a 32-core machine shared with another
+agent whose load could not be kept below 4: the 1-minute load is given, counts do not depend on it; `pcov` loaded on
+8.4, which alone costs ~12 %):
+
+| Tree | PHP | Workers | Cold build | Load | Main / worker peak |
+|---|---|---|---|---|---|
+| synthetic, 100 pages: 464 walks, 5 sweeps, ≤ 4 walks of a file | 8.4 | 1 | 55.0 s, 67.2 s | 11–17, 20–37 | 252 MB |
+| | 8.4 | 4 | 25.4 s, 32.5 s | 11–17, 37–40 | 244 / 244 MB |
+| | 8.4 | 8 | 11.6 s, 11.7 s, 12.5 s; 25.7–25.8 s | 9, 9, 15; 17–40 | 234 / 236 MB |
+| | 8.4 | 16 | 20.9 s, 21.0 s | 27–38 | 228 / 234 MB |
+| | 7.4 | 1 | 38.8 s | 9–14 | 265 MB |
+| | 7.4 | 8 | 8.1 s, 8.1 s, 8.4 s | 9–14 | 241 / 244 MB |
+| reference application: 263 walks (264 on 7.4), 4 sweeps (5), ≤ 3 walks of a file (4) | 8.4 | 1 | 128.4 s | 13 | 881 MB |
+| | 8.4 | 8 | 22.3 s, 31.1 s; 46.3 s, 54.3 s | 14–17; 18–33 | 300–317 / 502–562 MB |
+| | 8.4 | 16 | 32.0 s | 17–19 | 298 / 504 MB |
+| | 7.4 | 1 | 74.0 s | 6–14 | 935 MB |
+| | 7.4 | 8 | 16.5 s | 17–19 | 365 / 578 MB |
+
+Warm runs take 0.00–0.01 s with any number of workers; on the synthetic tree an edit of a part, the header or a page
+walks 1, 2 or 4 files in 3.3–3.9 s with 1 or 8 workers alike: the parse of the universe (next paragraph) is the
+floor of an edit.
+
+**The floor of a cold build.** On the reference application (8 workers, PHP 8.4, load 18–30): 6.4–7.4 s before the
+first sweep (the parse of the 178 files, the constant table, the graph and the read and demand sets, in the main
+process), then per sweep the levels one after another: the leaves (22 files, 2.1–2.8 s), the templates (11 files,
+1.2–4.6 s) and the pages (93 files, 11.5–15.6 s, walked in sweeps 1 and 2 only). The largest walk is the floor of a
+level: `content/form_edit.php` (4,068 lines) takes 6.0–6.9 s a walk under that load, `reservations.php` 5.6–6.0 s,
+`overview.php` 5.1–5.4 s, so the pages' level cannot drop below one such walk per sweep however many workers there
+are; 16 workers do not beat 8. The sweeps cannot drop by reordering: a page's walk needs the exits of the files it
+includes and gives them their entries, and a later include's entry depends on an earlier include's exit within the
+same page (`menu.php` after `header.php`), so the first walk of a page in a cold build only produces provisional
+entries whatever the order (a top-down first pass walks the page with no exits at all, which gives the later sites
+the same provisional entries a bottom-up pass gives); levels walked top-down then bottom-up walk the pages as often.
+What would remove the page's second walk is walking it in segments, the included files between them (a page stops
+at an include, its entry is final once every site of it stopped there), see [follow-ups.md](follow-ups.md). Within
+those bounds the target of a cold build under 20 s with 8 workers on PHP 8.4 is met only at low load (11.6 s on the
+synthetic tree at load 9; 22.3 s on the reference application at load 14–17, 16.5 s on PHP 7.4).

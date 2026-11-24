@@ -4,20 +4,24 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 What is not built, in the order it should be built. Each item names what exists to build on.
 
-1. **Cold build time.** Read-set forwarding, the worklist, the shared parse and the walk cache are built (see
-   [architecture.md](architecture.md#cost)); a cold build of the reference application still takes ~100 s, of the
-   synthetic 100-page tree ~55 s, because each walk is a full PHPStan inference pass and the chains of includes need
-   3–5 sweeps. In the order of their value:
-   - walk the files of one level of the include graph in parallel (forked processes, `pcntl` where available, up to
-     `parallel.maximumNumberOfProcesses`): within a sweep, files at the same distance from the leaves neither include
-     each other nor consume each other's results, so the result equals the sequential one; the pages, the most
-     expensive files, are one level;
-   - resume a walk after its last unchanged top-level include instead of walking the whole file again, from the scope
-     the node callback saw there (`processNodes()` accepts it), so a later sweep costs only the changed suffix;
-   - cache what the parse gives per file (constants, include sites, read and written names) under the file's hash,
-     so a rebuild after an edit does not parse the whole universe (3.4 s on the reference application);
-   - keep more than one walk per file in `walks/` (the last one is kept; switching between two configurations, a
-     profiler extension for instance, rebuilds everything), and prune the entries of deleted files.
+1. **Cold build time.** Read-set forwarding, the worklist, the shared parse, the walk cache and parallel walks per
+   level are built (see [architecture.md](architecture.md#cost)); a cold build of the reference application takes
+   16.5 s (PHP 7.4) to 22–31 s (PHP 8.4) with 8 workers, bounded by the largest page walked in two sweeps and by the
+   parse in the main process. In the order of their value:
+   - walk a page in segments: stop every walk of a level at its next top-level include, give the included files the
+     sites gathered so far, walk them, and resume the pages from the scope at the stop (`processNodes()` accepts it),
+     so each page is walked once in a cold build. The scopes cannot leave a forked process, so this needs persistent
+     workers that own their files across levels and sweeps (the main process sends them the changed summaries, which
+     are plain arrays) instead of a fork per level; the same would resume a later sweep after the last unchanged
+     top-level include;
+   - cache what the parse gives per file (constants, include sites with their path expressions, read and written
+     names) under the file's hash, so a rebuild after an edit does not parse the whole universe (3.3–3.9 s on the
+     synthetic tree, the floor of an edit; 6–7 s of every cold build of the reference application), and parse the
+     files a level walks in the workers instead of all in the main process;
+   - the sibling's `PhpstanConfigSalt` keeps every loaded PHP extension except xdebug, blackfire, phpstan_turbo, pcov
+     and tally_hooks, so loading `spx` rebuilds everything (now only the first time, the summaries of four salts are
+     kept), and it honours only top-level `parametersNotInvalidatingCache` entries, so `orisai.spaghetti.workers`
+     cannot be declared as not invalidating; both are the sibling's to change.
 2. **Include resolution, remaining.** An edge found only through the scope (a variable holding a few literal strings)
    is followed by the walk and the rules but does not order the files: add such edges to the graph after the first
    round and re-sort. Constants defined in bootstrap files or outside the analysed paths; class constants; partially
