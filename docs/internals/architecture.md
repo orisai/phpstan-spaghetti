@@ -408,3 +408,31 @@ What would remove the page's second walk is walking it in segments, the included
 at an include, its entry is final once every site of it stopped there), see [follow-ups.md](follow-ups.md). Within
 those bounds the target of a cold build under 20 s with 8 workers on PHP 8.4 is met only at low load (11.6 s on the
 synthetic tree at load 9; 22.3 s on the reference application at load 14–17, 16.5 s on PHP 7.4).
+
+**Per-file facts** (measured 2026-11-24, PHPStan 2.3.7, the standalone build with 8 workers, the build before the
+facts cache (`61a4f55`) and after it run interleaved, old then new, on a 32-core machine shared with another agent whose
+load never dropped below 7: the 1-minute load is given, counts do not depend on it). "Floor" is a rebuild after the
+summaries were deleted with the walk cache (and the facts) kept: every walk is a cache hit, the lower bound of an edit;
+the reference application is read-only, so its edits are not measured.
+
+| Tree | PHP | Run | Before: time, main peak, main parses | After: time, main peak, main parses (facts extracted) | Walks | Load |
+|---|---|---|---|---|---|---|
+| synthetic, 100 pages, 144 files | 8.4 | cold | 12.2 s, 12.0 s; 236 MB; 144 | 10.5 s, 10.4 s; 184–186 MB; 58–60 (144) | 464, 5 sweeps | 11–16 |
+| | 8.4 | warm | 0.01 s | 0.01 s; 0 (0) | 0 | 11 |
+| | 8.4 | edit a part / the header / a page | 3.47 / 3.42 / 3.76 s; 144 | 1.05 / 1.01 / 1.52 s; 1 / 2 / 3 (1 / 2 / 2) | 1 / 1 / 3 | 9–11 |
+| | 8.4 | floor | 3.46 s; 144 | 1.09 s; 1 (1) | 0 (464 hits) | 9 |
+| | 7.4 | cold | 8.4 s, 8.3 s; 247–249 MB; 144 | 7.4 s, 7.5 s; 191 MB; 54–59 (144) | 464, 5 sweeps | 9–11 |
+| | 7.4 | edit a part / the header / a page | 2.22 / 2.19 / 2.44 s | 0.68 / 0.70 / 1.05 s; 1 / 2 / 3 | 1 / 1 / 3 | 9–11 |
+| | 7.4 | floor | 2.19 s | 0.73 s | 0 | 9 |
+| reference application, 178 files, 126 summaries | 8.4 | cold | 23.9 s, 30.5 s; 307–363 MB; 178 | 21.1 s, 21.3 s; 211–245 MB; 40–46 (178) | 257, 5 sweeps | 8–13 |
+| | 8.4 | warm | 0.01 s | 0.02 s | 0 | 12 |
+| | 8.4 | floor | 3.76 s, 3.65 s; 178 | 0.48 s, 0.48 s; 0 (0) | 0 (257 hits) | 11–12 |
+| | 7.4 | cold | 16.6 s, 15.5 s; 355–367 MB | 16.1 s, 14.9 s; 261–289 MB; 44–50 (178) | 260, 5 sweeps | 8–9 |
+| | 7.4 | floor | 3.14 s, 3.51 s | 0.50 s, 0.49 s | 0 (260 hits) | 8–9 |
+
+The summaries are byte-identical before and after on the synthetic tree; on the reference application they are
+identical and the constant table drops two constants no include path names. The same build gives different summaries
+of the reference application on PHP 7.4 and 8.4 (260 and 257 walks, other entries of `template/project_logo.php` and
+some overview parts, the same `phpVersion: 70400`), which is why the salt keeps the runtime's minor version. What is
+left of an edit is the hashing of the universe, the salt and the container; a cold build still extracts every file's
+facts, now in the workers, then walks as before.
