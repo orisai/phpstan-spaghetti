@@ -47,6 +47,17 @@ use function sort;
 
 /**
  * @phpstan-type TypedVariables array<string, array{Type, bool}>
+ * @phpstan-type Statistics array{
+ *     sweeps: int,
+ *     walks: int,
+ *     maxWalksOfAFile: int,
+ *     cacheHits: int,
+ *     parses: int,
+ *     factMisses: int,
+ *     graphRounds: int,
+ *     forks: int,
+ *     workerPeak: int,
+ * }
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Site from FileSummary
@@ -82,7 +93,7 @@ final class SummaryBuilder
 
 	private WalkRunner $runner;
 
-	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int, factMisses: int, graphRounds: int, forks: int, workerPeak: int} */
+	/** @var Statistics */
 	private array $statistics = [
 		'sweeps' => 0,
 		'walks' => 0,
@@ -121,7 +132,7 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int, factMisses: int, graphRounds: int, forks: int, workerPeak: int}
+	 * @return Statistics
 	 */
 	public function getStatistics(): array
 	{
