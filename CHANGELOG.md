@@ -30,3 +30,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Fixes of other rules (`--fix`) work in scripts with includes; dead code after an include of a file that ends the
   script is reported
 - The types are computed in parallel forked processes (`workers`)
+- What the parse of a file gives the type build is cached per file, so a run after an edit parses only the edited file
+  and the files walked; the cached types depend only on what changes them (a PHP extension loaded for profiling or the
+  number of workers rebuilds nothing)

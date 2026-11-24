@@ -70,7 +70,9 @@ includes:
   expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
   script (`exit()`, a never-returning call) ends the including code too.
 - The types are computed before the analysis, in PHPStan's main process, and cached under `tmpDir` with the
-  configuration: a run with no change builds nothing, and an edit recomputes only what it affects. Should the types
+  configuration: a run with no change builds nothing, and an edit parses the edited file and recomputes only what it
+  affects. Loading a PHP extension (a profiler) changes the cached types only when a script uses one of its functions,
+  classes or constants. Should the types
   flowing through some files not settle, those files are reported (`orisai.spaghetti.summaryNotSettled`).
 - A cycle of plain includes is reported (`orisai.spaghetti.includeCycle`) and its files are not followed; an
   `include_once`/`require_once` of a file already included on the way there is a no-op whose value is `true`.

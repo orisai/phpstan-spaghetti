@@ -7,9 +7,10 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 
 ## Overview
 
-1. **Include graph** (`Includes\IncludeGraphBuilder`, `IncludeGraph`). Every file of the universe (`%paths%` and
-   `%analysedPaths%` through PHPStan's analyse file finder, `Summary\FileUniverse`) is parsed without PHPStan's
-   visitors, and each `include`/`require` site is resolved by `Includes\IncludePathResolver`: literal strings,
+1. **Include graph** (`Includes\IncludeGraphBuilder`, `IncludeGraph`). For every file of the universe (`%paths%` and
+   `%analysedPaths%` through PHPStan's analyse file finder, `Summary\FileUniverse`) the per-file facts
+   (`Includes\SourceFacts`, below) give its include sites with their path expressions, and each site is resolved by
+   `Includes\IncludePathResolver`: literal strings,
    `__DIR__`, `__FILE__`, `dirname()`, constants of the `ConstantTable` (every `define()` and `const` outside functions
    and classes in the universe, folded in the defining file, a few rounds for constants built from constants), then the
    scope's constant strings; a relative path in PHP's order (`./`, `../` from the working directory; any other one
@@ -22,8 +23,9 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    the analysis, under the `graph` value dependency.
 2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). Each file with an include site or included
    somewhere is walked by PHPStan's own `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension
-   active*, so the file starts with the entry its includers gave it. Every file of the universe is parsed once per
-   build with the rich parser (`Includes\SourceFiles`), for the constant table, the graph and the walks. The walk
+   active*, so the file starts with the entry its includers gave it. A file is parsed with the rich parser
+   (`Includes\SourceFiles`) at most once per process of a build: for its facts when its content changed, and for a walk
+   in the process that walks it (below). The walk
    records the scope at every include site, at every top-level `return` and at the end of the file. A file's summary
    (`FileSummary`) is
    - its entry: the variables of all its include sites, the union of their types, certain only when every site has
@@ -82,11 +84,31 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `pcntl_waitpid` and `posix_kill` (Windows, `disable_functions`), walks in the main process. A forked process holds
    what the main process holds plus its walks (memory is shared until written).
 
+   **Per-file facts** (`Includes\SourceFacts`). What the rich parse of a file gives the build besides the walk: the
+   constants it defines and the include sites with their path expressions (as plain arrays, `Includes\PathExpressions`,
+   folded again each build, since a target depends on the constant table of the whole universe and on which files
+   exist), whether it has an executable statement, the names it may read (`ReadVariablesVisitor`) and the names of
+   functions, classes and constants it mentions (for the salt). They are kept in
+   `%tmpDir%/orisai-spaghetti/facts-<parse salt>.ser` under each file's content hash; the parse salt is the PHPStan
+   version, the PHP version analysed for, this package's code and the classes of the rich parser's node visitors. A
+   build extracts the facts of the changed files only, several at once in forked processes like the walks (largest
+   first), so a warm build parses nothing and an edit parses the edited file and the files it walks, each in the process
+   walking it. `Integration\FactsCacheTest` compares the persisted summaries built from parsed and from cached facts
+   (and after an edit with a cold build) on all fixtures and a generated tree; the digests of the 100-page synthetic
+   tree and the reference application are those of the build before the cache.
+
    **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries under a digest of the universe's
-   contents and a salt: the sibling's `PhpstanConfigSalt` (PHPStan and PHP versions, analysed PHP version, loaded PHP
-   extensions except a few debuggers, parameters, installed packages, bootstrap, stub and scanned files, type
-   extension files) through `Seam\ConfigSalt`, and this package's source. The files of the four most recent salts are
-   kept, so switching back to a configuration (another PHP binary, a profiler extension loaded) is a warm run. A run
+   contents and a salt (`Summary\SummarySalt`) of what the summaries depend on besides those contents: the parse salt;
+   the PHP runtime's major and minor version; the universe's roots; the parameters except those naming one run (paths of
+   the analysed files on the command line, `tmpDir`, the working directory, the debug mode, …) and those
+   `parametersNotInvalidatingCache` lists, at any depth (`orisai.spaghetti.workers`); the contents of the bootstrap,
+   stub and scanned files; the configuration files of the extensions (the project's own give the parameters) and the
+   class files of the services under PHPStan's type-extension, statement- and expression-handler tags; the installed
+   packages; and the internal functions, classes and constants the running PHP defines among the names the scripts
+   mention. Loaded PHP extensions count only that way: PHPStan reflects a symbol its stubs do not know from the running
+   PHP (`spx_profiler_stop()` is `*ERROR*` without the spx extension and `mixed` with it), so loading a profiler
+   changes nothing unless a script calls it (`Integration\SummarySaltTest`). The files of the four most recent salts
+   are kept, so switching back to a configuration (another PHP binary) is a warm run. A run
    with the same digest builds nothing. Otherwise the build starts from the previous summaries and sites (when the
    salt matches) and looks every walk up in `walks/` (`Summary\WalkCache`: up to eight walks per file, the latest
    first, the provisional walks of earlier sweeps included; an `index` maps the entries to their files, and the
@@ -281,8 +303,7 @@ from the same summaries.
 
 ## The seam to orisai/phpstan-nette
 
-Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds `ConfigSalt`
-(the sibling's `PhpstanConfigSalt`) and `AnalysisRuntime`, which the summary build calls first: in the main process the
+Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds `AnalysisRuntime`, which the summary build calls first: in the main process the
 build runs from the result-cache
 hook, before PHPStan loads its runtime stubs for PHP < 8 (`ReflectionAttribute` & co., which BetterReflection's
 adapters extend) and before it runs `bootstrapFiles`. `AnalysisRuntime` loads both through phpstan-nette's
@@ -297,7 +318,7 @@ The summaries themselves come from PHPStan's own walk, not from the sibling's tr
 | `Tracing\Compose\Composer` (`invokeScript()`), `TraceHooks`, `Values`, `PathState`, `ConvergingState`, `Flow`, `Frame` | context-sensitive summaries (an exit per site instead of the union), includes reached through a called function (the caller's variables, `global`, `_once` flags changed by the call), `chdir()`/`set_include_path()` followed along the path. `_once` inside a file and along include chains does not need it: PHPStan's own scope carries the flags. | no |
 | `Tracing\Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | no |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | no (generic, under the sibling's `Support`) |
-| `Support\PhpstanConfigSalt` (used, `Seam\ConfigSalt`), `FileHashes`, `SourceTreeDigest` | salting the summaries and the walk cache with the configuration | no (generic, under the sibling's `Support`) |
+| `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | not used: `Summary\SummarySalt` salts the summaries with what they depend on (see [Cache](#overview) and the recommendation in [follow-ups.md](follow-ups.md)) | no (generic, under the sibling's `Support`) |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | **yes**: lives in `Latte\Bridge`, uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | **yes**: Latte discovery types |
 
