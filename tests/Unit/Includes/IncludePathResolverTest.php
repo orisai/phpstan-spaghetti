@@ -2,10 +2,12 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 
+use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\InterpolatedStringPart;
@@ -72,21 +74,53 @@ final class IncludePathResolverTest extends TestCase
 	 */
 	public function testResolve(Expr $path, ?array $expected): void
 	{
-		$resolver = new IncludePathResolver(null);
+		$resolver = new IncludePathResolver(null, null, new ConstantTable(null));
 
 		self::assertSame($expected, $resolver->resolve($path, self::Includer));
 	}
 
+	public function testTheIncludePathComesBeforeTheIncludingFilesDirectory(): void
+	{
+		$resolver = new IncludePathResolver(null, [self::Fixtures], new ConstantTable(null));
+
+		self::assertSame([self::Fixtures . '/inner.php'], $resolver->resolve(new String_('inner.php'), self::Includer));
+		self::assertSame(
+			[self::Fixtures . '/sub/inner.php'],
+			$resolver->resolve(new String_('./inner.php'), self::Includer),
+		);
+	}
+
+	public function testConstantsResolveFromTheirDefinitions(): void
+	{
+		$constants = new ConstantTable(null);
+		$constants->replace(['ROOT' => [self::Fixtures], 'UNKNOWN' => null]);
+		$resolver = new IncludePathResolver(null, null, $constants);
+
+		self::assertSame(
+			[self::Fixtures . '/target.php'],
+			$resolver->resolve(
+				new Concat(new ConstFetch(new Name('ROOT')), new String_('/target.php')),
+				self::Includer,
+			),
+		);
+		self::assertNull(
+			$resolver->resolve(
+				new Concat(new ConstFetch(new Name('UNKNOWN')), new String_('/target.php')),
+				self::Includer,
+			),
+		);
+	}
+
 	public function testTheWorkingDirectoryResolvesDotRelativePaths(): void
 	{
-		$resolver = new IncludePathResolver(self::Fixtures);
+		$resolver = new IncludePathResolver(self::Fixtures, null, new ConstantTable(null));
 
 		self::assertSame(
 			[self::Fixtures . '/target.php'],
 			$resolver->resolve(new String_('./target.php'), self::Includer),
 		);
 		self::assertSame(
-			[self::Fixtures . '/sub/inner.php'],
+			[self::Fixtures . '/inner.php'],
 			$resolver->resolve(new String_('inner.php'), self::Includer),
 		);
 	}

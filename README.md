@@ -52,8 +52,10 @@ includes:
 
 ## What it does
 
-- Include paths built from literal strings, `__DIR__`, `__FILE__`, `dirname()` and constants, and variables holding a
-  few literal strings, are followed; any other path is reported (`orisai.spaghetti.includeNotDiscoverable`).
+- Include paths built from literal strings, `__DIR__`, `__FILE__`, `dirname()`, constants of a `define()` or `const`
+  in the analysed files, and variables holding a few literal strings, are followed; any other path is reported
+  (`orisai.spaghetti.includeNotDiscoverable`). A relative path is resolved as PHP does: `./` and `../` from the working
+  directory, any other one from the include path, then the including file's directory, then the working directory.
 - An `include_once`/`require_once` of a file included on every path before is a no-op (`true`); of a file included
   on some paths it maybe runs (its value is `1|true`, what it assigns is possibly assigned); a file with a single
   include site is assumed to run there.
@@ -81,8 +83,10 @@ The analysis is only as good as these assumptions hold for your code:
 - **An included file is never accessed directly.** A file with at least one include site is analysed only with the
   variables of its include sites; a file nobody includes is an entry point, starting with no variables.
 - **A file with a single include site runs there**, also through `include_once` or `require_once`.
-- Relative paths starting with `./` or `../` are resolved from the including file's directory unless
-  `orisai.spaghetti.workingDirectory` names the directory the scripts run in.
+- **The working directory and the include path are fixed.** The working directory is the including file's directory
+  (a script requested directly runs in its own directory) unless `orisai.spaghetti.workingDirectory` names it; the
+  include path is `.` unless `orisai.spaghetti.includePath` lists it. `chdir()` and `set_include_path()` in the code are
+  not followed.
 
 ## Known limitations
 

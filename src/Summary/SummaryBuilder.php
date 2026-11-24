@@ -2,6 +2,8 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Includes\ConstantTable;
+use OriPhpstan\Spaghetti\Includes\ConstantTableBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
@@ -55,15 +57,23 @@ final class SummaryBuilder
 	/** @var list<string> */
 	private array $onceTargets = [];
 
+	private ConstantTableBuilder $constantTableBuilder;
+
+	private ConstantTable $constants;
+
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
 		Parser $parser,
 		NodeScopeResolver $nodeScopeResolver,
 		ScopeFactory $scopeFactory,
-		TypeDescriptions $descriptions
+		TypeDescriptions $descriptions,
+		ConstantTableBuilder $constantTableBuilder,
+		ConstantTable $constants
 	)
 	{
+		$this->constantTableBuilder = $constantTableBuilder;
+		$this->constants = $constants;
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
 		$this->parser = $parser;
@@ -77,6 +87,7 @@ final class SummaryBuilder
 	 */
 	public function build(array $files, SummaryStore $store): void
 	{
+		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		$graph = $this->graphBuilder->build($files);
 		$store->putGraph($graph->getNoOpSites(), $graph->getCycleSites(), $graph->getOnceTargets());
 		$this->onceTargets = $graph->getOnceTargets();
