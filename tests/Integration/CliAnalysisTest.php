@@ -69,7 +69,7 @@ final class CliAnalysisTest extends TestCase
 		$expected = [
 			'header.php' => ['3: Dumped type: 5|\'x\''],
 			'menu.php' => ['3: Dumped type: \'Title\''],
-			'page.php' => ['9: Dumped type: \'Title\'', '10: Dumped type: array{\'home\'}'],
+			'page.php' => ['10: Dumped type: \'Title\'', '11: Dumped type: array{\'home\'}', '12: Dumped type: mixed'],
 		];
 
 		self::assertSame($expected, $this->analyse([]), 'cold, in a worker');

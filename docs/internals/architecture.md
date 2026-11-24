@@ -28,8 +28,10 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    - its entry: the variables of all its include sites, the union of their types, certain only when every site has
      them;
    - its exit: the variables it writes (assigned or unset syntactically at the top level, or whose type or certainty
-     differs between entry and end), with their type at the end, `null` for one it unsets; `null` when no path
-     reaches the end or a `return`;
+     differs between what the file sees after its header and entry markers and its end), with their type at the end
+     and whether they are certain there, `null` for one it unsets, a "may be unset" flag for one defined on entry and
+     possibly undefined at the end (or unset syntactically); written superglobals with their type at the end; `null`
+     when no path reaches the end or a `return`;
    - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns;
    - its sites, for the header rule.
 
@@ -48,6 +50,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    include __DIR__ . '/header.php';
    \OriPhpstan\Spaghetti\Typing\Seed::leave();                                   // after every include statement
    if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { \OriPhpstan\Spaghetti\Typing\Seed::leaveMaybe(); }
+   \OriPhpstan\Spaghetti\Typing\Seed::leaveFlags();
    \OriPhpstan\Spaghetti\Typing\Seed::end();                                     // after the last statement
    ```
 
@@ -56,7 +59,12 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    extension, asked in the null context after the statement) answers `enter()` with the certain entry variables of
    `$scope->getFile()` and `enterMaybe()` with the possibly undefined ones, as overwriting sure types; merging the
    `if` with its empty else makes them possibly undefined. `leave()`/`leaveMaybe()` do the same with the exit of the
-   include before them (the node carries it in an attribute). `IncludeTypeExtension` (an expression type resolver)
+   include before them (the node carries it in an attribute), and `leaveFlags()` sets the `_once` flags afterwards, so
+   both see the flags from before the include. An unset variable is removed: the specified types give it `never` and
+   then a sure-not type of `new IssetExpr($variable)`, which `MutatingScope::applySpecifiedTypes()` answers with
+   `unsetExpression()` (how PHPStan's own conditional `isset()` holders remove a variable). Should that stop working,
+   the variable stays `never` and a read is an error (pinned by `UnsetTypeInferenceTest` and `CliAnalysisTest`,
+   which fail with `*NEVER*`). A possibly unset one is assigned in `leave()` and removed in `leaveMaybe()`. `IncludeTypeExtension` (an expression type resolver)
    types the include expression with the include type; `never` ends the statement, because PHPStan ends a statement
    whose expression is an explicit `never`; an include of a file that does not exist is `false`, or `never` for
    `require`. An include assigned to a variable (`$x = include …;`) gets the leave markers too, and the assigned
@@ -87,17 +95,22 @@ Verified on PHPStan 2.3.6 and 2.3.7 (the newest installed), with the turbo exten
 | Mechanism | Result | Evidence |
 |---|---|---|
 | File-level `@var` (PHPStan's own) | Works for one and several variables, separate doc blocks, generics and shapes, before or after `declare`, after inline HTML, before `use`, inside a namespace, on the first statement. A declared variable is certainly defined; an undeclared one is `mixed` and "might not be defined" (`variable.undefined`). Inside a function a `@var` does not define the variable (`*ERROR*`, `variable.undefined`, `varTag.variableNotFound`). A header overrides an earlier type of the variable. | `Spike\NativeHeaderTypeTest`, `NativeHeaderRulesTest`, `NativeHeaderVarTagRuleTest` |
-| Marker statements + type-specifying extension (**chosen**) | Entry variables certain and possibly undefined, exit assignments, include value, `never` ends the including path, includes in functions use the local scope, chains of any depth; cold, warm, worker and main-process runs agree; editing an includer re-analyses exactly the included files. `unset()` cannot be expressed: the variable is widened to `mixed` instead. | `Typing\ChainTypeInferenceTest`, `Integration\CliAnalysisTest` |
-| Marker statement + own `StmtHandler` (internal `phpstan.stmtHandler`) | Works too, and can `unset()` (`MutatingScope::invalidateExpression()`), but through internal API (`StmtHandler`, `MutatingScope::assignVariable()`, `InternalStatementResult`) and a custom `Stmt` class every rule and printer must tolerate. The result after `unset()` is the same `mixed` and maybe, see below. | `Spike\StmtHandler\StmtHandlerSeedingTest` |
+| Marker statements + type-specifying extension (**chosen**) | Entry variables certain and possibly undefined, exit assignments, include value, `never` ends the including path, includes in functions use the local scope, chains of any depth; cold, warm, worker and main-process runs agree; editing an includer re-analyses exactly the included files. `unset()` through a sure-not `IssetExpr`, with `never` as the fallback. | `Typing\ChainTypeInferenceTest`, `UnsetTypeInferenceTest`, `Integration\CliAnalysisTest` |
+| Marker statement + own `StmtHandler` (internal `phpstan.stmtHandler`) | Works too, and can `unset()` (`MutatingScope::invalidateExpression()`), but through internal API (`StmtHandler`, `MutatingScope::assignVariable()`, `InternalStatementResult`) and a custom `Stmt` class every rule and printer must tolerate. The result after `unset()` is the same as through `IssetExpr` (removed: maybe and `mixed` at the top level and after an include), which needs no internal API, so the handler is not used. | `Spike\StmtHandler\StmtHandlerSeedingTest` |
 | Expression type resolver for `Variable` + ignore extension | Rejected. A read gets the type, but narrowing does not: since 2.3.6 `isset()`, `??` and comparisons narrow from the scope state, which skips the resolvers (`$user !== null` gives `mixed~null`), and the variable stays possibly undefined. | `Spike\VariableResolver\VariableResolverSeedingTest` |
 | Custom parser prepending a generated header | Works by construction (it is the first row), but needs file-specific content at parse time: replacing `defaultAnalysisParser` (internal service), defeating the source-keyed AST cache, and a parse that cannot declare dependencies (the sibling's "Parsers get no DependencyTracker"). Not prototyped; the chosen design makes it unnecessary. | — |
 | Own `ExprHandler` for `Include_` (internal `phpstan.exprHandler`) | Not usable: handlers are matched by node class in registration order, and PHPStan's `IncludeHandler` is asked first; a handler registered in the configuration was never called. | one-off prototype on 2.3.7, not kept |
 
 PHPStan behaviour the design has to live with:
 
-- **A possibly undefined variable at the top level of a script is `mixed`** (`MutatingScope::getVariableType()`: any
-  variable can exist there). Forwarded maybe-variables are therefore `mixed`, whatever the sites' types. Only a type
-  resolver could restore the type, and it would lose it again on every narrowing (row 4).
+- **A possibly undefined variable at the top level of a script is `mixed`** (`MutatingScope::getVariableType()`
+  returns `mixed` for a maybe holder when `canAnyVariableExist()`, i.e. the scope has no function or followed an
+  `extract()`/include). Forwarded maybe-variables are therefore `mixed`, whatever the sites' types, and narrowing reads
+  the same answer: plain PHPStan gives `if (rand()) { $a = 1; } if (isset($a)) { … }` the type `mixed~null` at the
+  top level and `1` in a function. The flag is derived from the scope's function, not stored per variable, so neither
+  specified types nor an own `StmtHandler` can change it; a type resolver loses the type on every narrowing (row 4);
+  making the variable certain would silence "might not be defined" and make `isset()` always true. Accepted as a
+  limitation (ruling of 2026-11-24).
 - **After any include, any variable may exist** (`IncludeHandler` calls `afterExtractCall()`), inside functions too:
   an unknown name is maybe, and a possibly undefined variable is `mixed` from there on. Undoing it needs private scope
   state.
@@ -117,12 +130,17 @@ Forwarding works, so no header is required:
 
 - An included file is analysed with the variables of its include sites. Nothing to write.
 - A header is optional. `SeedVisitor` moves its doc comments from the first statement to a `Seed::header()`
-  statement of their own before the `enter` markers (not from a first statement a `@var` may describe by itself: an
-  assignment, `foreach`, `static`, `global`), so PHPStan applies the declared types first. `enter()` then overwrites a
-  declared variable with the sites' type when the declared type accepts it, and leaves the declared type otherwise or
-  when no site has the variable (ruling of 2026-11-24). A header variable possibly undefined at a site becomes certain
-  with the sites' type. Errors on the header statement are kept (it is not a synthetic node). `HeaderTypeRule` (`orisai.spaghetti.headerTypeTooNarrow`) reports a declared
-  type which does not accept a site's type, naming the including file (the tip names the line).
+  statement of their own before the `enter` markers (not from a first statement a `@var` may describe by itself:
+  `foreach`, `static`, `global`, an assignment whose doc names an assigned variable or has a `@var` without a name),
+  so PHPStan applies the declared types first. With `headerPrecedence: header` (default), `enter()` leaves a declared
+  variable alone; with `site`, it overwrites it with the sites' type when the declared type accepts it. Errors on the
+  header statement are kept (it is not a synthetic node), except `varTag.nativeType` there and on a first statement
+  keeping the header, which `SyntheticNodeIgnoreExtension` drops (`orisai.spaghetti.header` attribute):
+  `HeaderTypeRule` owns those conflicts. It reports a declared type which does not accept a site's type
+  (`headerTypeTooNarrow`), a declared variable a site does not define (`headerVariableUndefined`) or may not define
+  (`headerVariablePossiblyUndefined`, without the type check when the site's type is the top level's `mixed`), naming
+  the including file (the tip names the line). The header does not leak: the exit compares against what the file sees
+  after the header, so a declared variable the file does not write keeps the including site's own type.
 - A variable missing at some site is possibly undefined: PHPStan reports reading it ("might not be defined") and
   types it `mixed`.
 - An include whose path cannot be resolved is reported (`orisai.spaghetti.includeNotDiscoverable`); its target gets
@@ -136,7 +154,8 @@ from the same summaries.
 
 ## PHPStan API used
 
-- `@api`: `StaticMethodTypeSpecifyingExtension`, `SpecifiedTypes`, `ExpressionTypeResolverExtension`,
+- `@api`: `StaticMethodTypeSpecifyingExtension`, `SpecifiedTypes`, `IssetExpr` (its removal behaviour as a sure-not
+  type is PHPStan's own mechanism for conditional `isset()`, not documented; pinned by the unset tests), `ExpressionTypeResolverExtension`,
   `IgnoreErrorExtension`, `ResultCacheValueExtension`, `DependencyTracker`, `ScopeFactory`, `ScopeContext::create()`,
   `NodeScopeResolver::processNodes()`, `TypeStringResolver`, `FileTypeMapper`, `Container`.
 - Not covered by the backward compatibility promise (accepted as in the sibling's ruling of 2026-11-18): the tag

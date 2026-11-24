@@ -7,7 +7,7 @@ use function sha1;
 
 /**
  * @phpstan-type Variables array<string, array{string, bool}>
- * @phpstan-type Exit array<string, array{string, bool}|null>
+ * @phpstan-type Exit array<string, array{string, bool, bool}|null>
  * @phpstan-type Site array{string, int, Variables}
  * @phpstan-type Shape array{entry: Variables, exit: Exit|null, includeType: string, sites: list<Site>}
  */

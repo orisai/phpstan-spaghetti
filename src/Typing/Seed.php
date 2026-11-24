@@ -18,6 +18,8 @@ final class Seed
 
 	public const LeaveMaybe = 'leaveMaybe';
 
+	public const LeaveFlags = 'leaveFlags';
+
 	public const End = 'end';
 
 	public const Header = 'header';
@@ -54,6 +56,14 @@ final class Seed
 	 * @phpstan-impure
 	 */
 	public static function leaveMaybe(): void
+	{
+		// Only analysed, never executed.
+	}
+
+	/**
+	 * @phpstan-impure
+	 */
+	public static function leaveFlags(): void
 	{
 		// Only analysed, never executed.
 	}

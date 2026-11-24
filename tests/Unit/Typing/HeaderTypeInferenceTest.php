@@ -9,9 +9,9 @@ use function array_map;
 final class HeaderTypeInferenceTest extends TypeInferenceTestCase
 {
 
-	private const Files = ['page', 'other_page', 'header', 'header_on_echo', 'header_on_assignment'];
+	private const Files = ['page', 'other_page', 'header', 'header_on_echo', 'header_on_assignment', 'header_on_other_assignment'];
 
-	private const Asserting = ['header', 'header_on_echo', 'header_on_assignment'];
+	private const Asserting = ['other_page', 'header', 'header_on_echo', 'header_on_assignment', 'header_on_other_assignment'];
 
 	/**
 	 * @return iterable<mixed>

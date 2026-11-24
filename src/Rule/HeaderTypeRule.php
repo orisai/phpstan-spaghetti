@@ -16,6 +16,7 @@ use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\FileTypeMapper;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\VerbosityLevel;
 use function is_string;
 use function sprintf;
@@ -72,22 +73,32 @@ final class HeaderTypeRule implements Rule
 			return [];
 		}
 
-		[$doc, $line] = $header;
+		[$doc, $line, $assigned] = $header;
 		$varTags = $this->fileTypeMapper->getResolvedPhpDoc($file, null, null, null, $doc)->getVarTags();
 		$errors = [];
 		foreach ($varTags as $name => $varTag) {
-			if (!is_string($name)) {
+			if (!is_string($name) || isset($assigned[$name])) {
 				continue;
 			}
 
 			$declared = $varTag->getType();
 			foreach ($summary->sites as [$siteFile, $siteLine, $variables]) {
 				if (!isset($variables[$name])) {
+					$errors[] = $this->undefinedError($name, false, $siteFile, $siteLine, $line);
+
 					continue;
 				}
 
 				$siteType = $this->descriptions->resolve($variables[$name][0]);
-				if ($declared->isSuperTypeOf($siteType)->yes()) {
+				if (!$variables[$name][1]) {
+					$errors[] = $this->undefinedError($name, true, $siteFile, $siteLine, $line);
+				}
+
+				if (
+					$declared->isSuperTypeOf($siteType)->yes()
+					// A possibly undefined variable at the top level is mixed, whatever it holds where it is defined.
+					|| (!$variables[$name][1] && $siteType->isSuperTypeOf(new MixedType())->yes())
+				) {
 					continue;
 				}
 
@@ -107,7 +118,7 @@ final class HeaderTypeRule implements Rule
 
 	/**
 	 * @param array<Node> $nodes
-	 * @return array{string, int}|null
+	 * @return array{string, int, array<string, true>}|null
 	 */
 	private function header(array $nodes): ?array
 	{
@@ -128,7 +139,9 @@ final class HeaderTypeRule implements Rule
 			}
 
 			if ($doc !== null) {
-				return [$doc->getText(), $doc->getStartLine()];
+				return [$doc->getText(), $doc->getStartLine(), $node instanceof Stmt ? SeedVisitor::assignedNames(
+					$node,
+				) ?? [] : []];
 			}
 
 			if (!$node instanceof Stmt\Declare_ && !$node instanceof Stmt\InlineHTML) {
@@ -162,6 +175,28 @@ final class HeaderTypeRule implements Rule
 				$siteLine,
 				$site,
 			))
+			->build();
+	}
+
+	private function undefinedError(
+		string $name,
+		bool $possibly,
+		string $siteFile,
+		int $siteLine,
+		int $line
+	): IdentifierRuleError
+	{
+		return RuleErrorBuilder::message(sprintf(
+			'Variable $%s is declared by the file header, but it %s where %s includes the file.',
+			$name,
+			$possibly ? 'might not be defined' : 'is not defined',
+			$this->relative($siteFile),
+		))
+			->identifier(
+				$possibly ? 'orisai.spaghetti.headerVariablePossiblyUndefined' : 'orisai.spaghetti.headerVariableUndefined',
+			)
+			->line($line)
+			->tip(sprintf('The include is on line %d.', $siteLine))
 			->build();
 	}
 

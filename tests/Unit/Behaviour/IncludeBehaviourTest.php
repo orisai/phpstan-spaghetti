@@ -85,6 +85,33 @@ final class IncludeBehaviourTest extends TestCase
 		self::assertNotSame($original, $object);
 	}
 
+	public function testUnsetInTheIncludedFileRemovesTheIncludingScopesVariables(): void
+	{
+		$get = $_GET;
+		$post = $_POST;
+		$_GET = ['a' => 1, 'b' => 2, 'kept' => 3];
+		$_POST = ['c' => 4];
+		try {
+			$refilled = ['before'];
+			$given = 'given';
+			$condition = true;
+			$conditional = 'conditional';
+
+			include self::Fixtures . '/unsets.php';
+
+			$variables = get_defined_vars();
+			self::assertSame(['again'], $refilled);
+			self::assertFalse(array_key_exists('handle', $variables));
+			self::assertFalse(array_key_exists('given', $variables));
+			self::assertFalse(array_key_exists('conditional', $variables));
+			self::assertSame(['kept' => 3], $_GET);
+			self::assertSame([], $_POST);
+		} finally {
+			$_GET = $get;
+			$_POST = $post;
+		}
+	}
+
 	public function testReferencesBindTheIncludingScopesVariables(): void
 	{
 		$target = 'original';
