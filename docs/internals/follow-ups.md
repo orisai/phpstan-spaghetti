@@ -4,14 +4,20 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 What is not built, in the order it should be built. Each item names what exists to build on.
 
-1. **Performance and caching.** Measured on a synthetic tree of the reference application's shape (see
-   [architecture.md](architecture.md#cost)): quadratic in the pages, not usable at the application's size yet. First
-   forward only the variables an included file (or a file it includes) reads. Then: the builder walks every file of
-   the include graph in every round (at most 8) in the main process and parses each file three times (constants,
-   graph, walk) besides PHPStan's own parse:
-   share the parse (the sibling's `SharedRichParser`), walk only what a changed summary affects (a worklist instead of
-   whole rounds), cache walks per file under the file's source and entry digest, salt the summaries with the PHPStan
-   configuration (`PhpstanConfigSalt`), prune old summary files.
+1. **Cold build time.** Read-set forwarding, the worklist, the shared parse and the walk cache are built (see
+   [architecture.md](architecture.md#cost)); a cold build of the reference application still takes ~100 s, of the
+   synthetic 100-page tree ~55 s, because each walk is a full PHPStan inference pass and the chains of includes need
+   3–5 sweeps. In the order of their value:
+   - walk the files of one level of the include graph in parallel (forked processes, `pcntl` where available, up to
+     `parallel.maximumNumberOfProcesses`): within a sweep, files at the same distance from the leaves neither include
+     each other nor consume each other's results, so the result equals the sequential one; the pages, the most
+     expensive files, are one level;
+   - resume a walk after its last unchanged top-level include instead of walking the whole file again, from the scope
+     the node callback saw there (`processNodes()` accepts it), so a later sweep costs only the changed suffix;
+   - cache what the parse gives per file (constants, include sites, read and written names) under the file's hash,
+     so a rebuild after an edit does not parse the whole universe (3.4 s on the reference application);
+   - keep more than one walk per file in `walks/` (the last one is kept; switching between two configurations, a
+     profiler extension for instance, rebuilds everything), and prune the entries of deleted files.
 2. **Include resolution, remaining.** An edge found only through the scope (a variable holding a few literal strings)
    is followed by the walk and the rules but does not order the files: add such edges to the graph after the first
    round and re-sort. Constants defined in bootstrap files or outside the analysed paths; class constants; partially
