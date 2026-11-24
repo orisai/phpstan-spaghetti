@@ -28,7 +28,9 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_key_exists;
 use function array_keys;
+use function count;
 use function in_array;
 use function serialize;
 
@@ -122,10 +124,11 @@ final class SummaryBuilder
 			) !== null;
 		}
 
+		$reads = $this->readSets($graph, $order, $asts);
 		$previous = null;
 		for ($round = 0; $round < self::MaxRounds; $round++) {
 			$this->rounds = $round + 1;
-			$this->round($graph, $order, $asts, $scripts, $store);
+			$this->round($graph, $order, $asts, $scripts, $reads, $store);
 			$current = serialize($store->all());
 			if ($current === $previous) {
 				return;
@@ -139,8 +142,16 @@ final class SummaryBuilder
 	 * @param list<string> $order
 	 * @param array<string, array<Node>> $asts
 	 * @param array<string, bool> $scripts
+	 * @param array<string, array<string, true>|null> $reads
 	 */
-	private function round(IncludeGraph $graph, array $order, array $asts, array $scripts, SummaryStore $store): void
+	private function round(
+		IncludeGraph $graph,
+		array $order,
+		array $asts,
+		array $scripts,
+		array $reads,
+		SummaryStore $store
+	): void
 	{
 		/** @var array<string, list<array{string, int, TypedVariables}>> $sites */
 		$sites = [];
@@ -172,6 +183,7 @@ final class SummaryBuilder
 				) use (
 					$file,
 					$noOpSites,
+					$reads,
 					$written,
 					&$sites,
 					&$ends,
@@ -186,7 +198,10 @@ final class SummaryBuilder
 							$variables = $this->variables($scope);
 							foreach ($targets as $target) {
 								if (!isset($noOpSites[IncludeGraph::siteKey($file, $node->getStartLine(), $target)])) {
-									$sites[$target][] = [$file, $node->getStartLine(), $variables];
+									$sites[$target][] = [$file, $node->getStartLine(), self::readable(
+										$variables,
+										array_key_exists($target, $reads) ? $reads[$target] : [],
+									)];
 								}
 							}
 						}
@@ -246,6 +261,88 @@ final class SummaryBuilder
 				$this->describeSites($fileSites),
 			));
 		}
+	}
+
+	/**
+	 * @param list<string> $order
+	 * @param array<string, array<Node>> $asts
+	 * @return array<string, array<string, true>|null>
+	 */
+	private function readSets(IncludeGraph $graph, array $order, array $asts): array
+	{
+		$reads = [];
+		foreach ($order as $file) {
+			$visitor = new ReadVariablesVisitor();
+			$traverser = new NodeTraverser();
+			$traverser->addVisitor($visitor);
+			$traverser->traverse($asts[$file]);
+			$reads[$file] = $visitor->all ? null : $visitor->names;
+		}
+
+		// What a file includes at its top level reads the file's variables too.
+		do {
+			$changed = false;
+			foreach ($order as $file) {
+				if ($reads[$file] === null) {
+					continue;
+				}
+
+				foreach ($graph->getSitesIn($file) as $site) {
+					if ($site->inFunction) {
+						continue;
+					}
+
+					if ($site->targets === null) {
+						$reads[$file] = null;
+						$changed = true;
+
+						continue 2;
+					}
+
+					foreach ($site->targets as $target) {
+						if (!array_key_exists($target, $reads)) {
+							continue;
+						}
+
+						if ($reads[$target] === null) {
+							$reads[$file] = null;
+							$changed = true;
+
+							continue 3;
+						}
+
+						$merged = $reads[$file] + $reads[$target];
+						if (count($merged) !== count($reads[$file])) {
+							$reads[$file] = $merged;
+							$changed = true;
+						}
+					}
+				}
+			}
+		} while ($changed);
+
+		return $reads;
+	}
+
+	/**
+	 * @param TypedVariables $variables
+	 * @param array<string, true>|null $reads
+	 * @return TypedVariables
+	 */
+	private static function readable(array $variables, ?array $reads): array
+	{
+		if ($reads === null) {
+			return $variables;
+		}
+
+		$readable = [];
+		foreach ($variables as $name => $variable) {
+			if (isset($reads[$name]) || $name === 'this' || OnceFlags::fileOf($name) !== null) {
+				$readable[$name] = $variable;
+			}
+		}
+
+		return $readable;
 	}
 
 	private static function isMarker(Node $node, string $method): bool
