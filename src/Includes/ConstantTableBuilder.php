@@ -3,9 +3,12 @@
 namespace OriPhpstan\Spaghetti\Includes;
 
 use PhpParser\Node\Expr;
+use function array_key_first;
 use function array_merge;
 use function array_unique;
 use function array_values;
+use function ksort;
+use function ltrim;
 
 final class ConstantTableBuilder
 {
@@ -22,13 +25,38 @@ final class ConstantTableBuilder
 	 */
 	public function build(array $files, IncludePathResolver $resolver, ConstantTable $table): void
 	{
-		/** @var array<string, list<array{Expr, string}>> $definitions */
-		$definitions = [];
+		// Only the constants an include path names, directly or through other constants: the table is part of every
+		// walk's key, so a constant nothing includes through changes no walk.
+		$encodedDefinitions = [];
+		$wanted = [];
 		foreach ($files as $file) {
-			foreach ($this->facts->of($file)['constants'] as [$name, $value]) {
-				$definitions[$name][] = [PathExpressions::decode($value), $file];
+			$facts = $this->facts->of($file);
+			foreach ($facts['constants'] as [$name, $value]) {
+				$encodedDefinitions[ltrim($name, '\\')][] = [$value, $file];
+			}
+
+			foreach ($facts['sites'] as $site) {
+				$wanted += PathExpressions::constantNames($site[4]);
 			}
 		}
+
+		/** @var array<string, list<array{Expr, string}>> $definitions */
+		$definitions = [];
+		while ($wanted !== []) {
+			$name = array_key_first($wanted);
+			unset($wanted[$name]);
+			if (isset($definitions[$name]) || !isset($encodedDefinitions[$name])) {
+				continue;
+			}
+
+			$definitions[$name] = [];
+			foreach ($encodedDefinitions[$name] as [$value, $file]) {
+				$definitions[$name][] = [PathExpressions::decode($value), $file];
+				$wanted += PathExpressions::constantNames($value);
+			}
+		}
+
+		ksort($definitions);
 
 		// Constants defined through other constants resolve once those are known; a few rounds settle every chain.
 		$constants = [];

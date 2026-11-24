@@ -21,6 +21,7 @@ use function explode;
 use function is_array;
 use function is_int;
 use function is_string;
+use function ltrim;
 use function strtolower;
 
 /**
@@ -135,6 +136,30 @@ final class PathExpressions
 			default:
 				return new Expr\Error();
 		}
+	}
+
+	/**
+	 * The keys of the constant table an encoded expression names.
+	 *
+	 * @param mixed $encoded
+	 * @return array<string, true>
+	 */
+	public static function constantNames($encoded): array
+	{
+		if (!is_array($encoded)) {
+			return [];
+		}
+
+		if (($encoded[0] ?? null) === 'const' || ($encoded[0] ?? null) === 'classConst') {
+			return is_string($encoded[1] ?? null) ? [ltrim($encoded[1], '\\') => true] : [];
+		}
+
+		$names = [];
+		foreach ($encoded as $part) {
+			$names += self::constantNames($part);
+		}
+
+		return $names;
 	}
 
 	/**
