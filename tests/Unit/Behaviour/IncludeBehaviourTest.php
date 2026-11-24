@@ -17,8 +17,10 @@ use function proc_open;
 use function restore_error_handler;
 use function set_error_handler;
 use function stream_get_contents;
+use const E_NOTICE;
 use const E_WARNING;
 use const PHP_BINARY;
+use const PHP_VERSION_ID;
 
 final class IncludeBehaviourTest extends TestCase
 {
@@ -52,7 +54,10 @@ final class IncludeBehaviourTest extends TestCase
 		}
 
 		self::assertSame([null, false], $seen);
-		self::assertSame([[E_WARNING, 'Undefined variable $counter']], $warnings);
+		self::assertSame(
+			PHP_VERSION_ID >= 80_000 ? [[E_WARNING, 'Undefined variable $counter']] : [[E_NOTICE, 'Undefined variable: counter']],
+			$warnings,
+		);
 	}
 
 	public function testAssignmentsNewVariablesAndUnsetAreVisibleAfterTheInclude(): void

@@ -136,15 +136,21 @@ from the same summaries.
 
 ## The seam to orisai/phpstan-nette
 
-The slice uses nothing of `orisai/phpstan-nette`: summaries come from PHPStan's own walk, not from the sibling's
-tracing. The dependency is declared for the parts below; when they are used, they are reached only from
-`OriPhpstan\Spaghetti\Tracing\`, the one namespace allowed to name `OriPhpstan\Nette\`.
+Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds
+`AnalysisRuntime`, which the summary build calls first: in the main process the build runs from the result-cache
+hook, before PHPStan loads its runtime stubs for PHP < 8 (`ReflectionAttribute` & co., which BetterReflection's
+adapters extend) and before it runs `bootstrapFiles`. `AnalysisRuntime` loads both through phpstan-nette's
+`Support\PhpstanRuntimeStubs` and `Support\BootstrapFilesLoader`, as the sibling's own pre-analysis build does. A
+crash of exactly this kind on PHP 7.4 is pinned by `CliAnalysisTest` under `make tests-php74`.
+
+The summaries themselves come from PHPStan's own walk, not from the sibling's tracing. What the next steps need:
 
 | phpstan-nette class | Needed for | Nette/Latte-specific (blocks extraction) |
 |---|---|---|
 | `Tracing\Parse\SharedRichParser`, `RetainingParser` | one rich parse per file shared with PHPStan's cache (the builder parses every file again today) | no |
 | `Tracing\Compose\Composer` (`invokeScript()`), `TraceHooks`, `Values`, `PathState`, `ConvergingState`, `Flow`, `Frame` | path-dependent `_once` (first or repeated include on a path), includes reached through function calls | no |
 | `Tracing\Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | no |
-| `Support\BootstrapFilesLoader`, `PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | bootstrap files before the main-process build; salting the summaries with the configuration | no (generic, but under the sibling's `Support`) |
+| `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | no (generic, under the sibling's `Support`) |
+| `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | salting the summaries with the configuration | no (generic, under the sibling's `Support`) |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | **yes**: lives in `Latte\Bridge`, uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | **yes**: Latte discovery types |

@@ -1,6 +1,11 @@
 <?php declare(strict_types = 1);
 
-require __DIR__ . '/../vendor/autoload.php';
+$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
+if (!is_string($vendorDirectory) || $vendorDirectory === '') {
+	$vendorDirectory = 'vendor';
+}
+
+require __DIR__ . '/../' . $vendorDirectory . '/autoload.php';
 
 // PHPStan changes its output inside a coding agent (PHPStan\Internal\AgentDetector::ENV_VARS, phpstan 2.2.16).
 foreach ([

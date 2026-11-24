@@ -20,6 +20,31 @@ not see what the included one assigned.
 This extension follows the includes. An included file is analysed with the variables of the places that include it,
 and an include statement continues with what the included file assigned, returned or whether it ended the script.
 
+## Installation
+
+Install the extension into the same Composer project as PHPStan itself, so that the autoloader PHPStan loads knows
+the extension's classes when it builds its container:
+
+```sh
+composer require --dev orisai/phpstan-spaghetti phpstan/extension-installer
+```
+
+[phpstan/extension-installer](https://github.com/phpstan/extension-installer) includes the extension's configuration.
+The extension depends on orisai/phpstan-nette for now, which the installer would include too; without a Nette
+application, leave it out:
+
+```json
+{
+	"extra": {
+		"phpstan/extension-installer": {
+			"ignore": ["orisai/phpstan-nette"]
+		}
+	}
+}
+```
+
+Without the installer, include the configuration yourself:
+
 ```neon
 includes:
 	- vendor/orisai/phpstan-spaghetti/extension.neon
