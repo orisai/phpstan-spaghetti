@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
@@ -65,6 +66,28 @@ final class IncludePathResolverTest extends TestCase
 		yield 'missing file' => [new Concat(new Dir(), new String_('/missing.php')), []];
 		yield 'variable without a scope' => [new Variable('path'), null];
 		yield 'unknown call' => [new FuncCall(new Name('path')), null];
+		yield 'unknown part' => [new Concat(new Dir(), new Variable('path')), null];
+		yield 'dirname with a variable level' => [
+			new FuncCall(new Name('dirname'), [new Arg(new File()), new Arg(new Variable('levels'))]),
+			null,
+		];
+
+		yield 'dirname with level 0' => [
+			new FuncCall(new Name('dirname'), [new Arg(new File()), new Arg(new Int_(0))]),
+			null,
+		];
+
+		yield 'dirname with three arguments' => [
+			new FuncCall(new Name('dirname'), [new Arg(new File()), new Arg(new Int_(1)), new Arg(new Int_(1))]),
+			null,
+		];
+
+		yield 'constant' => [
+			new Concat(new ConstFetch(new Name\FullyQualified('ROOT')), new String_('/target.php')),
+			[self::Fixtures . '/target.php'],
+		];
+
+		yield 'unknown constant' => [new ConstFetch(new Name('UNKNOWN')), null];
 	}
 
 	/**
@@ -74,9 +97,16 @@ final class IncludePathResolverTest extends TestCase
 	 */
 	public function testResolve(Expr $path, ?array $expected): void
 	{
-		$resolver = new IncludePathResolver(null, null, new ConstantTable(null));
+		$constants = new ConstantTable(null);
+		$constants->replace(['ROOT' => [self::Fixtures]]);
+		$resolver = new IncludePathResolver(null, null, $constants);
 
 		self::assertSame($expected, $resolver->resolve($path, self::Includer));
+		// As the per-file cache keeps it.
+		self::assertSame(
+			$expected,
+			$resolver->resolve(PathExpressions::decode(PathExpressions::encode($path)), self::Includer),
+		);
 	}
 
 	public function testTheIncludePathComesBeforeTheIncludingFilesDirectory(): void
