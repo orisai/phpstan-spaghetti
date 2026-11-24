@@ -114,6 +114,11 @@ services:
 			- phpstan.rules.rule
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\SummaryNotSettledRule
+		tags:
+			- phpstan.rules.rule
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderTypeRule
 		arguments:
 			currentWorkingDirectory: %currentWorkingDirectory%

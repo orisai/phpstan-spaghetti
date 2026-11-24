@@ -8,10 +8,12 @@ use PHPStan\DependencyInjection\Container;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use function array_keys;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function getmypid;
+use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -53,6 +55,12 @@ final class SummaryStore
 	/** @var list<string> */
 	private array $onceTargets = [];
 
+	/** @var list<string> */
+	private array $unsettled = [];
+
+	/** @var array<string, true>|null */
+	private ?array $reading = null;
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
@@ -74,7 +82,43 @@ final class SummaryStore
 			$this->load();
 		}
 
+		if ($this->reading !== null) {
+			$this->reading[$file] = true;
+		}
+
 		return $this->summaries[$file] ?? null;
+	}
+
+	public function startReading(): void
+	{
+		$this->reading = [];
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function stopReading(): array
+	{
+		$files = array_keys($this->reading ?? []);
+		sort($files);
+		$this->reading = null;
+
+		return $files;
+	}
+
+	/**
+	 * @param list<string> $files
+	 */
+	public function putUnsettled(array $files): void
+	{
+		$this->unsettled = $files;
+	}
+
+	public function isUnsettled(string $file): bool
+	{
+		$this->ensureBuilt();
+
+		return in_array($file, $this->unsettled, true);
 	}
 
 	public function ensureBuilt(): void
@@ -92,6 +136,7 @@ final class SummaryStore
 		$this->building = true;
 		$this->summaries = [];
 		$this->putGraph([], [], []);
+		$this->unsettled = [];
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -158,7 +203,13 @@ final class SummaryStore
 	{
 		$this->ensureBuilt();
 
-		return sha1(serialize([$this->noOpSites, $this->cycleSites, $this->onceTargets, $this->constants->all()]));
+		return sha1(serialize([
+			$this->noOpSites,
+			$this->cycleSites,
+			$this->onceTargets,
+			$this->unsettled,
+			$this->constants->all(),
+		]));
 	}
 
 	/**
@@ -192,6 +243,9 @@ final class SummaryStore
 				/** @var list<string> $onceTargets */
 				$onceTargets = $data['onceTargets'] ?? [];
 				$this->putGraph($noOpSites, $cycleSites, $onceTargets);
+				/** @var list<string> $unsettled */
+				$unsettled = $data['unsettled'] ?? [];
+				$this->unsettled = $unsettled;
 				/** @var array<string, list<string>|null> $constants */
 				$constants = $data['constants'] ?? [];
 				$this->constants->replace($constants);
@@ -223,6 +277,7 @@ final class SummaryStore
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
+			'unsettled' => $this->unsettled,
 			'constants' => $this->constants->all(),
 		])) !== false) {
 			@rename($temporary, $this->cacheFile);
