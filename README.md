@@ -95,6 +95,9 @@ parameters:
 			workingDirectory: null
 			# include_path the scripts run with; null: ['.']
 			includePath: null
+			# Processes walking the scripts when the types are computed; null: as many as PHPStan's parallel workers,
+			# 1: only the main process (also without the pcntl and posix extensions, e.g. on Windows)
+			workers: null
 ```
 
 ## Assumptions

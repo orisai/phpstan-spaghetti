@@ -57,6 +57,31 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    (`orisai.spaghetti.summaryNotSettled`). Types are kept as their precise description (`Summary\TypeDescriptions`)
    and resolved back with `TypeStringResolver`, so the main process, a worker and a warm run read the same strings.
 
+   **Levels and workers.** A sweep goes through the files by their height in the include graph (`levels()`: a file
+   one above the highest file it includes, no-op sites left out; the leaves first, the entry pages, the most expensive
+   files, usually one level). A level is handled in three steps: each file's entry, inputs digest and walk-cache
+   lookup; the walks that are still needed, by `Summary\WalkRunner`; then, in the level's order, the cache entries,
+   the summaries and the include-site records. Every walk of a level therefore sees the state from before the level
+   (a walk puts its own provisional summary back when it ends), with one process or several, and the result does not
+   depend on the number of workers or on which walk ends first (`Integration\ParallelBuildTest`: byte-identical
+   summaries, the same walks and sweeps with 1 and 4 workers on all fixtures and on a generated tree). Within a sweep
+   the files of a level neither include each other nor, through the graph, read each other's summaries, so this is
+   the sequential sweep of before, reordered. `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers`
+   processes minus one for a level with at least two walks; the main process walks too. The summary build runs in
+   PHPStan's result-cache hook, before PHPStan starts its own workers, with the container, the parsed files and the
+   store already in memory: a forked child inherits them for free, where a spawned process would have to boot the
+   container from the configuration and parse again (no reliable way to get the command line's options inside the
+   hook either), so spawning is not implemented. Each process takes the next file from a queue in a lock-protected
+   counter file (`flock`), the largest file first, writes its results (`serialize()` of the walks, kilobytes per file)
+   to a file under `%tmpDir%/orisai-spaghetti/workers/` and ends itself with `SIGKILL`, so no shutdown function or
+   destructor of the copied main process runs. The main process waits for every child, reads the results and merges
+   them in the level's order. A child that throws, dies or exits without a result fails the build with an exception
+   naming the files left without a summary and the worker's error (its own error output goes to PHPStan's); nothing
+   is persisted then. `workers: null` (default) takes as many processes as PHPStan's parallel analysis would
+   (`CpuCoreCounter`, at most `parallel.maximumNumberOfProcesses`); `1`, or a PHP without `pcntl_fork`,
+   `pcntl_waitpid` and `posix_kill` (Windows, `disable_functions`), walks in the main process. A forked process holds
+   what the main process holds plus its walks (memory is shared until written).
+
    **Cache.** `%tmpDir%/orisai-spaghetti/summaries.ser` holds the summaries under a digest of the universe's contents
    and a salt: the sibling's `PhpstanConfigSalt` (PHPStan and PHP versions, analysed PHP version, PHP extensions,
    parameters, installed packages, bootstrap, stub and scanned files, type extension files) through

@@ -34,6 +34,13 @@ parameters:
 			identifier: phpstanApi.classConstant
 			path: ../src/Typing/UnreachableAfterMarkerRule.php
 
+		# The summary build forks as many workers as PHPStan's own parallel analysis would use.
+		-
+			identifiers:
+				- phpstanApi.classConstant
+				- phpstanApi.method
+			path: ../src/Summary/WalkRunner.php
+
 		# The marker calls are statements PHPStan must not remove as having no effect; they are never executed.
 		-
 			identifier: impureMethod.pure

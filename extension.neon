@@ -7,6 +7,8 @@ parameters:
 			includePath: null
 			# Which type a variable declared by an included file's header has inside the file: header, the declared type; site, the include sites' type when the declared type accepts it.
 			headerPrecedence: header
+			# How many processes walk the files of one level of the include graph when the summaries are built; null: as many as PHPStan's parallel workers (CPU cores, at most parallel.maximumNumberOfProcesses), 1: no forking. Without pcntl and posix the walks run in the main process.
+			workers: null
 
 parametersSchema:
 	orisai: arrayOf(array(), string())
@@ -57,6 +59,12 @@ services:
 			cacheDirectory: %tmpDir%
 
 	- OriPhpstan\Spaghetti\Summary\SummaryBuilder
+
+	-
+		class: OriPhpstan\Spaghetti\Summary\WalkRunner
+		arguments:
+			workers: %orisai.spaghetti.workers%
+			cacheDirectory: %tmpDir%
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryValueExtension
