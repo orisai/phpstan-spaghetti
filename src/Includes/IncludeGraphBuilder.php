@@ -17,8 +17,9 @@ final class IncludeGraphBuilder
 
 	/**
 	 * @param list<string> $files
+	 * @param array<string, array<int, list<string>>> $scopeTargets
 	 */
-	public function build(array $files): IncludeGraph
+	public function build(array $files, array $scopeTargets = []): IncludeGraph
 	{
 		$sitesByFile = [];
 		foreach ($files as $file) {
@@ -30,7 +31,10 @@ final class IncludeGraphBuilder
 					$type,
 					$inFunction,
 					$inLoop,
-					$this->pathResolver->resolve(PathExpressions::decode($path), $file),
+					$this->pathResolver->resolve(
+						PathExpressions::decode($path),
+						$file,
+					) ?? $scopeTargets[$file][$line] ?? null,
 				);
 			}
 
