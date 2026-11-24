@@ -10,8 +10,11 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 1. **Include graph** (`Includes\IncludeGraphBuilder`, `IncludeGraph`). Every file of the universe (`%paths%` and
    `%analysedPaths%` through PHPStan's analyse file finder, `Summary\FileUniverse`) is parsed without PHPStan's
    visitors, and each `include`/`require` site is resolved by `Includes\IncludePathResolver`. A file with an include
-   site is include-only, any other one is an entry point. `getOrder()` sorts includers before the files they include
-   and leaves out files on a cycle.
+   site is include-only, any other one is an entry point. `getOrder()` sorts includers before the files they include.
+   Files on a cycle of plain includes (a strongly connected component of the plain edges) are left out and reported
+   (`IncludeCycleRule`); a back edge through `_once` met by a depth-first walk from the ordered files is a no-op site
+   (`getNoOpSites()`): its value is `true`, it has no effects and gives the target no entry. The store keeps both for
+   the analysis, under the `graph` value dependency.
 2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). In include order, each file with an include
    site or included somewhere is walked by
    PHPStan's own `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension active*, so the file

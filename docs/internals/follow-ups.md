@@ -9,9 +9,12 @@ What the slice does not build, in the order it should be built. Each item names 
    a finite-string variable resolved in the graph: today only the walk and the rule ask the scope, so an edge found
    only through a variable does not order the files — add it to the graph after the first round and re-sort.
    Measure on the reference application: 476 of its 479 sites fold syntactically.
-2. **Cycles rule.** Report a cycle through plain `include`/`require` (`orisai.spaghetti.includeCycle`); skip a back
-   edge through `_once` instead of dropping the whole cycle from the order (`IncludeGraph::getOrder()` leaves every file
-   on a cycle without an entry today).
+2. **Cycles, remaining.** Done: `IncludeCycleRule` reports a site on a cycle of plain includes (strongly connected
+   components of the plain edges); those files get no summary. Among the remaining files, a depth-first walk entered
+   from the ordered files drops back edges: through `_once` they are no-ops (`true`, no effects, no entry for the
+   target), and a plain back edge of a cycle that also has a `_once` edge only stops ordering the target, which then
+   misses that site in its entry. Still missing: which `_once` edge of such a mixed cycle runs first depends on the
+   path (item 3).
 3. **`_once` path dependence.** "Maybe runs here" unless the trace proves a first or a repeated include on the path;
    the only site of a file is assumed to run. The value of a repeated `_once` is `true`, and its exit applies maybe.
    Needs path-sensitive tracing over the script (the sibling's `Composer::invokeScript()`), see the seam.

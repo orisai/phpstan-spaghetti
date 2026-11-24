@@ -156,6 +156,33 @@ final class IncludeBehaviourTest extends TestCase
 		self::assertTrue(class_exists(OrisaiSpaghettiDeclaredClass::class, false));
 	}
 
+	public function testAPlainIncludeCycleRunsTheFilesAgainEachTime(): void
+	{
+		$visits = [];
+
+		include self::Fixtures . '/cycle_a.php';
+
+		self::assertSame(['a', 'b', 'a', 'b', 'a'], $visits);
+	}
+
+	public function testABackEdgeThroughIncludeOnceIsANoOp(): void
+	{
+		$onceVisits = [];
+		$back = null;
+		$backToA = null;
+
+		include_once self::Fixtures . '/once_cycle_a.php';
+
+		self::assertSame(['a', 'b'], $onceVisits);
+		self::assertSame(1, $back);
+		self::assertTrue($backToA);
+	}
+
+	public function testIncludeOnceOfTheRunningMainScriptIsANoOp(): void
+	{
+		self::assertSame([0, 'true'], $this->runScript('script_once_main.php'));
+	}
+
 	/**
 	 * @return array{int, string}
 	 */

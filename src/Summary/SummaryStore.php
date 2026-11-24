@@ -41,6 +41,12 @@ final class SummaryStore
 
 	private bool $building = false;
 
+	/** @var array<string, true> */
+	private array $noOpSites = [];
+
+	/** @var array<string, list<string>> */
+	private array $cycleSites = [];
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
@@ -77,6 +83,7 @@ final class SummaryStore
 	{
 		$this->building = true;
 		$this->summaries = [];
+		$this->putGraph([], []);
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -98,6 +105,40 @@ final class SummaryStore
 	public function put(string $file, FileSummary $summary): void
 	{
 		$this->summaries[$file] = $summary;
+	}
+
+	/**
+	 * @param array<string, true> $noOpSites
+	 * @param array<string, list<string>> $cycleSites
+	 */
+	public function putGraph(array $noOpSites, array $cycleSites): void
+	{
+		$this->noOpSites = $noOpSites;
+		$this->cycleSites = $cycleSites;
+	}
+
+	public function isNoOpSite(string $key): bool
+	{
+		$this->ensureBuilt();
+
+		return isset($this->noOpSites[$key]);
+	}
+
+	/**
+	 * @return list<string>|null
+	 */
+	public function getCycle(string $key): ?array
+	{
+		$this->ensureBuilt();
+
+		return $this->cycleSites[$key] ?? null;
+	}
+
+	public function graphDigest(): string
+	{
+		$this->ensureBuilt();
+
+		return sha1(serialize([$this->noOpSites, $this->cycleSites]));
 	}
 
 	/**
@@ -124,6 +165,11 @@ final class SummaryStore
 				}
 
 				$this->summaries = $summaries;
+				/** @var array<string, true> $noOpSites */
+				$noOpSites = $data['noOpSites'] ?? [];
+				/** @var array<string, list<string>> $cycleSites */
+				$cycleSites = $data['cycleSites'] ?? [];
+				$this->putGraph($noOpSites, $cycleSites);
 
 				return;
 			}
@@ -146,7 +192,12 @@ final class SummaryStore
 		}
 
 		$temporary = $this->cacheFile . '.' . getmypid();
-		if (@file_put_contents($temporary, serialize(['digest' => $digest, 'summaries' => $shapes])) !== false) {
+		if (@file_put_contents($temporary, serialize([
+			'digest' => $digest,
+			'summaries' => $shapes,
+			'noOpSites' => $this->noOpSites,
+			'cycleSites' => $this->cycleSites,
+		])) !== false) {
 			@rename($temporary, $this->cacheFile);
 		}
 	}

@@ -3,9 +3,12 @@
 namespace OriPhpstan\Spaghetti\Includes;
 
 use function array_keys;
-use function array_values;
+use function array_merge;
+use function array_pop;
 use function count;
 use function ksort;
+use function min;
+use function sort;
 
 final class IncludeGraph
 {
@@ -15,6 +18,18 @@ final class IncludeGraph
 
 	/** @var array<string, list<IncludeSite>> */
 	private array $sitesByTarget = [];
+
+	/** @var list<string>|null */
+	private ?array $order = null;
+
+	/** @var array<string, true> */
+	private array $cycleFiles = [];
+
+	/** @var array<string, list<string>> */
+	private array $cycleSites = [];
+
+	/** @var array<string, true> */
+	private array $noOpSites = [];
 
 	/**
 	 * @param array<string, list<IncludeSite>> $sitesByFile
@@ -30,6 +45,11 @@ final class IncludeGraph
 				}
 			}
 		}
+	}
+
+	public static function siteKey(string $file, int $line, string $target): string
+	{
+		return $file . ':' . $line . ':' . $target;
 	}
 
 	/**
@@ -62,55 +82,263 @@ final class IncludeGraph
 	}
 
 	/**
-	 * Includers come before the files they include; files on a cycle are left out.
-	 *
 	 * @return list<string>
 	 */
 	public function getOrder(): array
 	{
-		$pending = [];
+		if ($this->order === null) {
+			$this->order = $this->analyse();
+		}
+
+		return $this->order;
+	}
+
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public function getCycleSites(): array
+	{
+		$this->getOrder();
+
+		return $this->cycleSites;
+	}
+
+	/**
+	 * @return array<string, true>
+	 */
+	public function getNoOpSites(): array
+	{
+		$this->getOrder();
+
+		return $this->noOpSites;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function analyse(): array
+	{
+		$this->findPlainCycles();
+
+		$files = [];
+		$edges = [];
 		foreach ($this->sitesByFile as $file => $sites) {
-			$includers = [];
-			foreach ($this->getSitesOf($file) as $site) {
-				if ($site->file !== $file) {
-					$includers[$site->file] = true;
-				}
+			if (isset($this->cycleFiles[$file])) {
+				continue;
 			}
 
-			$pending[$file] = count($includers);
-		}
-
-		$order = [];
-		$ready = [];
-		foreach ($pending as $file => $count) {
-			if ($count === 0) {
-				$ready[] = $file;
-			}
-		}
-
-		while ($ready !== []) {
-			$file = $ready[0];
-			unset($ready[0]);
-			$ready = array_values($ready);
-			$order[] = $file;
-			$targets = [];
-			foreach ($this->getSitesIn($file) as $site) {
+			$files[] = $file;
+			foreach ($sites as $site) {
 				foreach ($site->targets ?? [] as $target) {
-					if ($target !== $file && isset($pending[$target])) {
-						$targets[$target] = true;
+					if ($target === $file && $site->isOnce()) {
+						$this->noOpSites[self::siteKey($file, $site->line, $target)] = true;
+					}
+
+					if ($target !== $file && isset($this->sitesByFile[$target]) && !isset($this->cycleFiles[$target])) {
+						$edges[] = [$site, $target];
 					}
 				}
 			}
+		}
 
-			foreach (array_keys($targets) as $target) {
-				$pending[$target]--;
-				if ($pending[$target] === 0) {
-					$ready[] = $target;
+		[$order, $left] = $this->sort($files, $edges, []);
+		if ($left === []) {
+			return $order;
+		}
+
+		[$rest] = $this->sort($left, $edges, $this->backEdges($edges, $order, $left));
+
+		return array_merge($order, $rest);
+	}
+
+	private function findPlainCycles(): void
+	{
+		$successors = [];
+		foreach ($this->sitesByFile as $file => $sites) {
+			foreach ($sites as $site) {
+				if ($site->isOnce()) {
+					continue;
+				}
+
+				foreach ($site->targets ?? [] as $target) {
+					if (isset($this->sitesByFile[$target])) {
+						$successors[$file][$target] = true;
+					}
 				}
 			}
 		}
 
-		return $order;
+		$state = ['index' => 0, 'indexes' => [], 'lowLinks' => [], 'stack' => [], 'onStack' => [], 'components' => []];
+		foreach (array_keys($this->sitesByFile) as $file) {
+			if (!isset($state['indexes'][$file])) {
+				$this->connect($file, $successors, $state);
+			}
+		}
+
+		foreach ($state['components'] as $component) {
+			if (count($component) === 1 && !isset($successors[$component[0]][$component[0]])) {
+				continue;
+			}
+
+			sort($component);
+			$members = [];
+			foreach ($component as $file) {
+				$members[$file] = true;
+				$this->cycleFiles[$file] = true;
+			}
+
+			foreach ($component as $file) {
+				foreach ($this->getSitesIn($file) as $site) {
+					if ($site->isOnce()) {
+						continue;
+					}
+
+					foreach ($site->targets ?? [] as $target) {
+						if (isset($members[$target])) {
+							$this->cycleSites[self::siteKey($file, $site->line, $target)] = $component;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * @param array<string, array<string, true>> $successors
+	 * @param array{index: int, indexes: array<string, int>, lowLinks: array<string, int>, stack: list<string>, onStack: array<string, true>, components: list<list<string>>} $state
+	 */
+	private function connect(string $file, array $successors, array &$state): void
+	{
+		$state['indexes'][$file] = $state['index'];
+		$state['lowLinks'][$file] = $state['index'];
+		$state['index']++;
+		$state['stack'][] = $file;
+		$state['onStack'][$file] = true;
+		foreach (array_keys($successors[$file] ?? []) as $target) {
+			if (!isset($state['indexes'][$target])) {
+				$this->connect($target, $successors, $state);
+				$state['lowLinks'][$file] = min($state['lowLinks'][$file], $state['lowLinks'][$target]);
+			} elseif (isset($state['onStack'][$target])) {
+				$state['lowLinks'][$file] = min($state['lowLinks'][$file], $state['indexes'][$target]);
+			}
+		}
+
+		if ($state['lowLinks'][$file] !== $state['indexes'][$file]) {
+			return;
+		}
+
+		$component = [];
+		do {
+			$member = array_pop($state['stack']);
+			if ($member === null) {
+				break;
+			}
+
+			unset($state['onStack'][$member]);
+			$component[] = $member;
+		} while ($member !== $file);
+
+		$state['components'][] = $component;
+	}
+
+	/**
+	 * @param list<string> $files
+	 * @param list<array{IncludeSite, string}> $edges
+	 * @param array<int, true> $dropped
+	 * @return array{list<string>, list<string>}
+	 */
+	private function sort(array $files, array $edges, array $dropped): array
+	{
+		$pending = [];
+		foreach ($files as $file) {
+			$pending[$file] = [];
+		}
+
+		foreach ($edges as $i => [$site, $target]) {
+			if (!isset($dropped[$i]) && isset($pending[$target]) && isset($pending[$site->file])) {
+				$pending[$target][$site->file] = true;
+			}
+		}
+
+		$order = [];
+		do {
+			$progress = false;
+			foreach ($pending as $file => $includers) {
+				if ($includers !== []) {
+					continue;
+				}
+
+				$order[] = $file;
+				unset($pending[$file]);
+				foreach (array_keys($pending) as $other) {
+					unset($pending[$other][$file]);
+				}
+
+				$progress = true;
+			}
+		} while ($progress);
+
+		return [$order, array_keys($pending)];
+	}
+
+	/**
+	 * @param list<array{IncludeSite, string}> $edges
+	 * @param list<string> $done
+	 * @param list<string> $left
+	 * @return array<int, true>
+	 */
+	private function backEdges(array $edges, array $done, array $left): array
+	{
+		$inLeft = [];
+		foreach ($left as $file) {
+			$inLeft[$file] = true;
+		}
+
+		$isDone = [];
+		foreach ($done as $file) {
+			$isDone[$file] = true;
+		}
+
+		$outgoing = [];
+		$entered = [];
+		foreach ($edges as $i => [$site, $target]) {
+			if (isset($inLeft[$site->file], $inLeft[$target])) {
+				$outgoing[$site->file][] = [$i, $site, $target];
+			} elseif (isset($isDone[$site->file], $inLeft[$target])) {
+				$entered[$target] = true;
+			}
+		}
+
+		$walk = ['visited' => [], 'onPath' => [], 'dropped' => []];
+		foreach (array_merge(array_keys($entered), $left) as $root) {
+			if (!isset($walk['visited'][$root])) {
+				$this->walk($root, $outgoing, $walk);
+			}
+		}
+
+		return $walk['dropped'];
+	}
+
+	/**
+	 * @param array<string, list<array{int, IncludeSite, string}>> $outgoing
+	 * @param array{visited: array<string, true>, onPath: array<string, true>, dropped: array<int, true>} $walk
+	 */
+	private function walk(string $file, array $outgoing, array &$walk): void
+	{
+		$walk['visited'][$file] = true;
+		$walk['onPath'][$file] = true;
+		foreach ($outgoing[$file] ?? [] as [$i, $site, $target]) {
+			if (isset($walk['onPath'][$target])) {
+				$walk['dropped'][$i] = true;
+				if ($site->isOnce()) {
+					$this->noOpSites[self::siteKey($site->file, $site->line, $target)] = true;
+				}
+			} elseif (!isset($walk['visited'][$target])) {
+				$this->walk($target, $outgoing, $walk);
+			}
+		}
+
+		unset($walk['onPath'][$file]);
 	}
 
 }

@@ -14,6 +14,8 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	private const ExitPrefix = 'exit:';
 
+	public const GraphKey = 'graph';
+
 	private SummaryStore $store;
 
 	private string $currentWorkingDirectory;
@@ -36,6 +38,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	public function getValue(string $key): string
 	{
+		if ($key === self::GraphKey) {
+			return $this->store->graphDigest();
+		}
+
 		$isEntry = strpos($key, self::EntryPrefix) === 0;
 		$file = substr($key, strlen($isEntry ? self::EntryPrefix : self::ExitPrefix));
 		$summary = $this->store->get($file);
@@ -48,6 +54,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	public function keyToResultCache(string $key): string
 	{
+		if ($key === self::GraphKey) {
+			return $key;
+		}
+
 		$isEntry = strpos($key, self::EntryPrefix) === 0;
 		$prefix = $isEntry ? self::EntryPrefix : self::ExitPrefix;
 		$file = substr($key, strlen($prefix));
@@ -61,6 +71,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	public function keyFromResultCache(string $storedKey): string
 	{
+		if ($storedKey === self::GraphKey) {
+			return $storedKey;
+		}
+
 		$isEntry = strpos($storedKey, self::EntryPrefix) === 0;
 		$prefix = $isEntry ? self::EntryPrefix : self::ExitPrefix;
 		$file = substr($storedKey, strlen($prefix));
