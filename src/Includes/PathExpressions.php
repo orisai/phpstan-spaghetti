@@ -5,8 +5,10 @@ namespace OriPhpstan\Spaghetti\Includes;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\Int_;
@@ -15,6 +17,7 @@ use PhpParser\Node\Scalar\MagicConst\Dir;
 use PhpParser\Node\Scalar\MagicConst\File;
 use PhpParser\Node\Scalar\String_;
 use function count;
+use function explode;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -32,7 +35,7 @@ final class PathExpressions
 	/**
 	 * @return Encoded
 	 */
-	public static function encode(Expr $expr): ?array
+	public static function encode(Expr $expr, ?string $class = null): ?array
 	{
 		if ($expr instanceof String_) {
 			return ['s', $expr->value];
@@ -47,13 +50,15 @@ final class PathExpressions
 		}
 
 		if ($expr instanceof Concat) {
-			return ['concat', self::encode($expr->left), self::encode($expr->right)];
+			return ['concat', self::encode($expr->left, $class), self::encode($expr->right, $class)];
 		}
 
 		if ($expr instanceof InterpolatedString) {
 			$parts = [];
 			foreach ($expr->parts as $part) {
-				$parts[] = $part instanceof InterpolatedStringPart ? ['part', $part->value] : self::encode($part);
+				$parts[] = $part instanceof InterpolatedStringPart
+					? ['part', $part->value]
+					: self::encode($part, $class);
 			}
 
 			return ['interpolated', $parts];
@@ -69,11 +74,11 @@ final class PathExpressions
 		) {
 			$second = $expr->args[1] ?? null;
 			if ($second === null) {
-				return ['dirname', self::encode($expr->args[0]->value), null];
+				return ['dirname', self::encode($expr->args[0]->value, $class), null];
 			}
 
 			if ($second instanceof Arg && $second->value instanceof Int_) {
-				return ['dirname', self::encode($expr->args[0]->value), $second->value->value];
+				return ['dirname', self::encode($expr->args[0]->value, $class), $second->value->value];
 			}
 
 			return null;
@@ -81,6 +86,11 @@ final class PathExpressions
 
 		if ($expr instanceof ConstFetch) {
 			return ['const', $expr->name->toString()];
+		}
+
+		$name = ConstantTable::classConstantName($expr, $class);
+		if ($name !== null) {
+			return ['classConst', $name];
 		}
 
 		return null;
@@ -118,6 +128,10 @@ final class PathExpressions
 				return new FuncCall(new Name('dirname'), $args);
 			case 'const':
 				return new ConstFetch(new Name(is_string($encoded[1] ?? null) ? $encoded[1] : ''));
+			case 'classConst':
+				$parts = explode('::', is_string($encoded[1] ?? null) ? $encoded[1] : '::', 2);
+
+				return new ClassConstFetch(new Name\FullyQualified($parts[0]), new Identifier($parts[1] ?? ''));
 			default:
 				return new Expr\Error();
 		}

@@ -18,8 +18,10 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
 use function array_keys;
+use function array_pop;
 use function array_slice;
 use function arsort;
+use function count;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
@@ -261,6 +263,19 @@ final class SourceFacts
 
 			public function enterNode(Node $node): ?int
 			{
+				// An anonymous class leaves its namespaced name uninitialized.
+				if ($node instanceof Stmt\ClassLike && isset($node->namespacedName)) {
+					$class = $node->namespacedName->toLowerString();
+					foreach ($node->getConstants() as $constants) {
+						foreach ($constants->consts as $const) {
+							$this->found[] = [
+								$class . '::' . $const->name->toString(),
+								PathExpressions::encode($const->value, $class),
+							];
+						}
+					}
+				}
+
 				if ($node instanceof Node\FunctionLike || $node instanceof Stmt\ClassLike) {
 					return NodeVisitor::DONT_TRAVERSE_CHILDREN;
 				}
@@ -310,10 +325,17 @@ final class SourceFacts
 
 			private int $loopDepth = 0;
 
+			/** @var list<string|null> */
+			private array $classes = [];
+
 			public function enterNode(Node $node): ?Node
 			{
 				if ($node instanceof Node\FunctionLike) {
 					$this->functionDepth++;
+				}
+
+				if ($node instanceof Stmt\ClassLike) {
+					$this->classes[] = isset($node->namespacedName) ? $node->namespacedName->toLowerString() : null;
 				}
 
 				if (self::isLoop($node)) {
@@ -326,7 +348,7 @@ final class SourceFacts
 						$node->type,
 						$this->functionDepth > 0,
 						$this->loopDepth > 0,
-						PathExpressions::encode($node->expr),
+						PathExpressions::encode($node->expr, $this->classes[count($this->classes) - 1] ?? null),
 					];
 				}
 
@@ -337,6 +359,10 @@ final class SourceFacts
 			{
 				if ($node instanceof Node\FunctionLike) {
 					$this->functionDepth--;
+				}
+
+				if ($node instanceof Stmt\ClassLike) {
+					array_pop($this->classes);
 				}
 
 				if (self::isLoop($node)) {

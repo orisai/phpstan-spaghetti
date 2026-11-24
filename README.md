@@ -53,7 +53,8 @@ includes:
 ## What it does
 
 - Include paths built from literal strings, `__DIR__`, `__FILE__`, `dirname()`, constants of a `define()` or `const`
-  in the analysed files, and variables holding a few literal strings, are followed; any other path is reported
+  and class constants (`Paths::Root`, `self::Root`) in the analysed files, and variables holding a few literal strings,
+  are followed; any other path is reported
   (`orisai.spaghetti.includeNotDiscoverable`). A relative path is resolved as PHP does: `./` and `../` from the working
   directory, any other one from the include path, then the including file's directory, then the working directory.
 - An `include_once`/`require_once` of a file included on every path before is a no-op (`true`); of a file included

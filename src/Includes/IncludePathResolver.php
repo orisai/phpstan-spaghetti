@@ -179,6 +179,17 @@ final class IncludePathResolver
 			}
 		}
 
+		$classConstant = ConstantTable::classConstantName(
+			$expr,
+			$scope !== null && $scope->isInClass() ? $scope->getClassReflection()->getName() : null,
+		);
+		if ($classConstant !== null) {
+			$strings = $this->constants->get($classConstant);
+			if ($strings !== null) {
+				return $strings;
+			}
+		}
+
 		if ($scope === null) {
 			return null;
 		}

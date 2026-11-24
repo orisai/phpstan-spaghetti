@@ -3,8 +3,13 @@
 namespace OriPhpstan\Spaghetti\Includes;
 
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
 use PHPStan\DependencyInjection\Container;
 use function ltrim;
+use function strtolower;
 
 final class ConstantTable
 {
@@ -33,6 +38,29 @@ final class ConstantTable
 	public function all(): array
 	{
 		return $this->constants ?? [];
+	}
+
+	/**
+	 * The key of a class constant of a named class (or of self or static inside $class) in the table.
+	 */
+	public static function classConstantName(Expr $expr, ?string $class): ?string
+	{
+		if (!$expr instanceof ClassConstFetch || !$expr->class instanceof Name || !$expr->name instanceof Identifier) {
+			return null;
+		}
+
+		$className = $expr->class->toLowerString();
+		if ($className === 'self' || $className === 'static') {
+			if ($class === null) {
+				return null;
+			}
+
+			$className = $class;
+		} elseif ($className === 'parent') {
+			return null;
+		}
+
+		return strtolower(ltrim($className, '\\')) . '::' . $expr->name->toString();
 	}
 
 	/**
