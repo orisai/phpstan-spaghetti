@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -127,10 +128,15 @@ final class SeedTypeSpecifyingExtension implements StaticMethodTypeSpecifyingExt
 
 		$variables = [];
 		$first = true;
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		foreach ($targets as $target) {
 			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::exitKey($target));
 			$summary = $this->store->get($target);
 			$exit = $summary !== null ? $summary->exit : [];
+			if ($this->store->isNoOpSite(IncludeGraph::siteKey($scope->getFile(), $include->getStartLine(), $target))) {
+				$exit = [];
+			}
+
 			if ($exit === null) {
 				continue;
 			}

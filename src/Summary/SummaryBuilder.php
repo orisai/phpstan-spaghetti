@@ -74,6 +74,7 @@ final class SummaryBuilder
 	public function build(array $files, SummaryStore $store): void
 	{
 		$graph = $this->graphBuilder->build($files);
+		$store->putGraph($graph->getNoOpSites(), $graph->getCycleSites());
 		$order = [];
 		foreach ($graph->getOrder() as $file) {
 			if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== []) {
@@ -118,6 +119,7 @@ final class SummaryBuilder
 	{
 		/** @var array<string, list<array{string, int, TypedVariables}>> $sites */
 		$sites = [];
+		$noOpSites = $graph->getNoOpSites();
 		foreach ($order as $file) {
 			$previous = $store->get($file) ?? FileSummary::empty();
 			$fileSites = $sites[$file] ?? [];
@@ -136,13 +138,15 @@ final class SummaryBuilder
 			$this->nodeScopeResolver->processNodes(
 				$nodes,
 				$this->scopeFactory->create(ScopeContext::create($file)),
-				function (Node $node, Scope $scope) use ($file, &$sites, &$ends, &$returns, &$reachesEnd): void {
+				function (Node $node, Scope $scope) use ($file, $noOpSites, &$sites, &$ends, &$returns, &$reachesEnd): void {
 					if ($node instanceof Include_) {
 						$targets = $this->pathResolver->resolve($node->expr, $file, $scope);
 						if ($targets !== null) {
 							$variables = $this->variables($scope);
 							foreach ($targets as $target) {
-								$sites[$target][] = [$file, $node->getStartLine(), $variables];
+								if (!isset($noOpSites[IncludeGraph::siteKey($file, $node->getStartLine(), $target)])) {
+									$sites[$target][] = [$file, $node->getStartLine(), $variables];
+								}
 							}
 						}
 

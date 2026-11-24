@@ -16,4 +16,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   site lacks them
 - Variables the included file assigns, its `return` value and whether it always ends the script applied to the
   include statement
-- File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`)
+- File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`) and narrowed
+  to the sites' types inside the file
+- Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
