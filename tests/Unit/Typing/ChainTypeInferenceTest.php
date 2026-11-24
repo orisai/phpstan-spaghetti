@@ -9,7 +9,7 @@ use function array_map;
 final class ChainTypeInferenceTest extends TypeInferenceTestCase
 {
 
-	private const Files = ['a', 'b', 'c', 'other', 'no_return', 'functions', 'local', 'ends'];
+	private const Files = ['a', 'b', 'c', 'other', 'no_return', 'functions', 'local', 'ends', 'declares'];
 
 	private const Asserting = ['a', 'b', 'c', 'functions', 'local'];
 
