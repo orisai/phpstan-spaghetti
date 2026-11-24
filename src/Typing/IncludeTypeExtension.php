@@ -50,8 +50,14 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 		}
 
 		$targets = $this->pathResolver->resolve($expr->expr, $scope->getFile(), $scope);
-		if ($targets === null || $targets === []) {
+		if ($targets === null) {
 			return null;
+		}
+
+		if ($targets === []) {
+			return $expr->type === Include_::TYPE_REQUIRE || $expr->type === Include_::TYPE_REQUIRE_ONCE
+				? new NeverType(true)
+				: new ConstantBooleanType(false);
 		}
 
 		$types = [];
