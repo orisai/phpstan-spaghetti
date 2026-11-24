@@ -32,6 +32,14 @@ final class FileUniverse
 	/**
 	 * @return list<string>
 	 */
+	public function getPaths(): array
+	{
+		return $this->paths;
+	}
+
+	/**
+	 * @return list<string>
+	 */
 	public function getFiles(): array
 	{
 		if ($this->files === null) {

@@ -29,6 +29,11 @@ parameters:
 			identifier: phpstanApi.method
 			path: ../src/Summary/FileUniverse.php
 
+		# The summaries are salted with the version of PHPStan, as PHPStan's own result cache is.
+		-
+			identifier: phpstanApi.method
+			path: ../src/Summary/SummarySalt.php
+
 		# The rule reports what PHPStan's own unreachable-statement rule would, and only where that rule is enabled.
 		-
 			identifier: phpstanApi.classConstant

@@ -3,16 +3,12 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
+use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
-use OriPhpstan\Spaghetti\Seam\ConfigSalt;
 use PHPStan\DependencyInjection\Container;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
 use function array_keys;
 use function array_slice;
 use function arsort;
-use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
@@ -70,7 +66,9 @@ final class SummaryStore
 	/** @var array<string, true>|null */
 	private ?array $reading = null;
 
-	private ConfigSalt $configSalt;
+	private SummarySalt $summarySalt;
+
+	private SourceFacts $facts;
 
 	private ?string $salt = null;
 
@@ -80,12 +78,14 @@ final class SummaryStore
 		Container $container,
 		FileUniverse $universe,
 		AnalysisRuntime $runtime,
-		ConfigSalt $configSalt,
+		SummarySalt $summarySalt,
+		SourceFacts $facts,
 		ConstantTable $constants,
 		string $cacheDirectory
 	)
 	{
-		$this->configSalt = $configSalt;
+		$this->summarySalt = $summarySalt;
+		$this->facts = $facts;
 		$this->walkDirectory = $cacheDirectory . '/orisai-spaghetti/walks';
 		$this->constants = $constants;
 		$this->container = $container;
@@ -163,6 +163,7 @@ final class SummaryStore
 			$cache = new WalkCache($this->walkDirectory);
 			$builder->build($files, $this, $cache, $this->salt(), $seed);
 			$cache->flush();
+			$this->facts->persist();
 		} finally {
 			$this->building = false;
 		}
@@ -281,6 +282,7 @@ final class SummaryStore
 				/** @var array<string, list<string>|null> $constants */
 				$constants = $data['constants'] ?? [];
 				$this->constants->replace($constants);
+				$this->facts->persist();
 
 				return;
 			}
@@ -356,19 +358,18 @@ final class SummaryStore
 			return $this->salt;
 		}
 
-		$code = [];
-		$iterator = new RecursiveIteratorIterator(
-			new RecursiveDirectoryIterator(dirname(__DIR__), RecursiveDirectoryIterator::SKIP_DOTS),
-		);
-		foreach ($iterator as $codeFile) {
-			if ($codeFile instanceof SplFileInfo) {
-				$code[] = $codeFile->getPathname() . ':' . sha1_file($codeFile->getPathname());
+		$this->facts->useSalt($this->summarySalt->parse());
+		$files = $this->universe->getFiles();
+		$this->runtime->prepare();
+		$this->facts->prefetch($files, $this->container->getByType(WalkRunner::class));
+		$names = [];
+		foreach ($files as $file) {
+			foreach ($this->facts->of($file)['names'] as $name) {
+				$names[$name] = true;
 			}
 		}
 
-		sort($code);
-
-		return $this->salt = sha1(serialize([$this->configSalt->get(), $code]));
+		return $this->salt = $this->summarySalt->summaries(array_keys($names));
 	}
 
 }

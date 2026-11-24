@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Includes\ConstantTableBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
@@ -16,7 +17,6 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Return_;
-use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
@@ -60,6 +60,8 @@ final class SummaryBuilder
 
 	private SourceFiles $sources;
 
+	private SourceFacts $facts;
+
 	private NodeScopeResolver $nodeScopeResolver;
 
 	private ScopeFactory $scopeFactory;
@@ -75,13 +77,14 @@ final class SummaryBuilder
 
 	private WalkRunner $runner;
 
-	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int, forks: int, workerPeak: int} */
+	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int, factMisses: int, forks: int, workerPeak: int} */
 	private array $statistics = [
 		'sweeps' => 0,
 		'walks' => 0,
 		'maxWalksOfAFile' => 0,
 		'cacheHits' => 0,
 		'parses' => 0,
+		'factMisses' => 0,
 		'forks' => 0,
 		'workerPeak' => 0,
 	];
@@ -90,6 +93,7 @@ final class SummaryBuilder
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
 		SourceFiles $sources,
+		SourceFacts $facts,
 		NodeScopeResolver $nodeScopeResolver,
 		ScopeFactory $scopeFactory,
 		TypeDescriptions $descriptions,
@@ -104,13 +108,14 @@ final class SummaryBuilder
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
 		$this->sources = $sources;
+		$this->facts = $facts;
 		$this->nodeScopeResolver = $nodeScopeResolver;
 		$this->scopeFactory = $scopeFactory;
 		$this->descriptions = $descriptions;
 	}
 
 	/**
-	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int, forks: int, workerPeak: int}
+	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int, factMisses: int, forks: int, workerPeak: int}
 	 */
 	public function getStatistics(): array
 	{
@@ -134,19 +139,7 @@ final class SummaryBuilder
 			}
 		}
 
-		$asts = [];
-		$scripts = [];
-		$finder = new NodeFinder();
-		foreach ($order as $file) {
-			$asts[$file] = $this->sources->parse($file);
-
-			$scripts[$file] = $finder->findFirst(
-				$asts[$file],
-				static fn (Node $node): bool => self::isMarker($node, Seed::End),
-			) !== null;
-		}
-
-		[$mentioned, $reads] = $this->readSets($graph, $order, $asts);
+		[$mentioned, $reads] = $this->readSets($graph, $order);
 		[$demands, $needs] = $this->demandSets($graph, $order, $mentioned, $reads);
 		$noOpSites = $graph->getNoOpSites();
 		$graphDigest = sha1(serialize([
@@ -243,8 +236,8 @@ final class SummaryBuilder
 						$prepared[$file][0],
 						$prepared[$file][1],
 						$prepared[$file][2],
-						$asts[$file],
-						$scripts[$file],
+						$this->sources->parse($file),
+						$this->facts->of($file)['script'],
 						$reads,
 						$demands[$file],
 						$noOpSites,
@@ -307,6 +300,7 @@ final class SummaryBuilder
 			'maxWalksOfAFile' => $walks === [] ? 0 : max($walks),
 			'cacheHits' => $hits,
 			'parses' => $this->sources->getParseCount(),
+			'factMisses' => $this->facts->getMissCount(),
 			'forks' => $this->runner->getForks() - $forks,
 			'workerPeak' => $this->runner->getWorkerPeak(),
 		];
@@ -649,18 +643,13 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<string> $order
-	 * @param array<string, array<Node>> $asts
 	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>}
 	 */
-	private function readSets(IncludeGraph $graph, array $order, array $asts): array
+	private function readSets(IncludeGraph $graph, array $order): array
 	{
 		$reads = [];
 		foreach ($order as $file) {
-			$visitor = new ReadVariablesVisitor();
-			$traverser = new NodeTraverser();
-			$traverser->addVisitor($visitor);
-			$traverser->traverse($asts[$file]);
-			$reads[$file] = $visitor->all ? null : $visitor->names;
+			$reads[$file] = $this->facts->of($file)['reads'];
 		}
 
 		$mentioned = $reads;

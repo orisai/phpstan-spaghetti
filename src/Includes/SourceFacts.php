@@ -1,0 +1,372 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Includes;
+
+use OriPhpstan\Spaghetti\Summary\ReadVariablesVisitor;
+use OriPhpstan\Spaghetti\Summary\WalkRunner;
+use OriPhpstan\Spaghetti\Typing\Seed;
+use OriPhpstan\Spaghetti\Typing\SeedStatement;
+use PhpParser\Node;
+use PhpParser\Node\Arg;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
+use PhpParser\NodeVisitorAbstract;
+use function array_keys;
+use function array_slice;
+use function arsort;
+use function file_get_contents;
+use function file_put_contents;
+use function filemtime;
+use function getmypid;
+use function glob;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function mkdir;
+use function rename;
+use function serialize;
+use function sha1_file;
+use function strtolower;
+use function substr;
+use function unlink;
+use function unserialize;
+
+/**
+ * What the rich parse of a file gives the summary build besides the walk, cached per file under its content's hash and
+ * what the parse depends on, so that a build parses only the files whose content changed (and the files it walks).
+ *
+ * @phpstan-type Facts array{
+ *     constants: list<array{string, Encoded}>,
+ *     sites: list<array{int, int, bool, bool, Encoded}>,
+ *     script: bool,
+ *     reads: array<string, true>|null,
+ *     names: list<string>,
+ * }
+ * @phpstan-import-type Encoded from PathExpressions
+ */
+final class SourceFacts
+{
+
+	private const KeptConfigurations = 4;
+
+	private SourceFiles $sources;
+
+	private string $directory;
+
+	private ?string $salt = null;
+
+	/** @var array<string, array{hash: string, facts: Facts}>|null */
+	private ?array $cached = null;
+
+	/** @var array<string, array{hash: string, facts: Facts}> */
+	private array $used = [];
+
+	private bool $changed = false;
+
+	private int $misses = 0;
+
+	public function __construct(SourceFiles $sources, string $cacheDirectory)
+	{
+		$this->sources = $sources;
+		$this->directory = $cacheDirectory . '/orisai-spaghetti';
+	}
+
+	public function useSalt(string $salt): void
+	{
+		if ($this->salt !== $salt) {
+			$this->salt = $salt;
+			$this->cached = null;
+			$this->used = [];
+		}
+	}
+
+	/**
+	 * @return Facts
+	 */
+	public function of(string $file): array
+	{
+		if (isset($this->used[$file])) {
+			return $this->used[$file]['facts'];
+		}
+
+		$hash = (string) @sha1_file($file);
+		$cached = $this->load()[$file] ?? null;
+		if ($cached === null || $cached['hash'] !== $hash) {
+			$this->misses++;
+			$this->changed = true;
+			$cached = ['hash' => $hash, 'facts' => $this->extract($file)];
+		}
+
+		$this->used[$file] = $cached;
+
+		return $cached['facts'];
+	}
+
+	/**
+	 * Extracts the facts of the files whose content changed, several at once in forked processes when they may.
+	 *
+	 * @param list<string> $files
+	 */
+	public function prefetch(array $files, WalkRunner $runner): void
+	{
+		$missing = [];
+		$hashes = [];
+		foreach ($files as $file) {
+			if (isset($this->used[$file])) {
+				continue;
+			}
+
+			$hash = (string) @sha1_file($file);
+			$cached = $this->load()[$file] ?? null;
+			if ($cached !== null && $cached['hash'] === $hash) {
+				$this->used[$file] = $cached;
+
+				continue;
+			}
+
+			$missing[] = $file;
+			$hashes[$file] = $hash;
+		}
+
+		if ($missing === []) {
+			return;
+		}
+
+		foreach ($runner->run($missing, fn (string $file): array => $this->extract($file)) as $file => $facts) {
+			$this->misses++;
+			$this->changed = true;
+			$this->used[$file] = ['hash' => $hashes[$file], 'facts' => $facts];
+		}
+	}
+
+	public function getMissCount(): int
+	{
+		return $this->misses;
+	}
+
+	public function persist(): void
+	{
+		$used = $this->used;
+		// A later build hashes the files again.
+		$this->used = [];
+		if ($this->salt === null || (!$this->changed && $used === $this->cached)) {
+			$this->changed = false;
+
+			return;
+		}
+
+		if (!is_dir($this->directory)) {
+			@mkdir($this->directory, 0777, true);
+		}
+
+		$path = $this->path();
+		$temporary = $path . '.' . getmypid();
+		if (@file_put_contents($temporary, serialize(['salt' => $this->salt, 'files' => $used])) !== false) {
+			@rename($temporary, $path);
+		}
+
+		$this->cached = $used;
+		$this->changed = false;
+
+		$others = [];
+		$paths = glob($this->directory . '/facts-*.ser');
+		foreach ($paths !== false ? $paths : [] as $other) {
+			if ($other !== $path) {
+				$others[$other] = (int) @filemtime($other);
+			}
+		}
+
+		arsort($others);
+		foreach (array_slice(array_keys($others), self::KeptConfigurations - 1) as $other) {
+			@unlink($other);
+		}
+	}
+
+	/**
+	 * @return array<string, array{hash: string, facts: Facts}>
+	 */
+	private function load(): array
+	{
+		if ($this->cached !== null) {
+			return $this->cached;
+		}
+
+		$path = $this->path();
+		$contents = is_file($path) ? @file_get_contents($path) : false;
+		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : null;
+		/** @var array<string, array{hash: string, facts: Facts}> $files */
+		$files = is_array($data) && ($data['salt'] ?? null) === $this->salt && is_array($data['files'] ?? null)
+			? $data['files']
+			: [];
+
+		return $this->cached = $files;
+	}
+
+	private function path(): string
+	{
+		return $this->directory . '/facts-' . substr((string) $this->salt, 0, 16) . '.ser';
+	}
+
+	/**
+	 * @return Facts
+	 */
+	private function extract(string $file): array
+	{
+		$nodes = $this->sources->parse($file);
+
+		$reads = new ReadVariablesVisitor();
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($reads);
+		$traverser->traverse($nodes);
+
+		$names = [];
+		foreach ((new NodeFinder())->findInstanceOf($nodes, Name::class) as $name) {
+			$names[$name->toString()] = true;
+			$namespaced = $name->getAttribute('namespacedName');
+			if ($namespaced instanceof Name) {
+				$names[$namespaced->toString()] = true;
+			}
+		}
+
+		return [
+			'constants' => self::constants($nodes),
+			'sites' => self::sites($nodes),
+			'script' => (new NodeFinder())->findFirst(
+				$nodes,
+				static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::End,
+			) !== null,
+			'reads' => $reads->all ? null : $reads->names,
+			'names' => array_keys($names),
+		];
+	}
+
+	/**
+	 * Every define() and const outside functions and classes.
+	 *
+	 * @param array<Node> $nodes
+	 * @return list<array{string, Encoded}>
+	 */
+	private static function constants(array $nodes): array
+	{
+		$visitor = new class extends NodeVisitorAbstract {
+
+			/** @var list<array{string, array<mixed>|null}> */
+			public array $found = [];
+
+			public function enterNode(Node $node): ?int
+			{
+				if ($node instanceof Node\FunctionLike || $node instanceof Stmt\ClassLike) {
+					return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+				}
+
+				if (
+					$node instanceof FuncCall
+					&& $node->name instanceof Name
+					&& strtolower($node->name->toString()) === 'define'
+					&& isset($node->args[0], $node->args[1])
+					&& $node->args[0] instanceof Arg
+					&& $node->args[0]->value instanceof String_
+					&& $node->args[1] instanceof Arg
+				) {
+					$this->found[] = [$node->args[0]->value->value, PathExpressions::encode($node->args[1]->value)];
+				} elseif ($node instanceof Stmt\Const_) {
+					foreach ($node->consts as $const) {
+						$name = $const->namespacedName !== null
+							? $const->namespacedName->toString()
+							: $const->name->toString();
+						$this->found[] = [$name, PathExpressions::encode($const->value)];
+					}
+				}
+
+				return null;
+			}
+
+		};
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($visitor);
+		$traverser->traverse($nodes);
+
+		return $visitor->found;
+	}
+
+	/**
+	 * @param array<Node> $nodes
+	 * @return list<array{int, int, bool, bool, Encoded}>
+	 */
+	private static function sites(array $nodes): array
+	{
+		$visitor = new class extends NodeVisitorAbstract {
+
+			/** @var list<array{int, int, bool, bool, array<mixed>|null}> */
+			public array $sites = [];
+
+			private int $functionDepth = 0;
+
+			private int $loopDepth = 0;
+
+			public function enterNode(Node $node): ?Node
+			{
+				if ($node instanceof Node\FunctionLike) {
+					$this->functionDepth++;
+				}
+
+				if (self::isLoop($node)) {
+					$this->loopDepth++;
+				}
+
+				if ($node instanceof Include_) {
+					$this->sites[] = [
+						$node->getStartLine(),
+						$node->type,
+						$this->functionDepth > 0,
+						$this->loopDepth > 0,
+						PathExpressions::encode($node->expr),
+					];
+				}
+
+				return null;
+			}
+
+			public function leaveNode(Node $node): ?Node
+			{
+				if ($node instanceof Node\FunctionLike) {
+					$this->functionDepth--;
+				}
+
+				if (self::isLoop($node)) {
+					$this->loopDepth--;
+				}
+
+				return null;
+			}
+
+			private static function isLoop(Node $node): bool
+			{
+				return $node instanceof Stmt\For_
+					|| $node instanceof Stmt\Foreach_
+					|| $node instanceof Stmt\While_
+					|| $node instanceof Stmt\Do_;
+			}
+
+		};
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($visitor);
+		$traverser->traverse($nodes);
+		$sites = $visitor->sites;
+		// A goto may jump back, so any site may run again.
+		if ((new NodeFinder())->findFirstInstanceOf($nodes, Stmt\Goto_::class) !== null) {
+			foreach ($sites as $index => $site) {
+				$sites[$index][3] = true;
+			}
+		}
+
+		return $sites;
+	}
+
+}

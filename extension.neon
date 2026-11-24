@@ -35,6 +35,11 @@ services:
 		arguments:
 			parser: @currentPhpVersionRichParser
 
+	-
+		class: OriPhpstan\Spaghetti\Includes\SourceFacts
+		arguments:
+			cacheDirectory: %tmpDir%
+
 	- OriPhpstan\Spaghetti\Includes\ConstantTableBuilder
 	- OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder
 
@@ -59,7 +64,7 @@ services:
 		arguments:
 			bootstrapFilesLoader: @orisai.spaghetti.bootstrapFilesLoader
 
-	- OriPhpstan\Spaghetti\Seam\ConfigSalt
+	- OriPhpstan\Spaghetti\Summary\SummarySalt
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
