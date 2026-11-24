@@ -1,0 +1,168 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Summary;
+
+use PHPStan\DependencyInjection\Container;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use function dirname;
+use function file_get_contents;
+use function file_put_contents;
+use function getmypid;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function mkdir;
+use function rename;
+use function serialize;
+use function sha1;
+use function sha1_file;
+use function sort;
+use function unserialize;
+
+/**
+ * @phpstan-import-type Shape from FileSummary
+ */
+final class SummaryStore
+{
+
+	private Container $container;
+
+	private FileUniverse $universe;
+
+	private string $cacheFile;
+
+	/** @var array<string, FileSummary>|null */
+	private ?array $summaries = null;
+
+	private bool $building = false;
+
+	public function __construct(Container $container, FileUniverse $universe, string $cacheDirectory)
+	{
+		$this->container = $container;
+		$this->universe = $universe;
+		$this->cacheFile = $cacheDirectory . '/orisai-spaghetti/summaries.ser';
+	}
+
+	public function get(string $file): ?FileSummary
+	{
+		if ($this->summaries === null && !$this->building) {
+			$this->load();
+		}
+
+		return $this->summaries[$file] ?? null;
+	}
+
+	public function ensureBuilt(): void
+	{
+		if ($this->summaries === null && !$this->building) {
+			$this->load();
+		}
+	}
+
+	/**
+	 * @param list<string> $files
+	 */
+	public function build(array $files): void
+	{
+		$this->building = true;
+		$this->summaries = [];
+		try {
+			$builder = $this->container->getByType(SummaryBuilder::class);
+			$builder->build($files, $this);
+		} finally {
+			$this->building = false;
+		}
+	}
+
+	/**
+	 * @param array<string, FileSummary> $summaries
+	 */
+	public function replace(array $summaries): void
+	{
+		$this->summaries = $summaries;
+	}
+
+	public function put(string $file, FileSummary $summary): void
+	{
+		$this->summaries[$file] = $summary;
+	}
+
+	/**
+	 * @return array<string, FileSummary>
+	 */
+	public function all(): array
+	{
+		return $this->summaries ?? [];
+	}
+
+	private function load(): void
+	{
+		$files = $this->universe->getFiles();
+		$digest = $this->digest($files);
+		$contents = is_file($this->cacheFile) ? @file_get_contents($this->cacheFile) : false;
+		if ($contents !== false) {
+			$data = @unserialize($contents, ['allowed_classes' => false]);
+			if (is_array($data) && ($data['digest'] ?? null) === $digest) {
+				/** @var array<string, Shape> $shapes */
+				$shapes = $data['summaries'];
+				$summaries = [];
+				foreach ($shapes as $file => $shape) {
+					$summaries[$file] = FileSummary::fromArray($shape);
+				}
+
+				$this->summaries = $summaries;
+
+				return;
+			}
+		}
+
+		$this->build($files);
+		$this->persist($digest);
+	}
+
+	private function persist(string $digest): void
+	{
+		$shapes = [];
+		foreach ($this->all() as $file => $summary) {
+			$shapes[$file] = $summary->toArray();
+		}
+
+		$directory = dirname($this->cacheFile);
+		if (!is_dir($directory)) {
+			@mkdir($directory, 0777, true);
+		}
+
+		$temporary = $this->cacheFile . '.' . getmypid();
+		if (@file_put_contents($temporary, serialize(['digest' => $digest, 'summaries' => $shapes])) !== false) {
+			@rename($temporary, $this->cacheFile);
+		}
+	}
+
+	/**
+	 * @param list<string> $files
+	 */
+	private function digest(array $files): string
+	{
+		$hashes = [];
+		foreach ($files as $file) {
+			$hashes[$file] = (string) sha1_file($file);
+		}
+
+		$code = [];
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator(dirname(__DIR__), RecursiveDirectoryIterator::SKIP_DOTS),
+		);
+		foreach ($iterator as $codeFile) {
+			if ($codeFile instanceof SplFileInfo) {
+				$code[] = $codeFile->getPathname() . ':' . sha1_file($codeFile->getPathname());
+			}
+		}
+
+		sort($code);
+
+		return sha1(serialize([$hashes, $code]));
+	}
+
+}

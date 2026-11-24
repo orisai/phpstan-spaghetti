@@ -1,6 +1,83 @@
 parameters:
 	orisai:
-		spaghetti: []
+		spaghetti:
+			# The directory include paths starting with ./ or ../ are resolved from; null: the directory of the including file.
+			workingDirectory: null
 
 parametersSchema:
 	orisai: arrayOf(array(), string())
+
+services:
+	-
+		class: OriPhpstan\Spaghetti\Includes\IncludePathResolver
+		arguments:
+			workingDirectory: %orisai.spaghetti.workingDirectory%
+
+	-
+		class: OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder
+		arguments:
+			parser: @currentPhpVersionSimpleDirectParser
+
+	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
+
+	-
+		class: OriPhpstan\Spaghetti\Summary\FileUniverse
+		arguments:
+			fileFinder: @fileFinderAnalyse
+			paths: %paths%
+			analysedPaths: %analysedPaths%
+
+	-
+		class: OriPhpstan\Spaghetti\Summary\SummaryStore
+		arguments:
+			cacheDirectory: %tmpDir%
+
+	-
+		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
+		arguments:
+			parser: @currentPhpVersionRichParser
+
+	-
+		class: OriPhpstan\Spaghetti\Summary\SummaryValueExtension
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
+		tags:
+			- phpstan.resultCacheValueExtension
+
+	# Builds the summaries once, in the main process, before the files are handed to the workers.
+	-
+		class: OriPhpstan\Spaghetti\Summary\SummaryResultCacheMeta
+		tags:
+			- phpstan.resultCacheMetaExtension
+
+	-
+		class: OriPhpstan\Spaghetti\Typing\SeedVisitor
+		tags:
+			- phpstan.parser.richParserNodeVisitor
+
+	-
+		class: OriPhpstan\Spaghetti\Typing\SeedTypeSpecifyingExtension
+		tags:
+			- phpstan.typeSpecifier.staticMethodTypeSpecifyingExtension
+
+	-
+		class: OriPhpstan\Spaghetti\Typing\IncludeTypeExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension
+
+	-
+		class: OriPhpstan\Spaghetti\Typing\SyntheticNodeIgnoreExtension
+		tags:
+			- phpstan.ignoreErrorExtension
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\IncludeNotDiscoverableRule
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderTypeRule
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
+		tags:
+			- phpstan.rules.rule
