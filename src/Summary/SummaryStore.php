@@ -10,10 +10,14 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use function array_keys;
+use function array_slice;
+use function arsort;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
+use function filemtime;
 use function getmypid;
+use function glob;
 use function in_array;
 use function is_array;
 use function is_dir;
@@ -24,6 +28,8 @@ use function serialize;
 use function sha1;
 use function sha1_file;
 use function sort;
+use function substr;
+use function unlink;
 use function unserialize;
 
 /**
@@ -31,6 +37,8 @@ use function unserialize;
  */
 final class SummaryStore
 {
+
+	private const KeptConfigurations = 4;
 
 	private Container $container;
 
@@ -40,7 +48,7 @@ final class SummaryStore
 
 	private ConstantTable $constants;
 
-	private string $cacheFile;
+	private string $cacheDirectory;
 
 	/** @var array<string, FileSummary>|null */
 	private ?array $summaries = null;
@@ -83,7 +91,7 @@ final class SummaryStore
 		$this->container = $container;
 		$this->universe = $universe;
 		$this->runtime = $runtime;
-		$this->cacheFile = $cacheDirectory . '/orisai-spaghetti/summaries.ser';
+		$this->cacheDirectory = $cacheDirectory . '/orisai-spaghetti';
 	}
 
 	public function get(string $file): ?FileSummary
@@ -242,7 +250,8 @@ final class SummaryStore
 	{
 		$files = $this->universe->getFiles();
 		$digest = $this->digest($files);
-		$contents = is_file($this->cacheFile) ? @file_get_contents($this->cacheFile) : false;
+		$cacheFile = $this->cacheFile();
+		$contents = is_file($cacheFile) ? @file_get_contents($cacheFile) : false;
 		$seed = [];
 		if ($contents !== false) {
 			$data = @unserialize($contents, ['allowed_classes' => false]);
@@ -288,12 +297,12 @@ final class SummaryStore
 			$shapes[$file] = $summary->toArray();
 		}
 
-		$directory = dirname($this->cacheFile);
-		if (!is_dir($directory)) {
-			@mkdir($directory, 0777, true);
+		if (!is_dir($this->cacheDirectory)) {
+			@mkdir($this->cacheDirectory, 0777, true);
 		}
 
-		$temporary = $this->cacheFile . '.' . getmypid();
+		$cacheFile = $this->cacheFile();
+		$temporary = $cacheFile . '.' . getmypid();
 		if (@file_put_contents($temporary, serialize([
 			'digest' => $digest,
 			'salt' => $this->salt(),
@@ -304,8 +313,28 @@ final class SummaryStore
 			'unsettled' => $this->unsettled,
 			'constants' => $this->constants->all(),
 		])) !== false) {
-			@rename($temporary, $this->cacheFile);
+			@rename($temporary, $cacheFile);
 		}
+
+		// The summaries of a few configurations are kept, so that switching back to one (a profiler extension loaded
+		// or not, another PHP version) finds them.
+		$others = [];
+		$paths = glob($this->cacheDirectory . '/summaries-*.ser');
+		foreach ($paths !== false ? $paths : [] as $path) {
+			if ($path !== $cacheFile) {
+				$others[$path] = (int) @filemtime($path);
+			}
+		}
+
+		arsort($others);
+		foreach (array_slice(array_keys($others), self::KeptConfigurations - 1) as $path) {
+			@unlink($path);
+		}
+	}
+
+	private function cacheFile(): string
+	{
+		return $this->cacheDirectory . '/summaries-' . substr($this->salt(), 0, 16) . '.ser';
 	}
 
 	/**

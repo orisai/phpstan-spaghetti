@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\PHPStanTestCase;
+use function array_values;
 use function file_put_contents;
 use function getmypid;
 use function glob;
@@ -12,6 +13,7 @@ use function is_dir;
 use function mkdir;
 use function realpath;
 use function rmdir;
+use function sha1;
 use function unlink;
 
 final class WalkCacheTest extends PHPStanTestCase
@@ -81,6 +83,37 @@ final class WalkCacheTest extends PHPStanTestCase
 			$builder->getStatistics()['walks'],
 			'the edited file, its includer before and after the file it includes next, and that file',
 		);
+	}
+
+	public function testAnUndoneEditFindsTheEarlierWalkAndADeletedFileLosesItsWalks(): void
+	{
+		$files = [
+			$this->directory . '/header.php',
+			$this->directory . '/menu.php',
+			$this->directory . '/other.php',
+			$this->directory . '/page.php',
+		];
+		$store = self::getContainer()->getByType(SummaryStore::class);
+		$builder = self::getContainer()->getByType(SummaryBuilder::class);
+		$tmpDir = self::getContainer()->getParameter('tmpDir');
+		self::assertIsString($tmpDir);
+		$walks = $tmpDir . '/orisai-spaghetti/walks/' . sha1($this->directory . '/other.php') . '.ser';
+
+		$store->build($files);
+		$cold = $store->all();
+		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title, 'more'];\n");
+		$store->build($files, $cold);
+		self::assertGreaterThan(0, $builder->getStatistics()['walks']);
+
+		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title];\n");
+		$store->build($files, $store->all());
+		self::assertSame(0, $builder->getStatistics()['walks']);
+		self::assertFileExists($walks);
+
+		unlink($this->directory . '/other.php');
+		unset($files[2]);
+		$store->build(array_values($files), $store->all());
+		self::assertFileDoesNotExist($walks);
 	}
 
 	public static function getAdditionalConfigFiles(): array
