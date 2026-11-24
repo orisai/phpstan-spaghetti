@@ -12,7 +12,7 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 
 	public function shouldIgnore(Error $error, Node $node, Scope $scope): bool
 	{
-		// HeaderTypeRule checks a header against the include sites, whose types PHPStan sees as native.
+		// HeaderTypeRule owns the conflicts of a header with the include sites.
 		if (
 			$error->getIdentifier() === 'varTag.nativeType'
 			&& $node->getAttribute(SeedVisitor::HeaderAttribute) === true
@@ -24,9 +24,15 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 			return false;
 		}
 
-		// PHPStan's FileNode takes the attributes of the first statement, which may be synthetic.
-		return ($node instanceof Node\Stmt || $node instanceof Node\Expr || $node instanceof Node\Name)
-			&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true;
+		// Every node a marker consists of is synthetic. PHPStan's FileNode, none of these kinds, takes the attributes of
+		// the first statement, which may be synthetic.
+		return (
+			$node instanceof Node\Stmt
+			|| $node instanceof Node\Expr
+			|| $node instanceof Node\Name
+			|| $node instanceof Node\Identifier
+			|| $node instanceof Node\UseItem
+		) && $node->getAttribute(SeedVisitor::SyntheticAttribute) === true;
 	}
 
 }
