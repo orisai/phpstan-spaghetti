@@ -38,9 +38,9 @@ What the slice does not build, in the order it should be built. Each item names 
    header or a separate command.
 9. **Entry-point declaration.** A way to declare a file as both included and directly accessed (a PHPDoc tag or a
    configured list); such a file starts with its sites' variables only maybe, plus nothing for the direct access.
-10. **Performance and caching.** The builder walks every file of the universe in every round (at most 8) in the main
-    process, and each file is parsed by PHPStan again: share the parse (the sibling's `SharedRichParser`), walk only
-    the files reached by an include graph (entry points with includes and their targets), cache walks per file under
+10. **Performance and caching.** The builder walks every file of the include graph in every round (at most 8) in the
+    main process, and each file is parsed by PHPStan again: share the parse (the sibling's `SharedRichParser`), walk
+    only what a changed summary affects (a worklist instead of whole rounds), cache walks per file under
     the file's source and entry digest, salt the summaries with the PHPStan configuration (`PhpstanConfigSalt`), run
     `bootstrapFiles` before the build (`BootstrapFilesLoader`), prune old summary files. Measure on the reference
     application before and after.

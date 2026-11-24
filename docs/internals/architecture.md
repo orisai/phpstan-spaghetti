@@ -12,7 +12,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    visitors, and each `include`/`require` site is resolved by `Includes\IncludePathResolver`. A file with an include
    site is include-only, any other one is an entry point. `getOrder()` sorts includers before the files they include
    and leaves out files on a cycle.
-2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). In include order, each file is walked by
+2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). In include order, each file with an include
+   site or included somewhere is walked by
    PHPStan's own `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension active*, so the file
    starts with the entry the previous files gave it. The walk records the scope at every include site, at every
    top-level `return` and at the end of the file. A file's summary (`FileSummary`) is
