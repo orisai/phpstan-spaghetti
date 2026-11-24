@@ -15,6 +15,7 @@ use function get_defined_vars;
 use function getmypid;
 use function is_int;
 use function is_resource;
+use function json_encode;
 use function mkdir;
 use function orisai_spaghetti_declared_function;
 use function proc_close;
@@ -271,15 +272,35 @@ final class IncludeBehaviourTest extends TestCase
 		return $copy;
 	}
 
+	public function testTheResolutionOrderOfRelativePaths(): void
+	{
+		self::assertSame(
+			[
+				0,
+				json_encode([
+					'bare' => 'path',
+					'onlyScript' => 'script',
+					'onlyCwd' => 'cwd',
+					'dot' => 'cwd-dot',
+					'bareWithDotPath' => 'cwd',
+					'afterChdir' => 'path',
+					'constant' => 'path',
+				]),
+			],
+			$this->runScript('resolution/script/resolve.php', self::Fixtures . '/resolution/cwd'),
+		);
+	}
+
 	/**
 	 * @return array{int, string}
 	 */
-	private function runScript(string $script): array
+	private function runScript(string $script, ?string $workingDirectory = null): array
 	{
 		$process = proc_open(
 			[PHP_BINARY, '-d', 'display_errors=stdout', '-d', 'error_reporting=-1', self::Fixtures . '/' . $script],
 			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
 			$pipes,
+			$workingDirectory,
 		);
 		self::assertTrue(is_resource($process));
 		$output = (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);

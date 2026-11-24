@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Includes;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Name;
@@ -32,9 +33,19 @@ final class IncludePathResolver
 
 	private ?string $workingDirectory;
 
-	public function __construct(?string $workingDirectory)
+	/** @var list<string> */
+	private array $includePath;
+
+	private ConstantTable $constants;
+
+	/**
+	 * @param list<string>|null $includePath
+	 */
+	public function __construct(?string $workingDirectory, ?array $includePath, ConstantTable $constants)
 	{
 		$this->workingDirectory = $workingDirectory;
+		$this->includePath = $includePath ?? ['.'];
+		$this->constants = $constants;
 	}
 
 	/**
@@ -136,6 +147,13 @@ final class IncludePathResolver
 			return $strings;
 		}
 
+		if ($expr instanceof ConstFetch) {
+			$strings = $this->constants->get($expr->name->toString());
+			if ($strings !== null) {
+				return $strings;
+			}
+		}
+
 		if ($scope === null) {
 			return null;
 		}
@@ -171,10 +189,21 @@ final class IncludePathResolver
 			return [$this->normalize($workingDirectory . '/' . $path)];
 		}
 
-		return [
-			$this->normalize($workingDirectory . '/' . $path),
-			$this->normalize(dirname($file) . '/' . $path),
-		];
+		$candidates = [];
+		foreach ($this->includePath as $directory) {
+			if ($directory === '.') {
+				$directory = $workingDirectory;
+			} elseif ($directory === '' || ($directory[0] !== '/' && strpos($directory, '://') === false)) {
+				$directory = $workingDirectory . '/' . $directory;
+			}
+
+			$candidates[] = $this->normalize($directory . '/' . $path);
+		}
+
+		$candidates[] = $this->normalize(dirname($file) . '/' . $path);
+		$candidates[] = $this->normalize($workingDirectory . '/' . $path);
+
+		return $candidates;
 	}
 
 	private function normalize(string $path): string

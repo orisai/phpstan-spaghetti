@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use PHPStan\DependencyInjection\Container;
 use RecursiveDirectoryIterator;
@@ -34,6 +35,8 @@ final class SummaryStore
 
 	private AnalysisRuntime $runtime;
 
+	private ConstantTable $constants;
+
 	private string $cacheFile;
 
 	/** @var array<string, FileSummary>|null */
@@ -54,9 +57,11 @@ final class SummaryStore
 		Container $container,
 		FileUniverse $universe,
 		AnalysisRuntime $runtime,
+		ConstantTable $constants,
 		string $cacheDirectory
 	)
 	{
+		$this->constants = $constants;
 		$this->container = $container;
 		$this->universe = $universe;
 		$this->runtime = $runtime;
@@ -153,7 +158,7 @@ final class SummaryStore
 	{
 		$this->ensureBuilt();
 
-		return sha1(serialize([$this->noOpSites, $this->cycleSites, $this->onceTargets]));
+		return sha1(serialize([$this->noOpSites, $this->cycleSites, $this->onceTargets, $this->constants->all()]));
 	}
 
 	/**
@@ -187,6 +192,9 @@ final class SummaryStore
 				/** @var list<string> $onceTargets */
 				$onceTargets = $data['onceTargets'] ?? [];
 				$this->putGraph($noOpSites, $cycleSites, $onceTargets);
+				/** @var array<string, list<string>|null> $constants */
+				$constants = $data['constants'] ?? [];
+				$this->constants->replace($constants);
 
 				return;
 			}
@@ -215,6 +223,7 @@ final class SummaryStore
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
+			'constants' => $this->constants->all(),
 		])) !== false) {
 			@rename($temporary, $this->cacheFile);
 		}

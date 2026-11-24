@@ -3,6 +3,8 @@ parameters:
 		spaghetti:
 			# The directory include paths starting with ./ or ../ are resolved from; null: the directory of the including file.
 			workingDirectory: null
+			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
+			includePath: null
 
 parametersSchema:
 	orisai: arrayOf(array(), string())
@@ -12,6 +14,14 @@ services:
 		class: OriPhpstan\Spaghetti\Includes\IncludePathResolver
 		arguments:
 			workingDirectory: %orisai.spaghetti.workingDirectory%
+			includePath: %orisai.spaghetti.includePath%
+
+	- OriPhpstan\Spaghetti\Includes\ConstantTable
+
+	-
+		class: OriPhpstan\Spaghetti\Includes\ConstantTableBuilder
+		arguments:
+			parser: @currentPhpVersionSimpleDirectParser
 
 	-
 		class: OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder
