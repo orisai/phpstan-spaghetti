@@ -22,3 +22,38 @@ parameters:
 	exceptions:
 		check:
 			tooWideThrowType: true
+
+	ignoreErrors:
+		# The universe of scripts reuses PHPStan's own file finder, with its exclusion of excludePaths.
+		-
+			identifier: phpstanApi.method
+			path: ../src/Summary/FileUniverse.php
+
+		# The marker calls are statements PHPStan must not remove as having no effect; they are never executed.
+		-
+			identifier: impureMethod.pure
+			path: ../src/Typing/Seed.php
+
+		# The runtime tests execute real includes; what PHPStan infers about them is not what they test.
+		-
+			identifiers:
+				- orisai.spaghetti.includeNotDiscoverable
+				- function.notFound
+				- greater.alwaysFalse
+				- offsetAccess.notFound
+				- staticMethod.alreadyNarrowedType
+				- staticMethod.impossibleType
+			path: ../tests/Unit/Behaviour/IncludeBehaviourTest.php
+
+		# The spike pins PHPStan's own rules and prototypes seeding through its internal statement handlers.
+		-
+			identifier: phpstanApi.classConstant
+			paths:
+				- ../tests/Unit/Spike/NativeHeaderRulesTest.php
+				- ../tests/Unit/Spike/NativeHeaderVarTagRuleTest.php
+		-
+			identifiers:
+				- phpstanApi.constructor
+				- phpstanApi.interface
+				- phpstanApi.method
+			path: ../tests/Unit/Spike/StmtHandler/SeedStatementHandler.php

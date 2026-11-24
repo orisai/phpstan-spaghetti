@@ -1,0 +1,5 @@
+services:
+	-
+		class: Tests\OriPhpstan\Spaghetti\Unit\Spike\VariableResolver\ForwardedVariableTypeExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension
