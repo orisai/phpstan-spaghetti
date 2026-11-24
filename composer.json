@@ -31,7 +31,9 @@
 		"phpstan/phpstan-deprecation-rules": "^2.0.5",
 		"phpstan/phpstan-phpunit": "^2.0.6",
 		"phpstan/phpstan-strict-rules": "^2.1.1",
-		"phpunit/phpunit": "^9.5.0"
+		"phpunit/phpunit": "^9.5.0",
+		"shipmonk/dead-code-detector": "^0.15.0 || ^1.4.2",
+		"tomasvotruba/cognitive-complexity": "^1.0.0"
 	},
 	"repositories": [
 		{
@@ -72,7 +74,9 @@
 		},
 		"phpstan/extension-installer": {
 			"ignore": [
-				"orisai/phpstan-nette"
+				"orisai/phpstan-nette",
+				"shipmonk/dead-code-detector",
+				"tomasvotruba/cognitive-complexity"
 			]
 		}
 	}
