@@ -97,26 +97,37 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
 
    ```php
-   \OriPhpstan\Spaghetti\Typing\Seed::enter();                                   // before the first statement
-   if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { \OriPhpstan\Spaghetti\Typing\Seed::enterMaybe(); }
+   use App\Foo;                                        // the file's leading imports stay before the markers
+   «enter»                                              // before the first other statement
+   if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { «enterMaybe» }
    include __DIR__ . '/header.php';
-   \OriPhpstan\Spaghetti\Typing\Seed::leave();                                   // after every include statement
-   if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { \OriPhpstan\Spaghetti\Typing\Seed::leaveMaybe(); }
-   \OriPhpstan\Spaghetti\Typing\Seed::leaveFlags();
-   \OriPhpstan\Spaghetti\Typing\Seed::end();                                     // after the last statement
+   «leave»                                              // after every include statement
+   if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { «leaveMaybe» }
+   «leaveFlags»
+   «end»                                                // after the last statement
    ```
 
+   where «…» is a `Typing\SeedStatement`, a statement class of this package.
+
    The markers are the same for every file of a source, so PHPStan's AST cache (keyed by the source) may share them;
-   everything file-specific is read at analysis time. `SeedTypeSpecifyingExtension` (a static-method type-specifying
-   extension, asked in the null context after the statement) answers `enter()` with the certain entry variables of
-   `$scope->getFile()` and `enterMaybe()` with the possibly undefined ones, as overwriting sure types; merging the
-   `if` with its empty else makes them possibly undefined. `leave()`/`leaveMaybe()` do the same with the exit of the
-   include before them (the node carries it in an attribute), and `leaveFlags()` sets the `_once` flags afterwards, so
-   both see the flags from before the include. An unset variable is removed: the specified types give it `never` and
+   everything file-specific is read at analysis time. `SeedStatementHandler` (an internal `phpstan.stmtHandler`)
+   handles them with `SeedEffects`: `enter` assigns the certain entry variables of `$scope->getFile()` and
+   `enterMaybe` the possibly undefined ones; merging the `if` with its empty else makes them possibly undefined.
+   `leave`/`leaveMaybe` do the same with the exit of the include before them (the node carries it in an attribute),
+   and `leaveFlags` sets the `_once` flags afterwards, so both see the flags from before the include. The effects are
+   computed as overwriting `SpecifiedTypes` and applied with `MutatingScope::applySpecifiedTypes()`; then every
+   forwarded variable is assigned again with `MutatingScope::assignVariable()` keeping its type and certainty but
+   with the native type `mixed`, as a `@var` tag does (`VarAnnotationProcessor`): PHP guarantees nothing about a
+   variable an include site passed in or an included file assigned, so PHPStan's own `varTag.nativeType` and
+   `varTag.type` checks of an inline `@var` stay quiet, strict-rules' useless-cast fix is not offered on it, and
+   `treatPhpDocTypesAsCertain: false` softens checks of forwarded variables as of any `@var` one (pinned by
+   `NativeTypeInferenceTest`). `SpecifiedTypes` always set the native type too, so this is the one place internal
+   API is needed; the statement class also keeps every rule away from the markers' internals (no expression inside
+   them is processed). An unset variable is removed: the specified types give it `never` and
    then a sure-not type of `new IssetExpr($variable)`, which `MutatingScope::applySpecifiedTypes()` answers with
    `unsetExpression()` (how PHPStan's own conditional `isset()` holders remove a variable). Should that stop working,
    the variable stays `never` and a read is an error (pinned by `UnsetTypeInferenceTest` and `CliAnalysisTest`,
-   which fail with `*NEVER*`). A possibly unset one is assigned in `leave()` and removed in `leaveMaybe()`.
+   which fail with `*NEVER*`). A possibly unset one is assigned in `leave` and removed in `leaveMaybe`.
    `IncludeTypeExtension` (an expression type resolver)
    types the include expression with the include type; `never` ends the statement, because PHPStan ends a statement
    whose expression is an explicit `never`; an include of a file that does not exist is `false`, or `never` for
@@ -170,8 +181,8 @@ Verified on PHPStan 2.3.6 and 2.3.7 (the newest installed), with the turbo exten
 | Mechanism | Result | Evidence |
 |---|---|---|
 | File-level `@var` (PHPStan's own) | Works for one and several variables, separate doc blocks, generics and shapes, before or after `declare`, after inline HTML, before `use`, inside a namespace, on the first statement. A declared variable is certainly defined; an undeclared one is `mixed` and "might not be defined" (`variable.undefined`). Inside a function a `@var` does not define the variable (`*ERROR*`, `variable.undefined`, `varTag.variableNotFound`). A header overrides an earlier type of the variable. | `Spike\NativeHeaderTypeTest`, `NativeHeaderRulesTest`, `NativeHeaderVarTagRuleTest` |
-| Marker statements + type-specifying extension (**chosen**) | Entry variables certain and possibly undefined, exit assignments, include value, `never` ends the including path, includes in functions use the local scope, chains of any depth; cold, warm, worker and main-process runs agree; editing an includer re-analyses exactly the included files. `unset()` through a sure-not `IssetExpr`, with `never` as the fallback. | `Typing\ChainTypeInferenceTest`, `UnsetTypeInferenceTest`, `Integration\CliAnalysisTest` |
-| Marker statement + own `StmtHandler` (internal `phpstan.stmtHandler`) | Works too, and can `unset()` (`MutatingScope::invalidateExpression()`), but through internal API (`StmtHandler`, `MutatingScope::assignVariable()`, `InternalStatementResult`) and a custom `Stmt` class every rule and printer must tolerate. The result after `unset()` is the same as through `IssetExpr` (removed: maybe and `mixed` at the top level and after an include), which needs no internal API, so the handler is not used. | `Spike\StmtHandler\StmtHandlerSeedingTest` |
+| Marker statements + type-specifying extension (chosen first) | Entry variables certain and possibly undefined, exit assignments, include value, `never` ends the including path, includes in functions use the local scope, chains of any depth; cold, warm, worker and main-process runs agree; editing an includer re-analyses exactly the included files. `unset()` through a sure-not `IssetExpr`, with `never` as the fallback. | `Typing\ChainTypeInferenceTest`, `UnsetTypeInferenceTest`, `Integration\CliAnalysisTest` |
+| Marker statement + own `StmtHandler` (internal `phpstan.stmtHandler`) | Works too, and can `unset()` (`MutatingScope::invalidateExpression()`), but through internal API (`StmtHandler`, `MutatingScope::assignVariable()`, `InternalStatementResult`) and a custom `Stmt` class every rule and printer must tolerate. The result after `unset()` is the same as through `IssetExpr` (removed: maybe and `mixed` at the top level and after an include). **Chosen since 2026-11-24**: only `assignVariable()` gives a variable a PHPDoc type with a separate native type; the extension made forwarded types native, which a large application's trial showed as hundreds of false `varTag.nativeType`/`varTag.type` findings on correct inline `@var` tags. | `Spike\StmtHandler\StmtHandlerSeedingTest` |
 | Expression type resolver for `Variable` + ignore extension | Rejected. A read gets the type, but narrowing does not: since 2.3.6 `isset()`, `??` and comparisons narrow from the scope state, which skips the resolvers (`$user !== null` gives `mixed~null`), and the variable stays possibly undefined. | `Spike\VariableResolver\VariableResolverSeedingTest` |
 | Custom parser prepending a generated header | Works by construction (it is the first row), but needs file-specific content at parse time: replacing `defaultAnalysisParser` (internal service), defeating the source-keyed AST cache, and a parse that cannot declare dependencies (the sibling's "Parsers get no DependencyTracker"). Not prototyped; the chosen design makes it unnecessary. | — |
 | Own `ExprHandler` for `Include_` (internal `phpstan.exprHandler`) | Not usable: handlers are matched by node class in registration order, and PHPStan's `IncludeHandler` is asked first; a handler registered in the configuration was never called. | one-off prototype on 2.3.7, not kept |
@@ -194,9 +205,8 @@ PHPStan behaviour the design has to live with:
 - **`__DIR__` and `__FILE__` are not constant strings** unless `usePathConstantsAsConstantString` is on, so
   `$scope->getType()` cannot resolve the usual paths; `IncludePathResolver` folds them itself, as PHPStan's
   `RequireFileExistsRule` does, and asks the scope only for the other parts.
-- **Overwriting sure types also sets the native type.** Forwarded types are native for PHPStan: with
-  `reportAnyTypeWideningInVarTag` a header is reported against them (`varTag.nativeType`), and
-  `treatPhpDocTypesAsCertain: false` does not soften checks of forwarded variables.
+- **Overwriting sure types also sets the native type**, which is why the markers have their own statement handler
+  (above).
 - **`FileNode` copies the attributes of the first statement**, a marker, so the ignore extension checks the node kind.
 
 ## Typing design and what the developer sees

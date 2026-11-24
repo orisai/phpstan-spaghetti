@@ -1,5 +1,5 @@
 <?php
 
 if ($label !== '') {
-	echo $total;
+	echo (int) $total;
 }

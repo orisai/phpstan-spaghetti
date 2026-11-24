@@ -10,11 +10,10 @@ use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
+use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
-use PhpParser\Node\Expr\StaticCall;
-use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeFinder;
@@ -734,10 +733,7 @@ final class SummaryBuilder
 
 	private static function isMarker(Node $node, string $method): bool
 	{
-		return $node instanceof StaticCall
-			&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true
-			&& $node->name instanceof Identifier
-			&& $node->name->toString() === $method;
+		return $node instanceof SeedStatement && $node->method === $method;
 	}
 
 	/**

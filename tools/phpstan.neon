@@ -41,6 +41,14 @@ parameters:
 				- phpstanApi.method
 			path: ../src/Summary/WalkRunner.php
 
+		# Separating a variable's PHPDoc type from its native type needs PHPStan's internal statement handlers.
+		-
+			identifiers:
+				- phpstanApi.constructor
+				- phpstanApi.interface
+				- phpstanApi.method
+			path: ../src/Typing/SeedStatementHandler.php
+
 		# The marker calls are statements PHPStan must not remove as having no effect; they are never executed.
 		-
 			identifier: impureMethod.pure
