@@ -15,14 +15,17 @@ final class IncludeSite
 
 	public bool $inFunction;
 
+	public bool $inLoop;
+
 	/** @var list<string>|null */
 	public ?array $targets;
 
 	/**
 	 * @param list<string>|null $targets
 	 */
-	public function __construct(string $file, int $line, int $type, bool $inFunction, ?array $targets)
+	public function __construct(string $file, int $line, int $type, bool $inFunction, bool $inLoop, ?array $targets)
 	{
+		$this->inLoop = $inLoop;
 		$this->file = $file;
 		$this->line = $line;
 		$this->type = $type;

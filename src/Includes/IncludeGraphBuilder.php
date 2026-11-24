@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Includes;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
+use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitorAbstract;
 
@@ -52,6 +53,8 @@ final class IncludeGraphBuilder
 
 			private int $functionDepth = 0;
 
+			private int $loopDepth = 0;
+
 			public function __construct(string $file, IncludePathResolver $pathResolver)
 			{
 				$this->file = $file;
@@ -64,12 +67,17 @@ final class IncludeGraphBuilder
 					$this->functionDepth++;
 				}
 
+				if (self::isLoop($node)) {
+					$this->loopDepth++;
+				}
+
 				if ($node instanceof Include_) {
 					$this->sites[] = new IncludeSite(
 						$this->file,
 						$node->getStartLine(),
 						$node->type,
 						$this->functionDepth > 0,
+						$this->loopDepth > 0,
 						$this->pathResolver->resolve($node->expr, $this->file),
 					);
 				}
@@ -77,10 +85,22 @@ final class IncludeGraphBuilder
 				return null;
 			}
 
+			private static function isLoop(Node $node): bool
+			{
+				return $node instanceof Node\Stmt\For_
+					|| $node instanceof Node\Stmt\Foreach_
+					|| $node instanceof Node\Stmt\While_
+					|| $node instanceof Node\Stmt\Do_;
+			}
+
 			public function leaveNode(Node $node): ?Node
 			{
 				if ($node instanceof Node\FunctionLike) {
 					$this->functionDepth--;
+				}
+
+				if (self::isLoop($node)) {
+					$this->loopDepth--;
 				}
 
 				return null;
@@ -91,6 +111,12 @@ final class IncludeGraphBuilder
 		$traverser = new NodeTraverser();
 		$traverser->addVisitor($visitor);
 		$traverser->traverse($nodes);
+		// A goto may jump back, so any site may run again.
+		if ((new NodeFinder())->findFirstInstanceOf($nodes, Node\Stmt\Goto_::class) !== null) {
+			foreach ($visitor->sites as $site) {
+				$site->inLoop = true;
+			}
+		}
 
 		return $visitor->sites;
 	}

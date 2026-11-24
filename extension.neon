@@ -49,6 +49,8 @@ services:
 		arguments:
 			bootstrapFilesLoader: @orisai.spaghetti.bootstrapFilesLoader
 
+	- OriPhpstan\Spaghetti\Seam\ConfigSalt
+
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
 		arguments:

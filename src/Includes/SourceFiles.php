@@ -47,6 +47,7 @@ final class SourceFiles
 	public function release(): void
 	{
 		$this->asts = [];
+		$this->parses = 0;
 	}
 
 }

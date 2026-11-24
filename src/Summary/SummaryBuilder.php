@@ -38,6 +38,7 @@ use function in_array;
 use function max;
 use function serialize;
 use function sha1;
+use function sha1_file;
 use function sort;
 
 /**
@@ -45,6 +46,7 @@ use function sort;
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Site from FileSummary
+ * @phpstan-import-type Walk from WalkCache
  */
 final class SummaryBuilder
 {
@@ -70,8 +72,8 @@ final class SummaryBuilder
 
 	private ConstantTable $constants;
 
-	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int, parses: int} */
-	private array $statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0, 'parses' => 0];
+	/** @var array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int} */
+	private array $statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0, 'cacheHits' => 0, 'parses' => 0];
 
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
@@ -95,7 +97,7 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int, parses: int}
+	 * @return array{sweeps: int, walks: int, maxWalksOfAFile: int, cacheHits: int, parses: int}
 	 */
 	public function getStatistics(): array
 	{
@@ -104,8 +106,9 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<string> $files
+	 * @param array<string, FileSummary> $seed
 	 */
-	public function build(array $files, SummaryStore $store): void
+	public function build(array $files, SummaryStore $store, WalkCache $cache, string $salt, array $seed): void
 	{
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		$graph = $this->graphBuilder->build($files);
@@ -130,20 +133,41 @@ final class SummaryBuilder
 			) !== null;
 		}
 
-		$reads = $this->readSets($graph, $order, $asts);
-		$demands = $this->demandSets($graph, $order, $reads);
+		[$mentioned, $reads] = $this->readSets($graph, $order, $asts);
+		[$demands, $needs] = $this->demandSets($graph, $order, $mentioned, $reads);
 		$noOpSites = $graph->getNoOpSites();
-		/** @var array<string, array<string, list<array{string, int, TypedVariables}>>> $records */
+		$graphDigest = sha1(serialize([
+			$salt,
+			$noOpSites,
+			$this->onceTargets,
+			$graph->getCycleSites(),
+			$this->constants->all(),
+		]));
+
+		// The previous build's summaries and include sites, so that what did not change is found in the cache.
+		/** @var array<string, array<string, list<Site>>> $records */
 		$records = [];
+		foreach ($order as $file) {
+			if (!isset($seed[$file])) {
+				continue;
+			}
+
+			$store->put($file, $seed[$file]);
+			foreach ($seed[$file]->sites as $site) {
+				$records[$file][$site[0]][] = $site;
+			}
+		}
+
 		$inputs = [];
 		$consumed = [];
 		$unsettled = [];
-		$this->statistics = ['sweeps' => 0, 'walks' => 0, 'maxWalksOfAFile' => 0, 'parses' => 0];
 		$walks = [];
+		$hits = 0;
+		$sweeps = 0;
 		// Included files first, so that an includer sees their exits; their entries come from the previous sweep.
 		$reverse = array_reverse($order);
 		for ($sweep = 1; ; $sweep++) {
-			$walked = false;
+			$changed = false;
 			foreach ($reverse as $file) {
 				$fileSites = [];
 				foreach ($order as $includer) {
@@ -152,9 +176,9 @@ final class SummaryBuilder
 					}
 				}
 
-				$entry = $graph->isIncludeOnly($file) ? $this->merge($fileSites) : [];
+				$entry = $graph->isIncludeOnly($file) ? $this->merge($this->resolveSites($fileSites)) : [];
 				$describedEntry = $this->describeVariables($entry);
-				$digest = $this->inputsDigest($describedEntry, $consumed[$file] ?? [], $demands[$file], $store);
+				$digest = $this->inputsDigest($describedEntry, $consumed[$file] ?? [], $needs[$file] ?? [], $store);
 				if (($inputs[$file] ?? null) === $digest) {
 					continue;
 				}
@@ -165,65 +189,141 @@ final class SummaryBuilder
 					continue;
 				}
 
-				$walked = true;
-				$walks[$file] = ($walks[$file] ?? 0) + 1;
-				$store->startReading();
-				$targetSites = $this->walk(
+				$changed = true;
+				$key = sha1(serialize([
+					$graphDigest,
 					$file,
-					$entry,
-					$describedEntry,
-					$fileSites,
-					$asts[$file],
-					$scripts[$file],
-					$reads,
+					sha1_file($file),
+					$reads[$file],
 					$demands[$file],
-					$noOpSites,
-					$store,
-				);
-				$consumed[$file] = array_values(array_diff($store->stopReading(), [$file]));
-				$inputs[$file] = $this->inputsDigest($describedEntry, $consumed[$file], $demands[$file], $store);
+					$describedEntry,
+				]));
+				$walk = null;
+				$cached = $cache->get($file, $key);
+				if (
+					$cached !== null
+					&& $cached['consumed'] === $this->consumedDigests(
+						array_keys($cached['consumed']),
+						$needs[$file] ?? [],
+						$store,
+					)
+				) {
+					$walk = $cached['walk'];
+					$hits++;
+				}
+
+				if ($walk === null) {
+					$walks[$file] = ($walks[$file] ?? 0) + 1;
+					$walk = $this->walk(
+						$file,
+						$entry,
+						$describedEntry,
+						$fileSites,
+						$asts[$file],
+						$scripts[$file],
+						$reads,
+						$demands[$file],
+						$noOpSites,
+						$store,
+					);
+					$cache->put(
+						$file,
+						$key,
+						$this->consumedDigests($walk['consumed'], $needs[$file] ?? [], $store),
+						$walk,
+					);
+				}
+
+				$store->put($file, new FileSummary($describedEntry, $walk['exit'], $walk['includeType'], $fileSites));
+				$consumed[$file] = $walk['consumed'];
+				$inputs[$file] = $this->inputsDigest($describedEntry, $consumed[$file], $needs[$file] ?? [], $store);
 				foreach ($records as $target => $byIncluder) {
-					if (isset($byIncluder[$file]) && !isset($targetSites[$target])) {
+					if (isset($byIncluder[$file]) && !isset($walk['sites'][$target])) {
 						unset($records[$target][$file]);
 					}
 				}
 
-				foreach ($targetSites as $target => $sites) {
+				foreach ($walk['sites'] as $target => $sites) {
 					$records[$target][$file] = $sites;
 				}
 			}
 
-			if (!$walked || $sweep > self::MaxSweeps) {
-				$this->statistics['sweeps'] = $sweep;
+			if (!$changed || $sweep > self::MaxSweeps) {
+				$sweeps = $sweep;
 
 				break;
 			}
 		}
 
-		$this->statistics['walks'] = array_sum($walks);
-		$this->statistics['parses'] = $this->sources->getParseCount();
+		foreach (array_keys($store->all()) as $file) {
+			if (!in_array($file, $order, true)) {
+				$store->remove($file);
+			}
+		}
+
+		$this->statistics = [
+			'sweeps' => $sweeps,
+			'walks' => array_sum($walks),
+			'maxWalksOfAFile' => $walks === [] ? 0 : max($walks),
+			'cacheHits' => $hits,
+			'parses' => $this->sources->getParseCount(),
+		];
 		$this->sources->release();
-		$this->statistics['maxWalksOfAFile'] = $walks === [] ? 0 : max($walks);
 		sort($unsettled);
 		$store->putUnsettled($unsettled);
 	}
 
 	/**
-	 * @param Variables $entry
-	 * @param list<string> $consumed
-	 * @param array<string, true>|null $demand
+	 * @param list<string> $files
+	 * @param array<string, array<string, true>|null> $needs
+	 * @return array<string, string|null>
 	 */
-	private function inputsDigest(array $entry, array $consumed, ?array $demand, SummaryStore $store): string
+	private function consumedDigests(array $files, array $needs, SummaryStore $store): array
 	{
-		$exits = [];
-		foreach ($consumed as $file) {
+		$digests = [];
+		foreach ($files as $file) {
 			$summary = $store->get($file);
-			$exits[$file] = $summary === null
+			$digests[$file] = $summary === null
 				? null
-				: [$summary->exit === null ? null : self::demanded($summary->exit, $demand), $summary->includeType];
+				: sha1(serialize([
+					$summary->exit === null ? null : self::demanded(
+						$summary->exit,
+						array_key_exists($file, $needs) ? $needs[$file] : null,
+					),
+					$summary->includeType,
+				]));
 		}
 
-		return sha1(serialize([$entry, $exits]));
+		return $digests;
+	}
+
+	/**
+	 * @param list<Site> $sites
+	 * @return list<array{string, int, TypedVariables}>
+	 */
+	private function resolveSites(array $sites): array
+	{
+		$resolved = [];
+		foreach ($sites as [$file, $line, $variables]) {
+			$typed = [];
+			foreach ($variables as $name => [$description, $certain]) {
+				$typed[$name] = [$this->descriptions->resolve($description), $certain];
+			}
+
+			$resolved[] = [$file, $line, $typed];
+		}
+
+		return $resolved;
+	}
+
+	/**
+	 * @param Variables $entry
+	 * @param list<string> $consumed
+	 * @param array<string, array<string, true>|null> $needs
+	 */
+	private function inputsDigest(array $entry, array $consumed, array $needs, SummaryStore $store): string
+	{
+		return sha1(serialize([$entry, $this->consumedDigests($consumed, $needs, $store)]));
 	}
 
 	/**
@@ -250,62 +350,100 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<string> $order
+	 * @param array<string, array<string, true>|null> $mentioned
 	 * @param array<string, array<string, true>|null> $reads
-	 * @return array<string, array<string, true>|null>
+	 * @return array{array<string, array<string, true>|null>, array<string, array<string, array<string, true>|null>>}
 	 */
-	private function demandSets(IncludeGraph $graph, array $order, array $reads): array
+	private function demandSets(IncludeGraph $graph, array $order, array $mentioned, array $reads): array
 	{
-		// After a file, what it may read and what its includers need from it afterwards matters.
-		$demands = $reads;
+		// After including a file, what the includer needs: what it mentions, what the other files it includes may read,
+		// and what its own includers need from it. A file's exit keeps what any of its includers needs.
+		$demands = [];
+		$needs = [];
 		foreach ($order as $file) {
-			foreach ($graph->getSitesOf($file) as $site) {
-				if ($site->inFunction) {
-					$demands[$file] = null;
-				}
-			}
+			$demands[$file] = [];
 		}
 
 		do {
 			$changed = false;
-			foreach ($order as $file) {
-				if ($demands[$file] === null) {
-					continue;
+			foreach ($order as $includer) {
+				$targets = [];
+				$all = $mentioned[$includer] === null || ($graph->isIncludeOnly(
+					$includer,
+				) && $demands[$includer] === null);
+				foreach ($graph->getSitesIn($includer) as $site) {
+					if ($site->targets === null && !$site->inFunction) {
+						$all = true;
+					}
+
+					foreach ($site->targets ?? [] as $target) {
+						$targets[$target][] = $site;
+					}
 				}
 
+				foreach ($targets as $target => $sites) {
+					$need = $all ? null : ($mentioned[$includer] ?? []) + ($graph->isIncludeOnly(
+						$includer,
+					) ? $demands[$includer] ?? [] : []);
+					foreach ($targets as $other => $otherSites) {
+						if ($need === null) {
+							break;
+						}
+
+						if ($other === $target && count($sites) < 2 && !$sites[0]->inLoop) {
+							continue;
+						}
+
+						$otherReads = array_key_exists($other, $reads) ? $reads[$other] : [];
+						$need = $otherReads === null ? null : $need + $otherReads;
+					}
+
+					foreach ($sites as $site) {
+						if ($site->inFunction) {
+							$need = null;
+						}
+					}
+
+					$needs[$includer][$target] = $need;
+				}
+			}
+
+			foreach ($order as $file) {
+				$demand = [];
 				foreach ($graph->getSitesOf($file) as $site) {
-					if (!array_key_exists($site->file, $demands)) {
+					if (!array_key_exists($site->file, $needs) || !array_key_exists($file, $needs[$site->file])) {
 						continue;
 					}
 
-					$includer = $demands[$site->file];
-					if ($includer === null) {
-						$demands[$file] = null;
-						$changed = true;
+					$need = $needs[$site->file][$file];
+					if ($need === null || $demand === null) {
+						$demand = null;
 
-						continue 2;
+						continue;
 					}
 
-					$merged = $demands[$file] + $includer;
-					if (count($merged) !== count($demands[$file])) {
-						$demands[$file] = $merged;
-						$changed = true;
-					}
+					$demand += $need;
+				}
+
+				if ($demand !== $demands[$file]) {
+					$demands[$file] = $demand;
+					$changed = true;
 				}
 			}
 		} while ($changed);
 
-		return $demands;
+		return [$demands, $needs];
 	}
 
 	/**
 	 * @param TypedVariables $entry
 	 * @param Variables $describedEntry
-	 * @param list<array{string, int, TypedVariables}> $fileSites
+	 * @param list<Site> $fileSites
 	 * @param array<Node> $nodes
 	 * @param array<string, array<string, true>|null> $reads
 	 * @param array<string, true>|null $demand
 	 * @param array<string, true> $noOpSites
-	 * @return array<string, list<array{string, int, TypedVariables}>>
+	 * @return Walk
 	 */
 	private function walk(
 		string $file,
@@ -321,12 +459,8 @@ final class SummaryBuilder
 	): array
 	{
 		$previous = $store->get($file) ?? FileSummary::empty();
-		$store->put($file, new FileSummary(
-			$describedEntry,
-			$previous->exit,
-			$previous->includeType,
-			$this->describeSites($fileSites),
-		));
+		$store->put($file, new FileSummary($describedEntry, $previous->exit, $previous->includeType, $fileSites));
+		$store->startReading();
 
 		$sites = [];
 		$ends = [];
@@ -359,9 +493,11 @@ final class SummaryBuilder
 						$variables = $this->variables($scope);
 						foreach ($targets as $target) {
 							if (!isset($noOpSites[IncludeGraph::siteKey($file, $node->getStartLine(), $target)])) {
-								$sites[$target][] = [$file, $node->getStartLine(), self::readable(
-									$variables,
-									array_key_exists($target, $reads) ? $reads[$target] : [],
+								$sites[$target][] = [$file, $node->getStartLine(), $this->describeVariables(
+									self::readable(
+										$variables,
+										array_key_exists($target, $reads) ? $reads[$target] : [],
+									),
 								)];
 							}
 						}
@@ -413,23 +549,27 @@ final class SummaryBuilder
 			$returns[] = new ConstantIntegerType(1);
 		}
 
-		$store->put($file, new FileSummary(
-			$describedEntry,
-			!$script ? [] : ($ends === [] ? null : self::demanded(
-				$this->exit($base ?? $entry, $ends, $written, $unset),
-				$demand,
-			)),
-			$returns === [] ? 'never' : $this->descriptions->describe(TypeCombinator::union(...$returns)),
-			$this->describeSites($fileSites),
-		));
+		$consumed = array_values(array_diff($store->stopReading(), [$file]));
 
-		return $sites;
+		return [
+			'exit' => !$script
+				? []
+				: ($ends === [] ? null : self::demanded(
+					$this->exit($base ?? $entry, $ends, $written, $unset),
+					$demand,
+				)),
+			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
+				TypeCombinator::union(...$returns),
+			),
+			'sites' => $sites,
+			'consumed' => $consumed,
+		];
 	}
 
 	/**
 	 * @param list<string> $order
 	 * @param array<string, array<Node>> $asts
-	 * @return array<string, array<string, true>|null>
+	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>}
 	 */
 	private function readSets(IncludeGraph $graph, array $order, array $asts): array
 	{
@@ -441,6 +581,8 @@ final class SummaryBuilder
 			$traverser->traverse($asts[$file]);
 			$reads[$file] = $visitor->all ? null : $visitor->names;
 		}
+
+		$mentioned = $reads;
 
 		// What a file includes at its top level reads the file's variables too.
 		do {
@@ -484,7 +626,7 @@ final class SummaryBuilder
 			}
 		} while ($changed);
 
-		return $reads;
+		return [$mentioned, $reads];
 	}
 
 	/**
@@ -674,20 +816,6 @@ final class SummaryBuilder
 		$described = [];
 		foreach ($variables as $name => [$type, $certain]) {
 			$described[$name] = [$this->descriptions->describe($type), $certain];
-		}
-
-		return $described;
-	}
-
-	/**
-	 * @param list<array{string, int, TypedVariables}> $sites
-	 * @return list<Site>
-	 */
-	private function describeSites(array $sites): array
-	{
-		$described = [];
-		foreach ($sites as [$file, $line, $variables]) {
-			$described[] = [$file, $line, $this->describeVariables($variables)];
 		}
 
 		return $described;
