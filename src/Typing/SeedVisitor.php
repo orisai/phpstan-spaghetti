@@ -63,7 +63,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 */
 	public function leaveNode(Node $node): ?array
 	{
-		if (!$node instanceof Stmt\Expression || $node->getAttribute(self::SyntheticAttribute) === true) {
+		if (!$node instanceof Stmt\Expression) {
 			return null;
 		}
 
@@ -100,7 +100,14 @@ final class SeedVisitor extends NodeVisitorAbstract
 		$stmts = array_values($stmts);
 		$first = null;
 		foreach ($stmts as $i => $stmt) {
-			if ($stmt instanceof Stmt\Declare_ || $stmt instanceof Stmt\Nop || $stmt instanceof Stmt\InlineHTML) {
+			// Before a marker, PHPStan's PHPDoc name scope of the file would lose the imports that follow it.
+			if (
+				$stmt instanceof Stmt\Declare_
+				|| $stmt instanceof Stmt\Nop
+				|| $stmt instanceof Stmt\InlineHTML
+				|| $stmt instanceof Stmt\Use_
+				|| $stmt instanceof Stmt\GroupUse
+			) {
 				continue;
 			}
 
@@ -232,13 +239,17 @@ final class SeedVisitor extends NodeVisitorAbstract
 			|| $stmt instanceof Stmt\HaltCompiler;
 	}
 
-	private function call(string $method, int $line, int $anchor, ?Include_ $include): Stmt\Expression
+	/**
+	 * @param Seed::Enter|Seed::EnterMaybe|Seed::Leave|Seed::LeaveMaybe|Seed::LeaveFlags|Seed::End $method
+	 */
+	private function call(string $method, int $line, int $anchor, ?Include_ $include): SeedStatement
 	{
-		$attributes = $this->attributes($line, $anchor, $include);
-
-		return new Stmt\Expression($this->staticCall($method, $attributes), $attributes);
+		return new SeedStatement($method, $this->attributes($line, $anchor, $include));
 	}
 
+	/**
+	 * @param Seed::EnterMaybe|Seed::LeaveMaybe $method
+	 */
 	private function maybe(string $method, int $line, int $anchor, ?Include_ $include): Stmt\If_
 	{
 		$attributes = $this->attributes($line, $anchor, $include);

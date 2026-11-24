@@ -76,9 +76,9 @@ final class CliFixTest extends TestCase
 	public function testFixableErrorsInScriptsWithMarkers(): void
 	{
 		$expected = [
-			'footer.php' => ['3: notIdentical.alwaysTrue', '4: cast.useless (fixable)'],
-			'header.php' => ['3: cast.useless (fixable)'],
-			'page.php' => ['6: cast.useless (fixable)', '7: tests.oldString (fixable)', '9: cast.useless (fixable)'],
+			'footer.php' => ['3: notIdentical.alwaysTrue', '4: cast.useless'],
+			'header.php' => ['4: cast.useless (fixable)'],
+			'page.php' => ['6: cast.useless (fixable)', '7: tests.oldString (fixable)', '9: cast.useless'],
 			'stops.php' => ['5: deadCode.unreachable'],
 		];
 
@@ -89,7 +89,8 @@ final class CliFixTest extends TestCase
 		self::assertSame(self::sources(self::Fixtures . '/expected'), self::sources($this->directory . '/src'));
 		self::assertSame(
 			[
-				'footer.php' => ['3: notIdentical.alwaysTrue'],
+				'footer.php' => ['3: notIdentical.alwaysTrue', '4: cast.useless'],
+				'page.php' => ['9: cast.useless'],
 				'stops.php' => ['5: deadCode.unreachable'],
 			],
 			$this->errors([]),

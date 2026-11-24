@@ -7,20 +7,16 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PhpParser\Node\Expr\Include_;
-use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\SpecifiedTypes;
 use PHPStan\Analyser\TypeSpecifier;
-use PHPStan\Analyser\TypeSpecifierAwareExtension;
 use PHPStan\Analyser\TypeSpecifierContext;
 use PHPStan\Node\IssetExpr;
-use PHPStan\Reflection\MethodReflection;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
-use PHPStan\Type\StaticMethodTypeSpecifyingExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function count;
@@ -29,7 +25,7 @@ use function in_array;
 /**
  * @phpstan-type Effect array{Type|null, bool, bool}
  */
-final class SeedTypeSpecifyingExtension implements StaticMethodTypeSpecifyingExtension, TypeSpecifierAwareExtension
+final class SeedEffects
 {
 
 	private SummaryStore $store;
@@ -50,9 +46,11 @@ final class SeedTypeSpecifyingExtension implements StaticMethodTypeSpecifyingExt
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
+		TypeSpecifier $typeSpecifier,
 		string $headerPrecedence
 	)
 	{
+		$this->typeSpecifier = $typeSpecifier;
 		$this->headerPrecedence = HeaderPrecedence::from($headerPrecedence);
 		$this->store = $store;
 		$this->descriptions = $descriptions;
@@ -60,43 +58,22 @@ final class SeedTypeSpecifyingExtension implements StaticMethodTypeSpecifyingExt
 		$this->runs = $runs;
 	}
 
-	public function setTypeSpecifier(TypeSpecifier $typeSpecifier): void
-	{
-		$this->typeSpecifier = $typeSpecifier;
-	}
-
-	public function getClass(): string
-	{
-		return Seed::class;
-	}
-
-	public function isStaticMethodSupported(
-		MethodReflection $staticMethodReflection,
-		StaticCall $node,
-		TypeSpecifierContext $context
-	): bool
-	{
-		return $node->getAttribute(SeedVisitor::SyntheticAttribute) === true
-			&& in_array(
-				$staticMethodReflection->getName(),
-				[Seed::Enter, Seed::EnterMaybe, Seed::Leave, Seed::LeaveMaybe, Seed::LeaveFlags],
-				true,
-			);
-	}
-
 	/**
+	 * The variables a marker assigns and removes; null for a marker without effects.
+	 *
 	 * @param Scope&DependencyTracker $scope
 	 */
-	public function specifyTypes(
-		MethodReflection $staticMethodReflection,
-		StaticCall $node,
-		Scope $scope,
-		TypeSpecifierContext $context
-	): SpecifiedTypes
+	public function specify(string $method, ?Include_ $include, Scope $scope): ?SpecifiedTypes
 	{
-		$method = $staticMethodReflection->getName();
-		$include = $node->getAttribute(SeedVisitor::IncludeAttribute);
-		$variables = $include instanceof Include_
+		if (!in_array(
+			$method,
+			[Seed::Enter, Seed::EnterMaybe, Seed::Leave, Seed::LeaveMaybe, Seed::LeaveFlags],
+			true,
+		)) {
+			return null;
+		}
+
+		$variables = $include !== null
 			? $this->exitVariables($include, $scope)
 			: $this->entryVariables($scope);
 
@@ -105,11 +82,11 @@ final class SeedTypeSpecifyingExtension implements StaticMethodTypeSpecifyingExt
 		$sureNot = [];
 		foreach ($variables as $name => [$type, $isCertain, $mayUnset]) {
 			$flag = OnceFlags::fileOf($name);
-			if ($include instanceof Include_ && ($flag !== null) !== ($method === Seed::LeaveFlags)) {
+			if ($include !== null && ($flag !== null) !== ($method === Seed::LeaveFlags)) {
 				continue;
 			}
 
-			if ($flag === null && !$include instanceof Include_ && $scope->hasVariableType($name)->yes()) {
+			if ($flag === null && $include === null && $scope->hasVariableType($name)->yes()) {
 				// Declared by the file header.
 				if (
 					$this->headerPrecedence === HeaderPrecedence::Header

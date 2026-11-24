@@ -1,3 +1,4 @@
 <?php
 
-$total = (int) $count + 1;
+$one = 1;
+$total = (int) $one + $count;
