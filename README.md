@@ -1,0 +1,58 @@
+<h1 align="center">
+	<img src="https://github.com/orisai/.github/blob/main/images/repo_title.png?raw=true" alt="Orisai"/>
+	<br/>
+	PHPStan Spaghetti
+</h1>
+
+<p align="center">
+	PHPStan understands legacy PHP scripts glued together with include and require
+</p>
+
+##
+
+**Experimental.** Nothing is released, everything may change.
+
+Legacy applications often consist of scripts which include each other: `init.php` sets up variables, `header.php`
+reads them, a page script includes both and continues with what they defined. PHPStan analyses each of these files on
+its own, so an included script sees its variables as `mixed` and possibly undefined, and the including script does
+not see what the included one assigned.
+
+This extension follows the includes. An included file is analysed with the variables of the places that include it,
+and an include statement continues with what the included file assigned, returned or whether it ended the script.
+
+```neon
+includes:
+	- vendor/orisai/phpstan-spaghetti/extension.neon
+```
+
+## What it does
+
+- Include paths built from literal strings, `__DIR__`, `__FILE__`, `dirname()` and constants, and variables holding a
+  few literal strings, are followed; any other path is reported (`orisai.spaghetti.includeNotDiscoverable`).
+- An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
+  at some site is possibly undefined.
+- After an include statement, the variables the included file assigned have the types it left them with, the include
+  expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
+  script (`exit()`, a never-returning call) ends the including code too.
+- A PHPDoc at the top of an included file may declare its variables (`/** @var Foo $foo */`). A declared type has to
+  accept the type of every include site, otherwise it is reported (`orisai.spaghetti.headerTypeTooNarrow`).
+
+## Assumptions
+
+The analysis is only as good as these assumptions hold for your code:
+
+- **Closed scope.** Every include of a file is visible to the analysis. An include whose path cannot be resolved breaks
+  this, and is reported.
+- **An included file is never accessed directly.** A file with at least one include site is analysed only with the
+  variables of its include sites; a file nobody includes is an entry point, starting with no variables.
+- **`include_once` and `require_once` run.** Whether a `_once` include runs is not yet tracked: each one is assumed to
+  run.
+- Relative paths starting with `./` or `../` are resolved from the including file's directory unless
+  `orisai.spaghetti.workingDirectory` names the directory the scripts run in.
+
+## Known limitations
+
+- A variable which is possibly undefined at the top level of a script is `mixed` in PHPStan, whatever its type at the
+  include sites.
+- A variable the included file `unset()`s stays defined after the include, as `mixed`.
+- The effects of an include used as an expression (`$config = include 'config.php';`) are not applied, only its value.

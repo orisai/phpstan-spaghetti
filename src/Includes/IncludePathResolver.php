@@ -1,0 +1,239 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Includes;
+
+use PhpParser\Node\Arg;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\InterpolatedStringPart;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Scalar\InterpolatedString;
+use PhpParser\Node\Scalar\MagicConst\Dir;
+use PhpParser\Node\Scalar\MagicConst\File;
+use PhpParser\Node\Scalar\String_;
+use PHPStan\Analyser\Scope;
+use function array_keys;
+use function array_merge;
+use function count;
+use function dirname;
+use function explode;
+use function implode;
+use function is_file;
+use function strpos;
+use function strtolower;
+use function substr;
+
+final class IncludePathResolver
+{
+
+	private const MaxCandidates = 32;
+
+	private ?string $workingDirectory;
+
+	public function __construct(?string $workingDirectory)
+	{
+		$this->workingDirectory = $workingDirectory;
+	}
+
+	/**
+	 * @return list<string>|null
+	 */
+	public function resolve(Expr $path, string $file, ?Scope $scope = null): ?array
+	{
+		$strings = $this->fold($path, $file, $scope);
+		if ($strings === null) {
+			return null;
+		}
+
+		$files = [];
+		foreach ($strings as $string) {
+			foreach ($this->candidates($string, $file) as $candidate) {
+				if (is_file($candidate)) {
+					$files[$candidate] = true;
+
+					break;
+				}
+			}
+		}
+
+		return array_keys($files);
+	}
+
+	/**
+	 * @return list<string>|null
+	 */
+	public function fold(Expr $expr, string $file, ?Scope $scope): ?array
+	{
+		if ($expr instanceof String_) {
+			return [$expr->value];
+		}
+
+		if ($expr instanceof Dir) {
+			return [dirname($file)];
+		}
+
+		if ($expr instanceof File) {
+			return [$file];
+		}
+
+		if ($expr instanceof Concat) {
+			$left = $this->fold($expr->left, $file, $scope);
+			$right = $this->fold($expr->right, $file, $scope);
+			if ($left === null || $right === null) {
+				return null;
+			}
+
+			return $this->product($left, $right);
+		}
+
+		if ($expr instanceof InterpolatedString) {
+			$strings = [''];
+			foreach ($expr->parts as $part) {
+				$partStrings = $part instanceof InterpolatedStringPart
+					? [$part->value]
+					: $this->fold($part, $file, $scope);
+				if ($partStrings === null) {
+					return null;
+				}
+
+				$strings = $this->product($strings, $partStrings);
+				if ($strings === null) {
+					return null;
+				}
+			}
+
+			return $strings;
+		}
+
+		if ($expr instanceof FuncCall && $this->isDirname($expr)) {
+			$first = $expr->args[0];
+			if (!$first instanceof Arg) {
+				return null;
+			}
+
+			$levels = 1;
+			$second = $expr->args[1] ?? null;
+			if ($second !== null) {
+				if (!$second instanceof Arg || !$second->value instanceof Int_ || $second->value->value < 1) {
+					return null;
+				}
+
+				$levels = $second->value->value;
+			}
+
+			$inner = $this->fold($first->value, $file, $scope);
+			if ($inner === null) {
+				return null;
+			}
+
+			$strings = [];
+			foreach ($inner as $string) {
+				$strings[] = dirname($string, $levels);
+			}
+
+			return $strings;
+		}
+
+		if ($scope === null) {
+			return null;
+		}
+
+		$constantStrings = $scope->getType($expr)->getConstantStrings();
+		if ($constantStrings === [] || count($constantStrings) > self::MaxCandidates) {
+			return null;
+		}
+
+		$strings = [];
+		foreach ($constantStrings as $constantString) {
+			$strings[] = $constantString->getValue();
+		}
+
+		return $strings;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function candidates(string $path, string $file): array
+	{
+		if ($path === '') {
+			return [];
+		}
+
+		if ($path[0] === '/' || strpos($path, '://') !== false) {
+			return [$this->normalize($path)];
+		}
+
+		$workingDirectory = $this->workingDirectory ?? dirname($file);
+		if (strpos($path, './') === 0 || strpos($path, '../') === 0) {
+			return [$this->normalize($workingDirectory . '/' . $path)];
+		}
+
+		return [
+			$this->normalize($workingDirectory . '/' . $path),
+			$this->normalize(dirname($file) . '/' . $path),
+		];
+	}
+
+	private function normalize(string $path): string
+	{
+		$scheme = '';
+		$schemeEnd = strpos($path, '://');
+		if ($schemeEnd !== false) {
+			$scheme = substr($path, 0, $schemeEnd + 3);
+			$path = substr($path, $schemeEnd + 3);
+		}
+
+		$parts = [];
+		foreach (explode('/', $path) as $segment) {
+			if ($segment === '' || $segment === '.') {
+				continue;
+			}
+
+			if ($segment === '..') {
+				if ($parts !== []) {
+					unset($parts[count($parts) - 1]);
+					$parts = array_merge($parts);
+				}
+
+				continue;
+			}
+
+			$parts[] = $segment;
+		}
+
+		return $scheme . '/' . implode('/', $parts);
+	}
+
+	private function isDirname(FuncCall $call): bool
+	{
+		return $call->name instanceof Name
+			&& strtolower($call->name->toString()) === 'dirname'
+			&& $call->args !== []
+			&& count($call->args) <= 2;
+	}
+
+	/**
+	 * @param list<string> $left
+	 * @param list<string> $right
+	 * @return list<string>|null
+	 */
+	private function product(array $left, array $right): ?array
+	{
+		if (count($left) * count($right) > self::MaxCandidates) {
+			return null;
+		}
+
+		$strings = [];
+		foreach ($left as $l) {
+			foreach ($right as $r) {
+				$strings[] = $l . $r;
+			}
+		}
+
+		return $strings;
+	}
+
+}

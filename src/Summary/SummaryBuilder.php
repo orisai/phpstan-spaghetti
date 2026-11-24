@@ -1,0 +1,316 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Summary;
+
+use OriPhpstan\Spaghetti\Includes\IncludeGraph;
+use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
+use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Typing\Seed;
+use OriPhpstan\Spaghetti\Typing\SeedVisitor;
+use PhpParser\Node;
+use PhpParser\Node\Expr\Include_;
+use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Stmt\Return_;
+use PhpParser\NodeTraverser;
+use PHPStan\Analyser\NodeScopeResolver;
+use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\ScopeContext;
+use PHPStan\Analyser\ScopeFactory;
+use PHPStan\Parser\Parser;
+use PHPStan\Parser\ParserErrorsException;
+use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\NullType;
+use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
+use function array_keys;
+use function in_array;
+use function serialize;
+
+/**
+ * @phpstan-type TypedVariables array<string, array{Type, bool}>
+ * @phpstan-import-type Variables from FileSummary
+ * @phpstan-import-type Exit from FileSummary
+ * @phpstan-import-type Site from FileSummary
+ */
+final class SummaryBuilder
+{
+
+	private const MaxRounds = 8;
+
+	private IncludeGraphBuilder $graphBuilder;
+
+	private IncludePathResolver $pathResolver;
+
+	private Parser $parser;
+
+	private NodeScopeResolver $nodeScopeResolver;
+
+	private ScopeFactory $scopeFactory;
+
+	private TypeDescriptions $descriptions;
+
+	public function __construct(
+		IncludeGraphBuilder $graphBuilder,
+		IncludePathResolver $pathResolver,
+		Parser $parser,
+		NodeScopeResolver $nodeScopeResolver,
+		ScopeFactory $scopeFactory,
+		TypeDescriptions $descriptions
+	)
+	{
+		$this->graphBuilder = $graphBuilder;
+		$this->pathResolver = $pathResolver;
+		$this->parser = $parser;
+		$this->nodeScopeResolver = $nodeScopeResolver;
+		$this->scopeFactory = $scopeFactory;
+		$this->descriptions = $descriptions;
+	}
+
+	/**
+	 * @param list<string> $files
+	 */
+	public function build(array $files, SummaryStore $store): void
+	{
+		$graph = $this->graphBuilder->build($files);
+		$order = $graph->getOrder();
+		$asts = [];
+		foreach ($order as $file) {
+			try {
+				$asts[$file] = $this->parser->parseFile($file);
+			} catch (ParserErrorsException $e) {
+				$asts[$file] = [];
+			}
+		}
+
+		$previous = null;
+		for ($round = 0; $round < self::MaxRounds; $round++) {
+			$this->round($graph, $order, $asts, $store);
+			$current = serialize($store->all());
+			if ($current === $previous) {
+				return;
+			}
+
+			$previous = $current;
+		}
+	}
+
+	/**
+	 * @param list<string> $order
+	 * @param array<string, array<Node>> $asts
+	 */
+	private function round(IncludeGraph $graph, array $order, array $asts, SummaryStore $store): void
+	{
+		/** @var array<string, list<array{string, int, TypedVariables}>> $sites */
+		$sites = [];
+		foreach ($order as $file) {
+			$previous = $store->get($file) ?? FileSummary::empty();
+			$fileSites = $sites[$file] ?? [];
+			$entry = $graph->isIncludeOnly($file) ? $this->merge($fileSites) : [];
+			$store->put($file, new FileSummary(
+				$this->describeVariables($entry),
+				$previous->exit,
+				$previous->includeType,
+				$this->describeSites($fileSites),
+			));
+
+			$ends = [];
+			$returns = [];
+			$reachesEnd = false;
+			$nodes = $asts[$file];
+			$this->nodeScopeResolver->processNodes(
+				$nodes,
+				$this->scopeFactory->create(ScopeContext::create($file)),
+				function (Node $node, Scope $scope) use ($file, &$sites, &$ends, &$returns, &$reachesEnd): void {
+					if ($node instanceof Include_) {
+						$targets = $this->pathResolver->resolve($node->expr, $file, $scope);
+						if ($targets !== null) {
+							$variables = $this->variables($scope);
+							foreach ($targets as $target) {
+								$sites[$target][] = [$file, $node->getStartLine(), $variables];
+							}
+						}
+
+						return;
+					}
+
+					if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+						return;
+					}
+
+					if ($node instanceof Return_) {
+						$ends[] = $this->variables($scope);
+						$returns[] = $node->expr !== null ? $scope->getType($node->expr) : new NullType();
+
+						return;
+					}
+
+					if (
+						$node instanceof StaticCall
+						&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true
+						&& $node->name instanceof Identifier
+						&& $node->name->toString() === Seed::End
+					) {
+						$ends[] = $this->variables($scope);
+						$reachesEnd = true;
+					}
+				},
+			);
+
+			if ($reachesEnd) {
+				$returns[] = new ConstantIntegerType(1);
+			}
+
+			$store->put($file, new FileSummary(
+				$this->describeVariables($entry),
+				$ends === [] ? null : $this->exit($entry, $ends, $this->writtenNames($nodes)),
+				$returns === [] ? 'never' : $this->descriptions->describe(TypeCombinator::union(...$returns)),
+				$this->describeSites($fileSites),
+			));
+		}
+	}
+
+	/**
+	 * @return TypedVariables
+	 */
+	private function variables(Scope $scope): array
+	{
+		$variables = [];
+		foreach ($scope->getDefinedVariables() as $name) {
+			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
+				$variables[$name] = [$scope->getVariableType($name), true];
+			}
+		}
+
+		foreach ($scope->getMaybeDefinedVariables() as $name) {
+			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
+				$variables[$name] = [$scope->getVariableType($name), false];
+			}
+		}
+
+		return $variables;
+	}
+
+	/**
+	 * @param list<array{string, int, TypedVariables}> $sites
+	 * @return TypedVariables
+	 */
+	private function merge(array $sites): array
+	{
+		if ($sites === []) {
+			return [];
+		}
+
+		$merged = [];
+		foreach ($sites as [, , $variables]) {
+			foreach ($variables as $name => [$type, $certain]) {
+				$merged[$name] = isset($merged[$name])
+					? [TypeCombinator::union($merged[$name][0], $type), $merged[$name][1] && $certain]
+					: [$type, $certain];
+			}
+		}
+
+		foreach ($sites as [, , $variables]) {
+			foreach (array_keys($merged) as $name) {
+				if (!isset($variables[$name])) {
+					$merged[$name][1] = false;
+				}
+			}
+		}
+
+		return $merged;
+	}
+
+	/**
+	 * @param TypedVariables $entry
+	 * @param non-empty-list<TypedVariables> $ends
+	 * @param array<string, true> $written
+	 * @return Exit
+	 */
+	private function exit(array $entry, array $ends, array $written): array
+	{
+		$atEnd = $this->merge($this->asSites($ends));
+		$names = $written;
+		foreach ($atEnd as $name => [$type, $certain]) {
+			if (
+				!isset($entry[$name])
+				|| $entry[$name][1] !== $certain
+				|| $this->descriptions->describe($entry[$name][0]) !== $this->descriptions->describe($type)
+			) {
+				$names[$name] = true;
+			}
+		}
+
+		foreach (array_keys($entry) as $name) {
+			if (!isset($atEnd[$name])) {
+				$names[$name] = true;
+			}
+		}
+
+		$exit = [];
+		foreach (array_keys($names) as $name) {
+			$exit[$name] = isset($atEnd[$name])
+				? [$this->descriptions->describe($atEnd[$name][0]), $atEnd[$name][1]]
+				: null;
+		}
+
+		return $exit;
+	}
+
+	/**
+	 * @param non-empty-list<TypedVariables> $ends
+	 * @return list<array{string, int, TypedVariables}>
+	 */
+	private function asSites(array $ends): array
+	{
+		$sites = [];
+		foreach ($ends as $variables) {
+			$sites[] = ['', 0, $variables];
+		}
+
+		return $sites;
+	}
+
+	/**
+	 * @param array<Node> $nodes
+	 * @return array<string, true>
+	 */
+	private function writtenNames(array $nodes): array
+	{
+		$visitor = new WrittenVariablesVisitor();
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($visitor);
+		$traverser->traverse($nodes);
+
+		return $visitor->names;
+	}
+
+	/**
+	 * @param TypedVariables $variables
+	 * @return Variables
+	 */
+	private function describeVariables(array $variables): array
+	{
+		$described = [];
+		foreach ($variables as $name => [$type, $certain]) {
+			$described[$name] = [$this->descriptions->describe($type), $certain];
+		}
+
+		return $described;
+	}
+
+	/**
+	 * @param list<array{string, int, TypedVariables}> $sites
+	 * @return list<Site>
+	 */
+	private function describeSites(array $sites): array
+	{
+		$described = [];
+		foreach ($sites as [$file, $line, $variables]) {
+			$described[] = [$file, $line, $this->describeVariables($variables)];
+		}
+
+		return $described;
+	}
+
+}

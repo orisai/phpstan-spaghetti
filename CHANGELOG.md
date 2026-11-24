@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
+and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
+
+## [Unreleased](https://github.com/orisai/phpstan-spaghetti/compare/...v1.x)
+
+### Added
+
+- Support for PHP 7.4 – 8.6 and PHPStan 2.3.6+
+- Include paths of literal strings, `__DIR__`, `__FILE__` and `dirname()` resolved to files; unresolvable paths
+  reported (`orisai.spaghetti.includeNotDiscoverable`)
+- Variables of the include sites passed into the included file, unioned over the sites, possibly undefined when a
+  site lacks them
+- Variables the included file assigns, its `return` value and whether it always ends the script applied to the
+  include statement
+- File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`)

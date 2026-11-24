@@ -1,0 +1,3 @@
+<?php
+
+$noReturn = true;

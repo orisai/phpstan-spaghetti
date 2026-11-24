@@ -1,0 +1,94 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
+
+use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use PhpParser\Node\Arg;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\InterpolatedStringPart;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Scalar\InterpolatedString;
+use PhpParser\Node\Scalar\MagicConst\Dir;
+use PhpParser\Node\Scalar\MagicConst\File;
+use PhpParser\Node\Scalar\String_;
+use PHPUnit\Framework\TestCase;
+
+final class IncludePathResolverTest extends TestCase
+{
+
+	private const Fixtures = __DIR__ . '/Fixtures';
+
+	private const Includer = self::Fixtures . '/sub/includer.php';
+
+	/**
+	 * @return iterable<string, array{Expr, list<string>|null}>
+	 */
+	public static function providePaths(): iterable
+	{
+		yield 'absolute literal' => [new String_(self::Fixtures . '/target.php'), [self::Fixtures . '/target.php']];
+		yield '__DIR__ concatenation' => [
+			new Concat(new Dir(), new String_('/inner.php')),
+			[self::Fixtures . '/sub/inner.php'],
+		];
+
+		yield 'dirname of __FILE__' => [
+			new Concat(new FuncCall(new Name('dirname'), [new Arg(new File())]), new String_('/inner.php')),
+			[self::Fixtures . '/sub/inner.php'],
+		];
+
+		yield 'dirname with levels' => [
+			new Concat(
+				new FuncCall(new Name('dirname'), [new Arg(new File()), new Arg(new Int_(2))]),
+				new String_('/target.php'),
+			),
+			[self::Fixtures . '/target.php'],
+		];
+
+		yield 'parent directory segments' => [
+			new Concat(new Dir(), new String_('/../sub/../target.php')),
+			[self::Fixtures . '/target.php'],
+		];
+
+		yield 'relative to the including file' => [new String_('inner.php'), [self::Fixtures . '/sub/inner.php']];
+		yield 'dot-relative' => [new String_('../target.php'), [self::Fixtures . '/target.php']];
+		yield 'interpolated' => [
+			new InterpolatedString([new Dir(), new InterpolatedStringPart('/inner.php')]),
+			[self::Fixtures . '/sub/inner.php'],
+		];
+
+		yield 'missing file' => [new Concat(new Dir(), new String_('/missing.php')), []];
+		yield 'variable without a scope' => [new Variable('path'), null];
+		yield 'unknown call' => [new FuncCall(new Name('path')), null];
+	}
+
+	/**
+	 * @param list<string>|null $expected
+	 *
+	 * @dataProvider providePaths
+	 */
+	public function testResolve(Expr $path, ?array $expected): void
+	{
+		$resolver = new IncludePathResolver(null);
+
+		self::assertSame($expected, $resolver->resolve($path, self::Includer));
+	}
+
+	public function testTheWorkingDirectoryResolvesDotRelativePaths(): void
+	{
+		$resolver = new IncludePathResolver(self::Fixtures);
+
+		self::assertSame(
+			[self::Fixtures . '/target.php'],
+			$resolver->resolve(new String_('./target.php'), self::Includer),
+		);
+		self::assertSame(
+			[self::Fixtures . '/sub/inner.php'],
+			$resolver->resolve(new String_('inner.php'), self::Includer),
+		);
+	}
+
+}
