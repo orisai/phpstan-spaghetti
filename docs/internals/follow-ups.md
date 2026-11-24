@@ -6,8 +6,8 @@ What is not built, in the order it should be built. Each item names what exists 
 
 1. **Cold build time.** Read-set forwarding, the worklist, the per-file facts cache, the walk cache and parallel walks
    per level are built (see [architecture.md](architecture.md#cost)); a cold build of the reference application takes
-   16.5 s (PHP 7.4) to 22–31 s (PHP 8.4) with 8 workers, bounded by the largest page walked in two sweeps and by the
-   parse in the main process. In the order of their value:
+   15–16 s (PHP 7.4) to 21 s (PHP 8.4) with 8 workers at load 8–13, bounded by the largest page walked in two sweeps; a
+   rebuild in which every walk is a cache hit takes 0.5 s. What remains:
    - walk a page in segments: stop every walk of a level at its next top-level include, give the included files the
      sites gathered so far, walk them, and resume the pages from the scope at the stop (`processNodes()` accepts it),
      so each page is walked once in a cold build. The scopes cannot leave a forked process, so this needs persistent
