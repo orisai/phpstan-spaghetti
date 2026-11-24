@@ -60,7 +60,12 @@ includes:
   on some paths it maybe runs (its value is `1|true`, what it assigns is possibly assigned); a file with a single
   include site is assumed to run there.
 - An include of a file that does not exist is reported (`orisai.spaghetti.includedFileNotFound`; PHPStan's own
-  `include.fileNotFound` may report it too): `include` gives `false` and the script continues, `require` ends it. A
+  `include.fileNotFound` may report it too): `include` gives `false` and the script continues, `require` ends it.
+  Where a path may hold several strings of which some name no file, those are reported
+  (`orisai.spaghetti.includedFilePossiblyNotFound`): `include` may give `false` and may change nothing, `require` may
+  end the script.
+- A path only the scope resolves (a variable holding a few literal strings) is followed like a literal one: its files
+  are included-only, get their entries from it and are typed before it. A
   file outside the analysed paths is not followed: its value is `mixed` and it changes nothing PHPStan knows.
 - An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
   at some site is possibly undefined. The types are PHPDoc types, as if a `@var` tag declared them: PHP guarantees

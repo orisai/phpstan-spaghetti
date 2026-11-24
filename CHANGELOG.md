@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `headerVariableUndefined`, `headerVariablePossiblyUndefined`); inside the file the declared type, or the sites'
   type with `headerPrecedence: site`
 - Includes of missing files reported (`orisai.spaghetti.includedFileNotFound`), `false` for `include`, the end of
-  the script for `require`
+  the script for `require`; paths of which only some name a file reported
+  (`orisai.spaghetti.includedFilePossiblyNotFound`)
+- Paths the scope resolves to a few strings order the include graph and give their files entries as literal paths do
 - `_once` includes run, maybe run or do nothing depending on whether the path included the file before
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
 - Only the variables an included file may read are passed into it and only what its includers need comes back; the
