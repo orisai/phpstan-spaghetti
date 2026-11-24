@@ -20,8 +20,8 @@ What is not built, in the order it should be built. Each item names what exists 
      files a level walks in the workers instead of all in the main process;
    - the sibling's `PhpstanConfigSalt` keeps every loaded PHP extension except xdebug, blackfire, phpstan_turbo, pcov
      and tally_hooks, so loading `spx` rebuilds everything (now only the first time, the summaries of four salts are
-     kept), and it honours only top-level `parametersNotInvalidatingCache` entries, so `orisai.spaghetti.workers`
-     cannot be declared as not invalidating; both are the sibling's to change.
+     kept), and it honours only top-level `parametersNotInvalidatingCache` entries, so changing `orisai.spaghetti.workers`
+     (declared there for PHPStan's own result cache) rebuilds the summaries; both are the sibling's to change.
 2. **Include resolution, remaining.** An edge found only through the scope (a variable holding a few literal strings)
    is followed by the walk and the rules but does not order the files: add such edges to the graph after the first
    round and re-sort. Constants defined in bootstrap files or outside the analysed paths; class constants; partially
