@@ -74,7 +74,12 @@ final class SeedTypeSpecifyingExtension implements StaticMethodTypeSpecifyingExt
 		$certain = $method === Seed::Enter || $method === Seed::Leave;
 		$sure = [];
 		foreach ($variables as $name => [$type, $isCertain]) {
-			if ($isCertain !== $certain) {
+			if (!$include instanceof Include_ && $scope->hasVariableType($name)->yes()) {
+				// Declared by the file header: the sites' type overrides it only when it is narrower.
+				if (!$certain || !$scope->getVariableType($name)->isSuperTypeOf($type)->yes()) {
+					continue;
+				}
+			} elseif ($isCertain !== $certain) {
 				continue;
 			}
 

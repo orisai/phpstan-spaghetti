@@ -30,6 +30,11 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   type available at the include. Several includers give the union; a variable that does not exist at all sites is
   possibly undefined. A variable declared in the PHPDoc may be overridden by the more accurate type from the include
   site or sites.
+- **Site types override the header** (2026-11-24). In the owner's words: "Variables from phpdoc might be overridden
+  with the more accurate type from include site." Inside the included file a variable declared by the header has the
+  include sites' type (the union over the sites) when it is narrower than the declared type. The header stays a
+  verified contract (a site type it does not accept is a finding) and the documentation of what the file expects, and
+  it supplies the type where no site provides the variable or the sites' type is wider or unknown.
 - **Fallback when forwarding is not feasible** (2026-11-24). If forwarding undeclared variables into PHPStan's own
   analysis is not feasible, the owner accepts: the header is required for every variable the file reads, missing and
   too narrow declarations are reported, and a fixer generates and updates the header from the include sites. Then

@@ -96,8 +96,12 @@ PHPStan behaviour the design has to live with:
 Forwarding works, so no header is required:
 
 - An included file is analysed with the variables of its include sites. Nothing to write.
-- A header is optional. When present, PHPStan applies it at the first statement, after the forwarded types, so inside
-  the file the declared type is used. `HeaderTypeRule` (`orisai.spaghetti.headerTypeTooNarrow`) reports a declared
+- A header is optional. `SeedVisitor` moves its doc comments from the first statement to a `Seed::header()`
+  statement of their own before the `enter` markers (not from a first statement a `@var` may describe by itself: an
+  assignment, `foreach`, `static`, `global`), so PHPStan applies the declared types first. `enter()` then overwrites a
+  declared variable with the sites' type when the declared type accepts it, and leaves the declared type otherwise or
+  when no site has the variable (ruling of 2026-11-24). A header variable possibly undefined at a site becomes certain
+  with the sites' type. Errors on the header statement are kept (it is not a synthetic node). `HeaderTypeRule` (`orisai.spaghetti.headerTypeTooNarrow`) reports a declared
   type which does not accept a site's type, naming the including file (the tip names the line).
 - A variable missing at some site is possibly undefined: PHPStan reports reading it ("might not be defined") and
   types it `mixed`.

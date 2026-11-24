@@ -27,12 +27,11 @@ What the slice does not build, in the order it should be built. Each item names 
 6. **Terminating includes.** A file that always ends the script already ends the including path, and a file ending
    on some paths gives its exit from the returning paths. Still missing: the include type of a file that may be
    missing, `false` and a warning for `include`, a fatal error (`never`) for `require`.
-7. **Header and forwarding.** A header variable possibly undefined at a site (report it, the header makes it certain);
-   PHPStan's own `varTag.nativeType` on the header with `reportAnyTypeWideningInVarTag` (the forwarded types are native
-   for PHPStan, an ignore extension for the header statement should hand that over to `HeaderTypeRule`); "a declared
-   variable may be overridden by the more accurate site type": today the header wins inside the file (it is applied at
-   the first statement, after the forwarded types) — the owner decides (see the report); possibly undefined variables
-   are `mixed` at the top level (PHPStan's own behaviour), a type resolver cannot fix that robustly.
+7. **Header and forwarding.** Open for the owner: a header variable possibly undefined at a site (it is made certain
+   today, unreported); PHPStan's own `varTag.nativeType` on the header with `reportAnyTypeWideningInVarTag` (hand it
+   over to `HeaderTypeRule`?); possibly undefined forwarded variables are `mixed` at the top level (PHPStan's own
+   behaviour). A header on a first statement that is an assignment (`/** @var Foo $x */ $x = …;`) stays a plain `@var`
+   of that statement and is not narrowed by the sites.
 8. **Fixer and ordering.** Not required by the chosen design. If wanted as documentation of the contract: generate or
    update the header from the summaries, in include order (the builder's order), as a PHPStan fixable error on the
    header or a separate command.
