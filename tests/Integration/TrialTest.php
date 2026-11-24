@@ -1,0 +1,167 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Integration;
+
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use function fclose;
+use function file_put_contents;
+use function getenv;
+use function getmypid;
+use function is_array;
+use function is_dir;
+use function is_resource;
+use function is_string;
+use function json_decode;
+use function mkdir;
+use function proc_close;
+use function proc_open;
+use function rmdir;
+use function sort;
+use function stream_get_contents;
+use function strpos;
+use function substr;
+use function unlink;
+use const PHP_BINARY;
+
+final class TrialTest extends TestCase
+{
+
+	private const Root = __DIR__ . '/../..';
+
+	private string $directory;
+
+	protected function setUp(): void
+	{
+		$this->directory = self::Root . '/var/tests/trial-' . getmypid();
+		@mkdir($this->directory, 0777, true);
+	}
+
+	protected function tearDown(): void
+	{
+		if (!is_dir($this->directory)) {
+			return;
+		}
+
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator($this->directory, RecursiveDirectoryIterator::SKIP_DOTS),
+			RecursiveIteratorIterator::CHILD_FIRST,
+		);
+		foreach ($iterator as $file) {
+			if ($file instanceof SplFileInfo) {
+				$file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+			}
+		}
+
+		rmdir($this->directory);
+	}
+
+	/**
+	 * @return iterable<string, array{string, list<string>}>
+	 */
+	public static function provideRuns(): iterable
+	{
+		foreach (['header', 'site'] as $mode) {
+			yield $mode . ', in workers' => [$mode, []];
+			yield $mode . ', in the main process' => [$mode, ['--debug']];
+		}
+	}
+
+	/**
+	 * An application of the shape of the trial on a large application: namespaced classes imported by scripts after
+	 * a leading require, a header in a file included by two pages, inline PHPDocs on forwarded variables.
+	 *
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testOnlyFindingsADeveloperAgreesWith(string $mode, array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- ../../../extension.neon\n\n"
+			. "parameters:\n\tlevel: max\n\ttmpDir: tmp-$mode\n"
+			. "\tpaths:\n\t\t- ../../../tests/Integration/Fixtures/Trial\n"
+			. "\torisai:\n\t\tspaghetti:\n\t\t\theaderPrecedence: $mode\n",
+		);
+
+		self::assertSame(
+			[
+				// Every include site defines it (closed scope); treatPhpDocTypesAsCertain: false silences it.
+				'content/access_list.php:10 isset.variable Variable $project_id in isset() always exists and is not nullable.',
+				// PHPStan reports the same for a variable a @var header types: the include site proved the exact array.
+				'content/access_list.php:9 varTag.type PHPDoc tag @var with type list<int> is not subtype of type array{1758, 3072, 3092}.',
+			],
+			$this->messages($options),
+		);
+	}
+
+	/**
+	 * @param list<string> $options
+	 * @return list<string>
+	 */
+	private function messages(array $options): array
+	{
+		$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				self::Root . '/' . (is_string(
+					$vendorDirectory,
+				) && $vendorDirectory !== '' ? $vendorDirectory : 'vendor')
+				. '/bin/phpstan',
+				'analyse',
+				'--no-progress',
+				'--error-format=json',
+				'-c',
+				'phpstan.neon',
+				...$options,
+			],
+			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+			$pipes,
+			$this->directory,
+		);
+		self::assertTrue(is_resource($process));
+		$output = (string) stream_get_contents($pipes[1]);
+		$errorOutput = (string) stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		proc_close($process);
+
+		$jsonStart = strpos($output, '{"totals"');
+		self::assertNotFalse($jsonStart, $output . $errorOutput);
+		$result = json_decode(substr($output, $jsonStart), true);
+		self::assertIsArray($result);
+		self::assertSame([], $result['errors'] ?? null, $output);
+		$files = $result['files'] ?? null;
+		self::assertTrue(is_array($files));
+
+		$messages = [];
+		foreach ($files as $file => $fileResult) {
+			self::assertIsString($file);
+			self::assertIsArray($fileResult);
+			$fileMessages = $fileResult['messages'] ?? [];
+			self::assertIsArray($fileMessages);
+			foreach ($fileMessages as $message) {
+				self::assertIsArray($message);
+				$line = $message['line'] ?? 0;
+				$identifier = $message['identifier'] ?? '';
+				$text = $message['message'] ?? '';
+				self::assertIsInt($line);
+				self::assertIsString($identifier);
+				self::assertIsString($text);
+				$messages[] = substr(
+					$file,
+					(int) strpos($file, '/Trial/') + 7,
+				) . ':' . $line . ' ' . $identifier . ' ' . $text;
+			}
+		}
+
+		sort($messages);
+
+		return $messages;
+	}
+
+}
