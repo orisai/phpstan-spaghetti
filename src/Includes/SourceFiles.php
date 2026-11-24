@@ -1,0 +1,52 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Includes;
+
+use PhpParser\Node;
+use PHPStan\Parser\Parser;
+use PHPStan\Parser\ParserErrorsException;
+
+// One rich parse of each file per build, shared by the constant table, the include graph and the walks.
+final class SourceFiles
+{
+
+	private Parser $parser;
+
+	/** @var array<string, array<Node>> */
+	private array $asts = [];
+
+	private int $parses = 0;
+
+	public function __construct(Parser $parser)
+	{
+		$this->parser = $parser;
+	}
+
+	/**
+	 * @return array<Node>
+	 */
+	public function parse(string $file): array
+	{
+		if (!isset($this->asts[$file])) {
+			$this->parses++;
+			try {
+				$this->asts[$file] = $this->parser->parseFile($file);
+			} catch (ParserErrorsException $e) {
+				$this->asts[$file] = [];
+			}
+		}
+
+		return $this->asts[$file];
+	}
+
+	public function getParseCount(): int
+	{
+		return $this->parses;
+	}
+
+	public function release(): void
+	{
+		$this->asts = [];
+	}
+
+}
