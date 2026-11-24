@@ -46,7 +46,9 @@ parameters:
 			identifiers:
 				- classConstant.internalClass
 				- instanceof.internalClass
-			path: ../tests/Unit/Typing/MarkerTortureTest.php
+			paths:
+				- ../tests/Unit/Typing/MarkerTortureTest.php
+				- ../tests/Unit/Typing/SiblingTracingTest.php
 
 		# Separating a variable's PHPDoc type from its native type needs PHPStan's internal statement handlers.
 		-
