@@ -9,14 +9,26 @@ PHPUNIT_CONFIG=tools/phpunit.xml
 
 LINT_PHP ?= php7.4
 
+PROFILE ?=
+ifeq ($(PROFILE),)
+VENDOR_DIR=vendor
+PROFILE_ENV=
+PROFILE_PHP=php
+else
+VENDOR_DIR=vendor-$(PROFILE)
+PROFILE_ENV=COMPOSER=composer.$(PROFILE).json COMPOSER_VENDOR_DIR=$(VENDOR_DIR)
+PROFILE_PHP=$(shell php tools/profile.php $(PROFILE) --php)
+endif
+
 ## Install
 
 update: ## Update PHP dependencies to the newest set composer.json allows
 	$(PRE_PHP) "$(shell command -v composer)" update --no-interaction --no-progress --prefer-dist $(ARGS)
 
-profile-php74: ## Install the dependency set for PHP 7.4, the oldest supported version, into vendor-php74
-	$(PRE_PHP) php tools/profile-php74.php
-	COMPOSER=composer.php74.json COMPOSER_VENDOR_DIR=vendor-php74 $(PRE_PHP) php7.4 "$(shell command -v composer)" update --no-interaction --no-progress --prefer-dist $(ARGS)
+profile: ## Install a dependency profile of tools/profiles into vendor-<name> on its PHP: make profile PROFILE=php74|lowest|php74-lowest
+	test -n "$(PROFILE)" || { echo "PROFILE is required, one of: $(basename $(notdir $(wildcard tools/profiles/*.json)))"; exit 1; }
+	$(PRE_PHP) php tools/profile.php $(PROFILE)
+	$(PROFILE_ENV) $(PRE_PHP) $(PROFILE_PHP) "$(shell command -v composer)" update --no-interaction --no-progress --prefer-dist $$(php tools/profile.php $(PROFILE) --flags) $(ARGS)
 
 ## QA
 
@@ -41,11 +53,14 @@ phpstan-baseline: ## Add PHPStan errors to baseline
 ## Tests
 
 .PHONY: tests
-tests: ## Run all tests
-	$(PRE_PHP) $(PHPUNIT_COMMAND) $(ARGS)
+tests: ## Run all tests, spawned analyses included, with a dependency profile on its PHP: make tests [PROFILE=php74|lowest|php74-lowest]
+	$(PROFILE_ENV) $(PRE_PHP) $(PROFILE_PHP) "$(VENDOR_DIR)/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) $(ARGS)
 
-tests-php74: ## Run all tests on PHP 7.4 with the vendor-php74 set (make profile-php74 first), spawned analyses included
-	COMPOSER_VENDOR_DIR=vendor-php74 $(PRE_PHP) php7.4 "vendor-php74/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES) $(ARGS)
+tests-profiles: ## Run all tests with the newest and the lowest dependencies on PHP 8.4 and 7.4 (make profile PROFILE=… of each first)
+	make tests
+	make tests PROFILE=php74
+	make tests PROFILE=lowest
+	make tests PROFILE=php74-lowest
 
 ## Utilities
 
@@ -66,6 +81,5 @@ list:
 
 PRE_PHP=XDEBUG_MODE=off
 
-PHPUNIT_COMMAND="vendor/bin/paratest" -c $(PHPUNIT_CONFIG) --runner=WrapperRunner -p$(LOGICAL_CORES)
 
 LOGICAL_CORES=$(shell nproc || sysctl -n hw.logicalcpu || wmic cpu get NumberOfLogicalProcessors || echo 4)

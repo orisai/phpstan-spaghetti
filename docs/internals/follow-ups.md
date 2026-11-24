@@ -54,5 +54,5 @@ What is not built, in the order it should be built. Each item names what exists 
     their own package, replace the `orisai/phpstan-nette` requirement with it; only `OriPhpstan\Spaghetti\Seam\`
     changes (`AnalysisRuntime` today). `ScopeValueTyper` and `PhpFactsCache` would have to move out of `Latte\Bridge`
     first if this package is to use them.
-12. **CI.** A GitHub workflow running `make tests` and `make tests-php74`, the lowest dependency set, and a guard
+12. **CI.** A GitHub workflow running `make tests` with each profile (`php74`, `lowest`, `php74-lowest`), and a guard
     failing on a PHPStan release newer than the newest one checked, as the sibling has.
