@@ -20,6 +20,10 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 			return true;
 		}
 
+		if (($error->getMetadata()[UnreachableAfterMarkerRule::MetadataKey] ?? false) === true) {
+			return false;
+		}
+
 		// PHPStan's FileNode takes the attributes of the first statement, which may be synthetic.
 		return ($node instanceof Node\Stmt || $node instanceof Node\Expr || $node instanceof Node\Name)
 			&& $node->getAttribute(SeedVisitor::SyntheticAttribute) === true;

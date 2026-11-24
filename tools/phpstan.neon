@@ -29,6 +29,11 @@ parameters:
 			identifier: phpstanApi.method
 			path: ../src/Summary/FileUniverse.php
 
+		# The rule reports what PHPStan's own unreachable-statement rule would, and only where that rule is enabled.
+		-
+			identifier: phpstanApi.classConstant
+			path: ../src/Typing/UnreachableAfterMarkerRule.php
+
 		# The marker calls are statements PHPStan must not remove as having no effect; they are never executed.
 		-
 			identifier: impureMethod.pure

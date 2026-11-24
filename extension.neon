@@ -91,6 +91,11 @@ services:
 			- phpstan.broker.expressionTypeResolverExtension
 
 	-
+		class: OriPhpstan\Spaghetti\Typing\UnreachableAfterMarkerRule
+		tags:
+			- phpstan.rules.rule
+
+	-
 		class: OriPhpstan\Spaghetti\Typing\SyntheticNodeIgnoreExtension
 		tags:
 			- phpstan.ignoreErrorExtension
