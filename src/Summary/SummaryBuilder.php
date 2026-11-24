@@ -733,7 +733,7 @@ final class SummaryBuilder
 
 	private static function isMarker(Node $node, string $method): bool
 	{
-		return $node instanceof SeedStatement && $node->method === $method;
+		return $node instanceof SeedStatement && $node->seed === $method;
 	}
 
 	/**

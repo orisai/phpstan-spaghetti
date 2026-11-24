@@ -48,29 +48,34 @@ final class SeedStatementHandler implements StmtHandler
 	{
 		$include = $stmt->getAttribute(SeedVisitor::IncludeAttribute);
 		$specified = $this->effects->specify(
-			$stmt->method,
+			$stmt->seed,
 			$include instanceof Include_ ? $include : null,
 			$scope,
 		);
 		if ($specified !== null) {
-			$scope = $scope->applySpecifiedTypes($specified);
+			$applied = $scope->applySpecifiedTypes($specified);
 			foreach ($specified->getSureTypes() as [$expr, $type]) {
 				if (!$expr instanceof Variable || !is_string($expr->name) || $type instanceof NeverType) {
 					continue;
 				}
 
-				$certainty = $scope->hasVariableType($expr->name);
+				$certainty = $applied->hasVariableType($expr->name);
 				if ($certainty->no()) {
 					continue;
 				}
 
-				$scope = $scope->assignVariable(
+				$applied = $applied->assignVariable(
 					$expr->name,
-					$scope->getVariableType($expr->name),
+					$applied->getVariableType($expr->name),
 					new MixedType(),
 					$certainty,
 				);
 			}
+
+			// What happens only on some paths: as an if without an else would merge it.
+			$scope = $stmt->seed === Seed::EnterMaybe || $stmt->seed === Seed::LeaveMaybe
+				? $scope->mergeWith($applied)
+				: $applied;
 		}
 
 		return new InternalStatementResult($scope, false, false, [], [], []);

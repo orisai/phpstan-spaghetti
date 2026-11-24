@@ -8,10 +8,7 @@ use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\Include_;
-use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
-use PhpParser\Node\Identifier;
-use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
@@ -100,7 +97,10 @@ final class SeedVisitor extends NodeVisitorAbstract
 				continue;
 			}
 
-			if ($stmt->getAttribute(self::SyntheticAttribute) === true) {
+			if (
+				$stmt->getAttribute(self::SyntheticAttribute) === true
+				|| $stmt->getAttribute(self::HeaderAttribute) === true
+			) {
 				$first ??= $i;
 
 				continue;
@@ -172,7 +172,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 		return [
 			$node,
 			$this->call(Seed::Leave, $line, $anchor, $include),
-			$this->maybe(Seed::LeaveMaybe, $line, $anchor, $include),
+			$this->call(Seed::LeaveMaybe, $line, $anchor, $include),
 			$this->call(Seed::LeaveFlags, $line, $anchor, $include),
 		];
 	}
@@ -214,7 +214,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 
 				$seeds = [
 					$this->call(Seed::Enter, $line, $anchor, null),
-					$this->maybe(Seed::EnterMaybe, $line, $anchor, null),
+					$this->call(Seed::EnterMaybe, $line, $anchor, null),
 				];
 				if ($header !== null) {
 					$seeds = [$header, ...$seeds];
@@ -229,7 +229,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 		return $stmts;
 	}
 
-	private function takeHeader(Stmt $first): ?Stmt\Expression
+	private function takeHeader(Stmt $first): ?Stmt\Nop
 	{
 		// The header is applied before the sites' types, which may narrow it, so its doc comments move off the first
 		// statement; a doc a statement's @var may describe by itself stays, an assignment's when it names what is assigned.
@@ -268,10 +268,9 @@ final class SeedVisitor extends NodeVisitorAbstract
 			$moved[count($moved) - 1]->getEndLine(),
 			$moved[count($moved) - 1]->getEndTokenPos() + 1,
 		) + [self::HeaderAttribute => true];
-		// The call is synthetic, so no rule reports on it; the statement keeps the errors of its doc comments.
-		$call = $this->staticCall(Seed::Header, [self::SyntheticAttribute => true] + $attributes);
 
-		return new Stmt\Expression($call, ['comments' => $moved] + $attributes);
+		// An empty statement with the doc comments: PHPStan applies their @var tags as a file-level PHPDoc.
+		return new Stmt\Nop(['comments' => $moved] + $attributes);
 	}
 
 	/**
@@ -327,33 +326,6 @@ final class SeedVisitor extends NodeVisitorAbstract
 	private function call(string $method, int $line, int $anchor, ?Include_ $include): SeedStatement
 	{
 		return new SeedStatement($method, $this->attributes($line, $anchor, $include));
-	}
-
-	/**
-	 * @param Seed::EnterMaybe|Seed::LeaveMaybe $method
-	 */
-	private function maybe(string $method, int $line, int $anchor, ?Include_ $include): Stmt\If_
-	{
-		$attributes = $this->attributes($line, $anchor, $include);
-
-		return new Stmt\If_(
-			$this->staticCall(Seed::Maybe, $attributes),
-			['stmts' => [$this->call($method, $line, $anchor, $include)]],
-			$attributes,
-		);
-	}
-
-	/**
-	 * @param array<string, mixed> $attributes
-	 */
-	private function staticCall(string $method, array $attributes): StaticCall
-	{
-		return new StaticCall(
-			new FullyQualified(Seed::class, $attributes),
-			new Identifier($method, $attributes),
-			[],
-			$attributes,
-		);
 	}
 
 	/**

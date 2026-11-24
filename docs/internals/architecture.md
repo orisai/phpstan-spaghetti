@@ -99,20 +99,27 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    ```php
    use App\Foo;                                        // the file's leading imports stay before the markers
    «enter»                                              // before the first other statement
-   if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { «enterMaybe» }
+   «enterMaybe»
    include __DIR__ . '/header.php';
    «leave»                                              // after every include statement
-   if (\OriPhpstan\Spaghetti\Typing\Seed::maybe()) { «leaveMaybe» }
+   «leaveMaybe»
    «leaveFlags»
    «end»                                                // after the last statement
    ```
 
-   where «…» is a `Typing\SeedStatement`, a statement class of this package.
+   where «…» is a `Typing\SeedStatement`. It extends PHP-Parser's `Stmt\TraitUseAdaptation\Alias`, a statement
+   class every PHP-Parser printer knows (it prints as `_ as;`) for which PHPStan has no statement handler outside a
+   trait use, so `SeedStatementHandler` gets it, and which PHPStan's PHPDoc name scope does not count as a file's
+   first statement. A class of its own was unprintable: PHPStan prints an immediately called closure for its
+   expression key (`ScopeOps::nodeKey()`), and a marker in its body crashed the run
+   (`Printer::pOriPhpstan_Spaghetti_SeedStatement()`); `Stmt\Nop` prints as nothing, but PHPStan's `NopHandler` is
+   asked before any extension's handler.
 
    The markers are the same for every file of a source, so PHPStan's AST cache (keyed by the source) may share them;
    everything file-specific is read at analysis time. `SeedStatementHandler` (an internal `phpstan.stmtHandler`)
    handles them with `SeedEffects`: `enter` assigns the certain entry variables of `$scope->getFile()` and
-   `enterMaybe` the possibly undefined ones; merging the `if` with its empty else makes them possibly undefined.
+   `enterMaybe` the possibly undefined ones; the handler merges the scope with what the marker gives
+   (`MutatingScope::mergeWith()`, as an `if` without an `else` would), which makes them possibly undefined.
    `leave`/`leaveMaybe` do the same with the exit of the include before them (the node carries it in an attribute),
    and `leaveFlags` sets the `_once` flags afterwards, so both see the flags from before the include. The effects are
    computed as overwriting `SpecifiedTypes` and applied with `MutatingScope::applySpecifiedTypes()`; then every
@@ -122,8 +129,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `varTag.type` checks of an inline `@var` stay quiet, strict-rules' useless-cast fix is not offered on it, and
    `treatPhpDocTypesAsCertain: false` softens checks of forwarded variables as of any `@var` one (pinned by
    `NativeTypeInferenceTest`). `SpecifiedTypes` always set the native type too, so this is the one place internal
-   API is needed; the statement class also keeps every rule away from the markers' internals (no expression inside
-   them is processed). An unset variable is removed: the specified types give it `never` and
+   API is needed; the markers contain no expression for rules to see. An unset variable is removed: the specified types give it `never` and
    then a sure-not type of `new IssetExpr($variable)`, which `MutatingScope::applySpecifiedTypes()` answers with
    `unsetExpression()` (how PHPStan's own conditional `isset()` holders remove a variable). Should that stop working,
    the variable stays `never` and a read is an error (pinned by `UnsetTypeInferenceTest` and `CliAnalysisTest`,
@@ -135,7 +141,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    variable keeps the include's value. `SyntheticNodeIgnoreExtension` drops any error reported on a marker.
 
    **Inserted statements are seen by more than the analysis** (see [below](#what-sees-the-inserted-statements)).
-   Every marker node (and the `Seed::header()` statement) carries an empty token range, `startTokenPos` = the token it
+   Every marker node (and the header statement) carries an empty token range, `startTokenPos` = the token it
    stands before, `endTokenPos` one less: before the first statement's comments for the enter markers, after the
    moved doc comments for the header and the enter markers following it, after the include statement for the leave
    markers, after the last statement for `end`. No file positions (`startFilePos`), so a fix can never match one.
@@ -169,6 +175,9 @@ PHPStan hands the analysed AST, markers included, to more than the scope resolve
 | PHPDoc name scope (`FileTypeMapper`) | The file's PHPDocs resolve names with the imports seen before its first statement that is not an import, a declare, inline HTML or an include statement. A marker before the imports (an enter marker, or the leave markers of a leading `require`) froze the scope without them: every `@var Foo` of a script with `use App\Foo` became the global `Foo` (`class.notFound`, and `varTag.nativeType` against the real class), and such types travelled on to the included files. | Fixed: the enter markers go after the leading imports, and imports that follow a leading include are repeated before its markers, inside an empty synthetic `declare` block (PHP-Parser's name resolution would reject a repeated import, and PHPStan's `use.nameInUse` check does not look into the block). Pinned by `Typing\ImportsTypeInferenceTest` and the trial fixture of `Integration\TrialTest`. |
 | Type descriptions (`Summary\TypeDescriptions`) | Types travel between files as PHPStan's precise description, read back in the global namespace. | Class names are fully qualified there; `static`/`$this` become their class, a template type its bound, a late-resolvable type (conditional, `key-of`, `value-of`) what it resolves to, an error or implicit `never` `mixed`; a description that does not read back as the type or a wider one is generalized, then `mixed`. Pinned over a type zoo with a declaring and a receiving namespace by `Summary\TypeDescriptionsTest`. |
 | Rules on the markers | Any rule may report on a node of a marker: bleeding edge's `staticMethod.internalClass` reported every `Seed::header()` call (the header statement keeps its errors, so its call was not covered). | Every node a marker consists of carries the synthetic attribute (the header's call, name and identifier too; the statement keeps its doc comment's errors), the ignore extension drops any error on such a node whatever the rule, and the `SeedStatement`s have no inner expressions for rules to see. Pinned by `Integration\MarkerLeakTest`: all fixtures at level max with strict, deprecation rules and bleeding edge, both header modes, workers and `--debug`; no message names a marker. |
+| Printers (`ExprPrinter` keys, PHPStan's `Printer`, PHP-Parser's `Standard`, `NodeDumper`, `json_encode()`, `serialize()`, `CloningVisitor`) | PHPStan prints expressions for their keys, closures and anonymous classes with their bodies; printers dispatch on `getType()`. | Markers are a PHP-Parser class (`_ as;`), the header an empty statement and the repeated imports a `declare` block, so nothing prints marker text; the keys are a function of the marked source, the same in every walk and analysis. Pinned by `Typing\MarkerTortureTest` (every fixture file: both printers on every statement and expression, the file, the dumper, JSON, serialization, cloning) and `Integration\MarkerLeakTest` over `Fixtures/Positions` (includes at the top level, in every block, function, method, static method, generator, constructor closure, immediately called and nested closures, closures in arrays and arguments, an anonymous class, `match` (PHP 8), ternary, `&&`, `??`, an interpolated path), which crashed with the class of its own. |
+| PHPStan's AST cache | `CachedParser` keeps parsed files in memory only; the file cache (`FileCacheStorage`) never stores the rich parse. | Nothing persisted holds a marker. |
+| orisai/phpstan-nette's tracing | Its `Tracing\Summary\SummaryBuilder` lowers a statement it does not know to its expressions (`expressionsOf()`: none for a marker) and a yield check; no printing of script ASTs. | Harmless; not run together in a test. |
 | `FileNode` | Copies the first statement's attributes, a marker's. | The ignore extension never drops an error on it. |
 | `@phpstan-ignore`, error lines, baselines, editor URLs | Lines only; markers have the lines of the statements they follow or precede and never move a real node's line. Errors on markers are dropped before ignore matching sees them as unmatched. | Checked: same output as without the extension for ignores on an include's line and the next one. |
 | `ReplacingNodeVisitor` | Finds fixed nodes by class and file positions. | Markers have none, so no fix can target one. |
@@ -217,7 +226,7 @@ PHPStan behaviour the design has to live with:
 Forwarding works, so no header is required:
 
 - An included file is analysed with the variables of its include sites. Nothing to write.
-- A header is optional. `SeedVisitor` moves its doc comments from the first statement to a `Seed::header()`
+- A header is optional. `SeedVisitor` moves its doc comments from the first statement to an empty statement (`Stmt\Nop`)
   statement of their own before the `enter` markers (not from a first statement a `@var` may describe by itself:
   `foreach`, `static`, `global`, an assignment whose doc names an assigned variable or has a `@var` without a name),
   so PHPStan applies the declared types first. With `headerPrecedence: header` (default), `enter()` leaves a declared

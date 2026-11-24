@@ -41,6 +41,13 @@ parameters:
 				- phpstanApi.method
 			path: ../src/Summary/WalkRunner.php
 
+		# The marker tests count the markers.
+		-
+			identifiers:
+				- classConstant.internalClass
+				- instanceof.internalClass
+			path: ../tests/Unit/Typing/MarkerTortureTest.php
+
 		# Separating a variable's PHPDoc type from its native type needs PHPStan's internal statement handlers.
 		-
 			identifiers:
@@ -48,11 +55,6 @@ parameters:
 				- phpstanApi.interface
 				- phpstanApi.method
 			path: ../src/Typing/SeedStatementHandler.php
-
-		# The marker calls are statements PHPStan must not remove as having no effect; they are never executed.
-		-
-			identifier: impureMethod.pure
-			path: ../src/Typing/Seed.php
 
 		# The tests load the vendor directory of the dependency set they run with.
 		-
