@@ -161,6 +161,11 @@ final class IncludeBehaviourTest extends TestCase
 		);
 	}
 
+	public function testAnIncludeInAMethodSeesThisAndGlobalAndStaticWorkInTheFunction(): void
+	{
+		self::assertSame([0, 'renderer|local|2|local|111'], $this->runScript('script_function_scope.php'));
+	}
+
 	public function testFunctionsAndClassesTheIncludedFileDeclaresAreGlobal(): void
 	{
 		include self::Fixtures . '/declares.php';

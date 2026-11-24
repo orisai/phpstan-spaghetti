@@ -220,6 +220,10 @@ final class SummaryBuilder
 			}
 		}
 
+		if ($scope->isInClass() && $scope->hasVariableType('this')->yes()) {
+			$variables['this'] = [$scope->getVariableType('this'), true];
+		}
+
 		foreach ($this->onceTargets as $target) {
 			$variables[OnceFlags::variableName($target)] = [$scope->getType(OnceFlags::expression($target)), true];
 		}
