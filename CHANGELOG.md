@@ -18,4 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   include statement
 - File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`) and narrowed
   to the sites' types inside the file
+- Includes of missing files reported (`orisai.spaghetti.includedFileNotFound`), `false` for `include`, the end of
+  the script for `require`
+- `_once` includes run, maybe run or do nothing depending on whether the path included the file before
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops

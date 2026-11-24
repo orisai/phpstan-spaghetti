@@ -90,6 +90,11 @@ services:
 			- phpstan.rules.rule
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\IncludedFileNotFoundRule
+		tags:
+			- phpstan.rules.rule
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\IncludeCycleRule
 		tags:
 			- phpstan.rules.rule

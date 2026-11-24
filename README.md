@@ -57,6 +57,9 @@ includes:
 - An `include_once`/`require_once` of a file included on every path before is a no-op (`true`); of a file included
   on some paths it maybe runs (its value is `1|true`, what it assigns is possibly assigned); a file with a single
   include site is assumed to run there.
+- An include of a file that does not exist is reported (`orisai.spaghetti.includedFileNotFound`; PHPStan's own
+  `include.fileNotFound` may report it too): `include` gives `false` and the script continues, `require` ends it. A
+  file outside the analysed paths is not followed: its value is `mixed` and it changes nothing PHPStan knows.
 - An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
   at some site is possibly undefined.
 - After an include statement, the variables the included file assigned have the types it left them with, the include

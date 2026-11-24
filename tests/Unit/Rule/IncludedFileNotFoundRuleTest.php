@@ -1,0 +1,33 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
+
+use OriPhpstan\Spaghetti\Rule\IncludedFileNotFoundRule;
+use PHPStan\Rules\Rule;
+use PHPStan\Testing\RuleTestCase;
+
+/**
+ * @extends RuleTestCase<IncludedFileNotFoundRule>
+ */
+final class IncludedFileNotFoundRuleTest extends RuleTestCase
+{
+
+	protected function getRule(): Rule
+	{
+		return self::getContainer()->getByType(IncludedFileNotFoundRule::class);
+	}
+
+	public function testAnIncludeOfAMissingFileIsReported(): void
+	{
+		$this->analyse([__DIR__ . '/Fixtures/Missing/script.php'], [
+			['Included file missing.php does not exist.', 3, 'A failed include emits a warning and gives false; the script continues.'],
+			['Included file sub/missing.php does not exist.', 4, 'A failed require is a fatal error: the script ends here.'],
+		]);
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+}
