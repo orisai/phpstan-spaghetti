@@ -10,6 +10,14 @@ parameters:
 			# How many processes walk the files of one level of the include graph when the summaries are built; null: as many as PHPStan's parallel workers (CPU cores, at most parallel.maximumNumberOfProcesses), 1: no forking. Without pcntl and posix the walks run in the main process.
 			workers: null
 
+	# The number of processes does not change what the analysis reports.
+	parametersNotInvalidatingCache:
+		-
+			- parameters
+			- orisai
+			- spaghetti
+			- workers
+
 parametersSchema:
 	orisai: arrayOf(array(), string())
 
