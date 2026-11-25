@@ -116,9 +116,22 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    result does not depend on who computed it, the persisted summaries are byte-identical for any number of workers
    (`Integration\ParallelBuildTest`, which compares the contexts too). Persistent workers were not needed: within a
    process a page walk computes what it needs, and the cache carries the rest between processes.
-   A child that throws, dies or exits without a result fails the build with an exception naming the files left
-   without a summary; `workers: 1`, or a PHP without `pcntl_fork`, `pcntl_waitpid` and `posix_kill`, walks in the main
-   process.
+   **A failed worker** (one that throws, is killed by a signal, exits, or leaves a missing or truncated result) does
+   not fail the build: every file no worker returned a result for is walked again in the main process, serially, after
+   all workers are reaped, and the summaries are those of a one-process build (a context's result does not depend on
+   who computed it; the walks the dead worker finished are found in the walk cache). Only a failure the main process
+   repeats surfaces, with its own exception. The failure is written once per run (per `WalkRunner`) to stderr, a line
+   naming each failed worker and how it ended, the way PHPStan writes its own notes there (an extension has no other
+   non-failing channel at that point, and the output format on stdout stays intact); `WalkRunner::getWorkerFailures()`
+   and `getRedone()` count them. A worker's result file and its temporary are deleted whatever the worker left, the
+   temporary walk files of a worker that died writing one are deleted by the next `WalkCache::finish()`, a lock a
+   dead worker held is released by the kernel, and every child is reaped (`pcntl_waitpid` again on `EINTR`). There is
+   no timeout: a worker that hangs would hang the one-process build too, and no limit tells a slow walk under load
+   from a stuck one. Pinned by `Unit\Summary\WalkRunnerTest` (SIGSEGV, SIGKILL, a non-zero exit, an exception, a
+   truncated result, every worker dying, a failure repeated by the main process) and
+   `Integration\ParallelBuildTest::testTheMainProcessRedoesTheWalksOfAFailedWorker` (the whole build with a fault
+   injected through `WalkRunner::injectWorkerFault()`, compared with a one-process build). `workers: 1`, or a PHP
+   without `pcntl_fork`, `pcntl_waitpid` and `posix_kill`, walks in the main process.
    **Per-file facts** (`Includes\SourceFacts`). What the rich parse of a file gives the build besides the walk: the
    constants it defines and the include sites with their path expressions (as plain arrays, `Includes\PathExpressions`,
    folded again each build, since a target depends on the constant table of the whole universe and on which files
