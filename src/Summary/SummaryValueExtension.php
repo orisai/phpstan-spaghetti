@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use function strlen;
 use function strpos;
+use function strrpos;
 use function substr;
 
 final class SummaryValueExtension implements ResultCacheValueExtension
@@ -35,9 +36,9 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		return self::EntryPrefix . $file;
 	}
 
-	public static function exitKey(string $file): string
+	public static function exitKey(string $file, string $context): string
 	{
-		return self::ExitPrefix . $file;
+		return self::ExitPrefix . $file . '@' . $context;
 	}
 
 	public static function headerKey(string $file): string
@@ -52,7 +53,15 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		}
 
 		$prefix = self::prefixOf($key);
-		$summary = $this->store->get(substr($key, strlen($prefix)));
+		$file = substr($key, strlen($prefix));
+		$context = '';
+		if ($prefix === self::ExitPrefix) {
+			$at = (int) strrpos($file, '@');
+			$context = substr($file, $at + 1);
+			$file = substr($file, 0, $at);
+		}
+
+		$summary = $this->store->get($file);
 		if ($summary === null) {
 			return 'none';
 		}
@@ -61,7 +70,7 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $summary->entryDigest();
 		}
 
-		return $prefix === self::HeaderPrefix ? $summary->headerDigest() : $summary->exitDigest();
+		return $prefix === self::HeaderPrefix ? $summary->headerDigest() : $summary->contextDigest($context);
 	}
 
 	public function keyToResultCache(string $key): string

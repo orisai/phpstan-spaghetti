@@ -82,7 +82,7 @@ final class FactsCacheTest extends TestCase
 			self::assertSame(0, $cached['statistics']['factMisses']);
 			self::assertSame($parsed['summaries'], $cached['summaries']);
 			self::assertSame($parsed['statistics']['walks'], $cached['statistics']['walks']);
-			self::assertSame($parsed['statistics']['sweeps'], $cached['statistics']['sweeps']);
+			self::assertSame($parsed['statistics']['contexts'], $cached['statistics']['contexts']);
 		}
 
 		$warm = $this->build(1, $paths, false, false);
@@ -93,7 +93,7 @@ final class FactsCacheTest extends TestCase
 
 	/**
 	 * @param list<string> $paths
-	 * @return array{summaries: string, files: int, statistics: array{walks: int, sweeps: int, parses: int, factMisses: int}}
+	 * @return array{summaries: string, files: int, statistics: array{walks: int, contexts: int, parses: int, factMisses: int}}
 	 */
 	private function build(int $workers, array $paths, bool $withoutFacts = false, bool $withoutSummaries = true): array
 	{
@@ -124,7 +124,7 @@ final class FactsCacheTest extends TestCase
 		fclose($pipes[2]);
 		self::assertSame(0, proc_close($process), $output . $errorOutput);
 
-		/** @var array{summaries: string, files: int, statistics: array{walks: int, sweeps: int, parses: int, factMisses: int}} $result */
+		/** @var array{summaries: string, files: int, statistics: array{walks: int, contexts: int, parses: int, factMisses: int}} $result */
 		$result = json_decode($output, true);
 
 		return $result;

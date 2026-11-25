@@ -17,6 +17,8 @@ final class IncludeRuns
 
 	public const NoOp = 'noOp';
 
+	public const Unfollowed = 'unfollowed';
+
 	private SummaryStore $store;
 
 	public function __construct(SummaryStore $store)
@@ -25,12 +27,17 @@ final class IncludeRuns
 	}
 
 	/**
-	 * @return self::Runs|self::Maybe|self::NoOp
+	 * @return self::Runs|self::Maybe|self::NoOp|self::Unfollowed
 	 */
 	public function of(Include_ $include, string $target, Scope $scope): string
 	{
-		if ($this->store->isNoOpSite(IncludeGraph::siteKey($scope->getFile(), $include->getStartLine(), $target))) {
+		$key = IncludeGraph::siteKey($scope->getFile(), $include->getStartLine(), $target);
+		if ($this->store->isNoOpSite($key)) {
 			return self::NoOp;
+		}
+
+		if ($this->store->isUnfollowedSite($key)) {
+			return self::Unfollowed;
 		}
 
 		$once = $include->type === Include_::TYPE_INCLUDE_ONCE || $include->type === Include_::TYPE_REQUIRE_ONCE;

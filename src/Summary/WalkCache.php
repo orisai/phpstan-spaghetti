@@ -2,80 +2,141 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use function array_keys;
+use function array_slice;
 use function array_values;
+use function arsort;
+use function basename;
 use function count;
+use function fclose;
 use function file_get_contents;
 use function file_put_contents;
+use function filemtime;
+use function flock;
+use function fopen;
 use function getmypid;
+use function glob;
 use function is_array;
 use function is_dir;
 use function is_file;
 use function mkdir;
 use function rename;
+use function rmdir;
 use function serialize;
 use function sha1;
+use function time;
+use function touch;
+use function uniqid;
 use function unlink;
 use function unserialize;
+use const GLOB_ONLYDIR;
+use const LOCK_EX;
+use const LOCK_UN;
 
 /**
- * @phpstan-type Walk array{exit: Exit|null, includeType: string, sites: array<string, list<Site>>, header: Header, consumed: list<string>, resolved: array<int, list<string>>}
- * @phpstan-type Entry array{key: string, consumed: array<string, string|null>, walk: Walk}
+ * The walks of earlier builds and of the other workers of this one: a file per file and walk key, written whole
+ * (rename), each key under a lock while it is looked up and walked, so that a context is walked once however many
+ * workers reach it.
+ *
+ * @phpstan-type Entry array{consumed: list<array{string, Variables, string, string}>, walk: Context}
  * @phpstan-import-type Variables from FileSummary
- * @phpstan-import-type Exit from FileSummary
- * @phpstan-import-type Site from FileSummary
- * @phpstan-import-type Header from FileSummary
+ * @phpstan-import-type Context from SummaryBuilder
  */
 final class WalkCache
 {
 
-	private const EntriesPerFile = 8;
+	private const VariantsPerKey = 4;
+
+	private const UnusedKeysPerFile = 64;
 
 	private string $directory;
 
-	/** @var array<string, list<Entry>> */
-	private array $loaded = [];
-
-	/** @var array<string, Entry> */
-	private array $pending = [];
+	private int $started;
 
 	public function __construct(string $directory)
 	{
 		$this->directory = $directory;
+		$this->started = time();
 	}
 
 	/**
-	 * @return list<Entry> the walks of the file under the key, the latest first
+	 * @return resource|null
+	 */
+	public function lock(string $file, string $key)
+	{
+		$directory = $this->directoryOf($file);
+		if (!is_dir($directory)) {
+			@mkdir($directory, 0777, true);
+		}
+
+		$handle = @fopen($directory . '/' . $key . '.lock', 'c');
+		if ($handle === false) {
+			return null;
+		}
+
+		flock($handle, LOCK_EX);
+
+		return $handle;
+	}
+
+	/**
+	 * @param resource|null $handle
+	 */
+	public function unlock($handle): void
+	{
+		if ($handle === null) {
+			return;
+		}
+
+		flock($handle, LOCK_UN);
+		fclose($handle);
+	}
+
+	/**
+	 * @return list<Entry> the walks under the key, the latest first
 	 */
 	public function get(string $file, string $key): array
 	{
-		$entries = [];
-		if (($this->pending[$file]['key'] ?? null) === $key) {
-			$entries[] = $this->pending[$file];
-		}
-
-		foreach ($this->load($file) as $entry) {
-			if ($entry['key'] === $key) {
-				$entries[] = $entry;
-			}
-		}
+		$path = $this->path($file, $key);
+		$contents = is_file($path) ? @file_get_contents($path) : false;
+		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : null;
+		/** @var list<Entry> $entries */
+		$entries = is_array($data) && array_values($data) === $data ? $data : [];
 
 		return $entries;
 	}
 
 	/**
-	 * @param array<string, string|null> $consumed
-	 * @param Walk $walk
+	 * @param list<array{string, Variables, string, string}> $consumed
+	 * @param Context $walk
 	 */
 	public function put(string $file, string $key, array $consumed, array $walk): void
 	{
-		if (isset($this->pending[$file])) {
-			$this->keep($file, $this->pending[$file]);
+		$entries = [['consumed' => $consumed, 'walk' => $walk]];
+		foreach ($this->get($file, $key) as $other) {
+			if ($other['consumed'] !== $consumed && count($entries) < self::VariantsPerKey) {
+				$entries[] = $other;
+			}
 		}
 
-		$this->pending[$file] = ['key' => $key, 'consumed' => $consumed, 'walk' => $walk];
+		$path = $this->path($file, $key);
+		$temporary = $path . '.' . getmypid() . '.' . uniqid();
+		if (@file_put_contents($temporary, serialize($entries)) !== false) {
+			@rename($temporary, $path);
+		}
 	}
 
-	public function flush(): void
+	public function touch(string $file, string $key): void
+	{
+		@touch($this->path($file, $key));
+	}
+
+	/**
+	 * Deletes the walks of files that no longer exist and the oldest walks no build used lately, and the locks.
+	 *
+	 * @param list<string> $files
+	 */
+	public function finish(array $files): void
 	{
 		if (!is_dir($this->directory)) {
 			@mkdir($this->directory, 0777, true);
@@ -86,76 +147,55 @@ final class WalkCache
 		$index = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : [];
 		/** @var array<string, string> $index */
 		$index = is_array($index) ? $index : [];
-		foreach ($this->pending as $file => $entry) {
-			$this->keep($file, $entry);
-			$path = $this->path($file);
-			$index[$path] = $file;
-			self::write($path, $this->loaded[$file]);
+		foreach ($files as $file) {
+			$index[sha1($file)] = $file;
 		}
 
-		// The walks of deleted files.
-		foreach ($index as $path => $file) {
-			if (!is_file($file)) {
-				@unlink($path);
-				unset($index[$path]);
+		$directories = glob($this->directory . '/*', GLOB_ONLYDIR);
+		foreach ($directories !== false ? $directories : [] as $directory) {
+			$file = $index[basename($directory)] ?? null;
+			$locks = glob($directory . '/*.lock');
+			foreach ($locks !== false ? $locks : [] as $lock) {
+				@unlink($lock);
+			}
+
+			$unused = [];
+			$walks = glob($directory . '/*.ser');
+			foreach ($walks !== false ? $walks : [] as $walk) {
+				$modified = (int) @filemtime($walk);
+				if ($modified < $this->started) {
+					$unused[$walk] = $modified;
+				}
+			}
+
+			arsort($unused);
+			$stale = $file !== null && !is_file($file)
+				? ($walks !== false ? $walks : [])
+				: array_keys(array_slice($unused, self::UnusedKeysPerFile, null, true));
+			foreach ($stale as $walk) {
+				@unlink($walk);
+			}
+
+			if ($file !== null && !is_file($file)) {
+				@rmdir($directory);
+				unset($index[basename($directory)]);
 			}
 		}
 
-		self::write($indexPath, $index);
-		$this->pending = [];
-		$this->loaded = [];
-	}
-
-	/**
-	 * @param array<mixed> $data
-	 */
-	private static function write(string $path, array $data): void
-	{
-		$temporary = $path . '.' . getmypid();
-		if (@file_put_contents($temporary, serialize($data)) !== false) {
-			@rename($temporary, $path);
+		$temporary = $indexPath . '.' . getmypid();
+		if (@file_put_contents($temporary, serialize($index)) !== false) {
+			@rename($temporary, $indexPath);
 		}
 	}
 
-	/**
-	 * @param Entry $entry
-	 */
-	private function keep(string $file, array $entry): void
+	private function directoryOf(string $file): string
 	{
-		$entries = [$entry];
-		foreach ($this->load($file) as $other) {
-			if (
-				($other['key'] !== $entry['key'] || $other['consumed'] !== $entry['consumed'])
-				&& count($entries) < self::EntriesPerFile
-			) {
-				$entries[] = $other;
-			}
-		}
-
-		$this->loaded[$file] = $entries;
+		return $this->directory . '/' . sha1($file);
 	}
 
-	/**
-	 * @return list<Entry>
-	 */
-	private function load(string $file): array
+	private function path(string $file, string $key): string
 	{
-		if (isset($this->loaded[$file])) {
-			return $this->loaded[$file];
-		}
-
-		$path = $this->path($file);
-		$contents = is_file($path) ? @file_get_contents($path) : false;
-		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : null;
-		/** @var list<Entry> $entries */
-		$entries = is_array($data) && array_values($data) === $data ? $data : [];
-
-		return $this->loaded[$file] = $entries;
-	}
-
-	private function path(string $file): string
-	{
-		return $this->directory . '/' . sha1($file) . '.ser';
+		return $this->directoryOf($file) . '/' . $key . '.ser';
 	}
 
 }

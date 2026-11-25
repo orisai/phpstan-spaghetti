@@ -68,16 +68,16 @@ final class WalkCacheTest extends PHPStanTestCase
 		$cold = $store->all();
 		self::assertGreaterThan(0, $builder->getStatistics()['walks']);
 
-		$store->build($files, $cold);
+		$store->build($files);
 		self::assertSame(0, $builder->getStatistics()['walks']);
 		self::assertEquals($cold, $store->all());
 
 		file_put_contents($this->directory . '/header.php', "<?php\n\$heading = \$title . '?';\n");
-		$store->build($files, $cold);
+		$store->build($files);
 		self::assertSame(1, $builder->getStatistics()['walks'], 'only the edited file: its exit is unchanged');
 
 		file_put_contents($this->directory . '/header.php', "<?php\n\$heading = \$title . '?';\n\$title = 1;\n");
-		$store->build($files, $store->all());
+		$store->build($files);
 		self::assertSame(
 			4,
 			$builder->getStatistics()['walks'],
@@ -97,22 +97,21 @@ final class WalkCacheTest extends PHPStanTestCase
 		$builder = self::getContainer()->getByType(SummaryBuilder::class);
 		$tmpDir = self::getContainer()->getParameter('tmpDir');
 		self::assertIsString($tmpDir);
-		$walks = $tmpDir . '/orisai-spaghetti/walks/' . sha1($this->directory . '/other.php') . '.ser';
+		$walks = $tmpDir . '/orisai-spaghetti/walks/' . sha1($this->directory . '/other.php');
 
 		$store->build($files);
-		$cold = $store->all();
 		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title, 'more'];\n");
-		$store->build($files, $cold);
+		$store->build($files);
 		self::assertGreaterThan(0, $builder->getStatistics()['walks']);
 
 		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title];\n");
-		$store->build($files, $store->all());
+		$store->build($files);
 		self::assertSame(0, $builder->getStatistics()['walks']);
 		self::assertFileExists($walks);
 
 		unlink($this->directory . '/other.php');
 		unset($files[2]);
-		$store->build(array_values($files), $store->all());
+		$store->build(array_values($files));
 		self::assertFileDoesNotExist($walks);
 	}
 

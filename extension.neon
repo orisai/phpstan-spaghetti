@@ -5,7 +5,7 @@ parameters:
 			workingDirectory: null
 			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
 			includePath: null
-			# How many processes walk the files of one level of the include graph when the summaries are built; null: as many as PHPStan's parallel workers (CPU cores, at most parallel.maximumNumberOfProcesses), 1: no forking. Without pcntl and posix the walks run in the main process.
+			# How many processes walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel workers (CPU cores, at most parallel.maximumNumberOfProcesses), 1: no forking. Without pcntl and posix the walks run in the main process.
 			workers: null
 
 	# The number of processes does not change what the analysis reports.
@@ -96,6 +96,7 @@ services:
 			- phpstan.parser.richParserNodeVisitor
 
 	- OriPhpstan\Spaghetti\Typing\IncludeRuns
+	- OriPhpstan\Spaghetti\Typing\IncludeContexts
 
 	- OriPhpstan\Spaghetti\Typing\SeedEffects
 
@@ -133,11 +134,6 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\IncludeCycleRule
-		tags:
-			- phpstan.rules.rule
-
-	-
-		class: OriPhpstan\Spaghetti\Rule\SummaryNotSettledRule
 		tags:
 			- phpstan.rules.rule
 

@@ -31,6 +31,9 @@ final class IncludeGraph
 	/** @var array<string, true> */
 	private array $noOpSites = [];
 
+	/** @var array<string, true> */
+	private array $unfollowedSites = [];
+
 	/**
 	 * @param array<string, list<IncludeSite>> $sitesByFile
 	 */
@@ -111,6 +114,18 @@ final class IncludeGraph
 		$this->getOrder();
 
 		return $this->noOpSites;
+	}
+
+	/**
+	 * The plain includes that close a cycle with an include_once or require_once: not followed.
+	 *
+	 * @return array<string, true>
+	 */
+	public function getUnfollowedSites(): array
+	{
+		$this->getOrder();
+
+		return $this->unfollowedSites;
 	}
 
 	/**
@@ -357,6 +372,8 @@ final class IncludeGraph
 				$walk['dropped'][$i] = true;
 				if ($site->isOnce()) {
 					$this->noOpSites[self::siteKey($site->file, $site->line, $target)] = true;
+				} else {
+					$this->unfollowedSites[self::siteKey($site->file, $site->line, $target)] = true;
 				}
 			} elseif (!isset($walk['visited'][$target])) {
 				$this->walk($target, $outgoing, $walk);

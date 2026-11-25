@@ -27,18 +27,16 @@ use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
-use function array_diff;
-use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_reverse;
+use function array_pop;
 use function array_sum;
 use function array_unique;
 use function array_values;
+use function assert;
 use function count;
-use function in_array;
 use function is_string;
 use function ksort;
 use function max;
@@ -48,11 +46,16 @@ use function sha1_file;
 use function sort;
 
 /**
+ * Walks each file once per context: the variables an include site passes it, restricted to what the file may read.
+ * A page is walked once; at each include the walk asks for the included file's exit for the variables it passes
+ * there, walking that file then and there unless the context was walked before (in this process, in another
+ * worker or in an earlier build).
+ *
  * @phpstan-type TypedVariables array<string, array{Type, bool}>
  * @phpstan-type Statistics array{
- *     sweeps: int,
  *     walks: int,
  *     maxWalksOfAFile: int,
+ *     contexts: int,
  *     cacheHits: int,
  *     parses: int,
  *     factMisses: int,
@@ -60,16 +63,16 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Header, resolved: array<int, list<string>>, digest: string}
+ * @phpstan-type Consumed list<array{string, Variables, string, string}>
+ * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
- * @phpstan-import-type Site from FileSummary
  * @phpstan-import-type Header from FileSummary
- * @phpstan-import-type Walk from WalkCache
+ * @phpstan-import-type Result from FileSummary
  */
 final class SummaryBuilder
 {
-
-	private const MaxSweeps = 16;
 
 	private const MaxGraphRounds = 4;
 
@@ -87,9 +90,6 @@ final class SummaryBuilder
 
 	private TypeDescriptions $descriptions;
 
-	/** @var list<string> */
-	private array $onceTargets = [];
-
 	private ConstantTableBuilder $constantTableBuilder;
 
 	private ConstantTable $constants;
@@ -98,11 +98,46 @@ final class SummaryBuilder
 
 	private FileTypeMapper $fileTypeMapper;
 
+	/** @var list<string> */
+	private array $onceTargets = [];
+
+	private ?WalkCache $cache = null;
+
+	private ?SummaryStore $store = null;
+
+	private string $graphDigest = '';
+
+	/** @var array<string, true> */
+	private array $summarized = [];
+
+	/** @var array<string, array<string, true>|null> */
+	private array $demands = [];
+
+	/** @var array<string, string> */
+	private array $keyParts = [];
+
+	/** @var array<string, array<string, Context>> */
+	private array $memo = [];
+
+	/** @var array<string, array{string, string, Context}> */
+	private array $touched = [];
+
+	/** @var list<array<string, array{string, Variables, string, string}>> */
+	private array $consuming = [];
+
+	/** @var array<string, true> */
+	private array $walking = [];
+
+	/** @var array<string, int> */
+	private array $walks = [];
+
+	private int $hits = 0;
+
 	/** @var Statistics */
 	private array $statistics = [
-		'sweeps' => 0,
 		'walks' => 0,
 		'maxWalksOfAFile' => 0,
+		'contexts' => 0,
 		'cacheHits' => 0,
 		'parses' => 0,
 		'factMisses' => 0,
@@ -110,6 +145,9 @@ final class SummaryBuilder
 		'forks' => 0,
 		'workerPeak' => 0,
 	];
+
+	/** @var array<string, array<string, true>|null> */
+	private array $reads = [];
 
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
@@ -125,10 +163,6 @@ final class SummaryBuilder
 		FileTypeMapper $fileTypeMapper
 	)
 	{
-		$this->fileTypeMapper = $fileTypeMapper;
-		$this->runner = $runner;
-		$this->constantTableBuilder = $constantTableBuilder;
-		$this->constants = $constants;
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
 		$this->sources = $sources;
@@ -136,6 +170,10 @@ final class SummaryBuilder
 		$this->nodeScopeResolver = $nodeScopeResolver;
 		$this->scopeFactory = $scopeFactory;
 		$this->descriptions = $descriptions;
+		$this->constantTableBuilder = $constantTableBuilder;
+		$this->constants = $constants;
+		$this->runner = $runner;
+		$this->fileTypeMapper = $fileTypeMapper;
 	}
 
 	/**
@@ -148,336 +186,602 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<string> $files
-	 * @param array<string, FileSummary> $seed
 	 */
-	public function build(array $files, SummaryStore $store, WalkCache $cache, string $salt, array $seed): void
+	public function build(array $files, SummaryStore $store, WalkCache $cache, string $salt): void
 	{
+		$this->store = $store;
+		$this->cache = $cache;
+		$this->walks = [];
+		$this->hits = 0;
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		// Paths only the scope resolves (a variable holding a few strings) give edges the walks find; the graph is built
 		// again with them, so that they order the files and give their targets entries as the static ones do.
 		$scopeTargets = [];
 		$forks = $this->runner->getForks();
-		$walks = [];
-		$hits = 0;
-		$sweeps = 0;
 		$rounds = 0;
-		/** @var array<string, array<string, list<Site>>> $records */
-		$records = [];
-		$seeded = [];
-		do {
-			$rounds++;
-			$graph = $this->graphBuilder->build($files, $scopeTargets);
-			$store->putGraph($graph->getNoOpSites(), $graph->getCycleSites(), $graph->getOnceTargets());
-			$this->onceTargets = $graph->getOnceTargets();
-			$order = [];
-			foreach ($graph->getOrder() as $file) {
-				if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== []) {
-					$order[] = $file;
-				}
-			}
+		try {
+			do {
+				$rounds++;
+				$graph = $this->graphBuilder->build($files, $scopeTargets);
+				$order = $this->prepare($graph, $salt);
+				$store->useResolver(
+					fn (string $target, array $entry, string $context): ?array => $this->resolve(
+						$target,
+						$entry,
+						$context,
+					),
+					$this->reads,
+				);
 
-			[$mentioned, $reads] = $this->readSets($graph, $order);
-			[$demands, $needs] = $this->demandSets($graph, $order, $mentioned, $reads);
-			$noOpSites = $graph->getNoOpSites();
-			$graphDigest = sha1(serialize([
-				$salt,
-				$noOpSites,
-				$this->onceTargets,
-				$graph->getCycleSites(),
-				$this->constants->all(),
-			]));
+				$real = $this->walkPages($graph, $order);
+				$entries = $this->unionEntries($graph, $order, $real);
+				$this->walkUnions($order, $entries);
+				$this->assemble($order, $entries, $real);
 
-			// The previous build's summaries and include sites, so that what did not change is found in the cache.
-			foreach ($order as $file) {
-				if (!isset($seed[$file]) || isset($seeded[$file])) {
-					continue;
-				}
-
-				$seeded[$file] = true;
-				$store->put($file, $seed[$file]);
-				foreach ($seed[$file]->sites as $site) {
-					$records[$file][$site[0]][] = $site;
-				}
-			}
-
-			$inputs = [];
-			$consumed = [];
-			$unsettled = [];
-			/** @var array<string, array<int, array<string, true>>> $found */
-			$found = [];
-			$unresolved = [];
-			foreach ($order as $file) {
-				foreach ($graph->getSitesIn($file) as $site) {
-					if ($site->targets === null || isset($scopeTargets[$file][$site->line])) {
-						$unresolved[$file][$site->line] = true;
-					}
-				}
-			}
-
-			$levels = $this->levels($graph, $order, $noOpSites);
-			for ($sweep = 1; ; $sweep++) {
-				$changed = false;
-				// Included files first, so that an includer sees their exits; their entries come from the previous sweep. The
-				// files of one level neither include each other nor read each other's summaries, so they are walked at once.
-				foreach ($levels as $level) {
-					$prepared = [];
-					foreach ($level as $file) {
-						$fileSites = [];
-						foreach ($order as $includer) {
-							foreach ($records[$file][$includer] ?? [] as $site) {
-								$fileSites[] = $site;
-							}
-						}
-
-						$entry = $graph->isIncludeOnly($file) ? $this->merge($this->resolveSites($fileSites)) : [];
-						$describedEntry = $this->describeVariables($entry);
-						$digest = $this->inputsDigest(
-							$describedEntry,
-							$consumed[$file] ?? [],
-							$needs[$file] ?? [],
-							$store,
-						);
-						if (($inputs[$file] ?? null) === $digest) {
-							continue;
-						}
-
-						if ($sweep > self::MaxSweeps) {
-							$unsettled[] = $file;
-
-							continue;
-						}
-
-						$changed = true;
-						$key = sha1(serialize([
-							$graphDigest,
-							$file,
-							sha1_file($file),
-							$reads[$file],
-							$demands[$file],
-							$describedEntry,
-						]));
-						$walk = null;
-						$walkConsumed = [];
-						foreach ($cache->get($file, $key) as $cached) {
-							if (
-								$cached['consumed'] === $this->consumedDigests(
-									array_keys($cached['consumed']),
-									$needs[$file] ?? [],
-									$store,
-								)
-							) {
-								$walk = $cached['walk'];
-								$walkConsumed = $cached['consumed'];
-								$hits++;
-
-								break;
-							}
-						}
-
-						$prepared[$file] = [$entry, $describedEntry, $fileSites, $key, $walk, $walkConsumed];
-					}
-
-					$walked = $this->runner->run(
-						array_keys(array_filter($prepared, static fn (array $file): bool => $file[4] === null)),
-						fn (string $file): array => $this->walk(
-							$file,
-							$prepared[$file][0],
-							$prepared[$file][1],
-							$prepared[$file][2],
-							$this->sources->parse($file),
-							$this->facts->of($file)['script'],
-							$reads,
-							$demands[$file],
-							$noOpSites,
-							$store,
-						),
-					);
-					$consumedDigests = [];
-					foreach ($walked as $file => $walk) {
-						$walks[$file] = ($walks[$file] ?? 0) + 1;
-						$consumedDigests[$file] = $this->consumedDigests(
-							$walk['consumed'],
-							$needs[$file] ?? [],
-							$store,
-						);
-					}
-
-					foreach ($prepared as $file => [, $describedEntry, $fileSites, $key, $walk, $walkConsumed]) {
-						if ($walk === null) {
-							$walk = $walked[$file];
-							$walkConsumed = $consumedDigests[$file];
-						}
-
-						$cache->put($file, $key, $walkConsumed, $walk);
-
-						$store->put(
-							$file,
-							new FileSummary(
-								$describedEntry,
-								$walk['exit'],
-								$walk['includeType'],
-								$fileSites,
-								$walk['header'],
-							),
-						);
-						$consumed[$file] = $walk['consumed'];
-						$inputs[$file] = $this->inputsDigest(
-							$describedEntry,
-							$consumed[$file],
-							$needs[$file] ?? [],
-							$store,
-						);
-						foreach ($records as $target => $byIncluder) {
-							if (isset($byIncluder[$file]) && !isset($walk['sites'][$target])) {
-								unset($records[$target][$file]);
-							}
-						}
-
-						foreach ($walk['sites'] as $target => $sites) {
-							$records[$target][$file] = $sites;
-						}
-
-						foreach ($walk['resolved'] as $line => $targets) {
-							if (!isset($unresolved[$file][$line])) {
-								continue;
-							}
-
-							foreach ($targets as $target) {
-								$found[$file][$line][$target] = true;
-							}
-						}
-					}
-				}
-
-				if (!$changed || $sweep > self::MaxSweeps) {
-					$sweeps += $sweep;
-
-					break;
-				}
-			}
-
-			$next = $scopeTargets;
-			foreach ($found as $file => $lines) {
-				foreach ($lines as $line => $targets) {
-					$next[$file][$line] = array_values(array_unique(array_merge(
-						$next[$file][$line] ?? [],
-						array_keys($targets),
-					)));
-					sort($next[$file][$line]);
-				}
-			}
-
-			ksort($next);
-			$grown = $next !== $scopeTargets;
-			$scopeTargets = $next;
-		} while ($grown && $rounds < self::MaxGraphRounds);
+				$next = $this->foundTargets($graph, $order, $scopeTargets);
+				$grown = $next !== $scopeTargets;
+				$scopeTargets = $next;
+			} while ($grown && $rounds < self::MaxGraphRounds);
+		} finally {
+			$store->useResolver(null, []);
+		}
 
 		foreach (array_keys($store->all()) as $file) {
-			if (!in_array($file, $order, true)) {
+			if (!isset($this->summarized[$file])) {
 				$store->remove($file);
 			}
 		}
 
+		$contexts = 0;
+		foreach ($this->memo as $byContext) {
+			$contexts += count($byContext);
+		}
+
 		$this->statistics = [
-			'sweeps' => $sweeps,
-			'walks' => array_sum($walks),
-			'maxWalksOfAFile' => $walks === [] ? 0 : max($walks),
-			'cacheHits' => $hits,
+			'walks' => array_sum($this->walks),
+			'maxWalksOfAFile' => $this->walks === [] ? 0 : max($this->walks),
+			'contexts' => $contexts,
+			'cacheHits' => $this->hits,
 			'parses' => $this->sources->getParseCount(),
 			'factMisses' => $this->facts->getMissCount(),
 			'graphRounds' => $rounds,
 			'forks' => $this->runner->getForks() - $forks,
 			'workerPeak' => $this->runner->getWorkerPeak(),
 		];
+		$this->memo = [];
+		$this->touched = [];
 		$this->sources->release();
-		sort($unsettled);
-		$store->putUnsettled($unsettled);
 	}
 
 	/**
-	 * The files by their height in the include graph: a level includes only files of lower levels.
-	 *
-	 * @param list<string> $order
-	 * @param array<string, true> $noOpSites
-	 * @return list<list<string>>
+	 * @return array<string, int>
 	 */
-	private function levels(IncludeGraph $graph, array $order, array $noOpSites): array
+	public function getWalksPerFile(): array
 	{
-		$heights = [];
-		$levels = [];
-		foreach (array_reverse($order) as $file) {
-			$height = 0;
+		return $this->walks;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function prepare(IncludeGraph $graph, string $salt): array
+	{
+		$store = $this->store;
+		assert($store instanceof SummaryStore);
+		$store->putGraph(
+			$graph->getNoOpSites(),
+			$graph->getCycleSites(),
+			$graph->getOnceTargets(),
+			$graph->getUnfollowedSites(),
+		);
+		$this->onceTargets = $graph->getOnceTargets();
+		$order = [];
+		$this->summarized = [];
+		foreach ($graph->getOrder() as $file) {
+			if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== []) {
+				$order[] = $file;
+				$this->summarized[$file] = true;
+			}
+		}
+
+		[$mentioned, $this->reads] = $this->readSets($graph, $order);
+		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
+		$this->graphDigest = sha1(serialize([
+			$salt,
+			$graph->getNoOpSites(),
+			$graph->getUnfollowedSites(),
+			$this->onceTargets,
+			$graph->getCycleSites(),
+			$this->constants->all(),
+		]));
+		$this->keyParts = [];
+		foreach ($order as $file) {
+			// How the file's walk derives the contexts of the files it includes.
+			$targetReads = [];
 			foreach ($graph->getSitesIn($file) as $site) {
 				foreach ($site->targets ?? [] as $target) {
-					if (
-						isset($heights[$target])
-						&& !isset($noOpSites[IncludeGraph::siteKey($file, $site->line, $target)])
-					) {
-						$height = max($height, $heights[$target] + 1);
-					}
+					$targetReads[$target] = array_key_exists($target, $this->reads) ? $this->reads[$target] : [];
 				}
 			}
 
-			$heights[$file] = $height;
-			$levels[$height][] = $file;
+			ksort($targetReads);
+			$this->keyParts[$file] = sha1(serialize([
+				sha1_file($file),
+				$this->reads[$file],
+				$this->demands[$file],
+				$targetReads,
+			]));
 		}
 
-		ksort($levels);
+		$this->memo = [];
+		$this->touched = [];
 
-		return array_values($levels);
+		return $order;
 	}
 
 	/**
-	 * @param list<string> $files
-	 * @param array<string, array<string, true>|null> $needs
-	 * @return array<string, string|null>
+	 * The entry points, each walked once; every context they reach is walked on the way. Then, in include order, the
+	 * included files no walk reached, as entry points.
+	 *
+	 * @param list<string> $order
+	 * @return array<string, array<string, true>>
 	 */
-	private function consumedDigests(array $files, array $needs, SummaryStore $store): array
+	private function walkPages(IncludeGraph $graph, array $order): array
 	{
-		$digests = [];
-		foreach ($files as $file) {
-			$summary = $store->get($file);
-			$digests[$file] = $summary === null
-				? null
-				: sha1(serialize([
-					$summary->exit === null ? null : self::demanded(
-						$summary->exit,
-						array_key_exists($file, $needs) ? $needs[$file] : null,
-					),
-					$summary->includeType,
-				]));
+		$pages = [];
+		foreach ($order as $file) {
+			if (!$graph->isIncludeOnly($file)) {
+				$pages[] = $file;
+			}
 		}
 
-		return $digests;
-	}
-
-	/**
-	 * @param list<Site> $sites
-	 * @return list<array{string, int, TypedVariables}>
-	 */
-	private function resolveSites(array $sites): array
-	{
-		$resolved = [];
-		foreach ($sites as [$file, $line, $variables]) {
-			$typed = [];
-			foreach ($variables as $name => [$description, $certain]) {
-				$typed[$name] = [$this->descriptions->resolve($description), $certain];
+		$real = $this->collect($this->runner->run(
+			$pages,
+			fn (string $file): array => $this->job($file, [], false),
+		));
+		foreach ($order as $file) {
+			if (!$graph->isIncludeOnly($file) || isset($real[$file])) {
+				continue;
 			}
 
-			$resolved[] = [$file, $line, $typed];
+			foreach ($this->collect([$file => $this->job($file, [], false)]) as $reached => $contexts) {
+				$real[$reached] = ($real[$reached] ?? []) + $contexts;
+			}
 		}
 
-		return $resolved;
+		return $real;
+	}
+
+	/**
+	 * @param list<string> $order
+	 * @param array<string, array<string, true>> $real
+	 * @return array<string, Variables>
+	 */
+	private function unionEntries(IncludeGraph $graph, array $order, array $real): array
+	{
+		$entries = [];
+		foreach ($order as $file) {
+			if (!$graph->isIncludeOnly($file) || !isset($real[$file])) {
+				$entries[$file] = [];
+
+				continue;
+			}
+
+			$contexts = array_keys($real[$file]);
+			sort($contexts);
+			$sites = [];
+			foreach ($contexts as $context) {
+				$typed = [];
+				foreach ($this->memo[$file][$context]['entry'] as $name => [$description, $certain]) {
+					$typed[$name] = [$this->descriptions->resolve($description), $certain];
+				}
+
+				$sites[] = ['', 0, $typed];
+			}
+
+			$entry = $this->describeVariables($this->merge($sites));
+			ksort($entry);
+			$entries[$file] = $entry;
+		}
+
+		return $entries;
+	}
+
+	/**
+	 * The included files with the union of their contexts, the entry PHPStan analyses them with.
+	 *
+	 * @param list<string> $order
+	 * @param array<string, Variables> $entries
+	 */
+	private function walkUnions(array $order, array $entries): void
+	{
+		$files = [];
+		foreach ($order as $file) {
+			if (!isset($this->memo[$file][self::contextOf($entries[$file])])) {
+				$files[] = $file;
+			}
+		}
+
+		$this->collect($this->runner->run(
+			$files,
+			fn (string $file): array => $this->job($file, $entries[$file], true),
+		));
+	}
+
+	/**
+	 * @param list<string> $order
+	 * @param array<string, Variables> $entries
+	 * @param array<string, array<string, true>> $real
+	 */
+	private function assemble(array $order, array $entries, array $real): void
+	{
+		$store = $this->store;
+		assert($store instanceof SummaryStore);
+		foreach ($order as $file) {
+			$own = $this->memo[$file][self::contextOf($entries[$file])];
+			$contexts = [];
+			foreach ($this->memo[$file] as $context => $walked) {
+				$contexts[$context] = $walked['result'];
+			}
+
+			ksort($contexts);
+			$reads = $this->reads[$file];
+			if ($reads !== null) {
+				$reads = array_keys($reads);
+				sort($reads);
+			}
+
+			$store->put($file, new FileSummary(
+				$entries[$file],
+				isset($real[$file]) && $own['included'],
+				$own['result']['exit'],
+				$own['result']['includeType'],
+				$own['header'],
+				$reads,
+				$contexts,
+			));
+		}
+	}
+
+	/**
+	 * @param list<string> $order
+	 * @param array<string, array<int, list<string>>> $scopeTargets
+	 * @return array<string, array<int, list<string>>>
+	 */
+	private function foundTargets(IncludeGraph $graph, array $order, array $scopeTargets): array
+	{
+		$next = $scopeTargets;
+		foreach ($order as $file) {
+			$unresolved = [];
+			foreach ($graph->getSitesIn($file) as $site) {
+				if ($site->targets === null || isset($scopeTargets[$file][$site->line])) {
+					$unresolved[$site->line] = true;
+				}
+			}
+
+			foreach ($this->memo[$file] ?? [] as $walked) {
+				foreach ($walked['resolved'] as $line => $targets) {
+					if (isset($unresolved[$line])) {
+						$next[$file][$line] = array_values(
+							array_unique(array_merge($next[$file][$line] ?? [], $targets)),
+						);
+						sort($next[$file][$line]);
+					}
+				}
+			}
+		}
+
+		ksort($next);
+
+		return $next;
+	}
+
+	/**
+	 * @param array<string, Job> $jobs
+	 * @return array<string, array<string, true>>
+	 */
+	private function collect(array $jobs): array
+	{
+		$reached = [];
+		foreach ($jobs as $job) {
+			foreach ($job['contexts'] as [$file, $context, $walked]) {
+				$this->memo[$file][$context] ??= $walked;
+				$reached[$file][$context] = true;
+			}
+
+			foreach ($job['walks'] as $file => $count) {
+				$this->walks[$file] = ($this->walks[$file] ?? 0) + $count;
+			}
+
+			$this->hits += $job['hits'];
+		}
+
+		return $reached;
+	}
+
+	/**
+	 * Walks a file in the process the runner gives it, and returns every context the walk reached.
+	 *
+	 * @param Variables $entry
+	 * @return Job
+	 */
+	private function job(string $file, array $entry, bool $included): array
+	{
+		$walks = $this->walks;
+		$hits = $this->hits;
+		$this->touched = [];
+		$this->consuming[] = [];
+		try {
+			$this->context($file, $entry, self::contextOf($entry), $included);
+		} finally {
+			array_pop($this->consuming);
+		}
+
+		$reached = $this->takeTouched();
+		$walked = [];
+		foreach ($this->walks as $walkedFile => $count) {
+			if ($count > ($walks[$walkedFile] ?? 0)) {
+				$walked[$walkedFile] = $count - ($walks[$walkedFile] ?? 0);
+			}
+		}
+
+		// The main process counts its own walks when it collects the jobs.
+		$this->walks = $walks;
+		$hitsNow = $this->hits - $hits;
+		$this->hits = $hits;
+
+		return ['contexts' => $reached, 'walks' => $walked, 'hits' => $hitsNow];
+	}
+
+	/**
+	 * @return list<array{string, string, Context}>
+	 */
+	private function takeTouched(): array
+	{
+		$touched = array_values($this->touched);
+		$this->touched = [];
+
+		return $touched;
 	}
 
 	/**
 	 * @param Variables $entry
-	 * @param list<string> $consumed
-	 * @param array<string, array<string, true>|null> $needs
+	 * @return Result|null
 	 */
-	private function inputsDigest(array $entry, array $consumed, array $needs, SummaryStore $store): string
+	private function resolve(string $target, array $entry, string $context): ?array
 	{
-		return sha1(serialize([$entry, $this->consumedDigests($consumed, $needs, $store)]));
+		if (!isset($this->summarized[$target])) {
+			return null;
+		}
+
+		$walked = $this->context($target, $entry, $context, true);
+
+		return $walked !== null ? $walked['result'] : null;
+	}
+
+	/**
+	 * @param Variables $entry
+	 * @return Context|null
+	 */
+	private function context(string $file, array $entry, string $context, bool $included): ?array
+	{
+		$walked = $this->memo[$file][$context] ?? null;
+		if ($walked === null) {
+			// A file the walk is in: an include only a path the scope resolves closes a cycle the graph does not know yet.
+			if (isset($this->walking[$file])) {
+				return null;
+			}
+
+			$this->walking[$file] = true;
+			try {
+				$walked = $this->lookUpOrWalk($file, $entry, $included);
+			} finally {
+				unset($this->walking[$file]);
+			}
+
+			$this->memo[$file][$context] = $walked;
+		}
+
+		$this->touched[$file . "\0" . $context] = [$file, $context, $walked];
+		$last = count($this->consuming) - 1;
+		if ($last >= 0) {
+			$this->consuming[$last][$file . "\0" . $context] = [$file, $entry, $context, $walked['digest']];
+		}
+
+		return $walked;
+	}
+
+	/**
+	 * @param Variables $entry
+	 * @return Context
+	 */
+	private function lookUpOrWalk(string $file, array $entry, bool $included): array
+	{
+		$cache = $this->cache;
+		assert($cache instanceof WalkCache);
+		$key = sha1(serialize([$this->graphDigest, $file, $this->keyParts[$file], $entry, $included]));
+		$lock = $cache->lock($file, $key);
+		try {
+			foreach ($cache->get($file, $key) as $cached) {
+				if ($this->stillValid($cached['consumed'])) {
+					$this->hits++;
+					$cache->touch($file, $key);
+
+					return $cached['walk'];
+				}
+			}
+
+			$this->consuming[] = [];
+			try {
+				$walked = $this->walk($file, $entry, $included);
+			} finally {
+				$consumed = array_values(array_pop($this->consuming));
+			}
+
+			$cache->put($file, $key, $consumed, $walked);
+
+			return $walked;
+		} finally {
+			$cache->unlock($lock);
+		}
+	}
+
+	/**
+	 * @param Consumed $consumed
+	 */
+	private function stillValid(array $consumed): bool
+	{
+		$this->consuming[] = [];
+		try {
+			foreach ($consumed as [$target, $entry, $context, $digest]) {
+				$walked = isset($this->summarized[$target]) ? $this->context($target, $entry, $context, true) : null;
+				if ($walked === null || $walked['digest'] !== $digest) {
+					return false;
+				}
+			}
+
+			return true;
+		} finally {
+			array_pop($this->consuming);
+		}
+	}
+
+	/**
+	 * @param Variables $entry
+	 */
+	private static function contextOf(array $entry): string
+	{
+		return sha1(serialize($entry));
+	}
+
+	/**
+	 * @param Variables $entry
+	 * @return Context
+	 */
+	private function walk(string $file, array $entry, bool $included): array
+	{
+		$store = $this->store;
+		assert($store instanceof SummaryStore);
+		$this->walks[$file] = ($this->walks[$file] ?? 0) + 1;
+		$nodes = $this->sources->parse($file);
+		$script = $this->facts->of($file)['script'];
+		$typedEntry = [];
+		foreach ($entry as $name => [$description, $certain]) {
+			$typedEntry[$name] = [$this->descriptions->resolve($description), $certain];
+		}
+
+		$stored = $store->get($file);
+		$store->put($file, new FileSummary($entry, $included, [], 'int', [], null, []));
+
+		$resolved = [];
+		$ends = [];
+		$returns = [];
+		$reachesEnd = false;
+		[$written, $unset] = $this->writtenNames($nodes);
+		$entered = false;
+		$base = null;
+		try {
+			$this->nodeScopeResolver->processNodes(
+				$nodes,
+				$this->scopeFactory->create(ScopeContext::create($file)),
+				function (
+					Node $node,
+					Scope $scope
+				) use (
+					$file,
+					$written,
+					&$resolved,
+					&$ends,
+					&$returns,
+					&$reachesEnd,
+					&$entered,
+					&$base
+				): void {
+					if ($node instanceof Include_) {
+						if ($this->pathResolver->resolve($node->expr, $file) === null) {
+							foreach ($this->pathResolver->resolve($node->expr, $file, $scope) ?? [] as $target) {
+								$resolved[$node->getStartLine()][$target] = true;
+							}
+						}
+
+						return;
+					}
+
+					if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+						return;
+					}
+
+					if (self::isMarker($node, Seed::Enter)) {
+						$entered = true;
+
+						return;
+					}
+
+					// What the file sees after the header and the include sites' variables are applied.
+					if (
+						$entered
+						&& $base === null
+						&& $node instanceof Stmt
+						&& $node->getAttribute(SeedVisitor::SyntheticAttribute) !== true
+					) {
+						$base = ScopeVariables::of($scope, $this->onceTargets);
+					}
+
+					if ($node instanceof Return_) {
+						$ends[] = $this->endVariables($scope, $written);
+						$returns[] = $node->expr !== null ? $scope->getType($node->expr) : new NullType();
+
+						return;
+					}
+
+					if (self::isMarker($node, Seed::End)) {
+						$base ??= ScopeVariables::of($scope, $this->onceTargets);
+						$ends[] = $this->endVariables($scope, $written);
+						$reachesEnd = true;
+					}
+				},
+			);
+		} finally {
+			if ($stored === null) {
+				$store->remove($file);
+			} else {
+				$store->put($file, $stored);
+			}
+		}
+
+		if (!$script) {
+			$reachesEnd = true;
+		}
+
+		if ($reachesEnd) {
+			$returns[] = new ConstantIntegerType(1);
+		}
+
+		$result = [
+			'exit' => !$script
+				? []
+				: ($ends === [] ? null : self::demanded(
+					$this->exit($base ?? $typedEntry, $ends, $written, $unset),
+					array_key_exists($file, $this->demands) ? $this->demands[$file] : [],
+				)),
+			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
+				TypeCombinator::union(...$returns),
+			),
+		];
+
+		return [
+			'entry' => $entry,
+			'included' => $included,
+			'result' => $result,
+			'header' => $this->header($file, $nodes),
+			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
+			'digest' => sha1(serialize($result)),
+		];
+	}
+
+	private static function isMarker(Node $node, string $method): bool
+	{
+		return $node instanceof SeedStatement && $node->seed === $method;
 	}
 
 	/**
@@ -590,159 +894,6 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * @param TypedVariables $entry
-	 * @param Variables $describedEntry
-	 * @param list<Site> $fileSites
-	 * @param array<Node> $nodes
-	 * @param array<string, array<string, true>|null> $reads
-	 * @param array<string, true>|null $demand
-	 * @param array<string, true> $noOpSites
-	 * @return Walk
-	 */
-	private function walk(
-		string $file,
-		array $entry,
-		array $describedEntry,
-		array $fileSites,
-		array $nodes,
-		bool $script,
-		array $reads,
-		?array $demand,
-		array $noOpSites,
-		SummaryStore $store
-	): array
-	{
-		$stored = $store->get($file);
-		$previous = $stored ?? FileSummary::empty();
-		$store->put($file, new FileSummary(
-			$describedEntry,
-			$previous->exit,
-			$previous->includeType,
-			$fileSites,
-			$previous->header,
-		));
-		$store->startReading();
-
-		$sites = [];
-		$resolved = [];
-		$ends = [];
-		$returns = [];
-		$reachesEnd = false;
-		[$written, $unset] = $this->writtenNames($nodes);
-		$entered = false;
-		$base = null;
-		$this->nodeScopeResolver->processNodes(
-			$nodes,
-			$this->scopeFactory->create(ScopeContext::create($file)),
-			function (
-				Node $node,
-				Scope $scope
-			) use (
-				$file,
-				$noOpSites,
-				$reads,
-				$written,
-				&$sites,
-				&$resolved,
-				&$ends,
-				&$returns,
-				&$reachesEnd,
-				&$entered,
-				&$base
-			): void {
-				if ($node instanceof Include_) {
-					$targets = $this->pathResolver->resolve($node->expr, $file, $scope);
-					if ($targets !== null) {
-						if ($this->pathResolver->resolve($node->expr, $file) === null) {
-							foreach ($targets as $target) {
-								$resolved[$node->getStartLine()][$target] = true;
-							}
-						}
-
-						$variables = $this->variables($scope);
-						foreach ($targets as $target) {
-							if (!isset($noOpSites[IncludeGraph::siteKey($file, $node->getStartLine(), $target)])) {
-								$sites[$target][] = [$file, $node->getStartLine(), $this->describeVariables(
-									self::readable(
-										$variables,
-										array_key_exists($target, $reads) ? $reads[$target] : [],
-									),
-								)];
-							}
-						}
-					}
-
-					return;
-				}
-
-				if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
-					return;
-				}
-
-				if (self::isMarker($node, Seed::Enter)) {
-					$entered = true;
-
-					return;
-				}
-
-				// What the file sees after the header and the include sites' variables are applied.
-				if (
-					$entered
-					&& $base === null
-					&& $node instanceof Stmt
-					&& $node->getAttribute(SeedVisitor::SyntheticAttribute) !== true
-				) {
-					$base = $this->variables($scope);
-				}
-
-				if ($node instanceof Return_) {
-					$ends[] = $this->endVariables($scope, $written);
-					$returns[] = $node->expr !== null ? $scope->getType($node->expr) : new NullType();
-
-					return;
-				}
-
-				if (self::isMarker($node, Seed::End)) {
-					$base ??= $this->variables($scope);
-					$ends[] = $this->endVariables($scope, $written);
-					$reachesEnd = true;
-				}
-			},
-		);
-
-		if (!$script) {
-			$reachesEnd = true;
-		}
-
-		if ($reachesEnd) {
-			$returns[] = new ConstantIntegerType(1);
-		}
-
-		$consumed = array_values(array_diff($store->stopReading(), [$file]));
-		if ($stored === null) {
-			$store->remove($file);
-		} else {
-			$store->put($file, $stored);
-		}
-
-		return [
-			'exit' => !$script
-				? []
-				: ($ends === [] ? null : self::demanded(
-					$this->exit($base ?? $entry, $ends, $written, $unset),
-					$demand,
-				)),
-			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
-				TypeCombinator::union(...$returns),
-			),
-			'sites' => $sites,
-			'header' => $this->header($file, $nodes),
-			'consumed' => $consumed,
-			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
-		];
-	}
-
-	/**
 	 * @param array<Node> $nodes
 	 * @return Header
 	 */
@@ -829,67 +980,12 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * @param TypedVariables $variables
-	 * @param array<string, true>|null $reads
-	 * @return TypedVariables
-	 */
-	private static function readable(array $variables, ?array $reads): array
-	{
-		if ($reads === null) {
-			return $variables;
-		}
-
-		$readable = [];
-		foreach ($variables as $name => $variable) {
-			if (isset($reads[$name]) || $name === 'this' || OnceFlags::fileOf($name) !== null) {
-				$readable[$name] = $variable;
-			}
-		}
-
-		return $readable;
-	}
-
-	private static function isMarker(Node $node, string $method): bool
-	{
-		return $node instanceof SeedStatement && $node->seed === $method;
-	}
-
-	/**
-	 * @return TypedVariables
-	 */
-	private function variables(Scope $scope): array
-	{
-		$variables = [];
-		foreach ($scope->getDefinedVariables() as $name) {
-			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
-				$variables[$name] = [$scope->getVariableType($name), true];
-			}
-		}
-
-		foreach ($scope->getMaybeDefinedVariables() as $name) {
-			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
-				$variables[$name] = [$scope->getVariableType($name), false];
-			}
-		}
-
-		if ($scope->isInClass() && $scope->hasVariableType('this')->yes()) {
-			$variables['this'] = [$scope->getVariableType('this'), true];
-		}
-
-		foreach ($this->onceTargets as $target) {
-			$variables[OnceFlags::variableName($target)] = [$scope->getType(OnceFlags::expression($target)), true];
-		}
-
-		return $variables;
-	}
-
-	/**
 	 * @param array<string, true> $written
 	 * @return TypedVariables
 	 */
 	private function endVariables(Scope $scope, array $written): array
 	{
-		$variables = $this->variables($scope);
+		$variables = ScopeVariables::of($scope, $this->onceTargets);
 		foreach (Scope::SUPERGLOBAL_VARIABLES as $name) {
 			if (isset($written[$name])) {
 				$variables[$name] = [$scope->getVariableType($name), true];

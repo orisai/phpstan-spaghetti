@@ -6,6 +6,8 @@ use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use PHPStan\DependencyInjection\Container;
+use function array_fill_keys;
+use function array_key_exists;
 use function array_keys;
 use function array_slice;
 use function arsort;
@@ -14,7 +16,6 @@ use function file_put_contents;
 use function filemtime;
 use function getmypid;
 use function glob;
-use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -23,13 +24,14 @@ use function rename;
 use function serialize;
 use function sha1;
 use function sha1_file;
-use function sort;
 use function substr;
 use function unlink;
 use function unserialize;
 
 /**
  * @phpstan-import-type Shape from FileSummary
+ * @phpstan-import-type Variables from FileSummary
+ * @phpstan-import-type Result from FileSummary
  */
 final class SummaryStore
 {
@@ -60,11 +62,14 @@ final class SummaryStore
 	/** @var list<string> */
 	private array $onceTargets = [];
 
-	/** @var list<string> */
-	private array $unsettled = [];
+	/** @var array<string, true> */
+	private array $unfollowedSites = [];
 
-	/** @var array<string, true>|null */
-	private ?array $reading = null;
+	/** @var (callable(string, Variables, string): (Result|null))|null */
+	private $resolver = null;
+
+	/** @var array<string, array<string, true>|null> */
+	private array $reads = [];
 
 	private SummarySalt $summarySalt;
 
@@ -100,43 +105,48 @@ final class SummaryStore
 			$this->load();
 		}
 
-		if ($this->reading !== null) {
-			$this->reading[$file] = true;
-		}
-
 		return $this->summaries[$file] ?? null;
 	}
 
-	public function startReading(): void
+	/**
+	 * @param (callable(string, Variables, string): (Result|null))|null $resolver
+	 * @param array<string, array<string, true>|null> $reads
+	 */
+	public function useResolver(?callable $resolver, array $reads): void
 	{
-		$this->reading = [];
+		$this->resolver = $resolver;
+		$this->reads = $reads;
+	}
+
+	public function isBuilding(): bool
+	{
+		return $this->resolver !== null;
 	}
 
 	/**
-	 * @return list<string>
+	 * @param Variables $entry
+	 * @return Result|null
 	 */
-	public function stopReading(): array
+	public function resolveContext(string $target, array $entry, string $context): ?array
 	{
-		$files = array_keys($this->reading ?? []);
-		sort($files);
-		$this->reading = null;
-
-		return $files;
+		return $this->resolver !== null ? ($this->resolver)($target, $entry, $context) : null;
 	}
 
 	/**
-	 * @param list<string> $files
+	 * @return array<string, true>|null
 	 */
-	public function putUnsettled(array $files): void
+	public function readsOf(string $file): ?array
 	{
-		$this->unsettled = $files;
-	}
+		if ($this->resolver !== null) {
+			return array_key_exists($file, $this->reads) ? $this->reads[$file] : [];
+		}
 
-	public function isUnsettled(string $file): bool
-	{
-		$this->ensureBuilt();
+		$summary = $this->get($file);
+		if ($summary === null) {
+			return [];
+		}
 
-		return in_array($file, $this->unsettled, true);
+		return $summary->reads === null ? null : array_fill_keys($summary->reads, true);
 	}
 
 	public function ensureBuilt(): void
@@ -148,21 +158,19 @@ final class SummaryStore
 
 	/**
 	 * @param list<string> $files
-	 * @param array<string, FileSummary> $seed
 	 */
-	public function build(array $files, array $seed = []): void
+	public function build(array $files): void
 	{
 		$this->building = true;
 		$this->summaries = [];
-		$this->putGraph([], [], []);
-		$this->unsettled = [];
+		$this->putGraph([], [], [], []);
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
 			$builder = $this->container->getByType(SummaryBuilder::class);
 			$cache = new WalkCache($this->walkDirectory);
-			$builder->build($files, $this, $cache, $this->salt(), $seed);
-			$cache->flush();
+			$builder->build($files, $this, $cache, $this->salt());
+			$cache->finish($files);
 			$this->facts->persist();
 		} finally {
 			$this->building = false;
@@ -191,10 +199,12 @@ final class SummaryStore
 	 * @param array<string, true> $noOpSites
 	 * @param array<string, list<string>> $cycleSites
 	 * @param list<string> $onceTargets
+	 * @param array<string, true> $unfollowedSites
 	 */
-	public function putGraph(array $noOpSites, array $cycleSites, array $onceTargets): void
+	public function putGraph(array $noOpSites, array $cycleSites, array $onceTargets, array $unfollowedSites): void
 	{
 		$this->noOpSites = $noOpSites;
+		$this->unfollowedSites = $unfollowedSites;
 		$this->cycleSites = $cycleSites;
 		$this->onceTargets = $onceTargets;
 	}
@@ -216,6 +226,13 @@ final class SummaryStore
 		return isset($this->noOpSites[$key]);
 	}
 
+	public function isUnfollowedSite(string $key): bool
+	{
+		$this->ensureBuilt();
+
+		return isset($this->unfollowedSites[$key]);
+	}
+
 	/**
 	 * @return list<string>|null
 	 */
@@ -234,7 +251,7 @@ final class SummaryStore
 			$this->noOpSites,
 			$this->cycleSites,
 			$this->onceTargets,
-			$this->unsettled,
+			$this->unfollowedSites,
 			$this->constants->all(),
 		]));
 	}
@@ -253,21 +270,20 @@ final class SummaryStore
 		$digest = $this->digest($files);
 		$cacheFile = $this->cacheFile();
 		$contents = is_file($cacheFile) ? @file_get_contents($cacheFile) : false;
-		$seed = [];
 		if ($contents !== false) {
 			$data = @unserialize($contents, ['allowed_classes' => false]);
-			$summaries = [];
-			if (is_array($data) && ($data['salt'] ?? null) === $this->salt()) {
+			if (
+				is_array($data)
+				&& ($data['salt'] ?? null) === $this->salt()
+				&& ($data['digest'] ?? null) === $digest
+			) {
 				/** @var array<string, Shape> $shapes */
 				$shapes = $data['summaries'];
+				$summaries = [];
 				foreach ($shapes as $file => $shape) {
 					$summaries[$file] = FileSummary::fromArray($shape);
 				}
 
-				$seed = $summaries;
-			}
-
-			if (is_array($data) && ($data['digest'] ?? null) === $digest && $seed !== []) {
 				$this->summaries = $summaries;
 				/** @var array<string, true> $noOpSites */
 				$noOpSites = $data['noOpSites'] ?? [];
@@ -275,10 +291,9 @@ final class SummaryStore
 				$cycleSites = $data['cycleSites'] ?? [];
 				/** @var list<string> $onceTargets */
 				$onceTargets = $data['onceTargets'] ?? [];
-				$this->putGraph($noOpSites, $cycleSites, $onceTargets);
-				/** @var list<string> $unsettled */
-				$unsettled = $data['unsettled'] ?? [];
-				$this->unsettled = $unsettled;
+				/** @var array<string, true> $unfollowedSites */
+				$unfollowedSites = $data['unfollowedSites'] ?? [];
+				$this->putGraph($noOpSites, $cycleSites, $onceTargets, $unfollowedSites);
 				/** @var array<string, list<string>|null> $constants */
 				$constants = $data['constants'] ?? [];
 				$this->constants->replace($constants);
@@ -288,7 +303,7 @@ final class SummaryStore
 			}
 		}
 
-		$this->build($files, $seed);
+		$this->build($files);
 		$this->persist($digest);
 	}
 
@@ -312,7 +327,7 @@ final class SummaryStore
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
-			'unsettled' => $this->unsettled,
+			'unfollowedSites' => $this->unfollowedSites,
 			'constants' => $this->constants->all(),
 		])) !== false) {
 			@rename($temporary, $cacheFile);

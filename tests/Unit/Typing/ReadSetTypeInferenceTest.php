@@ -40,7 +40,7 @@ final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
 
 		self::assertSame(['deep'], self::entryNames($store, 'middle'));
 		self::assertSame(['deep'], self::entryNames($store, 'leaf'));
-		self::assertSame(['deep', 'unused', 'named', 'middle'], self::entryNames($store, 'by_name'));
+		self::assertSame(['deep', 'middle', 'named', 'unused'], self::entryNames($store, 'by_name'));
 	}
 
 	public static function getAdditionalConfigFiles(): array
