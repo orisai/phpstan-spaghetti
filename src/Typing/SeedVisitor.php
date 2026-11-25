@@ -274,6 +274,42 @@ final class SeedVisitor extends NodeVisitorAbstract
 	}
 
 	/**
+	 * @param array<Node> $nodes
+	 * @return array{string, int, array<string, true>}|null
+	 */
+	public static function header(array $nodes): ?array
+	{
+		foreach ($nodes as $node) {
+			if ($node instanceof Stmt\Namespace_) {
+				return self::header($node->stmts);
+			}
+
+			if ($node->getAttribute(self::SyntheticAttribute) === true) {
+				continue;
+			}
+
+			$doc = null;
+			foreach ($node->getComments() as $comment) {
+				if ($comment instanceof Doc) {
+					$doc = $comment;
+				}
+			}
+
+			if ($doc !== null) {
+				return [$doc->getText(), $doc->getStartLine(), $node instanceof Stmt ? self::assignedNames(
+					$node,
+				) ?? [] : []];
+			}
+
+			if (!$node instanceof Stmt\Declare_ && !$node instanceof Stmt\InlineHTML) {
+				return null;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * @return array<string, true>|null
 	 */
 	public static function assignedNames(Stmt $stmt): ?array

@@ -40,13 +40,21 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
 - **Variables no header declares are forwarded** (2026-11-24, unchanged by the ruling above). Every variable the
   header does not declare is forwarded with the type available at the include. Several includers give the union; a
   variable that does not exist at all sites is possibly undefined.
-- **A header variable possibly undefined at a site is reported** (2026-11-24). The header makes the variable certain
-  inside the file; where a site may not define it, that is reported under a weaker "possibly" identifier
-  (`headerVariablePossiblyUndefined`) than where a site does not define it at all (`headerVariableUndefined`). This is
-  the owner's standing rule of the sibling: possibly undefined is always reported, under a weaker identifier than the
-  certain case; conditional means maybe.
+- **A mismatch is reported at the include site** (2026-11-25; the coordinator's proposal answering the owner's
+  question "when we include file whose header requires type A but we pass B, where is the type incompatibility
+  reported?", **to be confirmed by the owner**). As PHPStan reports `argument.type` at a call, the include statement in
+  the including file is reported: the error is in the code that passes the wrong value, it can be ignored or baselined
+  per site, and one bad includer does not put findings on the shared file. Identifiers, after PHPStan's argument
+  rules: `orisai.spaghetti.includedVariableType` (the site passes a type the header does not accept: "Variable $count
+  of included file template/header.php expects int, string given."), `orisai.spaghetti.includedVariableUndefined`
+  (the site does not define a declared variable) and the weaker `orisai.spaghetti.includedVariablePossiblyUndefined`
+  (the site may not define it; conditional means maybe, the owner's standing rule of the sibling). They replace
+  `headerTypeTooNarrow`, `headerVariableUndefined` and `headerVariablePossiblyUndefined`, reported on the header of the
+  included file. What is wrong with the header itself (an unknown class in a tag, an invalid type) is PHPStan's own
+  PHPDoc checking on the header statement. An including file's result depends on the included file's header (the
+  `header:<file>` value dependency), so editing the header re-analyses the includers.
 - **PHPStan's `varTag.nativeType` on a header is not reported** (2026-11-24, kept). Forwarded types are PHPDoc types
-  over a native `mixed`; the package suppresses PHPStan's native-type check of a header, and the header rule
+  over a native `mixed`; the package suppresses PHPStan's native-type check of a header, and the include-site rule
   reports the conflicts.
 - **`unset()` in an included file is modelled exactly** (2026-11-24; route accepted 2026-11-25). After the include the
   variable is undefined, or possibly undefined when the unset is conditional or the file maybe runs. Owner: "Internal

@@ -23,6 +23,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -38,6 +39,7 @@ use function array_unique;
 use function array_values;
 use function count;
 use function in_array;
+use function is_string;
 use function ksort;
 use function max;
 use function serialize;
@@ -61,6 +63,7 @@ use function sort;
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Site from FileSummary
+ * @phpstan-import-type Header from FileSummary
  * @phpstan-import-type Walk from WalkCache
  */
 final class SummaryBuilder
@@ -93,6 +96,8 @@ final class SummaryBuilder
 
 	private WalkRunner $runner;
 
+	private FileTypeMapper $fileTypeMapper;
+
 	/** @var Statistics */
 	private array $statistics = [
 		'sweeps' => 0,
@@ -116,9 +121,11 @@ final class SummaryBuilder
 		TypeDescriptions $descriptions,
 		ConstantTableBuilder $constantTableBuilder,
 		ConstantTable $constants,
-		WalkRunner $runner
+		WalkRunner $runner,
+		FileTypeMapper $fileTypeMapper
 	)
 	{
+		$this->fileTypeMapper = $fileTypeMapper;
 		$this->runner = $runner;
 		$this->constantTableBuilder = $constantTableBuilder;
 		$this->constants = $constants;
@@ -305,7 +312,13 @@ final class SummaryBuilder
 
 						$store->put(
 							$file,
-							new FileSummary($describedEntry, $walk['exit'], $walk['includeType'], $fileSites),
+							new FileSummary(
+								$describedEntry,
+								$walk['exit'],
+								$walk['includeType'],
+								$fileSites,
+								$walk['header'],
+							),
 						);
 						$consumed[$file] = $walk['consumed'];
 						$inputs[$file] = $this->inputsDigest(
@@ -601,7 +614,13 @@ final class SummaryBuilder
 	{
 		$stored = $store->get($file);
 		$previous = $stored ?? FileSummary::empty();
-		$store->put($file, new FileSummary($describedEntry, $previous->exit, $previous->includeType, $fileSites));
+		$store->put($file, new FileSummary(
+			$describedEntry,
+			$previous->exit,
+			$previous->includeType,
+			$fileSites,
+			$previous->header,
+		));
 		$store->startReading();
 
 		$sites = [];
@@ -717,9 +736,38 @@ final class SummaryBuilder
 				TypeCombinator::union(...$returns),
 			),
 			'sites' => $sites,
+			'header' => $this->header($file, $nodes),
 			'consumed' => $consumed,
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
 		];
+	}
+
+	/**
+	 * @param array<Node> $nodes
+	 * @return Header
+	 */
+	private function header(string $file, array $nodes): array
+	{
+		$header = SeedVisitor::header($nodes);
+		if ($header === null) {
+			return [];
+		}
+
+		[$doc, $line, $assigned] = $header;
+		$declared = [];
+		foreach ($this->fileTypeMapper->getResolvedPhpDoc(
+			$file,
+			null,
+			null,
+			null,
+			$doc,
+		)->getVarTags() as $name => $varTag) {
+			if (is_string($name) && !isset($assigned[$name])) {
+				$declared[$name] = [$this->descriptions->describe($varTag->getType()), $line];
+			}
+		}
+
+		return $declared;
 	}
 
 	/**

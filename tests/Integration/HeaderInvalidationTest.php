@@ -1,0 +1,174 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Integration;
+
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use function fclose;
+use function file_put_contents;
+use function getenv;
+use function getmypid;
+use function is_array;
+use function is_dir;
+use function is_resource;
+use function is_string;
+use function json_decode;
+use function mkdir;
+use function proc_close;
+use function proc_open;
+use function rmdir;
+use function sort;
+use function stream_get_contents;
+use function strpos;
+use function substr;
+use function unlink;
+use const PHP_BINARY;
+
+final class HeaderInvalidationTest extends TestCase
+{
+
+	private const Root = __DIR__ . '/../..';
+
+	private string $directory;
+
+	protected function setUp(): void
+	{
+		$this->directory = self::Root . '/var/tests/header-invalidation-' . getmypid();
+		@mkdir($this->directory . '/src', 0777, true);
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			"includes:\n\t- ../../../extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
+		);
+		file_put_contents(
+			$this->directory . '/src/page.php',
+			"<?php\n\$count = 'five';\ninclude __DIR__ . '/header.php';\n",
+		);
+		file_put_contents($this->directory . '/src/other.php', "<?php\necho 'other';\n");
+	}
+
+	protected function tearDown(): void
+	{
+		if (!is_dir($this->directory)) {
+			return;
+		}
+
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator($this->directory, RecursiveDirectoryIterator::SKIP_DOTS),
+			RecursiveIteratorIterator::CHILD_FIRST,
+		);
+		foreach ($iterator as $file) {
+			if ($file instanceof SplFileInfo) {
+				$file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+			}
+		}
+
+		rmdir($this->directory);
+	}
+
+	/**
+	 * @return iterable<string, array{list<string>}>
+	 */
+	public static function provideRuns(): iterable
+	{
+		yield 'in workers' => [[]];
+		yield 'in the main process' => [['--debug']];
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testEditingTheHeaderReanalysesTheIncluder(array $options): void
+	{
+		$mismatch = [
+			'page.php:3 orisai.spaghetti.includedVariableType Variable $count of included file src/header.php expects int, string given.',
+		];
+		$this->writeHeader('int');
+		self::assertSame($mismatch, $this->messages($options), 'cold');
+		self::assertSame($mismatch, $this->messages($options), 'warm');
+
+		$this->writeHeader('string');
+		self::assertSame([], $this->messages($options), 'the header accepts the site');
+
+		$this->writeHeader('int');
+		self::assertSame($mismatch, $this->messages($options), 'the header narrowed again');
+	}
+
+	private function writeHeader(string $type): void
+	{
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var $type \$count */\necho \$count;\n",
+		);
+	}
+
+	/**
+	 * @param list<string> $options
+	 * @return list<string>
+	 */
+	private function messages(array $options): array
+	{
+		$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				self::Root . '/' . (is_string(
+					$vendorDirectory,
+				) && $vendorDirectory !== '' ? $vendorDirectory : 'vendor')
+				. '/bin/phpstan',
+				'analyse',
+				'--no-progress',
+				'--error-format=json',
+				'-c',
+				'phpstan.neon',
+				...$options,
+			],
+			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+			$pipes,
+			$this->directory,
+		);
+		self::assertTrue(is_resource($process));
+		$output = (string) stream_get_contents($pipes[1]);
+		$errorOutput = (string) stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		proc_close($process);
+
+		$jsonStart = strpos($output, '{"totals"');
+		self::assertNotFalse($jsonStart, $output . $errorOutput);
+		$result = json_decode(substr($output, $jsonStart), true);
+		self::assertIsArray($result);
+		self::assertSame([], $result['errors'] ?? null, $output);
+		$files = $result['files'] ?? null;
+		self::assertTrue(is_array($files));
+
+		$messages = [];
+		foreach ($files as $file => $fileResult) {
+			self::assertIsString($file);
+			self::assertIsArray($fileResult);
+			$fileMessages = $fileResult['messages'] ?? [];
+			self::assertIsArray($fileMessages);
+			foreach ($fileMessages as $message) {
+				self::assertIsArray($message);
+				$line = $message['line'] ?? 0;
+				$identifier = $message['identifier'] ?? '';
+				$text = $message['message'] ?? '';
+				self::assertIsInt($line);
+				self::assertIsString($identifier);
+				self::assertIsString($text);
+				$messages[] = substr(
+					$file,
+					(int) strpos($file, '/src/') + 5,
+				) . ':' . $line . ' ' . $identifier . ' ' . $text;
+			}
+		}
+
+		sort($messages);
+
+		return $messages;
+	}
+
+}

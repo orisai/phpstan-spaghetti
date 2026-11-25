@@ -84,12 +84,14 @@ includes:
   `include_once`/`require_once` of a file already included on the way there is a no-op whose value is `true`.
 - A variable the included file `unset()`s is undefined after the include, or possibly undefined when the file unsets
   it conditionally or maybe runs.
-- A PHPDoc at the top of an included file may declare its variables (`/** @var Foo $foo */`). It documents what the
-  file expects and is checked against every include site: a declared type has to accept the site's type
-  (`orisai.spaghetti.headerTypeTooNarrow`), and a declared variable has to be defined there
-  (`orisai.spaghetti.headerVariableUndefined`, or `orisai.spaghetti.headerVariablePossiblyUndefined` where the site
-  may not define it). Inside the file, a declared variable has the declared type. PHPStan's own check of the header against
-  the include sites' types (`varTag.nativeType`) is left to these rules.
+- A PHPDoc at the top of an included file may declare its variables (`/** @var Foo $foo */`). It is the file's
+  contract, like the parameter types of a method: inside the file a declared variable has the declared type, and every
+  include site has to pass a subtype. A mismatch is reported at the include statement, as PHPStan reports a wrong
+  argument at a call: `orisai.spaghetti.includedVariableType` ("Variable $count of included file header.php expects
+  int, string given."), `orisai.spaghetti.includedVariableUndefined` where the site does not define a declared
+  variable, `orisai.spaghetti.includedVariablePossiblyUndefined` where it may not define it. A variable the header does
+  not declare is forwarded with the include sites' type. PHPStan checks the header itself (an unknown class in a tag);
+  its check of the header against the native types of the forwarded variables (`varTag.nativeType`) is left out.
 
 ## Configuration
 
