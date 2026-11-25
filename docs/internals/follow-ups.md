@@ -15,9 +15,12 @@ What is not built, in the order it should be built. Each item names what exists 
      are plain arrays) instead of a fork per level; the same would resume a later sweep after the last unchanged
      top-level include.
 2. **Inline `@var` on a forwarded variable** (owner's decision). PHPStan's `varTag.type` compares an inline `@var`
-   with the variable's PHPDoc type, so `/** @var list<int> $ids */` on an array an include site filled with literals
-   (`array{1758, 3072}`) is reported, as it is for a variable a `@var` header types (pinned by
-   `Integration\TrialTest`). Forwarding a generalized type (`list<int>`) would silence it at the cost of precision.
+   with the variable's PHPDoc type. Since the header is the contract (2026-11-25), a variable the header declares has
+   the declared type inside the file, so an inline `@var` there is compared with the header type (case a, quiet).
+   Still reported (case b): `/** @var list<int> $ids */` on a variable no header declares, forwarded with the exact
+   array an include site built (`array{1758, 3072}`), and the same in the includer after the include for a variable
+   the included file wrote (pinned by `Integration\TrialTest`: one finding of each). Forwarding a generalized type
+   (`list<int>`) would silence them at the cost of precision; a header declaring the variable silences them per file.
 3. **Include resolution, remaining.** Constants defined in bootstrap files or outside the analysed paths, and class
    constants inherited from a parent or an interface (`parent::`, `static::` of a subclass), resolve only through the
    scope: they work as edges the walks find (one more graph round), not in the constant table.

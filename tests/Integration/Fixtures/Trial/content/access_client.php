@@ -10,3 +10,6 @@ $facade = service('facade');
 $ids = [1758, 3072, 3092];
 include __DIR__ . '/access_list.php';
 echo $count;
+include __DIR__ . '/access_header.php';
+/** @var list<int> $sorted */
+echo count($sorted);

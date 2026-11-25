@@ -86,9 +86,12 @@ final class TrialTest extends TestCase
 
 		self::assertSame(
 			[
+				// (b) A variable the included file wrote, read by the includer after the include with a general @var.
+				'content/access_client.php:15 varTag.type PHPDoc tag @var with type list<int> is not subtype of type array{3, 1}.',
 				// Every include site defines it (closed scope); treatPhpDocTypesAsCertain: false silences it.
 				'content/access_list.php:10 isset.variable Variable $project_id in isset() always exists and is not nullable.',
-				// PHPStan reports the same for a variable a @var header types: the include site proved the exact array.
+				// (b) A variable no header declares, forwarded with the exact array the include site built. (a) A variable
+				// the header declares has the declared type inside the file, so access_header.php's inline @var is quiet.
 				'content/access_list.php:9 varTag.type PHPDoc tag @var with type list<int> is not subtype of type array{1758, 3072, 3092}.',
 			],
 			$this->messages($options),
