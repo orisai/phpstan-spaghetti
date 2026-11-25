@@ -18,11 +18,12 @@ use function unlink;
 use function unserialize;
 
 /**
- * @phpstan-type Walk array{exit: Exit|null, includeType: string, sites: array<string, list<Site>>, consumed: list<string>, resolved: array<int, list<string>>}
+ * @phpstan-type Walk array{exit: Exit|null, includeType: string, sites: array<string, list<Site>>, header: Header, consumed: list<string>, resolved: array<int, list<string>>}
  * @phpstan-type Entry array{key: string, consumed: array<string, string|null>, walk: Walk}
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Site from FileSummary
+ * @phpstan-import-type Header from FileSummary
  */
 final class WalkCache
 {

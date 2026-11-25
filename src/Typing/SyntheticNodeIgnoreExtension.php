@@ -12,7 +12,7 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 
 	public function shouldIgnore(Error $error, Node $node, Scope $scope): bool
 	{
-		// HeaderTypeRule owns the conflicts of a header with the include sites.
+		// IncludeHeaderRule checks the include sites against the header.
 		if (
 			$error->getIdentifier() === 'varTag.nativeType'
 			&& $node->getAttribute(SeedVisitor::HeaderAttribute) === true

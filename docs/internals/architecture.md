@@ -45,7 +45,9 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
      possibly undefined at the end (or unset syntactically); written superglobals with their type at the end; `null`
      when no path reaches the end or a `return`;
    - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns;
-   - its sites, for the header rule and as the next build's starting point.
+   - its sites, as the next build's starting point;
+   - its header: the variables the file's header PHPDoc declares (not those of a first statement's own assignment),
+     with the declared type and the doc's line, for the include-site rule.
 
    A file that only declares (no executable statement, so no `end` marker) returns `1` and writes nothing.
 
@@ -184,14 +186,16 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `true`, no effects), `false` runs, `bool` maybe runs (value `<include type>|true`, every exit variable applied in the
    `leaveMaybe` branch, so possibly assigned). A file with a single include site runs there.
 4. **Result cache.** The extensions declare value dependencies (`Summary\SummaryValueExtension`): an included file
-   depends on `entry:<file>` (its entry and sites), an includer on `exit:<target>`. The values are digests of the
-   summaries, so editing an includer re-analyses the files it includes, and editing an included file re-analyses its
+   depends on `entry:<file>` (its entry and sites), an includer on `exit:<target>` and, through the include-site rule,
+   on `header:<target>`. The values are digests of the summaries, so editing an includer re-analyses the files it
+   includes, and editing an included file (its header included, `Integration\HeaderInvalidationTest`) re-analyses its
    includers. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
    before the files go to the workers) builds the summaries and writes them to `%tmpDir%/orisai-spaghetti/` (above); a
    worker reads them from there (a forked worker inherits them) and rebuilds only when the digest differs.
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
-   `HeaderTypeRule` a header `@var` type which does not accept a site's type.
+   `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
+   header does not accept, or not defining it (with the scope PHPStan analyses the including file with).
 
 ## What sees the inserted statements
 
@@ -260,13 +264,15 @@ Forwarding works, so no header is required:
 - A header is optional. `SeedVisitor` moves its doc comments from the first statement to an empty statement (`Stmt\Nop`)
   statement of their own before the `enter` markers (not from a first statement a `@var` may describe by itself:
   `foreach`, `static`, `global`, an assignment whose doc names an assigned variable or has a `@var` without a name),
-  so PHPStan applies the declared types first. `enter()` leaves a declared variable alone: the header is the file's contract. Errors on the
-  header statement are kept (it is not a synthetic node), except `varTag.nativeType` there and on a first statement
-  keeping the header, which `SyntheticNodeIgnoreExtension` drops (`orisai.spaghetti.header` attribute):
-  `HeaderTypeRule` owns those conflicts. It reports a declared type which does not accept a site's type
-  (`headerTypeTooNarrow`), a declared variable a site does not define (`headerVariableUndefined`) or may not define
-  (`headerVariablePossiblyUndefined`, without the type check when the site's type is the top level's `mixed`), naming
-  the including file (the tip names the line). The header does not leak: the exit compares against what the file sees
+  so PHPStan applies the declared types first. `enter()` leaves a declared variable alone: the header is the
+  file's contract, as a method's parameter types are. Errors on the header statement are kept (it is not a synthetic
+  node), except `varTag.nativeType` there and on a first statement keeping the header, which
+  `SyntheticNodeIgnoreExtension` drops (`orisai.spaghetti.header` attribute). `IncludeHeaderRule` reports at the
+  include statement, as PHPStan reports `argument.type` at a call: a type the header does not accept
+  (`includedVariableType`), a declared variable the site does not define (`includedVariableUndefined`) or may not
+  define (`includedVariablePossiblyUndefined`, without the type check when the site's type is the top level's
+  `mixed`); definedness comes from the variables the scope lists, since after an include PHPStan lets any name exist.
+  The header does not leak: the exit compares against what the file sees
   after the header, so a declared variable the file does not write keeps the including site's own type.
 - A variable missing at some site is possibly undefined: PHPStan reports reading it ("might not be defined") and
   types it `mixed`.

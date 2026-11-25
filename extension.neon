@@ -142,7 +142,7 @@ services:
 			- phpstan.rules.rule
 
 	-
-		class: OriPhpstan\Spaghetti\Rule\HeaderTypeRule
+		class: OriPhpstan\Spaghetti\Rule\IncludeHeaderRule
 		arguments:
 			currentWorkingDirectory: %currentWorkingDirectory%
 		tags:

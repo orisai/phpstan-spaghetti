@@ -14,6 +14,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	private const ExitPrefix = 'exit:';
 
+	private const HeaderPrefix = 'header:';
+
+	private const Prefixes = [self::EntryPrefix, self::ExitPrefix, self::HeaderPrefix];
+
 	public const GraphKey = 'graph';
 
 	private SummaryStore $store;
@@ -36,20 +40,28 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		return self::ExitPrefix . $file;
 	}
 
+	public static function headerKey(string $file): string
+	{
+		return self::HeaderPrefix . $file;
+	}
+
 	public function getValue(string $key): string
 	{
 		if ($key === self::GraphKey) {
 			return $this->store->graphDigest();
 		}
 
-		$isEntry = strpos($key, self::EntryPrefix) === 0;
-		$file = substr($key, strlen($isEntry ? self::EntryPrefix : self::ExitPrefix));
-		$summary = $this->store->get($file);
+		$prefix = self::prefixOf($key);
+		$summary = $this->store->get(substr($key, strlen($prefix)));
 		if ($summary === null) {
 			return 'none';
 		}
 
-		return $isEntry ? $summary->entryDigest() : $summary->exitDigest();
+		if ($prefix === self::EntryPrefix) {
+			return $summary->entryDigest();
+		}
+
+		return $prefix === self::HeaderPrefix ? $summary->headerDigest() : $summary->exitDigest();
 	}
 
 	public function keyToResultCache(string $key): string
@@ -58,8 +70,7 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $key;
 		}
 
-		$isEntry = strpos($key, self::EntryPrefix) === 0;
-		$prefix = $isEntry ? self::EntryPrefix : self::ExitPrefix;
+		$prefix = self::prefixOf($key);
 		$file = substr($key, strlen($prefix));
 		$base = $this->currentWorkingDirectory . '/';
 		if (strpos($file, $base) === 0) {
@@ -75,14 +86,24 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $storedKey;
 		}
 
-		$isEntry = strpos($storedKey, self::EntryPrefix) === 0;
-		$prefix = $isEntry ? self::EntryPrefix : self::ExitPrefix;
+		$prefix = self::prefixOf($storedKey);
 		$file = substr($storedKey, strlen($prefix));
 		if ($file !== '' && $file[0] !== '/') {
 			return $prefix . $this->currentWorkingDirectory . '/' . $file;
 		}
 
 		return $storedKey;
+	}
+
+	private static function prefixOf(string $key): string
+	{
+		foreach (self::Prefixes as $prefix) {
+			if (strpos($key, $prefix) === 0) {
+				return $prefix;
+			}
+		}
+
+		return self::ExitPrefix;
 	}
 
 }
