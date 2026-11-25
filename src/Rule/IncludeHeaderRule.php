@@ -82,7 +82,11 @@ final class IncludeHeaderRule implements Rule
 				continue;
 			}
 
-			foreach ($summary->header as $name => [$description, $line]) {
+			foreach ($summary->header as $name => [$description, $line, $read]) {
+				if (!$read) {
+					continue;
+				}
+
 				$certainty = self::certainty($scope, $name);
 				if ($certainty->no()) {
 					$errors[] = $this->undefinedError($name, false, $target, $line);

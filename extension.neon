@@ -143,3 +143,8 @@ services:
 			currentWorkingDirectory: %currentWorkingDirectory%
 		tags:
 			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderVariableUnusedRule
+		tags:
+			- phpstan.rules.rule

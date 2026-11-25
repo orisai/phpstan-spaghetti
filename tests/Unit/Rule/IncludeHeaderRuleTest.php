@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\IncludeHeaderRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use function sprintf;
 use function strlen;
 use function strpos;
 use function substr;
@@ -27,22 +28,60 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 	{
 		$files = [self::Fixtures . '/page.php', self::Fixtures . '/other_page.php', self::Fixtures . '/header.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$workingDirectory = self::getContainer()->getParameter('currentWorkingDirectory');
-		self::assertIsString($workingDirectory);
-		$fixtures = strpos(self::Fixtures, $workingDirectory . '/') === 0
-			? substr(self::Fixtures, strlen($workingDirectory) + 1)
-			: self::Fixtures;
+		$fixtures = self::relative(self::Fixtures);
 
 		$header = $fixtures . '/header.php';
-		$tip = 'The header of the included file declares it on line 2.';
+		$tip = 'The header of the included file declares it on line %d.';
 		$this->analyse($files, [
-			['Variable $count of included file ' . $header . ' expects int, string given.', 6, $tip],
-			['Variable $missing of included file ' . $header . ' is not defined.', 6, $tip],
-			['Variable $count of included file ' . $header . ' expects int, string given.', 7, $tip],
-			['Variable $missing of included file ' . $header . ' is not defined.', 7, $tip],
-			['Variable $maybe of included file ' . $header . ' might not be defined.', 10, $tip],
-			['Variable $title of included file ' . $header . ' expects string, string|null given.', 10, $tip],
+			['Variable $count of included file ' . $header . ' expects int, string given.', 6, sprintf($tip, 3)],
+			['Variable $missing of included file ' . $header . ' is not defined.', 6, sprintf($tip, 7)],
+			['Variable $count of included file ' . $header . ' expects int, string given.', 7, sprintf($tip, 3)],
+			['Variable $missing of included file ' . $header . ' is not defined.', 7, sprintf($tip, 7)],
+			['Variable $maybe of included file ' . $header . ' might not be defined.', 10, sprintf($tip, 6)],
+			['Variable $title of included file ' . $header . ' expects string, string|null given.', 10, sprintf(
+				$tip,
+				4,
+			)],
 		]);
+	}
+
+	public function testOnlyAVariableTheIncludedFileOrWhatItIncludesMayReadIsChecked(): void
+	{
+		$files = [];
+		foreach (['page', 'header', 'part', 'hidden', 'by_name'] as $name) {
+			$files[] = self::Fixtures . 'Reads/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$fixtures = self::relative(self::Fixtures . 'Reads');
+		$tip = 'The header of the included file declares it on line %d.';
+		$this->analyse($files, [
+			[
+				'Variable $viaPart of included file ' . $fixtures . '/header.php expects int, string given.',
+				7,
+				sprintf($tip, 3),
+			],
+			[
+				'Variable $global of included file ' . $fixtures . '/header.php expects int, string given.',
+				7,
+				sprintf($tip, 6),
+			],
+			[
+				'Variable $hidden of included file ' . $fixtures . '/by_name.php expects int, string given.',
+				8,
+				sprintf($tip, 2),
+			],
+		]);
+	}
+
+	private static function relative(string $path): string
+	{
+		$workingDirectory = self::getContainer()->getParameter('currentWorkingDirectory');
+		self::assertIsString($workingDirectory);
+
+		return strpos($path, $workingDirectory . '/') === 0
+			? substr($path, strlen($workingDirectory) + 1)
+			: $path;
 	}
 
 	public static function getAdditionalConfigFiles(): array

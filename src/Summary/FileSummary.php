@@ -8,7 +8,8 @@ use function sha1;
 /**
  * @phpstan-type Variables array<string, array{string, bool}>
  * @phpstan-type Exit array<string, array{string, bool, bool}|null>
- * @phpstan-type Header array<string, array{string, int}>
+ * @phpstan-type Declared array<string, array{string, int}>
+ * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Result array{exit: Exit|null, includeType: string}
  * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>}
  */
