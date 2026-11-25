@@ -14,6 +14,7 @@ use function glob;
 use function is_dir;
 use function is_resource;
 use function json_decode;
+use function preg_match_all;
 use function proc_close;
 use function proc_open;
 use function realpath;
@@ -25,6 +26,9 @@ use const GLOB_BRACE;
 use const GLOB_ONLYDIR;
 use const PHP_BINARY;
 
+/**
+ * @phpstan-type Build array{summaries: string, files: int, statistics: array{walks: int, contexts: int, forks: int}, workerFailures: int, redone: int, errorOutput: string}
+ */
 final class ParallelBuildTest extends TestCase
 {
 
@@ -90,6 +94,43 @@ final class ParallelBuildTest extends TestCase
 	}
 
 	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function provideFaults(): iterable
+	{
+		yield 'a worker killed by SIGSEGV' => ['segv'];
+		yield 'a worker killed by SIGKILL' => ['kill'];
+		yield 'a worker exiting with a non-zero status' => ['exit'];
+		yield 'a worker writing a truncated result' => ['truncate'];
+		yield 'every worker killed by SIGSEGV' => ['all'];
+	}
+
+	/**
+	 * @dataProvider provideFaults
+	 */
+	public function testTheMainProcessRedoesTheWalksOfAFailedWorker(string $fault): void
+	{
+		$fixtures = glob(self::Root . '/tests/{Unit/*,Integration}/Fixtures', GLOB_BRACE | GLOB_ONLYDIR);
+		self::assertNotFalse($fixtures);
+		$paths = array_map(static fn (string $path): string => (string) realpath($path), $fixtures);
+		$sequential = $this->build('sequential', '1', $paths);
+		$failing = $this->build('failing', '4', [...$paths, '--fault=' . $fault]);
+
+		self::assertSame($sequential['summaries'], $failing['summaries']);
+		self::assertSame($sequential['statistics']['contexts'], $failing['statistics']['contexts']);
+		self::assertGreaterThan(0, $failing['statistics']['forks']);
+		self::assertGreaterThan(0, $failing['workerFailures']);
+		self::assertGreaterThanOrEqual($failing['workerFailures'], $failing['redone']);
+		self::assertSame(
+			1,
+			preg_match_all('~(a summary worker|\\d+ summary workers) failed~', $failing['errorOutput']),
+			$failing['errorOutput'],
+		);
+		self::assertSame([], glob($this->directory . '/failing/orisai-spaghetti/workers/*'));
+		self::assertSame([], glob($this->directory . '/failing/orisai-spaghetti/walks/*/*.ser.*'));
+	}
+
+	/**
 	 * The build PHPStan's main process runs from the result-cache hook, without the workers configured: PHPStan's
 	 * parallel.maximumNumberOfProcesses is 'auto', which once resolved to a single process on PHP 7.4.
 	 */
@@ -108,7 +149,7 @@ final class ParallelBuildTest extends TestCase
 
 	/**
 	 * @param list<string> $paths
-	 * @return array{summaries: string, files: int, statistics: array{walks: int, contexts: int, forks: int}}
+	 * @return Build
 	 */
 	private function build(string $name, string $workers, array $paths): array
 	{
@@ -124,8 +165,8 @@ final class ParallelBuildTest extends TestCase
 		fclose($pipes[2]);
 		self::assertSame(0, proc_close($process), $output . $errorOutput);
 
-		/** @var array{summaries: string, files: int, statistics: array{walks: int, contexts: int, forks: int}} $result */
-		$result = json_decode($output, true);
+		/** @phpstan-var Build $result */
+		$result = ['errorOutput' => $errorOutput] + (array) json_decode($output, true);
 
 		return $result;
 	}

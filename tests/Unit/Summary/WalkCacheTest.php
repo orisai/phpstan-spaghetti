@@ -115,6 +115,26 @@ final class WalkCacheTest extends PHPStanTestCase
 		self::assertFileDoesNotExist($walks);
 	}
 
+	public function testABuildDeletesTheTemporaryFilesOfAWorkerThatDiedWritingAWalk(): void
+	{
+		$files = [$this->directory . '/menu.php', $this->directory . '/other.php'];
+		$store = self::getContainer()->getByType(SummaryStore::class);
+		$tmpDir = self::getContainer()->getParameter('tmpDir');
+		self::assertIsString($tmpDir);
+		$walks = $tmpDir . '/orisai-spaghetti/walks/' . sha1($this->directory . '/menu.php');
+
+		$store->build($files);
+		$written = glob($walks . '/*.ser');
+		self::assertNotFalse($written);
+		self::assertNotSame([], $written);
+		file_put_contents($written[0] . '.12345.6789abc', 'a:1:{i:0;a:2:{s:8:"cons');
+		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title, 'again'];\n");
+		$store->build($files);
+
+		self::assertSame([], glob($walks . '/*.ser.*'));
+		self::assertNotSame([], glob($walks . '/*.ser'));
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [__DIR__ . '/../../../extension.neon'];

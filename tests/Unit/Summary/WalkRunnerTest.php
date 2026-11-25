@@ -6,15 +6,34 @@ use LogicException;
 use OriPhpstan\Spaghetti\Summary\WalkRunner;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
-use RuntimeException;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use function array_keys;
+use function array_map;
+use function array_slice;
+use function array_values;
+use function count;
+use function file_put_contents;
 use function function_exists;
 use function getmypid;
+use function glob;
+use function is_dir;
 use function max;
 use function min;
+use function pcntl_waitpid;
+use function posix_kill;
+use function rmdir;
+use function serialize;
+use function sort;
 use function strlen;
 use function substr;
+use function uniqid;
+use function unlink;
 use function usleep;
+use const SIGKILL;
+use const SIGSEGV;
+use const WNOHANG;
 
 final class WalkRunnerTest extends PHPStanTestCase
 {
@@ -23,17 +42,44 @@ final class WalkRunnerTest extends PHPStanTestCase
 
 	private const Small = __DIR__ . '/../../bootstrap.php';
 
+	private string $directory;
+
+	/** @var list<string> */
+	private array $notices = [];
+
 	protected function setUp(): void
 	{
 		parent::setUp();
 		if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
 			self::markTestSkipped('Forking needs the pcntl and posix extensions.');
 		}
+
+		$this->directory = __DIR__ . '/../../../var/tests/runner-' . getmypid() . '-' . uniqid();
+	}
+
+	protected function tearDown(): void
+	{
+		if (!isset($this->directory) || !is_dir($this->directory)) {
+			return;
+		}
+
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator($this->directory, RecursiveDirectoryIterator::SKIP_DOTS),
+			RecursiveIteratorIterator::CHILD_FIRST,
+		);
+		foreach ($iterator as $file) {
+			if ($file instanceof SplFileInfo) {
+				$file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+			}
+		}
+
+		rmdir($this->directory);
 	}
 
 	public function testResultsComeInTheOrderOfTheFiles(): void
 	{
-		$results = $this->runner()->run(
+		$runner = $this->runner(2);
+		$results = $runner->run(
 			[self::Small, self::Large],
 			self::walker(static fn (string $file): array => self::walk(
 				$file . ' child',
@@ -48,6 +94,10 @@ final class WalkRunnerTest extends PHPStanTestCase
 				substr($results[self::Small]['includeType'], strlen(self::Small)),
 			],
 		);
+		self::assertSame(0, $runner->getRedone());
+		self::assertSame([], $runner->getWorkerFailures());
+		self::assertSame([], $this->notices);
+		$this->assertCleanedUp();
 	}
 
 	public function testWorkersDefaultToPhpStansAutomaticProcessCount(): void
@@ -65,24 +115,151 @@ final class WalkRunnerTest extends PHPStanTestCase
 		);
 	}
 
-	public function testAnExceptionInAWorkerFailsTheBuild(): void
+	/**
+	 * @return iterable<string, array{callable(string): array{exit: null, includeType: string, sites: array{}, consumed: list<string>}, string}>
+	 */
+	public static function provideFailingWorkers(): iterable
 	{
-		$this->expectException(RuntimeException::class);
-		$this->expectExceptionMessage(self::Small . ' have no summary. Worker 1: LogicException: Broken walk');
+		yield 'killed by SIGSEGV' => [
+			static function (): array {
+				posix_kill((int) getmypid(), SIGSEGV);
+				usleep(5_000_000);
 
-		$this->runner()->run([self::Small, self::Large], self::walker(static function (): array {
-			throw new LogicException('Broken walk');
-		}));
+				return self::walk('never');
+			},
+			'worker 1 was killed by signal 11 without a result',
+		];
+
+		yield 'killed by SIGKILL' => [
+			static function (): array {
+				posix_kill((int) getmypid(), SIGKILL);
+				usleep(5_000_000);
+
+				return self::walk('never');
+			},
+			'worker 1 was killed by signal 9 without a result',
+		];
+
+		yield 'exiting with a non-zero status' => [
+			static function (): array {
+				exit(3);
+			},
+			'worker 1 exited with status 3 without a result',
+		];
+
+		yield 'throwing' => [
+			static function (): array {
+				throw new LogicException('Broken walk');
+			},
+			'worker 1: LogicException: Broken walk in ' . __FILE__,
+		];
 	}
 
-	public function testAWorkerEndingWithoutAResultFailsTheBuild(): void
+	/**
+	 * @param callable(string): array{exit: null, includeType: string, sites: array{}, consumed: list<string>} $inWorker
+	 *
+	 * @dataProvider provideFailingWorkers
+	 */
+	public function testTheFilesOfAFailedWorkerAreWalkedAgainInTheMainProcess(callable $inWorker, string $failure): void
 	{
-		$this->expectException(RuntimeException::class);
-		$this->expectExceptionMessage(self::Small . ' have no summary. Worker 1 exited with status 3 without a result');
+		$runner = $this->runner(2);
+		$results = $runner->run([self::Small, self::Large], self::walker($inWorker));
 
-		$this->runner()->run([self::Small, self::Large], self::walker(static function (): array {
-			exit(3);
-		}));
+		self::assertSame([
+			self::Small => self::walk(self::Small . ' parent'),
+			self::Large => self::walk(self::Large . ' parent'),
+		], $results);
+		self::assertSame(1, $runner->getRedone());
+		self::assertCount(1, $runner->getWorkerFailures());
+		self::assertStringStartsWith($failure, $runner->getWorkerFailures()[0]);
+		self::assertSame([
+			'orisai/phpstan-spaghetti: a summary worker failed (' . $runner->getWorkerFailures()[0]
+			. '); the main process redid the 1 file(s) left without a result.' . "\n",
+		], $this->notices);
+		$this->assertCleanedUp();
+	}
+
+	public function testATruncatedResultIsWalkedAgainInTheMainProcess(): void
+	{
+		$runner = $this->runner(2);
+		$runner->injectWorkerFault(static function (string $file, int $worker, string $resultFile): void {
+			file_put_contents($resultFile, substr(serialize(['results' => [$file => self::walk('truncated')]]), 0, 20));
+			posix_kill((int) getmypid(), SIGKILL);
+		});
+		$results = $runner->run([self::Small, self::Large], self::walker(static fn (string $file): array => self::walk(
+			$file . ' child',
+		)));
+
+		self::assertSame([
+			self::Small => self::walk(self::Small . ' parent'),
+			self::Large => self::walk(self::Large . ' parent'),
+		], $results);
+		self::assertSame(1, $runner->getRedone());
+		self::assertSame(['worker 1 was killed by signal 9 without a result'], $runner->getWorkerFailures());
+		$this->assertCleanedUp();
+	}
+
+	public function testTheMainProcessWalksEverythingWhenAllWorkersDie(): void
+	{
+		$files = self::files();
+		$parent = getmypid();
+		$runner = $this->runner(4);
+		$results = $runner->run($files, static function (string $file) use ($parent): array {
+			if (getmypid() !== $parent) {
+				posix_kill((int) getmypid(), SIGSEGV);
+				usleep(5_000_000);
+			}
+
+			usleep(100_000);
+
+			return self::walk($file . ' parent');
+		});
+
+		self::assertSame($files, array_keys($results));
+		self::assertSame(
+			array_map(static fn (string $file): array => self::walk($file . ' parent'), $files),
+			array_values($results),
+		);
+		self::assertSame(3, $runner->getForks());
+		self::assertGreaterThanOrEqual(1, count($runner->getWorkerFailures()));
+		self::assertSame(count($runner->getWorkerFailures()), $runner->getRedone());
+		self::assertCount(1, $this->notices);
+		$this->assertCleanedUp();
+	}
+
+	public function testAFailureInTheMainProcessTooSurfacesWithItsOwnError(): void
+	{
+		$runner = $this->runner(2);
+		try {
+			$runner->run([self::Small, self::Large], static function (string $file): array {
+				usleep(200_000);
+
+				throw new LogicException('Broken walk of ' . $file);
+			});
+			self::fail('The walk did not fail.');
+		} catch (LogicException $e) {
+			self::assertSame('Broken walk of ' . self::Large, $e->getMessage());
+		}
+
+		$this->assertCleanedUp();
+	}
+
+	public function testAFailureIsReportedOncePerRunner(): void
+	{
+		$runner = $this->runner(2);
+		$walker = self::walker(static function (): array {
+			posix_kill((int) getmypid(), SIGKILL);
+			usleep(5_000_000);
+
+			return self::walk('never');
+		});
+		$runner->run([self::Small, self::Large], $walker);
+		$runner->run([self::Small, self::Large], $walker);
+
+		self::assertCount(2, $runner->getWorkerFailures());
+		self::assertSame(2, $runner->getRedone());
+		self::assertCount(1, $this->notices);
+		$this->assertCleanedUp();
 	}
 
 	/**
@@ -106,12 +283,40 @@ final class WalkRunnerTest extends PHPStanTestCase
 		};
 	}
 
-	private function runner(): WalkRunner
+	private function runner(int $workers): WalkRunner
 	{
-		$tmpDir = self::getContainer()->getParameter('tmpDir');
-		self::assertIsString($tmpDir);
+		$runner = new WalkRunner(self::getContainer(), $workers, $this->directory);
+		$runner->notifyWith(function (string $notice): void {
+			$this->notices[] = $notice;
+		});
 
-		return new WalkRunner(self::getContainer(), 2, $tmpDir);
+		return $runner;
+	}
+
+	private function assertCleanedUp(): void
+	{
+		self::assertSame([], glob($this->directory . '/orisai-spaghetti/workers/*'));
+		self::assertSame(-1, pcntl_waitpid(-1, $status, WNOHANG), 'every worker is reaped');
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function files(): array
+	{
+		$paths = [];
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator(__DIR__ . '/Fixtures', RecursiveDirectoryIterator::SKIP_DOTS),
+		);
+		foreach ($iterator as $file) {
+			if ($file instanceof SplFileInfo && $file->isFile()) {
+				$paths[] = $file->getPathname();
+			}
+		}
+
+		sort($paths);
+
+		return array_slice($paths, 0, 8);
 	}
 
 	/**
