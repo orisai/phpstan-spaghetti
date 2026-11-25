@@ -38,14 +38,18 @@ final class SeedEffects
 
 	private TypeSpecifier $typeSpecifier;
 
+	private IncludeContexts $contexts;
+
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
-		TypeSpecifier $typeSpecifier
+		TypeSpecifier $typeSpecifier,
+		IncludeContexts $contexts
 	)
 	{
+		$this->contexts = $contexts;
 		$this->typeSpecifier = $typeSpecifier;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
@@ -135,7 +139,7 @@ final class SeedEffects
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$summary = $this->store->get($file);
 		$variables = [];
-		if ($summary === null || $summary->sites === []) {
+		if ($summary === null || !$summary->included) {
 			foreach ($this->store->getOnceTargets() as $target) {
 				$variables[OnceFlags::variableName($target)] = [new ConstantBooleanType(false), true, false];
 			}
@@ -165,10 +169,13 @@ final class SeedEffects
 		$onceTargets = $this->store->getOnceTargets();
 		$perTarget = [];
 		foreach ($targets as $target) {
-			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::exitKey($target));
-			$summary = $this->store->get($target);
-			$exit = $summary !== null ? $summary->exit : [];
 			$runs = $this->runs->of($include, $target, $scope);
+			if ($runs === IncludeRuns::Unfollowed) {
+				continue;
+			}
+
+			$result = $runs !== IncludeRuns::NoOp ? $this->contexts->after($include, $target, $scope) : null;
+			$exit = $result !== null ? $result['exit'] : [];
 			if ($exit === null && $runs === IncludeRuns::Runs) {
 				continue;
 			}

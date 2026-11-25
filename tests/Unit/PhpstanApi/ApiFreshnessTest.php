@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\PhpstanApi;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedStatementHandler;
+use PhpParser\Node;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PHPStan\Analyser\ExpressionResultStorage;
@@ -12,6 +13,7 @@ use PHPStan\Analyser\InternalStatementResult;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\ResultCache\ResultCacheMetaExtension;
+use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Analyser\SpecifiedTypes;
@@ -214,6 +216,49 @@ final class ApiFreshnessTest extends PHPStanTestCase
 			],
 			self::message(
 				'MutatingScope::mergeWith() no longer merges as an if without an else (one side: possibly defined, both: union)',
+			),
+		);
+	}
+
+	public function testProcessNodesIsReentrant(): void
+	{
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		self::assertInstanceOf(Parser::class, $parser);
+		$resolver = self::getContainer()->getByType(NodeScopeResolver::class);
+		$outer = $parser->parseString('<?php $a = 1; $b = $a; $c = $b;');
+		$inner = $parser->parseString('<?php $x = "inner"; $y = $x;');
+		$seen = [];
+		$resolver->processNodes(
+			$outer,
+			$this->scope(),
+			function (Node $node, Scope $scope) use ($resolver, $inner, &$seen): void {
+				if (!$node instanceof Stmt\Expression) {
+					return;
+				}
+
+				if ($seen === []) {
+					$resolver->processNodes(
+						$inner,
+						$this->scope(),
+						static function (Node $node, Scope $scope) use (&$seen): void {
+							if ($node instanceof Stmt\Expression && $scope->hasVariableType('x')->yes()) {
+								$seen[] = 'inner ' . $scope->getVariableType('x')->describe(VerbosityLevel::precise());
+							}
+						},
+					);
+				}
+
+				$seen[] = 'outer ' . ($scope->hasVariableType('a')->yes()
+					? $scope->getVariableType('a')->describe(VerbosityLevel::precise())
+					: '-');
+			},
+		);
+
+		self::assertSame(
+			['inner \'inner\'', 'outer -', 'outer 1', 'outer 1'],
+			$seen,
+			self::message(
+				'NodeScopeResolver::processNodes() started inside a walk no longer leaves the outer walk intact',
 			),
 		);
 	}

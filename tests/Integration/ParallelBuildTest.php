@@ -85,12 +85,12 @@ final class ParallelBuildTest extends TestCase
 		self::assertGreaterThan(10, $sequential['files']);
 		self::assertSame($sequential['summaries'], $parallel['summaries']);
 		self::assertSame($sequential['statistics']['walks'], $parallel['statistics']['walks']);
-		self::assertSame($sequential['statistics']['sweeps'], $parallel['statistics']['sweeps']);
+		self::assertSame($sequential['statistics']['contexts'], $parallel['statistics']['contexts']);
 	}
 
 	/**
 	 * @param list<string> $paths
-	 * @return array{summaries: string, files: int, statistics: array{walks: int, sweeps: int, forks: int}}
+	 * @return array{summaries: string, files: int, statistics: array{walks: int, contexts: int, forks: int}}
 	 */
 	private function build(string $name, int $workers, array $paths): array
 	{
@@ -106,7 +106,7 @@ final class ParallelBuildTest extends TestCase
 		fclose($pipes[2]);
 		self::assertSame(0, proc_close($process), $output . $errorOutput);
 
-		/** @var array{summaries: string, files: int, statistics: array{walks: int, sweeps: int, forks: int}} $result */
+		/** @var array{summaries: string, files: int, statistics: array{walks: int, contexts: int, forks: int}} $result */
 		$result = json_decode($output, true);
 
 		return $result;

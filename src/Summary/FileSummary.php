@@ -8,9 +8,9 @@ use function sha1;
 /**
  * @phpstan-type Variables array<string, array{string, bool}>
  * @phpstan-type Exit array<string, array{string, bool, bool}|null>
- * @phpstan-type Site array{string, int, Variables}
  * @phpstan-type Header array<string, array{string, int}>
- * @phpstan-type Shape array{entry: Variables, exit: Exit|null, includeType: string, sites: list<Site>, header: Header}
+ * @phpstan-type Result array{exit: Exit|null, includeType: string}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>}
  */
 final class FileSummary
 {
@@ -18,35 +18,46 @@ final class FileSummary
 	/** @var Variables */
 	public array $entry;
 
+	public bool $included;
+
 	/** @var Exit|null */
 	public ?array $exit;
 
 	public string $includeType;
 
-	/** @var list<Site> */
-	public array $sites;
-
 	/** @var Header */
 	public array $header;
+
+	/** @var list<string>|null */
+	public ?array $reads;
+
+	/** @var array<string, Result> */
+	public array $contexts;
 
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
-	 * @param list<Site> $sites
 	 * @param Header $header
+	 * @param list<string>|null $reads
+	 * @param array<string, Result> $contexts
 	 */
-	public function __construct(array $entry, ?array $exit, string $includeType, array $sites, array $header)
+	public function __construct(
+		array $entry,
+		bool $included,
+		?array $exit,
+		string $includeType,
+		array $header,
+		?array $reads,
+		array $contexts
+	)
 	{
 		$this->entry = $entry;
+		$this->included = $included;
 		$this->exit = $exit;
 		$this->includeType = $includeType;
-		$this->sites = $sites;
 		$this->header = $header;
-	}
-
-	public static function empty(): self
-	{
-		return new self([], [], 'int', [], []);
+		$this->reads = $reads;
+		$this->contexts = $contexts;
 	}
 
 	/**
@@ -54,12 +65,20 @@ final class FileSummary
 	 */
 	public static function fromArray(array $data): self
 	{
-		return new self($data['entry'], $data['exit'], $data['includeType'], $data['sites'], $data['header']);
+		return new self(
+			$data['entry'],
+			$data['included'],
+			$data['exit'],
+			$data['includeType'],
+			$data['header'],
+			$data['reads'],
+			$data['contexts'],
+		);
 	}
 
 	public function entryDigest(): string
 	{
-		return sha1(serialize([$this->entry, $this->sites]));
+		return sha1(serialize([$this->entry, $this->included]));
 	}
 
 	public function headerDigest(): string
@@ -67,9 +86,11 @@ final class FileSummary
 		return sha1(serialize($this->header));
 	}
 
-	public function exitDigest(): string
+	public function contextDigest(string $context): string
 	{
-		return sha1(serialize([$this->exit, $this->includeType]));
+		return isset($this->contexts[$context])
+			? sha1(serialize($this->contexts[$context]))
+			: 'miss:' . sha1(serialize([$this->exit, $this->includeType]));
 	}
 
 	/**
@@ -79,10 +100,12 @@ final class FileSummary
 	{
 		return [
 			'entry' => $this->entry,
+			'included' => $this->included,
 			'exit' => $this->exit,
 			'includeType' => $this->includeType,
-			'sites' => $this->sites,
 			'header' => $this->header,
+			'reads' => $this->reads,
+			'contexts' => $this->contexts,
 		];
 	}
 
