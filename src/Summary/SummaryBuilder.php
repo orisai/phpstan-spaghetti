@@ -144,6 +144,8 @@ final class SummaryBuilder
 
 	private int $hits = 0;
 
+	private bool $lookUpOnly = false;
+
 	/** @var Statistics */
 	private array $statistics = [
 		'walks' => 0,
@@ -365,7 +367,7 @@ final class SummaryBuilder
 			}
 		}
 
-		$real = $this->collect($this->runner->run(
+		$real = $this->collect($this->runJobs(
 			$pages,
 			fn (string $file): array => $this->job($file, [], false),
 		));
@@ -432,10 +434,46 @@ final class SummaryBuilder
 			}
 		}
 
-		$this->collect($this->runner->run(
+		$this->collect($this->runJobs(
 			$files,
 			fn (string $file): array => $this->job($file, $entries[$file], true),
 		));
+	}
+
+	/**
+	 * The jobs the walk cache answers whole are done in the main process; the runner forks for the others only, no more
+	 * workers than there are of them.
+	 *
+	 * @param list<string> $files
+	 * @param callable(string): Job $job
+	 * @return array<string, Job>
+	 */
+	private function runJobs(array $files, callable $job): array
+	{
+		$cached = [];
+		$left = [];
+		$this->lookUpOnly = true;
+		try {
+			foreach ($files as $file) {
+				$hits = $this->hits;
+				try {
+					$cached[$file] = $job($file);
+				} catch (WalkNotCached $e) {
+					$this->hits = $hits;
+					$left[] = $file;
+				}
+			}
+		} finally {
+			$this->lookUpOnly = false;
+		}
+
+		$walked = $this->runner->run($left, $job);
+		$jobs = [];
+		foreach ($files as $file) {
+			$jobs[$file] = $cached[$file] ?? $walked[$file];
+		}
+
+		return $jobs;
 	}
 
 	/**
@@ -648,6 +686,10 @@ final class SummaryBuilder
 
 					return $cached['walk'];
 				}
+			}
+
+			if ($this->lookUpOnly) {
+				throw new WalkNotCached();
 			}
 
 			$this->consuming[] = [];

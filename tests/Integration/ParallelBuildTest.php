@@ -8,6 +8,7 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use function array_map;
 use function fclose;
+use function file_put_contents;
 use function function_exists;
 use function getmypid;
 use function glob;
@@ -22,6 +23,7 @@ use function rmdir;
 use function shell_exec;
 use function stream_get_contents;
 use function unlink;
+use const FILE_APPEND;
 use const GLOB_BRACE;
 use const GLOB_ONLYDIR;
 use const PHP_BINARY;
@@ -91,6 +93,20 @@ final class ParallelBuildTest extends TestCase
 		self::assertSame($sequential['summaries'], $parallel['summaries']);
 		self::assertSame($sequential['statistics']['walks'], $parallel['statistics']['walks']);
 		self::assertSame($sequential['statistics']['contexts'], $parallel['statistics']['contexts']);
+	}
+
+	public function testARebuildForksOnlyForTheWalksTheCacheDoesNotHold(): void
+	{
+		SyntheticTree::generate($this->directory . '/tree', 8, 6);
+		$paths = [(string) realpath($this->directory . '/tree')];
+		$cold = $this->build('warm', '4', $paths);
+		file_put_contents($this->directory . '/tree/page_0.php', "echo 'edited';\n", FILE_APPEND);
+		$rebuilt = $this->build('warm', '4', $paths);
+
+		self::assertGreaterThan(0, $cold['statistics']['forks']);
+		self::assertSame(1, $rebuilt['statistics']['walks']);
+		self::assertSame(0, $rebuilt['statistics']['forks'], 'one page left to walk, in the main process');
+		self::assertSame($this->build('sequential', '1', $paths)['summaries'], $rebuilt['summaries']);
 	}
 
 	/**
