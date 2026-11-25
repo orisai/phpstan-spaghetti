@@ -53,6 +53,17 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   included file. What is wrong with the header itself (an unknown class in a tag, an invalid type) is PHPStan's own
   PHPDoc checking on the header statement. An including file's result depends on the included file's header (the
   `header:<file>` value dependency), so editing the header re-analyses the includers.
+- **Only what the included file may read is checked** (2026-11-25; the coordinator's proposal answering the owner's
+  remark "I don't think this is much useful, files will often work with variables that the included one has no use
+  for", **to be confirmed by the owner**). Headers list far more variables than the file reads (blocks copied between
+  scripts), so a header variable is checked against an include site (`includedVariableType`,
+  `includedVariableUndefined`, `includedVariablePossiblyUndefined`) only if the included file, or a file it includes at
+  its top level, transitively, may read its value: at the top level, through a closure's `use` or an arrow function,
+  through `global` or `$GLOBALS['x']` in a function or method it declares. A variable only assigned, unset or named by
+  a PHPDoc tag is not read. Where the file reads by name (`extract()`, `$$name`, …) every header variable is checked.
+  The counterpart is reported on the header of the included file, once per tag on the tag's line, in the weaker tier
+  of findings (a tag that does nothing, not a bug): `orisai.spaghetti.headerVariableUnused`. The read flags are part of
+  the `header:<file>` value, so the first read of a header variable re-analyses the includers.
 - **An inline `@var` on a variable outside the header contract is checked against the exact type** (2026-11-25).
   Owner: "That's alright as it is. If it is not in the header contract, then we work with the exact values and wrong
   inline tag is reported." A variable no header declares keeps the exact type the include site passes (or the
