@@ -4,17 +4,16 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 What is not built, in the order it should be built. Each item names what exists to build on.
 
-1. **Cold build time.** Read-set forwarding, the worklist, the per-file facts cache, the walk cache and parallel walks
-   per level are built (see [architecture.md](architecture.md#cost)); a cold build of the reference application takes
-   15–16 s (PHP 7.4) to 21 s (PHP 8.4) with 8 workers at load 8–13, bounded by the largest page walked in two sweeps; a
-   rebuild in which every walk is a cache hit takes 0.5 s. What remains:
-   - walk a page in segments: stop every walk of a level at its next top-level include, give the included files the
-     sites gathered so far, walk them, and resume the pages from the scope at the stop (`processNodes()` accepts it),
-     so each page is walked once in a cold build. The scopes cannot leave a forked process, so this needs persistent
-     workers that own their files across levels and sweeps (the main process sends them the changed summaries, which
-     are plain arrays) instead of a fork per level; the same would resume a later sweep after the last unchanged
-     top-level include.
-2. **Inline `@var` on a forwarded variable** (owner's decision). PHPStan's `varTag.type` compares an inline `@var`
+1. **Cold build time.** Each page is walked once and each included file once per context
+   ([architecture.md](architecture.md#segment-wise-walks-2026-11-25)): 7.3 s (PHP 8.4 without `pcov`) to 11 s (with it)
+   and 8.7 s (PHP 7.4) with 8 workers on the reference application, throughput-bound. What remains:
+   - fewer contexts of the shared templates (`user_status_holder.php` 51, `header.php` 41, `menu.php` 38): a context is
+     the read set's variables, and a read set is every name a file mentions; names a file always assigns before reading
+     them do not matter to its walk (a definite-assignment pass over the top level would drop them);
+   - without an up-front pass: a hook in PHPStan ([phpstan-hook-proposal.md](phpstan-hook-proposal.md)), or headers
+     declaring every variable an include-only file reads (the entry is the header; the exits could then be computed
+     lazily in PHPStan's workers through the same contexts).
+2. **Inline `@var` on a forwarded variable** (settled 2026-11-25: kept as it is). PHPStan's `varTag.type` compares an inline `@var`
    with the variable's PHPDoc type. Since the header is the contract (2026-11-25), a variable the header declares has
    the declared type inside the file, so an inline `@var` there is compared with the header type (case a, quiet).
    Still reported (case b): `/** @var list<int> $ids */` on a variable no header declares, forwarded with the exact
@@ -29,16 +28,15 @@ What is not built, in the order it should be built. Each item names what exists 
    `global` variables of the caller's global scope, writes through `global`; `chdir()` and `set_include_path()`
    followed along the path; members of `$this` in a file included in a method (needs the file analysed in the class,
    like a trait; internal API).
-5. **Context sensitivity.** One entry per file (the union over the sites, as the rulings say) and one exit for all
-   sites: a variable reassigned to a type that differs between sites keeps the site's own type only when the file
-   never writes it syntactically; the `_once` flags of a maybe-included file lose the correlation between the branches
-   (an `include_once` after a conditional one leaves its variables possibly assigned).
+5. **Context sensitivity, remaining.** Exits are per site (2026-11-25); the `_once` flags of a maybe-included file
+   still lose the correlation between the branches (an `include_once` after a conditional one leaves its variables
+   possibly assigned), and an include-only file is analysed once, with the union of its contexts.
 6. **Header kept on an assignment.** A first statement assigning a variable its doc names keeps the whole doc, so the
    other variables it declares are applied after the include sites' types, by that statement, and the exit sees them
    as written by the file. Splitting such a doc into the assignment's tags and the header's would keep the header out
    of the exit.
-7. **Cycles, remaining.** A plain back edge of a cycle that also has a `_once` edge only stops ordering the target,
-   which then misses that site in its entry.
+7. **Cycles, remaining.** A plain back edge of a cycle that also has a `_once` edge is not followed: its value is
+   `mixed`, it changes nothing and gives its target no context.
 8. **Return direction, remaining.** References created by the included file are not linked at the include site; an
    include inside a larger expression (`if ((include 'x.php') === false)`) applies its value only.
 9. **Fixer and ordering.** Not required by the chosen design. If wanted as documentation of the contract: generate or

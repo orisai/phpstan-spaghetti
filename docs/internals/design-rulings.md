@@ -53,6 +53,11 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   included file. What is wrong with the header itself (an unknown class in a tag, an invalid type) is PHPStan's own
   PHPDoc checking on the header statement. An including file's result depends on the included file's header (the
   `header:<file>` value dependency), so editing the header re-analyses the includers.
+- **An inline `@var` on a variable outside the header contract is checked against the exact type** (2026-11-25).
+  Owner: "That's alright as it is. If it is not in the header contract, then we work with the exact values and wrong
+  inline tag is reported." A variable no header declares keeps the exact type the include site passes (or the
+  included file wrote), and PHPStan's `varTag.type` on a more general inline `@var` stays: no generalisation, no
+  suppression.
 - **PHPStan's `varTag.nativeType` on a header is not reported** (2026-11-24, kept). Forwarded types are PHPDoc types
   over a native `mixed`; the package suppresses PHPStan's native-type check of a header, and the include-site rule
   reports the conflicts.
@@ -82,6 +87,17 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
 - **`_once` is path-dependent** (2026-11-24, confirmed). Whether a `_once` file runs at a site depends on the path: it
   "maybe runs here" unless the trace proves a first or a repeated include. When it is the only include site of that
   file, it is assumed to run. Both are documented assumptions.
+- **Exits are per include site; each page is inferred once** (2026-11-25; owner: "we can try that", "Segment-wise
+  build also makes sense"). A page's walk stops at each include, takes the included file's exit for the variables it
+  passes there (the file walked once per such context, restricted to what it may read) and continues. The exit at a
+  site is exactly what PHP does with that site's variables; the entry PHPStan analyses an include-only file with stays
+  the union over its sites.
+- **Not followed, documented** (2026-11-25). Owner: "Document these limitations": an include reached through a
+  called function is not followed from the caller; a wrapper that takes a path and `extract()`s variables (a
+  `render($phpFile, $vars)` helper) is not followed and is reported as not discoverable.
+- **A hook in PHPStan is the way forward, not a precondition** (2026-11-25). Owner: "Therefore, solution is a hook
+  inside phpstan? We won't wait for it, but adding it might be the way forward." What such a hook would be is in
+  [phpstan-hook-proposal.md](phpstan-hook-proposal.md), a design note; nothing is submitted.
 - **Adoption waits for build performance** (2026-11-25). The package is adopted in the reference application only once
   the cost of the summary build is settled.
 

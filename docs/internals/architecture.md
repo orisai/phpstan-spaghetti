@@ -20,8 +20,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    pins it). A file with an include
    site is include-only, any other one is an entry point. A site the graph cannot resolve without a scope may still be
    resolved by the walks (a variable holding a few literal strings, a constant defined at runtime): the targets each
-   walk resolves it to are collected, and when a sweep ends with new ones the graph is built again with them as the
-   site's targets and the sweeps resume from the summaries so far (at most four graph rounds, `graphRounds` in the
+   walk resolves it to are collected, and when the walks end with new ones the graph is built again with them as the
+   site's targets and the walks run again, mostly from the walk cache (at most four graph rounds, `graphRounds` in the
    statistics), so such an edge orders the files, makes its targets include-only and gives them entries as a literal
    one does (`Typing\ScopeEdgeTypeInferenceTest`). A path of which only some strings name a file reports the others
    (`IncludedFileNotFoundRule`, `includedFilePossiblyNotFound`); `include` then also gives `false` and its effects
@@ -30,71 +30,78 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    (`IncludeCycleRule`); a back edge through `_once` met by a depth-first walk from the ordered files is a no-op site
    (`getNoOpSites()`): its value is `true`, it has no effects and gives the target no entry. The store keeps both for
    the analysis, under the `graph` value dependency.
-2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). Each file with an include site or included
-   somewhere is walked by PHPStan's own `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension
-   active*, so the file starts with the entry its includers gave it. A file is parsed with the rich parser
-   (`Includes\SourceFiles`) at most once per process of a build: for its facts when its content changed, and for a walk
-   in the process that walks it (below). The walk
-   records the scope at every include site, at every top-level `return` and at the end of the file. A file's summary
-   (`FileSummary`) is
-   - its entry: the variables of all its include sites, the union of their types, certain only when every site has
-     them;
+2. **Summaries, up front** (`Summary\SummaryBuilder`, `SummaryStore`). A file is walked by PHPStan's own
+   `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension active*, once per **context**: the
+   variables an include site passes it, restricted to what the file may read (below), described as strings
+   (`Summary\TypeDescriptions`) and keyed by their digest. A file is parsed with the rich parser (`Includes\SourceFiles`)
+   at most once per process of a build. A walk records the scope at every top-level `return` and at the end of the
+   file and gives the context's result:
    - its exit: the variables it writes (assigned or unset syntactically at the top level, or whose type or certainty
      differs between what the file sees after its header and entry markers and its end), with their type at the end
      and whether they are certain there, `null` for one it unsets, a "may be unset" flag for one defined on entry and
      possibly undefined at the end (or unset syntactically); written superglobals with their type at the end; `null`
      when no path reaches the end or a `return`;
-   - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns;
-   - its sites, as the next build's starting point;
-   - its header: the variables the file's header PHPDoc declares (not those of a first statement's own assignment),
-     with the declared type and the doc's line, for the include-site rule.
+   - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns.
 
    A file that only declares (no executable statement, so no `end` marker) returns `1` and writes nothing.
+
+   **Segment-wise walks.** The walk is a PHPStan inference pass, so at every include it holds the real scope. When
+   `IncludeTypeExtension` types the include expression, `Typing\IncludeContexts` derives the context the site passes
+   (`Summary\ScopeVariables`, the readable variables, `_once` flags and `$this`), and the store hands it to the builder,
+   which returns the included file's result for that context: from its memo, from the walk cache, or by walking the
+   included file then and there, a `processNodes()` started inside the running one (PHPStan suspends the running walk's
+   gatherers for it; `ApiFreshnessTest::testProcessNodesIsReentrant`). The leave markers after the statement take the
+   same context (`IncludeContexts` keeps it per site, so the effects of `leave` do not change the context `leaveMaybe`
+   and `leaveFlags` see) and apply its exit; the walk continues. So within a page, a later include gets the exit of an
+   earlier one for the page's own variables, and each page is walked once.
+
+   **The schedule.** (1) Every entry point (a file with include sites and no include site of its own) is walked once
+   with no variables; every context it reaches is walked on the way, depth first. Include-only files no walk reached
+   (their sites are dead code) follow, in include order, as entry points. These are the **real** contexts, what PHP
+   can run. (2) An include-only file's **entry**, what PHPStan analyses it with, is the union of its real contexts (sorted
+   by digest; a variable some context lacks is possibly undefined), as the rulings require. (3) Each include-only
+   file is walked with that entry, unless it is one of its contexts already (common: a part with one includer); its
+   includes reach further contexts, the ones PHPStan's analysis of the file will ask for, which do not count as real.
+   (4) A summary (`FileSummary`) holds the entry, whether the file is include-only and reached, the header, the read
+   set, every context's result, and as a fallback the result of the entry's own context. Nothing iterates: a context is
+   a function of its entry and of the contexts it reaches, an acyclic recursion (plain cycles are excluded, `_once` back
+   edges are no-ops, and the plain back edge of a cycle with a `_once` edge is not followed, `getUnfollowedSites()`:
+   value `mixed`, no effects). A file the walk is already in (a cycle only a path the scope resolves closes, before the
+   graph round that knows it) gives no context. Nothing can fail to settle, so there is no `summaryNotSettled` rule any more.
+
+   **Context-sensitive.** Each site gets the exit of the variables it passed, exactly what PHP does: a part writing
+   `$copy = $value;` gives `'a'` to the page passing `'a'` and `2` to the page passing `2`, where the union exit gave
+   both `'a'|2` (`Typing\ContextTypeInferenceTest`). No fixture expectation changed; the per-site exit is never wider
+   than the union one.
+
+   **PHPStan's analysis** derives the context at each include from its own scope the same way and looks the result up
+   in the target's summary (`exit:<file>@<context>` value dependency). The scope of the analysis is the scope of the
+   build's walk (the same inference with the same summaries), so the lookup finds it; on a miss it falls back to the
+   result of the target's entry (counted by `IncludeContexts::getMisses()`, zero on every unit fixture:
+   `ContextTypeInferenceTest::testTheAnalysisFindsTheContextOfEveryIncludeSite`).
 
    **What flows.** A site forwards only the variables its target may read (`ReadVariablesVisitor`: every name the
    target's top level mentions, its `@var` tags included, and transitively what the files it includes at the top level
    may read; all of them when the target reads by name: `extract()`, `compact()`, `get_defined_vars()`, `eval`,
    `parse_str()` without a result, `$$name`, `$GLOBALS`, a dynamic function name, or an include whose path is not
-   resolved). An exit keeps only what an includer needs afterwards: what the includer mentions, what the other files
-   it includes may read (and the file's own read set when it is included again or in a loop or a file with `goto`),
-   and what the includer's own includers need from it; all of it for a site in a function. Neither changes a type a
-   file can observe (pinned by `ReadSetTypeInferenceTest`; the analysis output of every fixture directory and every
-   summary of the synthetic tree were compared before and after).
+   resolved). An exit keeps only what an includer needs afterwards (the demand set: what the includer mentions, what
+   the other files it includes may read, what the includer's own includers need from it; all of it for a site in a
+   function). The read set is what keeps the number of contexts down: a shared file gets a new context only when a
+   site passes another type for a name it mentions.
 
-   **Order.** An includer needs the exit of a file it includes *before* that file's entry is final (`header.php` then
-   `menu.php` in one page: `menu.php`'s entry depends on `header.php`'s exit). The builder sweeps the files in reverse
-   include order (included files first, so an includer sees their exits; their entries come from the includers'
-   previous walks) and walks a file only when its inputs changed: its entry, or the part of a consumed file's exit and
-   include type it needs (the store records which summaries a walk read). It stops when a sweep changes nothing; a
-   file still changing after 16 sweeps keeps its last summary and is reported
-   (`orisai.spaghetti.summaryNotSettled`). Types are kept as their precise description (`Summary\TypeDescriptions`)
-   and resolved back with `TypeStringResolver`, so the main process, a worker and a warm run read the same strings.
-
-   **Levels and workers.** A sweep goes through the files by their height in the include graph (`levels()`: a file
-   one above the highest file it includes, no-op sites left out; the leaves first, the entry pages, the most expensive
-   files, usually one level). A level is handled in three steps: each file's entry, inputs digest and walk-cache
-   lookup; the walks that are still needed, by `Summary\WalkRunner`; then, in the level's order, the cache entries,
-   the summaries and the include-site records. Every walk of a level therefore sees the state from before the level
-   (a walk puts its own provisional summary back when it ends), with one process or several, and the result does not
-   depend on the number of workers or on which walk ends first (`Integration\ParallelBuildTest`: byte-identical
-   summaries, the same walks and sweeps with 1 and 4 workers on all fixtures and on a generated tree). Within a sweep
-   the files of a level neither include each other nor, through the graph, read each other's summaries, so this is
-   the sequential sweep of before, reordered. `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers`
-   processes minus one for a level with at least two walks; the main process walks too. The summary build runs in
-   PHPStan's result-cache hook, before PHPStan starts its own workers, with the container, the parsed files and the
-   store already in memory: a forked child inherits them for free, where a spawned process would have to boot the
-   container from the configuration and parse again (no reliable way to get the command line's options inside the
-   hook either), so spawning is not implemented. Each process takes the next file from a queue in a lock-protected
-   counter file (`flock`), the largest file first, writes its results (`serialize()` of the walks, kilobytes per file)
-   to a file under `%tmpDir%/orisai-spaghetti/workers/` and ends itself with `SIGKILL`, so no shutdown function or
-   destructor of the copied main process runs. The main process waits for every child, reads the results and merges
-   them in the level's order. A child that throws, dies or exits without a result fails the build with an exception
-   naming the files left without a summary and the worker's error (its own error output goes to PHPStan's); nothing
-   is persisted then. `workers: null` (default) takes as many processes as PHPStan's parallel analysis would
-   (`CpuCoreCounter`, at most `parallel.maximumNumberOfProcesses`); `1`, or a PHP without `pcntl_fork`,
-   `pcntl_waitpid` and `posix_kill` (Windows, `disable_functions`), walks in the main process. A forked process holds
-   what the main process holds plus its walks (memory is shared until written).
-
+   **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes for step (1) and again for
+   step (3); each takes the next file from a lock-protected queue, the largest first. Scopes cannot leave a process, so
+   a worker walks the contexts its pages reach itself, and shares them through the walk cache: each context's key is
+   locked (`flock`) while it is looked up and walked, so a context reached by several workers is walked once, and a
+   worker waiting for another's lock then reads its result. Locks are taken along include edges only (an includer's
+   context before its target's), an acyclic order, so no two workers wait for each other. Each worker returns every
+   context it reached (walked, or found in the cache and checked); the main process merges them, and since a context's
+   result does not depend on who computed it, the persisted summaries are byte-identical for any number of workers
+   (`Integration\ParallelBuildTest`, which compares the contexts too). Persistent workers were not needed: within a
+   process a page walk computes what it needs, and the cache carries the rest between processes.
+   A child that throws, dies or exits without a result fails the build with an exception naming the files left
+   without a summary; `workers: 1`, or a PHP without `pcntl_fork`, `pcntl_waitpid` and `posix_kill`, walks in the main
+   process.
    **Per-file facts** (`Includes\SourceFacts`). What the rich parse of a file gives the build besides the walk: the
    constants it defines and the include sites with their path expressions (as plain arrays, `Includes\PathExpressions`,
    folded again each build, since a target depends on the constant table of the whole universe and on which files
@@ -119,14 +126,14 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    mention. Loaded PHP extensions count only that way: PHPStan reflects a symbol its stubs do not know from the running
    PHP (`spx_profiler_stop()` is `*ERROR*` without the spx extension and `mixed` with it), so loading a profiler
    changes nothing unless a script calls it (`Integration\SummarySaltTest`). The files of the four most recent salts
-   are kept, so switching back to a configuration (another PHP binary) is a warm run. A run
-   with the same digest builds nothing. Otherwise the build starts from the previous summaries and sites (when the
-   salt matches) and looks every walk up in `walks/` (`Summary\WalkCache`: up to eight walks per file, the latest
-   first, the provisional walks of earlier sweeps included; an `index` maps the entries to their files, and the
-   entries of a file that no longer exists are deleted at the end of a build): a walk is reused when the file's
-   content, entry, read and demand sets, the graph and the salt are the same and every summary it consumed gives the
-   same digest, so an edit walks only the edited file and what its changed exit or sites reach, and undoing an edit
-   finds the earlier walks.
+   are kept, so switching back to a configuration (another PHP binary) is a warm run. A run with the same digest builds
+   nothing. Otherwise every context is looked up in `walks/` (`Summary\WalkCache`: a file per walked file and key,
+   written whole by rename, up to four variants per key): the key is the graph's digest, the file, its content, its
+   read and demand sets, the read sets of the files it includes and the context; a variant is reused when every
+   context it consumed gives the same result now, checked recursively (the same lookup), so an edit walks the edited
+   file's contexts and the contexts whose consumed results changed, and undoing an edit finds the earlier walks.
+   After a build the main process deletes the locks, the walks of files that no longer exist and all but the 64
+   newest walks of a file no build used lately.
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
 
    ```php
@@ -186,7 +193,8 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `true`, no effects), `false` runs, `bool` maybe runs (value `<include type>|true`, every exit variable applied in the
    `leaveMaybe` branch, so possibly assigned). A file with a single include site runs there.
 4. **Result cache.** The extensions declare value dependencies (`Summary\SummaryValueExtension`): an included file
-   depends on `entry:<file>` (its entry and sites), an includer on `exit:<target>` and, through the include-site rule,
+   depends on `entry:<file>` (its entry), an includer on `exit:<target>@<context>` (the result of the context each
+   include site passes) and, through the include-site rule,
    on `header:<target>`. The values are digests of the summaries, so editing an includer re-analyses the files it
    includes, and editing an included file (its header included, `Integration\HeaderInvalidationTest`) re-analyses its
    includers. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
@@ -303,8 +311,13 @@ from the same summaries.
 - **Include-only files are not accessed directly.** A file with an include site starts only with its sites' variables.
 - **`_once` follows the path inside a file and through include chains**, not through function calls: an include in a
   called function does not change the caller's flags. A file with a single include site runs there.
-- **Context-insensitive.** One entry per file, the union over the sites; the exit applies the same written variables at
-  every site. A variable the file does not write keeps the including site's own type.
+- **Context-sensitive exits, one entry.** Each include site gets the exit of the variables it passes. PHPStan analyses
+  an include-only file once, with the union of what its sites pass.
+- **Includes reached through a called function are not followed from the caller.** An include inside a function or
+  method is followed with that function's local scope (`$this` included); but in `function load() { include
+  'config.php'; } load();` the call does not pass the caller's variables, `_once` flags or `global` state into the file,
+  nor take its effects back. A wrapper with a dynamic path and `extract()` (`function render($file, $vars) {
+  extract($vars); include $file; }`) is reported as not discoverable.
 - **Working directory and include path are fixed** (`orisai.spaghetti.workingDirectory`, default the including file's
   directory; `orisai.spaghetti.includePath`, default `.`); `chdir()` and `set_include_path()` are not followed.
 - **Statement includes.** An include statement and an include assigned to a variable apply the file's exit; an include
@@ -337,6 +350,83 @@ The summaries themselves come from PHPStan's own walk, not from the sibling's tr
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | **yes**: Latte discovery types |
 
 ## Cost
+
+### What is slow, in plain terms
+
+The owner asked: "I am quite surprised it now takes so much time when phpstan already tracks all the necessary
+variables and we don't have to trace require/include calls in function calls (unless we support wrappers that collect
+and extract variables into the call site?). Do we support includes in scope of a function? What is the slow part?"
+
+- **Includes in function scope.** Supported: an include statement inside a function or method is followed with that
+  function's local scope, `$this` included, and its writes stay local. Not followed: an include reached through a
+  *called* function (the caller's variables, `_once` flags and `global` state do not flow into the file the function
+  includes, nor its effects back), and wrappers that take a path and `extract()` variables (`render($phpFile, $vars)`),
+  whose dynamic include is reported as not discoverable. Neither costs anything today.
+- **The slow part is PHPStan's own type inference**, more than 98 % of the build; this package's code is under 2 %.
+  PHPStan does track every variable, but only *while it analyses one file*: it analyses each file on its own, in
+  parallel workers, in an order it chooses, and has no hook that stops at an `include`, types the included file with
+  the scope it holds there and resumes with the result. So the package infers the legacy files itself before PHPStan
+  starts, and PHPStan then analyses every file once more with the results.
+- **How many times.** Before 2026-11-25 a page's walk both *needed* the exits of the files it includes and *produced*
+  their entries, and a later include's entry depended on an earlier include's exit, so the build swept the graph until
+  nothing changed: every page was inferred twice, the shared templates up to four times (257 walks of 126 files).
+  Since then a page is inferred **once**: its walk stops at each include, gets the included file's exit for the
+  variables it passes there (inferring that file then, once per distinct set of variables, a *context*) and goes on.
+  A shared template is inferred once per context, and once more with the union of its contexts for PHPStan's own
+  analysis of it (unless that union is one of them). On the reference application: 93 pages once each, `header.php`
+  41 contexts, `menu.php` 38, `footer.php` 33, `user_status_holder.php` and `project_logo.php` 51 each,
+  `user_status.php` 39: 395 walks, but the template walks are cheap (0.02–0.25 s), the pages are not (up to 5.5 s for
+  `content/form_edit.php`'s 4,068 lines). The pages are about 80 % of the 75 s of inference a cold build does in one
+  process.
+- **Why the variables cannot simply be collected during PHPStan's analysis.** The markers already see the real scope
+  at every include site during PHPStan's own worker analysis, so collecting the variables there is easy. What is
+  missing is *order and delivery*: PHPStan analyses each file once, in whatever worker and order it chooses; collected
+  data (collectors) is only available at the end of the run, to rules over the whole project; and nothing can make
+  the analysis of an included file wait for its includers, or run again after them. Two things therefore have to exist
+  before PHPStan's analysis starts, and both force the up-front build: the **entry** of an include-only file (its
+  analysis reports errors inside it, so it needs the union of every includer's state at its sites, which needs every
+  includer inferred up to its site, for a footer the whole page); and the **exit at an include site** (the includer's
+  analysis continues after the include, so it needs the included file inferred with that site's entry).
+- **The return direction alone could run inside PHPStan's analysis**: the statement handler at an include could infer
+  the included file's statements with the current scope (a nested `processNodes()`, exactly what the build's walks do
+  now) memoised per (file, context) in a cache shared by the workers. It would not shorten the build, though: the
+  entries need every page inferred up to every site anyway, and that walk computes the same contexts on the way, so
+  the analysis would only find them cached. Options for the entries, on the reference application's numbers:
+  (i) the up-front pass that infers each page once (built: 75 s of inference in one process, 7.3–11.4 s with 8
+  workers); (ii) two runs, run N using entries collected by run N−1 through collectors with a value dependency
+  forcing re-analysis: a first (cold) run would report every include-only file with unknown entries, so cold ≠ warm
+  and its findings would be wrong; not acceptable; (iii) on demand, a worker analysing an include-only file infers
+  each includer up to the site, through a shared cache: for `footer.php` that is the 90 pages entirely, computed in
+  the worker that happens to start the footer while other workers analyse the same pages, so at best the cost of (i)
+  moved into PHPStan's workers and serialised behind the first include-only file, at worst every page inferred twice;
+  and the result cache would need the footer's result to depend on every page. Recommended: (i), as built. What would
+  remove the pass is a hook in PHPStan ([phpstan-hook-proposal.md](phpstan-hook-proposal.md)), or headers declaring
+  every variable an include-only file reads (the entry is then the header, and only the return direction is needed,
+  which could then run lazily in the workers).
+
+### Segment-wise walks (2026-11-25)
+
+Measured 2026-11-25, PHPStan 2.3.7, the standalone build (`SummaryStore::ensureBuilt()`) over the reference
+application's `content/`, `template/`, `index.php`, `maintenance.php` and `libs/` (178 files, 126 summaries), 8
+workers, on a 32-core machine shared with another agent (the 1-minute load is given; counts do not depend on it). The
+"before" row was measured in the same session at the same load, not interleaved run by run.
+
+| Build | PHP | Cold | Walks | Walks of a file | Warm | Floor (every walk a cache hit) | Load |
+|---|---|---|---|---|---|---|---|
+| before (sweeps, `fede7cd`) | 8.4 | 21.5 s | 257, 5 sweeps | pages 2, templates 2–4 | 0.01 s | 0.48 s | 3.5 |
+| segment-wise | 8.4 | 11.0, 10.8, 11.3, 12.4 s | 395, 1 graph round | pages 1; contexts: 51, 51, 41, 39, 38, 33, 9, 4, 3 × 4 | 0.02 s | 0.21 s | 3–5 |
+| segment-wise, `pcov.enabled=0` | 8.4 | 7.34, 7.35 s | 395 | as above | | | 3–5 |
+| segment-wise | 7.4 | 8.74 s | 395 | as above | | | 4.7 |
+| segment-wise, one process | 8.4 | 75.1 s | 395 | | | | 4–5 |
+
+The 8.4 binary of the machine loads `pcov` (enabled by default), which alone costs ~50 % of the inference; with it
+disabled the target of under 10 s is met on both PHP versions. A cold build is now throughput-bound (78.5 s of CPU over
+8 workers, 11.9 s wall); 16 workers are slower (13.5 s, 96 s of CPU) on the shared machine. Of the cold 8.4 build,
+the pages' step takes 10.1 s, the unions 0.4 s, the facts, constants and graph 0.8 s. Deriving the contexts at the
+613 include sites the build visits costs 0.33 s. Each page and each context is walked once (the walk counts are the
+same with 1 and 8 workers; 110 of the 517 lookups in a cold 8-worker build find a context another worker walked).
+
+The earlier measurements follow, for the history of the schedule.
 
 Measured 2026-11-24, PHP 8.4, PHPStan 2.3.7, one process, the summary build alone (`SummaryStore::ensureBuilt()`), on
 a 32-core machine shared with another agent (the 1-minute load is given; counts do not depend on it).

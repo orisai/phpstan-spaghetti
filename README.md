@@ -72,14 +72,14 @@ includes:
   at some site is possibly undefined. The types are PHPDoc types, as if a `@var` tag declared them: PHP guarantees
   nothing natively about them, so `treatPhpDocTypesAsCertain` applies to them, and an inline `@var` is checked
   against them as against any PHPDoc type (`varTag.type`).
-- After an include statement, the variables the included file assigned have the types it left them with, the include
+- After an include statement, the variables the included file assigned have the types it left them with when it ran
+  with this site's variables (each site gets its own result, as PHP runs the file with them), the include
   expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
   script (`exit()`, a never-returning call) ends the including code too.
 - The types are computed before the analysis, in PHPStan's main process, and cached under `tmpDir` with the
   configuration: a run with no change builds nothing, and an edit parses the edited file and recomputes only what it
   affects. Loading a PHP extension (a profiler) changes the cached types only when a script uses one of its functions,
-  classes or constants. Should the types
-  flowing through some files not settle, those files are reported (`orisai.spaghetti.summaryNotSettled`).
+  classes or constants.
 - A cycle of plain includes is reported (`orisai.spaghetti.includeCycle`) and its files are not followed; an
   `include_once`/`require_once` of a file already included on the way there is a no-op whose value is `true`.
 - A variable the included file `unset()`s is undefined after the include, or possibly undefined when the file unsets
@@ -131,3 +131,8 @@ The analysis is only as good as these assumptions hold for your code:
   value; an include statement and an include assigned to a variable (`$config = include 'config.php';`) apply them.
 - A reference the included file creates (`$a = &$b;`) gives both variables their types, but does not link them after
   the include.
+- An include reached through a called function is not followed from the caller: in
+  `function load() { include 'config.php'; } load();` the include runs in `load()`'s own scope, and the caller's
+  variables, `_once` state and `global` variables are not passed in or changed by it.
+- A helper that includes a path it is given and `extract()`s variables into it is not followed, and its include is
+  reported as not discoverable: `function render($file, $vars) { extract($vars); include $file; }`.
