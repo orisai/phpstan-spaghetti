@@ -104,8 +104,10 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    Both sets are pinned per construct by `Summary\ReadVariablesVisitorTest`, the forwarding by
    `Typing\ReadSetTypeInferenceTest`.
 
-   **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes for step (1) and again for
-   step (3); each takes the next file from a lock-protected queue, the largest first. Scopes cannot leave a process, so
+   **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes (by default as many as
+   PHPStan's parallel analysis may use: `parallel.maximumNumberOfProcesses`, which is `auto` by default, CPU cores up to
+   20 as PHPStan's scheduler caps it; before 2026-11-25 `auto` resolved to one process on PHP 7.4, so the build ran
+   serially in the main process there) for step (1) and again for step (3); each takes the next file from a lock-protected queue, the largest first. Scopes cannot leave a process, so
    a worker walks the contexts its pages reach itself, and shares them through the walk cache: each context's key is
    locked (`flock`) while it is looked up and walked, so a context reached by several workers is walked once, and a
    worker waiting for another's lock then reads its result. Locks are taken along include edges only (an includer's
@@ -122,31 +124,21 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    folded again each build, since a target depends on the constant table of the whole universe and on which files
    exist), whether it has an executable statement, the names it may read (`ReadVariablesVisitor`) and the names of
    functions, classes and constants it mentions (for the salt). They are kept in
-   `%tmpDir%/orisai-spaghetti/facts-<parse salt>.ser` under each file's content hash; the parse salt is the PHPStan
-   version, the PHP version analysed for, this package's code and the classes of the rich parser's node visitors. A
+   `%tmpDir%/orisai-spaghetti/facts-<parse salt>.ser` under each file's content hash (the parse salt:
+   [Caches and what invalidates them](#caches-and-what-invalidates-them)). A
    build extracts the facts of the changed files only, several at once in forked processes like the walks (largest
    first), so a warm build parses nothing and an edit parses the edited file and the files it walks, each in the process
    walking it. `Integration\FactsCacheTest` compares the persisted summaries built from parsed and from cached facts
    (and after an edit with a cold build) on all fixtures and a generated tree; the digests of the 100-page synthetic
    tree and the reference application are those of the build before the cache.
 
-   **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries under a digest of the universe's
-   contents and a salt (`Summary\SummarySalt`) of what the summaries depend on besides those contents: the parse salt;
-   the PHP runtime's major and minor version; the universe's roots; the parameters except those naming one run (paths of
-   the analysed files on the command line, `tmpDir`, the working directory, the debug mode, …) and those
-   `parametersNotInvalidatingCache` lists, at any depth (`orisai.spaghetti.workers`); the contents of the bootstrap,
-   stub and scanned files; the configuration files of the extensions (the project's own give the parameters) and the
-   class files of the services under PHPStan's type-extension, statement- and expression-handler tags; the installed
-   packages; and the internal functions, classes and constants the running PHP defines among the names the scripts
-   mention. Loaded PHP extensions count only that way: PHPStan reflects a symbol its stubs do not know from the running
-   PHP (`spx_profiler_stop()` is `*ERROR*` without the spx extension and `mixed` with it), so loading a profiler
-   changes nothing unless a script calls it (`Integration\SummarySaltTest`). The files of the four most recent salts
-   are kept, so switching back to a configuration (another PHP binary) is a warm run. A run with the same digest builds
-   nothing. Otherwise every context is looked up in `walks/` (`Summary\WalkCache`: a file per walked file and key,
-   written whole by rename, up to four variants per key): the key is the graph's digest, the file, its content, its
-   read and demand sets, the read sets of the files it includes and the context; a variant is reused when every
-   context it consumed gives the same result now, checked recursively (the same lookup), so an edit walks the edited
-   file's contexts and the contexts whose consumed results changed, and undoing an edit finds the earlier walks.
+   **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries; a run whose salt, universe digest
+   and recorded dependencies match builds nothing. Otherwise every context is looked up in `walks/`
+   (`Summary\WalkCache`: a file per walked file and key, written whole by rename, up to four variants per key); a
+   variant is reused when every context it consumed gives the same result now, checked recursively (the same lookup),
+   and nothing it reflected changed, so an edit walks the edited file's contexts, the contexts whose consumed results
+   changed and those that reflected a changed declaration, and undoing an edit finds the earlier walks. What each key
+   holds and what changes it is in [Caches and what invalidates them](#caches-and-what-invalidates-them).
    After a build the main process deletes the locks, the walks of files that no longer exist and all but the 64
    newest walks of a file no build used lately.
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
@@ -221,6 +213,50 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
    header does not accept, or not defining it (with the scope PHPStan analyses the including file with), whether the
    file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the tag's line.
+
+## Caches and what invalidates them
+
+Everything is under `%tmpDir%/orisai-spaghetti/`. A summary's content is a function of: the universe's files (their
+facts and the include graph), the walked files, the declarations PHPStan reflects while walking them, the inference
+PHPStan runs (its version, the analysed PHP version, the parameters it reads, the extensions that hook into it) and the
+running PHP where PHPStan reflects from it. Each ingredient below is kept because it can change that content (the
+"changes" column); everything else is left out (last table). `Integration\SummaryInvalidationTest` pins both
+directions: a baseline entry, ignored errors, reporting parameters or an unrelated package build nothing (no build, no
+new file in the cache directory), and a class a script uses, an inference parameter, an extension's class, its
+configuration and its package's version rebuild, a warm build then giving what a cold build gives.
+
+| Cache, key part | Ingredient | Changes |
+|---|---|---|
+| `facts-<parse salt>.ser`, the parse salt | PHPStan's version | the parser and PHPStan's own node visitors (php-parser and the stubs are inside its phar) |
+| | the analysed PHP version (`phpVersion`) | the parser's emulation of the analysed version |
+| | this package's code (`src/`, `extension.neon`) | every fact |
+| | the classes of the `phpstan.parser.richParserNodeVisitor` services (file, parents, the version of the package they belong to) | the AST the facts are read from (the sibling registers such visitors) |
+| | `PhpParser\Parser` when it is loaded from outside PHPStan's phar (file, package version) | the AST |
+| facts, per file | the file's content hash | its facts |
+| `summaries-<salt>.ser` and every walk key, the walk salt (`SummarySalt::walks()`) | the parse salt | as above, and the walks run this package's code |
+| | the running PHP's major and minor version | the reflection of internal symbols: PHP 7.4 and 8.4 give different summaries of the reference application with the same `phpVersion` |
+| | the universe's roots (`paths`, `analysedPaths`) | which files form the graph; a run over other roots keeps its own summaries file |
+| | the container's parameters, without those naming one run (`tmpDir`, the working directory, the command line's paths, …), PHPStan's and the project's `parametersNotInvalidatingCache` at any depth (`ignoreErrors`, `errorFormat`, `editorUrl`, `parallel`, `orisai.spaghetti.workers`, …) and `SummarySalt::ReportingParameters`, the `check*`/`report*` options PHPStan reads only in rules, the stub validation and the output (`Unit\PhpstanApi\ReportingParametersTest` checks PHPStan's sources for every other reader) | the inference: `phpVersion`, `treatPhpDocTypesAsCertain`, `polluteScope*`, `earlyTerminating*Calls`, `universalObjectCratesClasses`, `dynamicConstantNames`, `featureToggles`, `exceptions`, `checkMaybeUndefinedVariables` (read by `compact()`'s return type extension), `scanDirectories`, `excludePaths`, and every extension's own parameters, which may configure its type extensions |
+| | the contents of `bootstrapFiles`, `stubFiles`, `scanFiles` | declarations, stub types, constants defined at runtime |
+| | every configuration file, without its `includes` (each included file is a row of its own), `parameters` and `parametersSchema` sections (dropped when nothing else is left, so a baseline adds nothing) | the services and their arguments; the level, whose configuration files register services |
+| | the classes of the services under the type-affecting tags (dynamic return and throw types, type-specifying, expression type resolvers, class reflection, closure and out types, PHPDoc type nodes, stub files, statement and expression handlers): file, parents, and the version and reference of the package they belong to | what those extensions infer; a package's version stands for the code the class runs besides its file (the sibling, orisai/phpstan-nette, registers expression type resolvers, so its update rebuilds) |
+| `summaries-<salt>.ser`, the salt besides the walk salt | the internal functions, classes and constants the running PHP defines among the names the universe's files mention | a symbol PHPStan's stubs lack is reflected from the running PHP (`Integration\SummarySaltTest`) |
+| summaries, validity | the digest of the universe's contents | facts, graph, walked files |
+| | the dependencies of the walks (the union of the next row) | declarations outside the universe (scanned directories, packages) |
+| `walks/<file>/<key>.ser`, the key | the walk salt; the internal symbols among the names the walked files (the include graph's files) mention; the graph's digest (no-op, unfollowed and cycle sites, `_once` targets, the constant table); the file, its content, its read and demand sets and the read sets of the files it includes; the context and whether the file is included | the walk |
+| walks, a variant's validity | the contexts it consumed give the same results | the exits it applied |
+| | its dependencies: the files declaring what PHPStan reflected while walking it, with their hashes, and the installed packages those belong to, with their versions (PHPStan's own `NodeScopeResolver::processFileNodes()` dependencies resolved by its `DependencyResolver`, as its result cache tracks an analysed file; a package installed from a path repository is tracked by its files) | the types of a class, function or constant the file uses; before 2026-11-25 an edit of such a class outside the walked file reused the stale walk |
+
+Left out, each because it changes no summary: the baseline and `ignoreErrors` anywhere (a configuration file holding
+only parameters adds nothing), the reporting parameters above and the error format, the number of workers and of
+PHPStan's processes, the temporary and working directories, the PHP extensions loaded but not named by a script
+(a profiler), and the versions of installed packages that register no type-affecting service and declare nothing a walk
+reflected: an unrelated package's update rebuilds nothing.
+
+Limits, documented: a declaration found only by name (from a string or a PHPDoc) is tracked as PHPStan's walk records
+it (PHPStan's own result cache follows such found symbols further); the code an extension runs besides its class file is
+tracked by its package's version only, so an uncommitted edit of a path package's helper class rebuilds nothing; an
+internal symbol a script reaches only through a type (never by name) is not in a key.
 
 ## What sees the inserted statements
 
