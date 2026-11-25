@@ -79,6 +79,8 @@ final class SummaryStore
 
 	private string $walkDirectory;
 
+	private int $builds = 0;
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
@@ -161,6 +163,7 @@ final class SummaryStore
 	 */
 	public function build(array $files): void
 	{
+		$this->builds++;
 		$this->building = true;
 		$this->summaries = [];
 		$this->putGraph([], [], [], []);
@@ -175,6 +178,11 @@ final class SummaryStore
 		} finally {
 			$this->building = false;
 		}
+	}
+
+	public function getBuildCount(): int
+	{
+		return $this->builds;
 	}
 
 	public function remove(string $file): void
@@ -268,7 +276,7 @@ final class SummaryStore
 	{
 		$files = $this->universe->getFiles();
 		$digest = $this->digest($files);
-		$cacheFile = $this->cacheFile();
+		$cacheFile = $this->getCacheFile();
 		$contents = is_file($cacheFile) ? @file_get_contents($cacheFile) : false;
 		if ($contents !== false) {
 			$data = @unserialize($contents, ['allowed_classes' => false]);
@@ -318,7 +326,7 @@ final class SummaryStore
 			@mkdir($this->cacheDirectory, 0777, true);
 		}
 
-		$cacheFile = $this->cacheFile();
+		$cacheFile = $this->getCacheFile();
 		$temporary = $cacheFile . '.' . getmypid();
 		if (@file_put_contents($temporary, serialize([
 			'digest' => $digest,
@@ -349,7 +357,7 @@ final class SummaryStore
 		}
 	}
 
-	private function cacheFile(): string
+	public function getCacheFile(): string
 	{
 		return $this->cacheDirectory . '/summaries-' . substr($this->salt(), 0, 16) . '.ser';
 	}

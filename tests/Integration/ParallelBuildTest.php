@@ -18,6 +18,7 @@ use function proc_close;
 use function proc_open;
 use function realpath;
 use function rmdir;
+use function shell_exec;
 use function stream_get_contents;
 use function unlink;
 use const GLOB_BRACE;
@@ -77,8 +78,8 @@ final class ParallelBuildTest extends TestCase
 	 */
 	private function assertSameBuild(array $paths): void
 	{
-		$sequential = $this->build('sequential', 1, $paths);
-		$parallel = $this->build('parallel', 4, $paths);
+		$sequential = $this->build('sequential', '1', $paths);
+		$parallel = $this->build('parallel', '4', $paths);
 
 		self::assertSame(0, $sequential['statistics']['forks']);
 		self::assertGreaterThan(0, $parallel['statistics']['forks']);
@@ -89,13 +90,30 @@ final class ParallelBuildTest extends TestCase
 	}
 
 	/**
+	 * The build PHPStan's main process runs from the result-cache hook, without the workers configured: PHPStan's
+	 * parallel.maximumNumberOfProcesses is 'auto', which once resolved to a single process on PHP 7.4.
+	 */
+	public function testTheDefaultBuildForks(): void
+	{
+		$cores = (int) shell_exec('nproc');
+		if ($cores < 2) {
+			self::markTestSkipped('Forking needs more than one CPU core.');
+		}
+
+		$paths = [(string) realpath(self::Root . '/tests/Integration/Fixtures/Cli')];
+		$default = $this->build('default', '-', $paths);
+		self::assertGreaterThan(0, $default['statistics']['forks']);
+		self::assertSame($this->build('sequential', '1', $paths)['summaries'], $default['summaries']);
+	}
+
+	/**
 	 * @param list<string> $paths
 	 * @return array{summaries: string, files: int, statistics: array{walks: int, contexts: int, forks: int}}
 	 */
-	private function build(string $name, int $workers, array $paths): array
+	private function build(string $name, string $workers, array $paths): array
 	{
 		$process = proc_open(
-			[PHP_BINARY, __DIR__ . '/build-summaries.php', $this->directory . '/' . $name, (string) $workers, ...$paths],
+			[PHP_BINARY, __DIR__ . '/build-summaries.php', $this->directory . '/' . $name, $workers, ...$paths],
 			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
 			$pipes,
 		);

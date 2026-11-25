@@ -58,6 +58,9 @@ use const SIGKILL;
 final class WalkRunner
 {
 
+	// PHPStan\Parallel\Scheduler's cap of maximumNumberOfProcesses: auto.
+	private const AutoProcessesLimit = 20;
+
 	private Container $container;
 
 	private ?int $workers;
@@ -91,12 +94,14 @@ final class WalkRunner
 			return $this->resolvedWorkers = max(1, $this->workers);
 		}
 
-		/** @var array{maximumNumberOfProcesses?: int} $parallel */
+		/** @var array{maximumNumberOfProcesses?: int|string} $parallel */
 		$parallel = $this->container->getParameter('parallel');
+		$maximum = $parallel['maximumNumberOfProcesses'] ?? self::AutoProcessesLimit;
 
+		// 'auto' (PHPStan's default) is a string: min() of an int and 'auto' is 0 on PHP 7.4.
 		return $this->resolvedWorkers = max(1, min(
 			$this->container->getByType(CpuCoreCounter::class)->getNumberOfCpuCores(),
-			$parallel['maximumNumberOfProcesses'] ?? 1,
+			is_int($maximum) ? $maximum : self::AutoProcessesLimit,
 		));
 	}
 
