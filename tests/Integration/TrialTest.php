@@ -18,6 +18,7 @@ use function json_decode;
 use function mkdir;
 use function proc_close;
 use function proc_open;
+use function realpath;
 use function rmdir;
 use function sort;
 use function stream_get_contents;
@@ -87,10 +88,13 @@ final class TrialTest extends TestCase
 
 		self::assertSame(
 			[
+				// A header tag copied from another script: the file never reads it, the include site still has to pass it.
+				'content/access_client.php:13 orisai.spaghetti.includedVariableUndefined Variable $title of included file'
+				. ' ' . realpath(
+					self::Root,
+				) . '/tests/Integration/Fixtures/Trial/content/access_header.php is not defined.',
 				// (b) A variable the included file wrote, read by the includer after the include with a general @var.
 				'content/access_client.php:15 varTag.type PHPDoc tag @var with type list<int> is not subtype of type array{3, 1}.',
-				// A header tag copied from another script: the include site, which does not define it, is not
-				// checked against it.
 				'content/access_header.php:5 orisai.spaghetti.headerVariableUnused Variable $title declared by the file header is never read'
 				. ' by the file or the files it includes.',
 				// Every include site defines it (closed scope); treatPhpDocTypesAsCertain: false silences it.

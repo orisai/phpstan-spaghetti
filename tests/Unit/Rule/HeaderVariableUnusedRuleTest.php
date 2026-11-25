@@ -17,6 +17,8 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 
 	private const Files = ['page', 'header', 'part', 'hidden', 'by_name'];
 
+	private const Tip = 'The tag can be removed; while it declares the variable, every include site still has to pass it.';
+
 	protected function getRule(): Rule
 	{
 		return self::getContainer()->getByType(HeaderVariableUnusedRule::class);
@@ -30,12 +32,25 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$tip = 'Its include sites are not checked against it.';
+		$tip = self::Tip;
 		$this->analyse($files, [
 			['Variable $hidden declared by the file header is never read by the file or the files it includes.', 4, $tip],
 			['Variable $written declared by the file header is never read by the file or the files it includes.', 5, $tip],
 			['Variable $unset declared by the file header is never read by the file or the files it includes.', 7, $tip],
 			['Variable $absent declared by the file header is never read by the file or the files it includes.', 8, $tip],
+		]);
+	}
+
+	public function testAReadTwoIncludesDeepCountsOnlyThroughTopLevelIncludes(): void
+	{
+		$files = [];
+		foreach (['page', 'a', 'b', 'c', 'd'] as $name) {
+			$files[] = __DIR__ . '/Fixtures/HeaderChain/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Variable $y declared by the file header is never read by the file or the files it includes.', 4, self::Tip],
 		]);
 	}
 

@@ -45,7 +45,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		]);
 	}
 
-	public function testOnlyAVariableTheIncludedFileOrWhatItIncludesMayReadIsChecked(): void
+	public function testEveryHeaderVariableIsCheckedWhetherTheFileReadsItOrNot(): void
 	{
 		$files = [];
 		foreach (['page', 'header', 'part', 'hidden', 'by_name'] as $name) {
@@ -62,10 +62,26 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 				sprintf($tip, 3),
 			],
 			[
+				'Variable $hidden of included file ' . $fixtures . '/header.php expects int, string given.',
+				7,
+				sprintf($tip, 4),
+			],
+			[
+				'Variable $written of included file ' . $fixtures . '/header.php expects int, string given.',
+				7,
+				sprintf($tip, 5),
+			],
+			[
 				'Variable $global of included file ' . $fixtures . '/header.php expects int, string given.',
 				7,
 				sprintf($tip, 6),
 			],
+			[
+				'Variable $unset of included file ' . $fixtures . '/header.php expects int, string given.',
+				7,
+				sprintf($tip, 7),
+			],
+			['Variable $absent of included file ' . $fixtures . '/header.php is not defined.', 7, sprintf($tip, 8)],
 			[
 				'Variable $hidden of included file ' . $fixtures . '/by_name.php expects int, string given.',
 				8,

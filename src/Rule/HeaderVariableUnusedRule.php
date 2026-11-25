@@ -54,7 +54,9 @@ final class HeaderVariableUnusedRule implements Rule
 			))
 				->identifier('orisai.spaghetti.headerVariableUnused')
 				->line($line)
-				->tip('Its include sites are not checked against it.')
+				->tip(
+					'The tag can be removed; while it declares the variable, every include site still has to pass it.',
+				)
 				->build();
 		}
 
