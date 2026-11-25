@@ -17,9 +17,7 @@ What is not built, in the order it should be built. Each item names what exists 
      inference of PHPStan's loops (`ForeachHandler`, `ForHandler`, 52 of the 61 s) shortens the critical path;
    - without an up-front pass: a hook in PHPStan ([phpstan-hook-proposal.md](phpstan-hook-proposal.md)), or headers
      declaring every variable an include-only file reads (the entry is the header; the exits could then be computed
-     lazily in PHPStan's workers through the same contexts);
-   - a rebuild of a few walks forks all 20 workers (0.1–0.2 s); forking only as many as there are files left to walk
-     after the cache lookups would need the lookups before the fork.
+     lazily in PHPStan's workers through the same contexts).
 2. **Cache keys, remaining precision** ([architecture.md](architecture.md#caches-and-what-invalidates-them)).
    - The internal symbols in the walk keys are those the running PHP defines among the names the walked files mention,
      so the first mention of an internal function no walked file named before (`array_key_last()`) changes every walk
@@ -85,14 +83,38 @@ What is not built, in the order it should be built. Each item names what exists 
     the lowest profile while the sibling was mid-edit (an internal type error in its `ComponentAddExtractor`). Proposal:
     install the sibling as a copy (`symlink: false`, refreshed by `make update`/`make profile`) or pin a commit, so a
     run depends only on an installed version.
-    On 2026-11-25, in the first `make tests-profiles` after the summary build forked by default on PHP 7.4, two CLI
-    tests of `PROFILE=php74-lowest` (`MarkerLeakTest` with `--debug`, `CombinedExtensionsTest` in workers) failed in
-    one run with a summary worker's `PHP Fatal error: Anonymous class wasn't preloaded` in BetterReflection's
-    `FindReflectionsInTree.php` (PHPStan 2.3.6), while the sibling's working tree was being edited; three more runs
-    of the profile and 24 concurrent CLI runs of the same analysis did not reproduce it. Watch for it: should it come
-    back with a clean sibling, the fork on PHP 7.4 needs a closer look (the class loaded before forking, or PHP 7.4's
-    runtime cache of an anonymous class in a forked process).
-16. **For the sibling, orisai/phpstan-nette** (not changed here; this package no longer uses its salt).
+16. **Forked summary workers crash on PHP 7.4** (2026-11-25; non-fatal since then: the main process redoes a failed
+    worker's files, [architecture.md](architecture.md#overview), "A failed worker"). What is known:
+    - Two forms, both in a forked process on PHP 7.4.33 only: SIGSEGV, a general protection fault in ZendMM's
+      small-bin allocation (`_emalloc` / `_zend_mm_alloc` popping the free list of the 256-byte bin, whose next pointer
+      is a valid pointer shifted by one byte, as if a freed block had been moved left in place), and
+      `PHP Fatal error: Anonymous class wasn't preloaded` at `FindReflectionsInTree.php:41` (BetterReflection, every
+      time), which without opcache can only mean the class table lost the anonymous class's key (that key, a string of
+      about 210 bytes, is allocated from the same 256-byte bin). Both point to the same heap corruption, inside the PHP
+      engine or an extension; this package's code is PHP only. With `USE_ZEND_ALLOC=0` the same fatal error is followed
+      by glibc's abort (SIGABRT) in the worker's shutdown.
+    - Rate (full CLI analyses of all fixtures at level max with `--debug`, 24 at once, load 30–105): with
+      shipmonk/dead-code-detector installed, 23 of 4512 forked runs lost a worker (PHPStan 2.3.6 and 2.3.7 alike) and 2
+      lost the main process while its workers ran (a SIGSEGV, the fatal error above; the analysis aborted); with
+      bleedingEdge only, 0 of 480; the standalone build (`tests/Integration/build-summaries.php`), 0 of 3000 forked
+      runs at load up to 178, `USE_ZEND_ALLOC=0` included. Not seen: 2016 one-process runs of the same analysis (cold,
+      cold with the files in random order, cold with padded environments, warm with the walks cached), 480 forked runs
+      on PHP 8.4. Since the main process no longer walks while the workers run: 11 of 1440 forked runs lost a worker,
+      none the main process (too few runs to prove the main process safe, at the earlier rate 0.6 losses were
+      expected); every output was identical to the one-process build's.
+    - Ruled out: opcache, its file cache and preloading (`opcache.enable_cli` is off on both PHPs, no preload); a file
+      descriptor shared with the workers (no phar handle is open when the build forks, checked in every worker at each
+      class load; the queue counter and the walk-cache locks are opened per use); PCRE's JIT (`pcre.jit=0` crashes as
+      often, no shared executable mapping); the cycle collector (`zend.enable_gc=0` crashes too); the facts phase
+      (extracting the facts in the main process, the workers still crash); signal handlers (Symfony Console turns
+      async signals on, but no handler is registered); destructors and shutdown functions of the main process's
+      objects (a worker ends by SIGKILL after writing its result); a sibling file read half-written (a parse error or a
+      fatal error, never heap corruption, and the rate does not follow the sibling's edits).
+    - Not done, needs tools missing on this machine: a C backtrace (gdb), valgrind or an ASan build of PHP 7.4 (the
+      shifted pointer names no culprit by itself). Forking stays the default on PHP 7.4 (owner's decision pending); a
+      one-process build (`orisai.spaghetti.workers: 1`) is the way out if a crashing main process is seen in practice,
+      at the cost of a cold build of 43 s instead of 8 s on the reference application.
+17. **For the sibling, orisai/phpstan-nette** (not changed here; this package no longer uses its salt).
     `Support\PhpstanConfigSalt` salts with every loaded PHP extension except a short list, so loading a profiler
     (`spx`, `excimer`, `memprof`, …) or switching an unrelated extension rebuilds everything; and it honours only
     two-level `parametersNotInvalidatingCache` paths, so a nested option such as `orisai.spaghetti.workers` still
