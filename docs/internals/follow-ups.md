@@ -85,6 +85,13 @@ What is not built, in the order it should be built. Each item names what exists 
     the lowest profile while the sibling was mid-edit (an internal type error in its `ComponentAddExtractor`). Proposal:
     install the sibling as a copy (`symlink: false`, refreshed by `make update`/`make profile`) or pin a commit, so a
     run depends only on an installed version.
+    On 2026-11-25, in the first `make tests-profiles` after the summary build forked by default on PHP 7.4, two CLI
+    tests of `PROFILE=php74-lowest` (`MarkerLeakTest` with `--debug`, `CombinedExtensionsTest` in workers) failed in
+    one run with a summary worker's `PHP Fatal error: Anonymous class wasn't preloaded` in BetterReflection's
+    `FindReflectionsInTree.php` (PHPStan 2.3.6), while the sibling's working tree was being edited; three more runs
+    of the profile and 24 concurrent CLI runs of the same analysis did not reproduce it. Watch for it: should it come
+    back with a clean sibling, the fork on PHP 7.4 needs a closer look (the class loaded before forking, or PHP 7.4's
+    runtime cache of an anonymous class in a forked process).
 16. **For the sibling, orisai/phpstan-nette** (not changed here; this package no longer uses its salt).
     `Support\PhpstanConfigSalt` salts with every loaded PHP extension except a short list, so loading a profiler
     (`spx`, `excimer`, `memprof`, …) or switching an unrelated extension rebuilds everything; and it honours only
