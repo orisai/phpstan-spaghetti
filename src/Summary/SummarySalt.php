@@ -119,7 +119,7 @@ final class SummarySalt
 		'parametersNotInvalidatingCache',
 	];
 
-	private const ConfigurationSections = ['parameters', 'parametersSchema'];
+	private const ConfigurationSections = ['includes', 'parameters', 'parametersSchema'];
 
 	private const FileParameters = ['bootstrapFiles', 'stubFiles', 'scanFiles'];
 

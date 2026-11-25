@@ -105,6 +105,10 @@ final class SummaryInvalidationTest extends TestCase
 		$this->writeReporting('true', ['#^Unused#']);
 		self::assertSame(0, $this->build()['builds']);
 		self::assertSame($files, $this->cacheFiles());
+
+		file_put_contents($this->directory . '/more.neon', "parameters:\n\tignoreErrors:\n\t\t- '#^More$#'\n");
+		self::assertSame(0, $this->build(['--include=' . $this->directory . '/more.neon'])['builds']);
+		self::assertSame($files, $this->cacheFiles());
 	}
 
 	public function testAnUnrelatedPackageBuildsNothing(): void

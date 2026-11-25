@@ -76,10 +76,12 @@ includes:
   with this site's variables (each site gets its own result, as PHP runs the file with them), the include
   expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
   script (`exit()`, a never-returning call) ends the including code too.
-- The types are computed before the analysis, in PHPStan's main process, and cached under `tmpDir` with the
-  configuration: a run with no change builds nothing, and an edit parses the edited file and recomputes only what it
-  affects. Loading a PHP extension (a profiler) changes the cached types only when a script uses one of its functions,
-  classes or constants.
+- The types are computed before the analysis, in PHPStan's main process, and cached under `tmpDir` with what they
+  depend on: a run with no change builds nothing, and an edit parses the edited file and recomputes only what it
+  affects, also an edit of a class, function or constant a script uses. A new baseline entry, `ignoreErrors`, the error
+  format, options PHPStan reads only to report errors and the update of a package neither the scripts nor a type
+  extension use rebuild nothing; loading a PHP extension (a profiler) changes the cached types only when a script uses
+  one of its functions, classes or constants.
 - A cycle of plain includes is reported (`orisai.spaghetti.includeCycle`) and its files are not followed; an
   `include_once`/`require_once` of a file already included on the way there is a no-op whose value is `true`.
 - A variable the included file `unset()`s is undefined after the include, or possibly undefined when the file unsets
@@ -111,8 +113,9 @@ parameters:
 			workingDirectory: null
 			# include_path the scripts run with; null: ['.']
 			includePath: null
-			# Processes walking the scripts when the types are computed; null: as many as PHPStan's parallel workers,
-			# 1: only the main process (also without the pcntl and posix extensions, e.g. on Windows)
+			# Processes walking the scripts when the types are computed; null: as many as PHPStan's parallel analysis
+			# may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: only the main process
+			# (also without the pcntl and posix extensions, e.g. on Windows)
 			workers: null
 ```
 

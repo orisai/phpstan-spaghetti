@@ -5,7 +5,7 @@ parameters:
 			workingDirectory: null
 			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
 			includePath: null
-			# How many processes walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel workers (CPU cores, at most parallel.maximumNumberOfProcesses), 1: no forking. Without pcntl and posix the walks run in the main process.
+			# How many processes walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel analysis may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: no forking. Without pcntl and posix the walks run in the main process.
 			workers: null
 
 	# The number of processes does not change what the analysis reports.

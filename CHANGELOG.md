@@ -31,8 +31,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   types are built incrementally and cached per file under the configuration
 - Fixes of other rules (`--fix`) work in scripts with includes; dead code after an include of a file that ends the
   script is reported
-- The types are computed in parallel forked processes (`workers`); each page is inferred once, and each include site
-  gets the exit of the variables it passes
+- The types are computed in parallel forked processes (`workers`, by default as many as PHPStan's parallel analysis
+  may use); each page is inferred once, and each include site gets the exit of the variables it passes
 - What the parse of a file gives the type build is cached per file, so a run after an edit parses only the edited file
-  and the files walked; the cached types depend only on what changes them (a PHP extension loaded for profiling or the
-  number of workers rebuilds nothing)
+  and the files walked; the cached types depend only on what changes them: an edit of a class, function or constant a
+  script uses rebuilds what used it, while a baseline entry, `ignoreErrors`, reporting options, a PHP extension loaded
+  for profiling, the number of workers or an update of a package neither the scripts nor a type extension use rebuild
+  nothing
