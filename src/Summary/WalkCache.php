@@ -29,6 +29,7 @@ use function touch;
 use function uniqid;
 use function unlink;
 use function unserialize;
+use const GLOB_BRACE;
 use const GLOB_ONLYDIR;
 use const LOCK_EX;
 use const LOCK_UN;
@@ -154,9 +155,10 @@ final class WalkCache
 		$directories = glob($this->directory . '/*', GLOB_ONLYDIR);
 		foreach ($directories !== false ? $directories : [] as $directory) {
 			$file = $index[basename($directory)] ?? null;
-			$locks = glob($directory . '/*.lock');
-			foreach ($locks !== false ? $locks : [] as $lock) {
-				@unlink($lock);
+			// The locks, and the temporary files of the workers that died writing a walk.
+			$leftovers = glob($directory . '/*.{lock,ser.*}', GLOB_BRACE);
+			foreach ($leftovers !== false ? $leftovers : [] as $leftover) {
+				@unlink($leftover);
 			}
 
 			$unused = [];

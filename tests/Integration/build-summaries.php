@@ -1,14 +1,16 @@
 <?php declare(strict_types = 1);
 
 // php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>]
-//     [--package=<name>@<reference>[@<install path>]] <path>...
+//     [--package=<name>@<reference>[@<install path>]] [--fault=segv|kill|exit|truncate|all] <path>...
 // Builds the summaries standalone, from the result-cache meta hook as PHPStan's main process does, and prints their
-// digest; '-' leaves the workers default, --package adds an installed package as Composer would record it.
+// digest; '-' leaves the workers default, --package adds an installed package as Composer would record it, --fault
+// ends the first worker (all: every worker) at its first file of every run.
 
 use Composer\InstalledVersions;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryResultCacheMeta;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Spaghetti\Summary\WalkRunner;
 use PHPStan\DependencyInjection\ContainerFactory;
 
 require __DIR__ . '/../bootstrap.php';
@@ -18,11 +20,14 @@ $workers = $argv[2] ?? '1';
 $includes = [];
 $paths = [];
 $packages = [];
+$fault = null;
 foreach (array_slice($argv, 3) as $argument) {
 	if (strpos($argument, '--include=') === 0) {
 		$includes[] = substr($argument, strlen('--include='));
 	} elseif (strpos($argument, '--require=') === 0) {
 		require substr($argument, strlen('--require='));
+	} elseif (strpos($argument, '--fault=') === 0) {
+		$fault = substr($argument, strlen('--fault='));
 	} elseif (strpos($argument, '--package=') === 0) {
 		$package = explode('@', substr($argument, strlen('--package=')), 3);
 		$packages[$package[0]] = [
@@ -66,6 +71,26 @@ file_put_contents(
 	. ($workers !== '-' ? "\torisai:\n\t\tspaghetti:\n\t\t\tworkers: $workers\n" : ''),
 );
 $container = (new ContainerFactory((string) getcwd()))->create($tmpDir, [$config], $paths);
+$runner = $container->getByType(WalkRunner::class);
+if ($fault !== null) {
+	$runner->injectWorkerFault(static function (string $file, int $worker, string $resultFile) use ($fault): void {
+		if ($fault !== 'all' && $worker !== 1) {
+			return;
+		}
+
+		if ($fault === 'exit') {
+			exit(3);
+		}
+
+		if ($fault === 'truncate') {
+			file_put_contents($resultFile, 'a:2:{s:7:"results";a:1:{');
+		}
+
+		posix_kill((int) getmypid(), $fault === 'segv' || $fault === 'all' ? SIGSEGV : SIGKILL);
+		sleep(5);
+	});
+}
+
 foreach ($container->getServicesByTag('phpstan.resultCacheMetaExtension') as $meta) {
 	if ($meta instanceof SummaryResultCacheMeta) {
 		$meta->getHash();
@@ -84,4 +109,6 @@ echo json_encode([
 	'files' => is_array($data['summaries'] ?? null) ? count($data['summaries']) : 0,
 	'builds' => $store->getBuildCount(),
 	'statistics' => $container->getByType(SummaryBuilder::class)->getStatistics(),
+	'workerFailures' => count($runner->getWorkerFailures()),
+	'redone' => $runner->getRedone(),
 ]), "\n";

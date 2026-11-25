@@ -35,6 +35,7 @@ use function memory_get_peak_usage;
 use function min;
 use function mkdir;
 use function pcntl_fork;
+use function pcntl_get_last_error;
 use function pcntl_waitpid;
 use function pcntl_wexitstatus;
 use function pcntl_wifexited;
@@ -53,7 +54,9 @@ use function unlink;
 use function unserialize;
 use const LOCK_EX;
 use const LOCK_UN;
+use const PCNTL_EINTR;
 use const SIGKILL;
+use const STDERR;
 
 final class WalkRunner
 {
@@ -72,6 +75,17 @@ final class WalkRunner
 	private int $forks = 0;
 
 	private int $workerPeak = 0;
+
+	/** @var list<string> */
+	private array $workerFailures = [];
+
+	private int $redone = 0;
+
+	/** @var (callable(string): void)|null */
+	private $notify = null;
+
+	/** @var (callable(string, int, string): void)|null */
+	private $workerFault = null;
 
 	public function __construct(Container $container, ?int $workers, string $cacheDirectory)
 	{
@@ -116,7 +130,37 @@ final class WalkRunner
 	}
 
 	/**
-	 * Walks the files, several at once in forked processes when they may; the results are in the order of $files.
+	 * @return list<string>
+	 */
+	public function getWorkerFailures(): array
+	{
+		return $this->workerFailures;
+	}
+
+	public function getRedone(): int
+	{
+		return $this->redone;
+	}
+
+	/**
+	 * @param callable(string): void $notify
+	 */
+	public function notifyWith(callable $notify): void
+	{
+		$this->notify = $notify;
+	}
+
+	/**
+	 * @param (callable(string $file, int $worker, string $resultFile): void)|null $fault
+	 */
+	public function injectWorkerFault(?callable $fault): void
+	{
+		$this->workerFault = $fault;
+	}
+
+	/**
+	 * Walks the files, several at once in forked processes when they may; the results are in the order of $files. The
+	 * files of a worker that fails are walked again in the main process.
 	 *
 	 * @template T of array<mixed>
 	 * @param list<string> $files
@@ -155,7 +199,7 @@ final class WalkRunner
 				}
 
 				if ($pid === 0) {
-					self::child($queue, $walk, $counter, $prefix . '-' . $index . '.ser');
+					$this->child($queue, $walk, $counter, $prefix . '-' . $index . '.ser', $index);
 				}
 
 				$children[$index] = $pid;
@@ -174,12 +218,12 @@ final class WalkRunner
 			@unlink($counter);
 		}
 
-		$results = [];
+		$found = [];
 		$missing = [];
 		foreach ($files as $file) {
 			foreach ($byProcess as $processResults) {
 				if (isset($processResults[$file])) {
-					$results[$file] = $processResults[$file];
+					$found[$file] = $processResults[$file];
 
 					continue 2;
 				}
@@ -188,12 +232,18 @@ final class WalkRunner
 			$missing[] = $file;
 		}
 
-		if ($failures !== [] || $missing !== []) {
-			throw new RuntimeException(sprintf(
-				'orisai/phpstan-spaghetti: a summary worker failed, %s have no summary. %s',
-				implode(', ', $missing),
-				implode(' ', $failures),
-			));
+		if ($failures !== []) {
+			$this->reportFailures($failures, count($missing));
+		}
+
+		foreach ($missing as $file) {
+			$found[$file] = $walk($file);
+			$this->redone++;
+		}
+
+		$results = [];
+		foreach ($files as $file) {
+			$results[$file] = $found[$file];
 		}
 
 		/** @var array<string, T> $results */
@@ -274,8 +324,17 @@ final class WalkRunner
 	 * @param callable(string): array<mixed> $walk
 	 * @return never
 	 */
-	private static function child(array $queue, callable $walk, string $counter, string $resultFile): void
+	private function child(array $queue, callable $walk, string $counter, string $resultFile, int $index): void
 	{
+		$fault = $this->workerFault;
+		if ($fault !== null) {
+			$walk = static function (string $file) use ($walk, $fault, $index, $resultFile): array {
+				$fault($file, $index, $resultFile);
+
+				return $walk($file);
+			};
+		}
+
 		try {
 			$data = ['results' => self::drain($queue, $walk, $counter), 'peak' => memory_get_peak_usage(true)];
 		} catch (Throwable $e) {
@@ -304,9 +363,13 @@ final class WalkRunner
 	 */
 	private function collect(int $pid, string $resultFile, array &$byProcess, int $index): ?string
 	{
-		pcntl_waitpid($pid, $status);
+		do {
+			$reaped = pcntl_waitpid($pid, $status);
+		} while ($reaped === -1 && pcntl_get_last_error() === PCNTL_EINTR);
+
 		$contents = is_file($resultFile) ? @file_get_contents($resultFile) : false;
 		@unlink($resultFile);
+		@unlink($resultFile . '.tmp');
 		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : false;
 		if (is_array($data) && isset($data['results']) && is_array($data['results'])) {
 			/** @var array<string, array<mixed>> $results */
@@ -318,7 +381,7 @@ final class WalkRunner
 		}
 
 		if (is_array($data) && isset($data['error']) && is_string($data['error'])) {
-			return sprintf('Worker %d: %s', $index, $data['error']);
+			return sprintf('worker %d: %s', $index, $data['error']);
 		}
 
 		$status = is_int($status) ? $status : 0;
@@ -326,7 +389,34 @@ final class WalkRunner
 			? 'exited with status ' . pcntl_wexitstatus($status)
 			: (pcntl_wifsignaled($status) ? 'was killed by signal ' . pcntl_wtermsig($status) : 'stopped');
 
-		return sprintf('Worker %d %s without a result; its error output is above.', $index, $how);
+		return sprintf('worker %d %s without a result', $index, $how);
+	}
+
+	/**
+	 * @param non-empty-list<string> $failures
+	 */
+	private function reportFailures(array $failures, int $redone): void
+	{
+		$first = $this->workerFailures === [];
+		foreach ($failures as $failure) {
+			$this->workerFailures[] = $failure;
+		}
+
+		if (!$first) {
+			return;
+		}
+
+		$message = sprintf(
+			"orisai/phpstan-spaghetti: %s (%s); the main process redid the %d file(s) left without a result.\n",
+			count($failures) === 1 ? 'a summary worker failed' : count($failures) . ' summary workers failed',
+			implode('; ', $failures),
+			$redone,
+		);
+		if ($this->notify !== null) {
+			($this->notify)($message);
+		} else {
+			fwrite(STDERR, $message);
+		}
 	}
 
 }
