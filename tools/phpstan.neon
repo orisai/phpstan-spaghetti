@@ -29,10 +29,28 @@ parameters:
 			identifier: phpstanApi.method
 			path: ../src/Summary/FileUniverse.php
 
-		# The summaries are salted with the version of PHPStan, as PHPStan's own result cache is.
+		# The summaries are salted with the version of PHPStan, as PHPStan's own result cache is, and with what the
+		# configuration files declare besides parameters, read as PHPStan reads them.
+		-
+			identifiers:
+				- phpstanApi.constructor
+				- phpstanApi.method
+			path: ../src/Summary/SummarySalt.php
+
+		# A configuration file is a PHP file returning its contents, as PHPStan loads it.
+		-
+			identifier: orisai.spaghetti.includeNotDiscoverable
+			path: ../src/Summary/SummarySalt.php
+
+		# A walk depends on the files and packages PHPStan's own result cache tracks for an analysed file.
 		-
 			identifier: phpstanApi.method
-			path: ../src/Summary/SummarySalt.php
+			path: ../src/Summary/SummaryBuilder.php
+		-
+			identifiers:
+				- phpstanApi.method
+				- property.private
+			path: ../src/Summary/WalkDependencies.php
 
 		# The rule reports what PHPStan's own unreachable-statement rule would, and only where that rule is enabled.
 		-
@@ -44,7 +62,9 @@ parameters:
 			identifiers:
 				- phpstanApi.classConstant
 				- phpstanApi.method
-			path: ../src/Summary/WalkRunner.php
+			paths:
+				- ../src/Summary/WalkRunner.php
+				- ../tests/Unit/Summary/WalkRunnerTest.php
 
 		# The marker tests count the markers.
 		-
@@ -74,12 +94,20 @@ parameters:
 				- phpstanApi.constructor
 				- phpstanApi.interface
 				- phpstanApi.method
+				- property.private
 			path: ../tests/Unit/PhpstanApi/ApiFreshnessTest.php
 
-		# The tests load the vendor directory of the dependency set they run with.
+		# The test names the PHPStan version it checked.
+		-
+			identifier: phpstanApi.method
+			path: ../tests/Unit/PhpstanApi/ReportingParametersTest.php
+
+		# The tests load the vendor directory of the dependency set they run with, the harness a test's extension.
 		-
 			identifier: orisai.spaghetti.includeNotDiscoverable
-			path: ../tests/bootstrap.php
+			paths:
+				- ../tests/bootstrap.php
+				- ../tests/Integration/build-summaries.php
 
 		# The runtime tests execute real includes; what PHPStan infers about them is not what they test.
 		-

@@ -54,7 +54,9 @@ final class WalkRunnerTest extends PHPStanTestCase
 	{
 		$tmpDir = self::getContainer()->getParameter('tmpDir');
 		self::assertIsString($tmpDir);
-		self::assertSame('auto', self::getContainer()->getParameter('parallel')['maximumNumberOfProcesses'] ?? null);
+		$parallel = self::getContainer()->getParameter('parallel');
+		self::assertIsArray($parallel);
+		self::assertSame('auto', $parallel['maximumNumberOfProcesses'] ?? null);
 
 		$cores = self::getContainer()->getByType(CpuCoreCounter::class)->getNumberOfCpuCores();
 		self::assertSame(

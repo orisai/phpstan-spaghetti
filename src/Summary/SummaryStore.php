@@ -32,6 +32,7 @@ use function unserialize;
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Result from FileSummary
+ * @phpstan-import-type Recorded from WalkDependencies
  */
 final class SummaryStore
 {
@@ -81,6 +82,11 @@ final class SummaryStore
 
 	private int $builds = 0;
 
+	private WalkDependencies $walkDependencies;
+
+	/** @var Recorded */
+	private array $dependencies = ['files' => [], 'packages' => []];
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
@@ -88,9 +94,11 @@ final class SummaryStore
 		SummarySalt $summarySalt,
 		SourceFacts $facts,
 		ConstantTable $constants,
+		WalkDependencies $walkDependencies,
 		string $cacheDirectory
 	)
 	{
+		$this->walkDependencies = $walkDependencies;
 		$this->summarySalt = $summarySalt;
 		$this->facts = $facts;
 		$this->walkDirectory = $cacheDirectory . '/orisai-spaghetti/walks';
@@ -172,12 +180,20 @@ final class SummaryStore
 			$this->runtime->prepare();
 			$builder = $this->container->getByType(SummaryBuilder::class);
 			$cache = new WalkCache($this->walkDirectory);
-			$builder->build($files, $this, $cache, $this->salt());
+			$builder->build($files, $this, $cache, $this->summarySalt->walks());
 			$cache->finish($files);
 			$this->facts->persist();
 		} finally {
 			$this->building = false;
 		}
+	}
+
+	/**
+	 * @param Recorded $dependencies
+	 */
+	public function putDependencies(array $dependencies): void
+	{
+		$this->dependencies = $dependencies;
 	}
 
 	public function getBuildCount(): int
@@ -284,6 +300,7 @@ final class SummaryStore
 				is_array($data)
 				&& ($data['salt'] ?? null) === $this->salt()
 				&& ($data['digest'] ?? null) === $digest
+				&& $this->walkDependencies->unchanged($data['dependencies'] ?? null)
 			) {
 				/** @var array<string, Shape> $shapes */
 				$shapes = $data['summaries'];
@@ -337,6 +354,7 @@ final class SummaryStore
 			'onceTargets' => $this->onceTargets,
 			'unfollowedSites' => $this->unfollowedSites,
 			'constants' => $this->constants->all(),
+			'dependencies' => $this->dependencies,
 		])) !== false) {
 			@rename($temporary, $cacheFile);
 		}

@@ -1,8 +1,11 @@
 <?php declare(strict_types = 1);
 
-// php build-summaries.php <tmpDir> <workers|-> [--include=<config>]... <path>...: builds the summaries standalone, from
-// the result-cache meta hook as PHPStan's main process does, and prints their digest; '-' leaves the workers default.
+// php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>]
+//     [--package=<name>@<reference>[@<install path>]] <path>...
+// Builds the summaries standalone, from the result-cache meta hook as PHPStan's main process does, and prints their
+// digest; '-' leaves the workers default, --package adds an installed package as Composer would record it.
 
+use Composer\InstalledVersions;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryResultCacheMeta;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
@@ -14,12 +17,42 @@ $tmpDir = $argv[1] ?? '';
 $workers = $argv[2] ?? '1';
 $includes = [];
 $paths = [];
+$packages = [];
 foreach (array_slice($argv, 3) as $argument) {
 	if (strpos($argument, '--include=') === 0) {
 		$includes[] = substr($argument, strlen('--include='));
+	} elseif (strpos($argument, '--require=') === 0) {
+		require substr($argument, strlen('--require='));
+	} elseif (strpos($argument, '--package=') === 0) {
+		$package = explode('@', substr($argument, strlen('--package=')), 3);
+		$packages[$package[0]] = [
+			'pretty_version' => '1.0.0',
+			'version' => '1.0.0.0',
+			'reference' => $package[1] ?? null,
+			'type' => 'library',
+			'install_path' => $package[2] ?? $tmpDir,
+			'aliases' => [],
+			'dev_requirement' => true,
+		];
 	} else {
 		$paths[] = $argument;
 	}
+}
+
+if ($packages !== []) {
+	InstalledVersions::reload([
+		'root' => [
+			'name' => 'acme/fake-root',
+			'pretty_version' => '1.0.0',
+			'version' => '1.0.0.0',
+			'reference' => null,
+			'type' => 'project',
+			'install_path' => $tmpDir,
+			'aliases' => [],
+			'dev' => true,
+		],
+		'versions' => $packages,
+	]);
 }
 
 @mkdir($tmpDir, 0777, true);

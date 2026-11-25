@@ -66,13 +66,14 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, resolved: array<int, list<string>>, digest: string}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, resolved: array<int, list<string>>, digest: string, dependencies: Recorded}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Declared from FileSummary
  * @phpstan-import-type Result from FileSummary
+ * @phpstan-import-type Recorded from WalkDependencies
  */
 final class SummaryBuilder
 {
@@ -100,6 +101,10 @@ final class SummaryBuilder
 	private WalkRunner $runner;
 
 	private FileTypeMapper $fileTypeMapper;
+
+	private WalkDependencies $dependencies;
+
+	private SummarySalt $salt;
 
 	/** @var list<string> */
 	private array $onceTargets = [];
@@ -166,9 +171,13 @@ final class SummaryBuilder
 		ConstantTableBuilder $constantTableBuilder,
 		ConstantTable $constants,
 		WalkRunner $runner,
-		FileTypeMapper $fileTypeMapper
+		FileTypeMapper $fileTypeMapper,
+		WalkDependencies $dependencies,
+		SummarySalt $salt
 	)
 	{
+		$this->dependencies = $dependencies;
+		$this->salt = $salt;
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
 		$this->sources = $sources;
@@ -199,6 +208,7 @@ final class SummaryBuilder
 		$this->cache = $cache;
 		$this->walks = [];
 		$this->hits = 0;
+		$this->dependencies->reset($files);
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		// Paths only the scope resolves (a variable holding a few strings) give edges the walks find; the graph is built
 		// again with them, so that they order the files and give their targets entries as the static ones do.
@@ -239,9 +249,15 @@ final class SummaryBuilder
 		}
 
 		$contexts = 0;
+		$dependencies = [];
 		foreach ($this->memo as $byContext) {
 			$contexts += count($byContext);
+			foreach ($byContext as $walked) {
+				$dependencies[] = $walked['dependencies'];
+			}
 		}
+
+		$store->putDependencies(WalkDependencies::union($dependencies));
 
 		$this->statistics = [
 			'walks' => array_sum($this->walks),
@@ -292,8 +308,16 @@ final class SummaryBuilder
 
 		[$mentioned, $this->reads, $this->values] = $this->readSets($graph, $order);
 		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
+		$names = [];
+		foreach ($order as $file) {
+			foreach ($this->facts->of($file)['names'] as $name) {
+				$names[$name] = true;
+			}
+		}
+
 		$this->graphDigest = sha1(serialize([
 			$salt,
+			$this->salt->internalSymbols(array_keys($names)),
 			$graph->getNoOpSites(),
 			$graph->getUnfollowedSites(),
 			$this->onceTargets,
@@ -615,7 +639,10 @@ final class SummaryBuilder
 		$lock = $cache->lock($file, $key);
 		try {
 			foreach ($cache->get($file, $key) as $cached) {
-				if ($this->stillValid($cached['consumed'])) {
+				if (
+					$this->dependencies->unchanged($cached['walk']['dependencies'])
+					&& $this->stillValid($cached['consumed'])
+				) {
 					$this->hits++;
 					$cache->touch($file, $key);
 
@@ -693,7 +720,7 @@ final class SummaryBuilder
 		$entered = false;
 		$base = null;
 		try {
-			$this->nodeScopeResolver->processNodes(
+			$found = $this->nodeScopeResolver->processFileNodes(
 				$nodes,
 				$this->scopeFactory->create(ScopeContext::create($file)),
 				function (
@@ -788,6 +815,7 @@ final class SummaryBuilder
 			'header' => $this->header($file, $nodes),
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
 			'digest' => sha1(serialize($result)),
+			'dependencies' => $this->dependencies->resolve($found),
 		];
 	}
 
