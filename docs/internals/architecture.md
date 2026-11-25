@@ -457,6 +457,49 @@ and extract variables into the call site?). Do we support includes in scope of a
   every variable an include-only file reads (the entry is then the header, and only the return direction is needed,
   which could then run lazily in the workers).
 
+### Default workers and cache keys (2026-11-25)
+
+On the reference application a new baseline entry made the next warm PHPStan run restore its result cache in 47.9 s
+instead of a few: the summaries were rebuilt, all 229 walks, serially in the main process. Two causes, both fixed:
+
+- **The salt held the baseline.** The baseline file is included from the project's configuration, so it is not among
+  `additionalConfigFiles` (only the `-c` file is), and its content was digested with the extensions' configuration
+  files; every walk key contains the salt. Any edit of the baseline, any change of the installed packages (all of them
+  were salted) or of a reporting option rebuilt every walk. The salt now holds only what can change a summary
+  ([Caches and what invalidates them](#caches-and-what-invalidates-them)).
+- **One worker on PHP 7.4.** PHPStan's `parallel.maximumNumberOfProcesses` is `auto` by default, a string, and
+  `min($cores, 'auto')` is `0` on PHP 7.4 (`'auto'` compares as `0`), so the default resolved to one process: every
+  build, cold or from the result-cache hook, walked serially in the main process. On PHP 8 the same expression gave
+  every core, without PHPStan's cap. The 8.7 s of the measurements below were taken with 8 workers configured; a facts
+  cache was not involved (it saves only the parse). `auto` now resolves as PHPStan's scheduler does: the CPU
+  cores, at most 20. Pinned by `Unit\Summary\WalkRunnerTest` and `Integration\ParallelBuildTest::testTheDefaultBuildForks`
+  (the build through `SummaryResultCacheMeta::getHash()`, the restore path, without `workers`).
+
+Measured on the standalone build through the result-cache hook (`content/`, `template/`, `index.php`, `maintenance.php`
+of the reference application, `scanDirectories` `app/` and `libs/`, `phpVersion: 70400`, level 8; 126 files, 123
+summaries, 208 walks), PHP 7.4, PHPStan 2.3.7, `workers` not configured, before (`0808109`) and after interleaved
+A, B, A, B on a 32-core machine; the 1-minute load is given.
+
+| Run | Before | After | Load |
+|---|---|---|---|
+| cold (empty cache) | 42.99 s, 43.66 s (no fork) | 8.31 s, 8.30 s | 2.7–5.8 |
+| cold, PHP 8.4 with `pcov.enabled=0` | | 7.46 s | 4.5–5.8 |
+| warm | 0.01 s | 0.02 s | 2.7–5.8 |
+| a new baseline entry | 38.69 s, 39.33 s: 208 walks, a new summaries file and 208 walk files | 0.02 s: no build, no new file | 2.7–7.2 |
+| one page's walks gone (`content/form_edit.php`, as after an edit that changes no exit) | 3.67 s, 1 walk | 3.92 s, 1 walk | 2.9–5.2 |
+| `template/header.php`'s walks gone (10 contexts) | 0.31 s, 10 walks | 0.51 s, 10 walks | 2.9–5.0 |
+| floor (summaries gone, every walk a hit) | 0.14 s | 0.18 s | 2.9–5.0 |
+
+The summaries are identical before and after (the summaries file now also records the walks' dependencies). A small rebuild pays the forks of 20 workers (0.1–0.2 s). A cold
+build is now bound by its largest page walk (of 8.2 s: the facts 0.2 s, the pages 7.7 s, the unions 0.3 s; load
+4–5): `content/overview.php` with the contexts it walks on the way takes 5–8 s
+in one worker, `form_edit.php` 4–7 s, `reservations.php` 4–6 s; no number of workers shortens it. Where the time of a
+full build goes (one process, SPX, PHP 7.4, 64 s profiled): the walks 61.4 s, of which PHPStan's loops 52 s
+(`ForeachHandler` 39.3 s, `ForHandler` 13.1 s, inclusive), `echo` 7.1 s; `TypeCombinator::union()` 12.6 s and
+`intersect()` 6.4 s inclusive, `ScopeOps::invalidateExpressionEntries()` 4.0 s; the included files' contexts walked
+from inside the pages 10.2 s (`SummaryBuilder::resolve()`); the facts 2.7 s; this package's own code (the dependency
+resolution, the read and demand sets, the unions, the persisting) under 0.5 s.
+
 ### Segment-wise walks (2026-11-25)
 
 Measured 2026-11-25, PHPStan 2.3.7, the standalone build (`SummaryStore::ensureBuilt()`) over the reference
