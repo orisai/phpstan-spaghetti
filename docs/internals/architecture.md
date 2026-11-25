@@ -82,9 +82,13 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 
    **What flows.** A site forwards only the variables its target may read (`ReadVariablesVisitor`: every name the
    target's top level mentions, its `@var` tags included, and transitively what the files it includes at the top level
-   may read; all of them when the target reads by name: `extract()`, `compact()`, `get_defined_vars()`, `eval`,
-   `parse_str()` without a result, `$$name`, `$GLOBALS`, a dynamic function name, or an include whose path is not
-   resolved). An exit keeps only what an includer needs afterwards (the demand set: what the includer mentions, what
+   may read; all of them when the target reads by name: `extract()`, `compact()` of anything but literal names,
+   `get_defined_vars()`, `eval`, `parse_str()` or `mb_parse_str()` without a result, `assert()` of a string,
+   `call_user_func()` or `call_user_func_array()` of a literal name of one of these, `$$name`, `$GLOBALS`, or an include
+   whose path is not resolved). A call of a dynamic name (`$callback()`) reads only the variable holding it: PHP refuses
+   to call a function reading the caller's scope dynamically, except through `call_user_func()` of a literal name,
+   which it compiles as a direct call (`Behaviour\DynamicCallBehaviourTest`, PHP 7.4 and 8.4; the model also counts
+   the spellings PHP does not compile that way, `'\\extract'` or an unqualified `call_user_func` in a namespace). An exit keeps only what an includer needs afterwards (the demand set: what the includer mentions, what
    the other files it includes may read, what the includer's own includers need from it; all of it for a site in a
    function). The read set is what keeps the number of contexts down: a shared file gets a new context only when a
    site passes another type for a name it mentions. `compact()` of literal names (strings, arrays of them) mentions
@@ -96,7 +100,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    closure declared in the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key reads
    all). A read after the file's own assignment counts too (no definite-assignment pass). It is closed over the
    top-level include edges like the read set, and gives each header variable its read flag (`Header` of
-   `FileSummary`: description, the tag's line, read), which `IncludeHeaderRule` and `HeaderVariableUnusedRule` use.
+   `FileSummary`: description, the tag's line, read), which `HeaderVariableUnusedRule` reports.
    Both sets are pinned per construct by `Summary\ReadVariablesVisitorTest`, the forwarding by
    `Typing\ReadSetTypeInferenceTest`.
 
@@ -208,15 +212,15 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    include site passes) and, through the include-site rule,
    on `header:<target>` (the header with its read flags; a file with a header also depends on its own, for
    `HeaderVariableUnusedRule`). The values are digests of the summaries, so editing an includer re-analyses the files it
-   includes, and editing an included file (its header, or the first read of a header variable in it or in a file it
-   includes, `Integration\HeaderInvalidationTest`) re-analyses its includers. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
+   includes, and editing an included file (its header included, `Integration\HeaderInvalidationTest`) re-analyses its
+   includers; the first read of a header variable, in the file or in a file it includes, re-analyses the file. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
    before the files go to the workers) builds the summaries and writes them to `%tmpDir%/orisai-spaghetti/` (above); a
    worker reads them from there (a forked worker inherits them) and rebuilds only when the digest differs.
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
-   `IncludeHeaderRule` an include statement passing a variable the included file's header declares and the file may
-   read with a type the header does not accept, or not defining it (with the scope PHPStan analyses the including file
-   with); `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the tag's line.
+   `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
+   header does not accept, or not defining it (with the scope PHPStan analyses the including file with), whether the
+   file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the tag's line.
 
 ## What sees the inserted statements
 

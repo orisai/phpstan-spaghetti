@@ -92,14 +92,14 @@ includes:
   variable, `orisai.spaghetti.includedVariablePossiblyUndefined` where it may not define it. A variable the header does
   not declare is forwarded with the include sites' type. PHPStan checks the header itself (an unknown class in a tag);
   its check of the header against the native types of the forwarded variables (`varTag.nativeType`) is left out.
-- An include site is checked only against the header variables the included file may read: at its top level (also in
-  `isset()`, `empty()`, `??`, `compact('name')`, a string, a closure's `use` or an arrow function, or passed by
-  reference), in a function or method through `global $x` or `$GLOBALS['x']`, or in a file it includes at its top
-  level, transitively. Only assigning, `unset()`ting or declaring a variable is not reading it; a file included from a
-  function does not see the top level. Where the file reads variables by name (`extract()`, `$$name`,
-  `get_defined_vars()`, `$GLOBALS` at the top level, `eval`, a dynamic call, an include whose path is not resolved),
-  every header variable is checked. A header variable the file never reads is reported on its tag
-  (`orisai.spaghetti.headerVariableUnused`), and its include sites are not checked against it.
+- A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
+  on its tag (`orisai.spaghetti.headerVariableUnused`): the tag can be removed, and while it is there the include
+  sites still have to pass the variable. Reading counts at the top level (also in `isset()`, `empty()`, `??`,
+  `compact('name')`, a string, a closure's `use` or an arrow function, or passed by reference) and in a function or
+  method through `global $x` or `$GLOBALS['x']`; only assigning, `unset()`ting or declaring a variable is not reading
+  it, and a file included from a function does not see the top level. A file reading variables by name (`extract()`,
+  `$$name`, `get_defined_vars()`, `$GLOBALS` at the top level, `eval`, `call_user_func('extract', …)`, an include
+  whose path is not resolved) reads every variable.
 
 ## Configuration
 
