@@ -12,19 +12,18 @@ use function array_pop;
 use function count;
 use function in_array;
 use function is_string;
+use function ltrim;
 use function preg_match_all;
 use function spl_object_id;
 use function strtolower;
 
-/**
- * Names: every variable the top level of a file mentions (all of them for what reads by name), what flows into it.
- * Values: the variables whose value the file may read, at its top level or where it sees the top level (closure use,
- * global, $GLOBALS in a function).
- */
+// Names: every variable the top level of a file mentions (all of them for what reads by name), what flows into it.
+// Values: the variables whose value the file may read, at its top level or where it sees the top level (closure use,
+// global, $GLOBALS in a function).
 final class ReadVariablesVisitor extends NodeVisitorAbstract
 {
 
-	private const ReadingAll = ['extract', 'compact', 'get_defined_vars', 'eval', 'parse_str'];
+	private const ScopeFunctions = ['extract', 'compact', 'get_defined_vars', 'parse_str', 'mb_parse_str', 'assert'];
 
 	/** @var array<string, true> */
 	public array $names = [];
@@ -121,14 +120,9 @@ final class ReadVariablesVisitor extends NodeVisitorAbstract
 			$function = strtolower($node->name->getLast());
 			if ($function === 'compact') {
 				$this->compact($node);
-			} elseif (
-				in_array($function, self::ReadingAll, true)
-				&& ($function !== 'parse_str' || count($node->args) < 2)
-			) {
+			} elseif (self::readsByName($function, $node->args) || self::callsScopeFunction($function, $node->args)) {
 				$this->readAll();
 			}
-		} elseif ($node instanceof Expr\FuncCall) {
-			$this->readAll();
 		}
 
 		return null;
@@ -144,6 +138,45 @@ final class ReadVariablesVisitor extends NodeVisitorAbstract
 		}
 
 		return null;
+	}
+
+	/**
+	 * @param array<Node> $args
+	 */
+	private static function readsByName(string $function, array $args): bool
+	{
+		if ($function === 'extract' || $function === 'get_defined_vars') {
+			return true;
+		}
+
+		if ($function === 'parse_str' || $function === 'mb_parse_str') {
+			return count($args) < 2;
+		}
+
+		// PHP < 8 evaluates a string assertion as code.
+		$first = $args[0] ?? null;
+
+		return $function === 'assert'
+			&& $first instanceof Node\Arg
+			&& (
+				$first->value instanceof String_
+				|| $first->value instanceof Node\Scalar\InterpolatedString
+				|| $first->value instanceof Expr\BinaryOp\Concat
+			);
+	}
+
+	/**
+	 * @param array<Node> $args
+	 */
+	private static function callsScopeFunction(string $function, array $args): bool
+	{
+		// Of a literal name PHP compiles it as a direct call; it refuses any other dynamic call of these functions.
+		$first = $args[0] ?? null;
+
+		return ($function === 'call_user_func' || $function === 'call_user_func_array')
+			&& $first instanceof Node\Arg
+			&& $first->value instanceof String_
+			&& in_array(strtolower(ltrim($first->value->value, '\\')), self::ScopeFunctions, true);
 	}
 
 	private function openFunction(Node $node): void
