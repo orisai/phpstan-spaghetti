@@ -88,8 +88,7 @@ includes:
   file expects and is checked against every include site: a declared type has to accept the site's type
   (`orisai.spaghetti.headerTypeTooNarrow`), and a declared variable has to be defined there
   (`orisai.spaghetti.headerVariableUndefined`, or `orisai.spaghetti.headerVariablePossiblyUndefined` where the site
-  may not define it). Inside the file, a declared variable has the declared type; with `headerPrecedence: site` it
-  has the include sites' type instead when the declared type accepts it. PHPStan's own check of the header against
+  may not define it). Inside the file, a declared variable has the declared type. PHPStan's own check of the header against
   the include sites' types (`varTag.nativeType`) is left to these rules.
 
 ## Configuration
@@ -98,9 +97,6 @@ includes:
 parameters:
 	orisai:
 		spaghetti:
-			# Type of a header-declared variable inside the file: header (the declared type) or site (the include
-			# sites' type when the declared type accepts it)
-			headerPrecedence: header
 			# Directory ./ and ../ paths are resolved from; null: the directory of the including file
 			workingDirectory: null
 			# include_path the scripts run with; null: ['.']

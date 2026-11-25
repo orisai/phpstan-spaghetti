@@ -18,8 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Variables the included file assigns or unsets, its `return` value and whether it always ends the script applied to
   the include statement
 - File header `@var` types checked against every include site (`orisai.spaghetti.headerTypeTooNarrow`,
-  `headerVariableUndefined`, `headerVariablePossiblyUndefined`); inside the file the declared type, or the sites'
-  type with `headerPrecedence: site`
+  `headerVariableUndefined`, `headerVariablePossiblyUndefined`); inside the file the declared type
 - Includes of missing files reported (`orisai.spaghetti.includedFileNotFound`), `false` for `include`, the end of
   the script for `require`; paths of which only some name a file reported
   (`orisai.spaghetti.includedFilePossiblyNotFound`)

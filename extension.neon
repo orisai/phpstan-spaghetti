@@ -5,8 +5,6 @@ parameters:
 			workingDirectory: null
 			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
 			includePath: null
-			# Which type a variable declared by an included file's header has inside the file: header, the declared type; site, the include sites' type when the declared type accepts it.
-			headerPrecedence: header
 			# How many processes walk the files of one level of the include graph when the summaries are built; null: as many as PHPStan's parallel workers (CPU cores, at most parallel.maximumNumberOfProcesses), 1: no forking. Without pcntl and posix the walks run in the main process.
 			workers: null
 
@@ -99,10 +97,7 @@ services:
 
 	- OriPhpstan\Spaghetti\Typing\IncludeRuns
 
-	-
-		class: OriPhpstan\Spaghetti\Typing\SeedEffects
-		arguments:
-			headerPrecedence: %orisai.spaghetti.headerPrecedence%
+	- OriPhpstan\Spaghetti\Typing\SeedEffects
 
 	# Not covered by PHPStan's backward compatibility promise: the only way to give a variable a type without making
 	# it its native type.

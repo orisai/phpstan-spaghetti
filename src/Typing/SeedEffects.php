@@ -38,20 +38,15 @@ final class SeedEffects
 
 	private TypeSpecifier $typeSpecifier;
 
-	/** @var HeaderPrecedence::Header|HeaderPrecedence::Site */
-	private string $headerPrecedence;
-
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
-		TypeSpecifier $typeSpecifier,
-		string $headerPrecedence
+		TypeSpecifier $typeSpecifier
 	)
 	{
 		$this->typeSpecifier = $typeSpecifier;
-		$this->headerPrecedence = HeaderPrecedence::from($headerPrecedence);
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 		$this->pathResolver = $pathResolver;
@@ -87,15 +82,8 @@ final class SeedEffects
 			}
 
 			if ($flag === null && $include === null && $scope->hasVariableType($name)->yes()) {
-				// Declared by the file header.
-				if (
-					$this->headerPrecedence === HeaderPrecedence::Header
-					|| !$certain
-					|| $type === null
-					|| !$scope->getVariableType($name)->isSuperTypeOf($type)->yes()
-				) {
-					continue;
-				}
+				// Declared by the file header, the file's contract: the include sites are checked against it.
+				continue;
 			} elseif ($mayUnset && !$certain) {
 				$type = null;
 			} elseif ($isCertain !== $certain) {
