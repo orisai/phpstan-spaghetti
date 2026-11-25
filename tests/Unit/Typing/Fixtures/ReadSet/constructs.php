@@ -14,3 +14,4 @@ TEXT);
 	return $used;
 }, [1]));
 \PHPStan\Testing\assertType("array{'arrow'}", array_map(fn () => $arrow, [1]));
+\PHPStan\Testing\assertType("'called'", $callback());

@@ -11,7 +11,7 @@ final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/ReadSet';
 
-	private const Files = ['page', 'middle', 'leaf', 'by_name', 'constructs_page', 'constructs'];
+	private const Files = ['page', 'middle', 'leaf', 'by_name', 'constructs_page', 'constructs', 'call_user_func'];
 
 	/**
 	 * @return iterable<mixed>
@@ -49,6 +49,7 @@ final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
 			[
 				'arrow',
 				'braced',
+				'callback',
 				'coalesce',
 				'compacted',
 				'empty',
@@ -60,6 +61,11 @@ final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
 			],
 			self::entryNames(self::build(), 'constructs'),
 		);
+	}
+
+	public function testCallUserFuncOfAScopeFunctionGetsEveryVariable(): void
+	{
+		self::assertContains('unrelated', self::entryNames(self::build(), 'call_user_func'));
 	}
 
 	public static function getAdditionalConfigFiles(): array

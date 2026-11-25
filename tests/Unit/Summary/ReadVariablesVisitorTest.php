@@ -45,6 +45,16 @@ final class ReadVariablesVisitorTest extends TestCase
 		yield 'top-level $GLOBALS' => ["\$GLOBALS['a'];", null];
 		yield 'variable variable' => ['$$a;', null];
 		yield 'extract' => ['extract([]);', null];
+		yield 'call of a variable name' => ['$f($a);', ['a', 'f']];
+		yield 'method call of a variable name' => ['$o->$m();', ['m', 'o']];
+		yield 'call_user_func of a variable name' => ['call_user_func($f);', ['f']];
+		yield 'array_map of extract' => ['array_map(\'extract\', $a);', ['a']];
+		yield 'call_user_func of extract' => ["call_user_func('extract', []);", null];
+		yield 'call_user_func_array of compact' => ["call_user_func_array('\\\\Compact', []);", null];
+		yield 'assert of a string' => ['assert(\'$a = 1;\');', null];
+		yield 'assert of an expression' => ['assert($a > 1);', ['a']];
+		yield 'mb_parse_str of one argument' => ["mb_parse_str('a=1');", null];
+		yield 'mb_parse_str of two arguments' => ['mb_parse_str(\'a=1\', $out);', ['out']];
 		yield 'doc tag only' => ["/** @var int \$a */\necho 1;", []];
 	}
 
