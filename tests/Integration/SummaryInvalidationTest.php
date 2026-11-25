@@ -121,6 +121,21 @@ final class SummaryInvalidationTest extends TestCase
 		self::assertSame($files, $this->cacheFiles());
 	}
 
+	public function testAnInternalFunctionNamedOutsideTheScriptsWalksNothing(): void
+	{
+		file_put_contents($this->directory . '/scripts/Helper.php', "<?php\nfinal class Helper\n{\n}\n");
+		$before = $this->build();
+
+		file_put_contents(
+			$this->directory . '/scripts/Helper.php',
+			"<?php\nfinal class Helper\n{\n\tpublic function last(): void\n\t{\n\t\tarray_key_last([1]);\n\t}\n}\n",
+		);
+		$after = $this->build();
+		self::assertSame(1, $after['builds']);
+		self::assertSame(0, $after['statistics']['walks']);
+		self::assertSame($before['summaries'], $after['summaries']);
+	}
+
 	public function testAClassAScriptUsesRebuilds(): void
 	{
 		$before = $this->build();

@@ -104,7 +104,7 @@ final class SummaryBuilder
 
 	private WalkDependencies $dependencies;
 
-	private SummarySalt $salt;
+	private SummarySalt $summarySalt;
 
 	/** @var list<string> */
 	private array $onceTargets = [];
@@ -173,11 +173,11 @@ final class SummaryBuilder
 		WalkRunner $runner,
 		FileTypeMapper $fileTypeMapper,
 		WalkDependencies $dependencies,
-		SummarySalt $salt
+		SummarySalt $summarySalt
 	)
 	{
 		$this->dependencies = $dependencies;
-		$this->salt = $salt;
+		$this->summarySalt = $summarySalt;
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
 		$this->sources = $sources;
@@ -317,7 +317,7 @@ final class SummaryBuilder
 
 		$this->graphDigest = sha1(serialize([
 			$salt,
-			$this->salt->internalSymbols(array_keys($names)),
+			$this->summarySalt->internalSymbols(array_keys($names)),
 			$graph->getNoOpSites(),
 			$graph->getUnfollowedSites(),
 			$this->onceTargets,
