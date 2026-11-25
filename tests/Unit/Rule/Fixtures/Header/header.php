@@ -6,4 +6,4 @@
  * @var int $maybe
  * @var int $missing
  */
-echo $count, $title;
+echo $count, $title, $wide, $maybe, $missing;

@@ -37,9 +37,12 @@ use function array_unique;
 use function array_values;
 use function assert;
 use function count;
+use function explode;
 use function is_string;
 use function ksort;
 use function max;
+use function preg_match;
+use function preg_quote;
 use function serialize;
 use function sha1;
 use function sha1_file;
@@ -63,12 +66,12 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Header, resolved: array<int, list<string>>, digest: string}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, resolved: array<int, list<string>>, digest: string}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
- * @phpstan-import-type Header from FileSummary
+ * @phpstan-import-type Declared from FileSummary
  * @phpstan-import-type Result from FileSummary
  */
 final class SummaryBuilder
@@ -112,6 +115,9 @@ final class SummaryBuilder
 
 	/** @var array<string, array<string, true>|null> */
 	private array $demands = [];
+
+	/** @var array<string, array<string, true>|null> */
+	private array $values = [];
 
 	/** @var array<string, string> */
 	private array $keyParts = [];
@@ -284,7 +290,7 @@ final class SummaryBuilder
 			}
 		}
 
-		[$mentioned, $this->reads] = $this->readSets($graph, $order);
+		[$mentioned, $this->reads, $this->values] = $this->readSets($graph, $order);
 		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
 		$this->graphDigest = sha1(serialize([
 			$salt,
@@ -431,12 +437,18 @@ final class SummaryBuilder
 				sort($reads);
 			}
 
+			$values = $this->values[$file];
+			$header = [];
+			foreach ($own['header'] as $name => [$description, $line]) {
+				$header[$name] = [$description, $line, $values === null || isset($values[$name])];
+			}
+
 			$store->put($file, new FileSummary(
 				$entries[$file],
 				isset($real[$file]) && $own['included'],
 				$own['result']['exit'],
 				$own['result']['includeType'],
-				$own['header'],
+				$header,
 				$reads,
 				$contexts,
 			));
@@ -895,7 +907,7 @@ final class SummaryBuilder
 
 	/**
 	 * @param array<Node> $nodes
-	 * @return Header
+	 * @return Declared
 	 */
 	private function header(string $file, array $nodes): array
 	{
@@ -914,27 +926,68 @@ final class SummaryBuilder
 			$doc,
 		)->getVarTags() as $name => $varTag) {
 			if (is_string($name) && !isset($assigned[$name])) {
-				$declared[$name] = [$this->descriptions->describe($varTag->getType()), $line];
+				$declared[$name] = [
+					$this->descriptions->describe($varTag->getType()),
+					self::tagLine($doc, $line, $name),
+				];
 			}
 		}
 
 		return $declared;
 	}
 
+	private static function tagLine(string $doc, int $line, string $name): int
+	{
+		$found = null;
+		foreach (explode("\n", $doc) as $offset => $text) {
+			if (preg_match(
+				'~@(phpstan-|psalm-)?var\s[^\n]*?\$' . preg_quote($name, '~') . '\b~',
+				$text,
+				$match,
+			) !== 1) {
+				continue;
+			}
+
+			// PHPStan takes @phpstan-var over @psalm-var over @var.
+			$rank = ['phpstan-' => 0, 'psalm-' => 1, '' => 2][$match[1] ?? ''];
+			if ($found === null || $rank < $found[0]) {
+				$found = [$rank, $line + $offset];
+			}
+		}
+
+		return $found !== null ? $found[1] : $line;
+	}
+
 	/**
 	 * @param list<string> $order
-	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>}
+	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>, array<string, array<string, true>|null>}
 	 */
 	private function readSets(IncludeGraph $graph, array $order): array
 	{
 		$reads = [];
+		$values = [];
 		foreach ($order as $file) {
-			$reads[$file] = $this->facts->of($file)['reads'];
+			$facts = $this->facts->of($file);
+			$reads[$file] = $facts['reads'];
+			$values[$file] = $facts['values'];
 		}
 
-		$mentioned = $reads;
+		return [$reads, self::closeOverIncludes($graph, $order, $reads), self::closeOverIncludes(
+			$graph,
+			$order,
+			$values,
+		)];
+	}
 
-		// What a file includes at its top level reads the file's variables too.
+	/**
+	 * What a file includes at its top level reads the file's variables too.
+	 *
+	 * @param list<string> $order
+	 * @param array<string, array<string, true>|null> $reads
+	 * @return array<string, array<string, true>|null>
+	 */
+	private static function closeOverIncludes(IncludeGraph $graph, array $order, array $reads): array
+	{
 		do {
 			$changed = false;
 			foreach ($order as $file) {
@@ -976,7 +1029,7 @@ final class SummaryBuilder
 			}
 		} while ($changed);
 
-		return [$mentioned, $reads];
+		return $reads;
 	}
 
 	/**

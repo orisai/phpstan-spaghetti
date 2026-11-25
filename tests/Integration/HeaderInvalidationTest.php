@@ -31,6 +31,15 @@ final class HeaderInvalidationTest extends TestCase
 
 	private const Root = __DIR__ . '/../..';
 
+	private const Unused = [
+		'header.php:2 orisai.spaghetti.headerVariableUnused Variable $count declared by the file header is never read by the file'
+		. ' or the files it includes.',
+	];
+
+	private const Mismatch = [
+		'page.php:3 orisai.spaghetti.includedVariableType Variable $count of included file src/header.php expects int, string given.',
+	];
+
 	private string $directory;
 
 	protected function setUp(): void
@@ -95,6 +104,34 @@ final class HeaderInvalidationTest extends TestCase
 
 		$this->writeHeader('int');
 		self::assertSame($mismatch, $this->messages($options), 'the header narrowed again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testTheFirstReadOfAHeaderVariableReanalysesTheIncluder(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\n",
+		);
+		file_put_contents($this->directory . '/src/part.php', "<?php\necho 'part';\n");
+		self::assertSame(self::Unused, $this->messages($options), 'cold');
+		self::assertSame(self::Unused, $this->messages($options), 'warm');
+
+		file_put_contents($this->directory . '/src/part.php', "<?php\necho \$count;\n");
+		self::assertSame(self::Mismatch, $this->messages($options), 'a file the header file includes reads it');
+
+		file_put_contents($this->directory . '/src/part.php', "<?php\n\$count = 1;\n");
+		self::assertSame(self::Unused, $this->messages($options), 'it only writes it');
+
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\necho \"\$count\";\n",
+		);
+		self::assertSame(self::Mismatch, $this->messages($options), 'the header file reads it');
 	}
 
 	private function writeHeader(string $type): void

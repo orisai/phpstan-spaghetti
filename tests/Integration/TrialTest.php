@@ -69,7 +69,8 @@ final class TrialTest extends TestCase
 
 	/**
 	 * An application of the shape of the trial on a large application: namespaced classes imported by scripts after
-	 * a leading require, a header in a file included by two pages, inline PHPDocs on forwarded variables.
+	 * a leading require, a header in a file included by two pages, inline PHPDocs on forwarded variables, a header tag
+	 * the file never reads.
 	 *
 	 * @param list<string> $options
 	 *
@@ -88,6 +89,10 @@ final class TrialTest extends TestCase
 			[
 				// (b) A variable the included file wrote, read by the includer after the include with a general @var.
 				'content/access_client.php:15 varTag.type PHPDoc tag @var with type list<int> is not subtype of type array{3, 1}.',
+				// A header tag copied from another script: the include site, which does not define it, is not
+				// checked against it.
+				'content/access_header.php:5 orisai.spaghetti.headerVariableUnused Variable $title declared by the file header is never read'
+				. ' by the file or the files it includes.',
 				// Every include site defines it (closed scope); treatPhpDocTypesAsCertain: false silences it.
 				'content/access_list.php:10 isset.variable Variable $project_id in isset() always exists and is not nullable.',
 				// (b) A variable no header declares, forwarded with the exact array the include site built. (a) A variable
