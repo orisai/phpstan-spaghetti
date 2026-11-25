@@ -87,7 +87,18 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    resolved). An exit keeps only what an includer needs afterwards (the demand set: what the includer mentions, what
    the other files it includes may read, what the includer's own includers need from it; all of it for a site in a
    function). The read set is what keeps the number of contexts down: a shared file gets a new context only when a
-   site passes another type for a name it mentions.
+   site passes another type for a name it mentions. `compact()` of literal names (strings, arrays of them) mentions
+   those names; of anything else it reads by name.
+
+   **What the file reads.** The same visitor collects the narrower value-read set: the mentioned names except where
+   the variable is only a target (an assignment, a destructuring, `foreach`, `catch`, `unset()`, `static`, `global` at
+   the top level), an arrow function's own parameters and the names of PHPDoc tags, plus what a function, method or
+   closure declared in the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key reads
+   all). A read after the file's own assignment counts too (no definite-assignment pass). It is closed over the
+   top-level include edges like the read set, and gives each header variable its read flag (`Header` of
+   `FileSummary`: description, the tag's line, read), which `IncludeHeaderRule` and `HeaderVariableUnusedRule` use.
+   Both sets are pinned per construct by `Summary\ReadVariablesVisitorTest`, the forwarding by
+   `Typing\ReadSetTypeInferenceTest`.
 
    **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes for step (1) and again for
    step (3); each takes the next file from a lock-protected queue, the largest first. Scopes cannot leave a process, so
@@ -195,15 +206,17 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
 4. **Result cache.** The extensions declare value dependencies (`Summary\SummaryValueExtension`): an included file
    depends on `entry:<file>` (its entry), an includer on `exit:<target>@<context>` (the result of the context each
    include site passes) and, through the include-site rule,
-   on `header:<target>`. The values are digests of the summaries, so editing an includer re-analyses the files it
-   includes, and editing an included file (its header included, `Integration\HeaderInvalidationTest`) re-analyses its
-   includers. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
+   on `header:<target>` (the header with its read flags; a file with a header also depends on its own, for
+   `HeaderVariableUnusedRule`). The values are digests of the summaries, so editing an includer re-analyses the files it
+   includes, and editing an included file (its header, or the first read of a header variable in it or in a file it
+   includes, `Integration\HeaderInvalidationTest`) re-analyses its includers. `SummaryResultCacheMeta` (the deprecated meta extension, the only hook run once in the main process
    before the files go to the workers) builds the summaries and writes them to `%tmpDir%/orisai-spaghetti/` (above); a
    worker reads them from there (a forked worker inherits them) and rebuilds only when the digest differs.
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
-   `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
-   header does not accept, or not defining it (with the scope PHPStan analyses the including file with).
+   `IncludeHeaderRule` an include statement passing a variable the included file's header declares and the file may
+   read with a type the header does not accept, or not defining it (with the scope PHPStan analyses the including file
+   with); `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the tag's line.
 
 ## What sees the inserted statements
 
