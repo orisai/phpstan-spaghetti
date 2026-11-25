@@ -4,11 +4,14 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 
 use LogicException;
 use OriPhpstan\Spaghetti\Summary\WalkRunner;
+use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use RuntimeException;
 use function array_keys;
 use function function_exists;
 use function getmypid;
+use function max;
+use function min;
 use function strlen;
 use function substr;
 use function usleep;
@@ -44,6 +47,19 @@ final class WalkRunnerTest extends PHPStanTestCase
 				substr($results[self::Large]['includeType'], strlen(self::Large)),
 				substr($results[self::Small]['includeType'], strlen(self::Small)),
 			],
+		);
+	}
+
+	public function testWorkersDefaultToPhpStansAutomaticProcessCount(): void
+	{
+		$tmpDir = self::getContainer()->getParameter('tmpDir');
+		self::assertIsString($tmpDir);
+		self::assertSame('auto', self::getContainer()->getParameter('parallel')['maximumNumberOfProcesses'] ?? null);
+
+		$cores = self::getContainer()->getByType(CpuCoreCounter::class)->getNumberOfCpuCores();
+		self::assertSame(
+			max(1, min($cores, 20)),
+			(new WalkRunner(self::getContainer(), null, $tmpDir))->getWorkers(),
 		);
 	}
 
