@@ -107,7 +107,16 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes (by default as many as
    PHPStan's parallel analysis may use: `parallel.maximumNumberOfProcesses`, which is `auto` by default, CPU cores up to
    20 as PHPStan's scheduler caps it; before 2026-11-25 `auto` resolved to one process on PHP 7.4, so the build ran
-   serially in the main process there) for step (1) and again for step (3); each takes the next file from a lock-protected queue, the largest first. Scopes cannot leave a process, so
+   serially in the main process there) for step (1) and again for step (3); each takes the next file from a
+   lock-protected queue, the largest first. The main process walks nothing while they run, it waits for them (until
+   2026-11-25 it took files from the queue too, one worker fewer; it is kept out because PHP 7.4 corrupts the heap of a
+   forked process now and then, the main process's included, see [follow-ups.md](follow-ups.md), item 16).
+   Before forking, the main process runs each file's job as a lookup only (`SummaryBuilder::runJobs()`): a job the walk
+   cache answers whole (the file's walk and every context it consumed are cached and still valid) is done there, and a
+   job that would have to walk stops (`WalkNotCached`) and goes to the workers, no more of them than such jobs; the
+   lookup is the one a worker would do, so the result is the same, and the contexts it found stay in the memo the
+   workers inherit. Pinned by `Integration\ParallelBuildTest::testARebuildForksOnlyForTheWalksTheCacheDoesNotHold` (an
+   edited page is walked in the main process, without a fork). Scopes cannot leave a process, so
    a worker walks the contexts its pages reach itself, and shares them through the walk cache: each context's key is
    locked (`flock`) while it is looked up and walked, so a context reached by several workers is walked once, and a
    worker waiting for another's lock then reads its result. Locks are taken along include edges only (an includer's
@@ -503,7 +512,8 @@ A, B, A, B on a 32-core machine; the 1-minute load is given.
 | `template/header.php`'s walks gone (10 contexts) | 0.31 s, 10 walks | 0.51 s, 10 walks | 2.9–5.0 |
 | floor (summaries gone, every walk a hit) | 0.14 s | 0.18 s | 2.9–5.0 |
 
-The summaries are identical before and after (the summaries file now also records the walks' dependencies). A small rebuild pays the forks of 20 workers (0.1–0.2 s). A cold
+The summaries are identical before and after (the summaries file now also records the walks' dependencies). A small rebuild paid the forks of 20 workers (0.1–0.2 s); since the build looks the cached walks up in the main process
+first ([Overview](#overview), "Workers"), it forks no more workers than there are walks left (one: none). A cold
 build is now bound by its largest page walk (of 8.2 s: the facts 0.2 s, the pages 7.7 s, the unions 0.3 s; load
 4–5): `content/overview.php` with the contexts it walks on the way takes 5–8 s
 in one worker, `form_edit.php` 4–7 s, `reservations.php` 4–6 s; no number of workers shortens it. Where the time of a

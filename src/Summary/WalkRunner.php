@@ -160,7 +160,7 @@ final class WalkRunner
 
 	/**
 	 * Walks the files, several at once in forked processes when they may; the results are in the order of $files. The
-	 * files of a worker that fails are walked again in the main process.
+	 * main process waits for the workers and walks again the files of those that failed.
 	 *
 	 * @template T of array<mixed>
 	 * @param list<string> $files
@@ -183,7 +183,7 @@ final class WalkRunner
 			@mkdir($this->directory, 0777, true);
 		}
 
-		// Every process takes the next file from the queue, the largest first, so a large file does not wait for others.
+		// Every worker takes the next file from the queue, the largest first, so a large file does not wait for others.
 		$queue = self::largestFirst($files);
 		$prefix = $this->directory . '/' . getmypid() . '-' . uniqid('', true);
 		$counter = $prefix . '.next';
@@ -192,7 +192,7 @@ final class WalkRunner
 		$byProcess = [];
 		$failures = [];
 		try {
-			for ($index = 1; $index < $workers; $index++) {
+			for ($index = 1; $index <= $workers; $index++) {
 				$pid = pcntl_fork();
 				if ($pid === -1) {
 					break;
@@ -205,8 +205,6 @@ final class WalkRunner
 				$children[$index] = $pid;
 				$this->forks++;
 			}
-
-			$byProcess[0] = self::drain($queue, $walk, $counter);
 		} finally {
 			foreach ($children as $index => $pid) {
 				$failure = $this->collect($pid, $prefix . '-' . $index . '.ser', $byProcess, $index);
