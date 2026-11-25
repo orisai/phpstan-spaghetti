@@ -66,14 +66,12 @@ final class MarkerLeakTest extends TestCase
 	}
 
 	/**
-	 * @return iterable<string, array{string, list<string>}>
+	 * @return iterable<string, array{list<string>}>
 	 */
 	public static function provideRuns(): iterable
 	{
-		foreach (['header', 'site'] as $mode) {
-			yield $mode . ', in workers' => [$mode, []];
-			yield $mode . ', in the main process' => [$mode, ['--debug']];
-		}
+		yield 'in workers' => [[]];
+		yield 'in the main process' => [['--debug']];
 	}
 
 	/**
@@ -81,7 +79,7 @@ final class MarkerLeakTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
-	public function testNoErrorMentionsTheMarkers(string $mode, array $options): void
+	public function testNoErrorMentionsTheMarkers(array $options): void
 	{
 		$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
 		$vendor = realpath(self::Root) . '/' . (is_string(
@@ -99,11 +97,11 @@ final class MarkerLeakTest extends TestCase
 			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- ../../../extension.neon\n"
 			. "\t- $vendor/shipmonk/dead-code-detector/rules.neon\n"
 			. "\t- $vendor/tomasvotruba/cognitive-complexity/config/extension.neon\n\n"
-			. "parameters:\n\tlevel: max\n\ttmpDir: tmp-$mode\n\treportAnyTypeWideningInVarTag: true\n"
+			. "parameters:\n\tlevel: max\n\ttmpDir: tmp\n\treportAnyTypeWideningInVarTag: true\n"
 			. "\tcognitive_complexity:\n\t\tclass: 0\n\t\tfunction: 0\n"
 			// A parse error leaves the result incomplete, without the rules over collected data (the dead code detector).
 			. (PHP_VERSION_ID < 80_000 ? "\texcludePaths:\n\t\t- */Positions/match.php\n\t\t- */Zoo/Model/Suit.php\n" : '')
-			. "\tpaths:\n$paths\torisai:\n\t\tspaghetti:\n\t\t\theaderPrecedence: $mode\n",
+			. "\tpaths:\n$paths",
 		);
 
 		$process = proc_open(

@@ -59,14 +59,12 @@ final class TrialTest extends TestCase
 	}
 
 	/**
-	 * @return iterable<string, array{string, list<string>}>
+	 * @return iterable<string, array{list<string>}>
 	 */
 	public static function provideRuns(): iterable
 	{
-		foreach (['header', 'site'] as $mode) {
-			yield $mode . ', in workers' => [$mode, []];
-			yield $mode . ', in the main process' => [$mode, ['--debug']];
-		}
+		yield 'in workers' => [[]];
+		yield 'in the main process' => [['--debug']];
 	}
 
 	/**
@@ -77,14 +75,13 @@ final class TrialTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
-	public function testOnlyFindingsADeveloperAgreesWith(string $mode, array $options): void
+	public function testOnlyFindingsADeveloperAgreesWith(array $options): void
 	{
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
 			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- ../../../extension.neon\n\n"
-			. "parameters:\n\tlevel: max\n\ttmpDir: tmp-$mode\n"
-			. "\tpaths:\n\t\t- ../../../tests/Integration/Fixtures/Trial\n"
-			. "\torisai:\n\t\tspaghetti:\n\t\t\theaderPrecedence: $mode\n",
+			. "parameters:\n\tlevel: max\n\ttmpDir: tmp\n"
+			. "\tpaths:\n\t\t- ../../../tests/Integration/Fixtures/Trial\n",
 		);
 
 		self::assertSame(
