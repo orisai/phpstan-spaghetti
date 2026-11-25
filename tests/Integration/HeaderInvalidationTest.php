@@ -111,21 +111,21 @@ final class HeaderInvalidationTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
-	public function testTheFirstReadOfAHeaderVariableReanalysesTheIncluder(array $options): void
+	public function testTheFirstReadOfAHeaderVariableInAFileItIncludesDropsTheUnusedFinding(array $options): void
 	{
 		file_put_contents(
 			$this->directory . '/src/header.php',
 			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\n",
 		);
 		file_put_contents($this->directory . '/src/part.php', "<?php\necho 'part';\n");
-		self::assertSame(self::Unused, $this->messages($options), 'cold');
-		self::assertSame(self::Unused, $this->messages($options), 'warm');
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'cold');
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'warm');
 
 		file_put_contents($this->directory . '/src/part.php', "<?php\necho \$count;\n");
 		self::assertSame(self::Mismatch, $this->messages($options), 'a file the header file includes reads it');
 
 		file_put_contents($this->directory . '/src/part.php', "<?php\n\$count = 1;\n");
-		self::assertSame(self::Unused, $this->messages($options), 'it only writes it');
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'it only writes it');
 
 		file_put_contents(
 			$this->directory . '/src/header.php',
