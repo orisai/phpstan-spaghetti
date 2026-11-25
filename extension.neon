@@ -70,6 +70,8 @@ services:
 			cacheDirectory: %tmpDir%
 
 	- OriPhpstan\Spaghetti\Summary\SummaryBuilder
+	- OriPhpstan\Spaghetti\Summary\WalkDependencies
+	- OriPhpstan\Spaghetti\Summary\InstalledPackages
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\WalkRunner

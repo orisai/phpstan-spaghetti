@@ -21,6 +21,10 @@ use PHPStan\Analyser\StatementContext;
 use PHPStan\Analyser\StmtHandler;
 use PHPStan\Analyser\TypeSpecifier;
 use PHPStan\Analyser\TypeSpecifierContext;
+use PHPStan\Dependency\Dependencies;
+use PHPStan\Dependency\DependencyResolver;
+use PHPStan\Dependency\ResolvedDependencies;
+use PHPStan\DependencyInjection\NeonAdapter;
 use PHPStan\File\FileFinder;
 use PHPStan\File\FileFinderResult;
 use PHPStan\Internal\ComposerHelper;
@@ -36,6 +40,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
+use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionType;
@@ -261,6 +266,49 @@ final class ApiFreshnessTest extends PHPStanTestCase
 				'NodeScopeResolver::processNodes() started inside a walk no longer leaves the outer walk intact',
 			),
 		);
+	}
+
+	public function testAWalkGivesTheFilesItDependsOn(): void
+	{
+		self::assertSignature(
+			NodeScopeResolver::class,
+			'processFileNodes',
+			['array', MutatingScope::class, 'callable'],
+			'?' . Dependencies::class,
+		);
+		self::assertSignature(
+			DependencyResolver::class,
+			'resolveFileDependencies',
+			['?' . Dependencies::class, 'array'],
+			ResolvedDependencies::class,
+		);
+
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		self::assertInstanceOf(Parser::class, $parser);
+		$dependencies = self::getContainer()->getByType(NodeScopeResolver::class)->processFileNodes(
+			$parser->parseString('<?php $test = new \\' . ReportingParametersTest::class . '();'),
+			$this->scope(),
+			static function (): void {
+			},
+		);
+		$resolved = self::getContainer()->getByType(DependencyResolver::class)->resolveFileDependencies(
+			$dependencies,
+			[],
+		);
+		self::assertContains(
+			(new ReflectionClass(ReportingParametersTest::class))->getFileName(),
+			$resolved->fileDependencies,
+			self::message(
+				'the dependencies of NodeScopeResolver::processFileNodes() no longer give the file of a class',
+			),
+		);
+	}
+
+	public function testNeonAdapterLoadsAConfigurationFile(): void
+	{
+		$configuration = (new NeonAdapter([]))->load(__DIR__ . '/../../../extension.neon');
+		self::assertArrayHasKey('parameters', $configuration, self::message('NeonAdapter::load()'));
+		self::assertArrayHasKey('services', $configuration, self::message('NeonAdapter::load()'));
 	}
 
 	public function testInternalServices(): void
