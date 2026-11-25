@@ -1,0 +1,94 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
+
+use OriPhpstan\Spaghetti\Summary\ReadVariablesVisitor;
+use PhpParser\NodeTraverser;
+use PhpParser\ParserFactory;
+use PHPUnit\Framework\TestCase;
+use function array_keys;
+use function sort;
+
+final class ReadVariablesVisitorTest extends TestCase
+{
+
+	/**
+	 * @return iterable<string, array{string, list<string>|null}>
+	 */
+	public static function provideValues(): iterable
+	{
+		yield 'isset' => ['isset($a);', ['a']];
+		yield 'empty' => ['empty($a);', ['a']];
+		yield 'coalesce' => ['$a ?? 1;', ['a']];
+		yield 'coalesce assignment' => ['$a ??= 1;', ['a']];
+		yield 'compact of literal names' => ["compact('a', ['b', ['c']]);", ['a', 'b', 'c']];
+		yield 'compact of a variable' => ['compact($a);', null];
+		yield 'compact of an unpacked array' => ['compact(...$a);', null];
+		yield 'interpolation' => ["\"\$a {\$b} \${c} \$d->e \$f[0]\";\necho <<<TEXT\n\$g\nTEXT;", ['a', 'b', 'c', 'd', 'f', 'g']];
+		yield 'unset' => ['unset($a, $b[0]);', ['b']];
+		yield 'assignments' => ["\$a = 1;\n[\$b, [\$c]] = [];\nlist('k' => \$d) = [];\n\$e = &\$f;", ['f']];
+		yield 'assignments reading the target' => ["\$a .= 'x';\n\$b[] = 1;\n\$c->p = 1;\n\$d++;", ['a', 'b', 'c', 'd']];
+		yield 'read after an assignment' => ["\$a = 1;\necho \$a;", ['a']];
+		yield 'by-reference argument' => ['sort($a);', ['a']];
+		yield 'foreach' => ['foreach ($a as $k => [$v, $w]) {}', ['a']];
+		yield 'catch' => ['try {} catch (Exception $e) {}', []];
+		yield 'static and global at the top level' => ["static \$a;\nglobal \$b;", []];
+		yield 'closure' => ['function ($p) use ($a, &$b) { return $c . $p; };', ['a', 'b']];
+		yield 'closure with global' => ['function () { global $a; };', ['a']];
+		yield 'arrow function' => ['fn ($p) => $a + $p;', ['a']];
+		yield 'nested arrow function' => ['fn ($p) => fn ($q) => $a + $p + $q;', ['a']];
+		yield 'function' => ["function f() {\n\$a = 1;\nglobal \$b;\nreturn \$GLOBALS['c'] . \$d;\n}", ['b', 'c']];
+		yield 'function writing to $GLOBALS' => ["function f() {\n\$GLOBALS['a'] = 1;\n}", []];
+		yield 'function reading $GLOBALS by a key' => ['function f($k) { return $GLOBALS[$k]; }', null];
+		yield 'function reading by name' => ["function f(\$n) {\nextract([]);\nreturn \$\$n . compact('a');\n}", []];
+		yield 'method' => ['class C { public function m() { global $a; return $b; } }', ['a']];
+		yield 'top-level $GLOBALS' => ["\$GLOBALS['a'];", null];
+		yield 'variable variable' => ['$$a;', null];
+		yield 'extract' => ['extract([]);', null];
+		yield 'doc tag only' => ["/** @var int \$a */\necho 1;", []];
+	}
+
+	/**
+	 * @param list<string>|null $expected
+	 *
+	 * @dataProvider provideValues
+	 */
+	public function testTheVariablesWhoseValueTheFileMayRead(string $code, ?array $expected): void
+	{
+		$visitor = self::visit($code);
+
+		if ($expected === null) {
+			self::assertTrue($visitor->valuesAll);
+
+			return;
+		}
+
+		self::assertFalse($visitor->valuesAll);
+		$values = array_keys($visitor->values);
+		sort($values);
+		self::assertSame($expected, $values);
+	}
+
+	public function testTheNamesForwardedAreWhatTheTopLevelMentions(): void
+	{
+		$visitor = self::visit("/** @var int \$a */\n\$b = 1;\ncompact('c');\necho \$d;\nfunction f() { global \$e; }");
+
+		self::assertFalse($visitor->all);
+		$names = array_keys($visitor->names);
+		sort($names);
+		self::assertSame(['a', 'b', 'c', 'd'], $names);
+	}
+
+	private static function visit(string $code): ReadVariablesVisitor
+	{
+		$nodes = (new ParserFactory())->createForHostVersion()->parse('<?php ' . $code);
+		self::assertNotNull($nodes);
+		$visitor = new ReadVariablesVisitor();
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($visitor);
+		$traverser->traverse($nodes);
+
+		return $visitor;
+	}
+
+}

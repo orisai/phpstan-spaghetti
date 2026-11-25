@@ -48,6 +48,7 @@ use function unserialize;
  *     sites: list<array{int, int, bool, bool, Encoded}>,
  *     script: bool,
  *     reads: array<string, true>|null,
+ *     values: array<string, true>|null,
  *     names: list<string>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
@@ -244,6 +245,7 @@ final class SourceFacts
 				static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::End,
 			) !== null,
 			'reads' => $reads->all ? null : $reads->names,
+			'values' => $reads->valuesAll ? null : $reads->values,
 			'names' => array_keys($names),
 		];
 	}
