@@ -53,17 +53,26 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   included file. What is wrong with the header itself (an unknown class in a tag, an invalid type) is PHPStan's own
   PHPDoc checking on the header statement. An including file's result depends on the included file's header (the
   `header:<file>` value dependency), so editing the header re-analyses the includers.
-- **Only what the included file may read is checked** (2026-11-25; the coordinator's proposal answering the owner's
-  remark "I don't think this is much useful, files will often work with variables that the included one has no use
-  for", **to be confirmed by the owner**). Headers list far more variables than the file reads (blocks copied between
-  scripts), so a header variable is checked against an include site (`includedVariableType`,
-  `includedVariableUndefined`, `includedVariablePossiblyUndefined`) only if the included file, or a file it includes at
-  its top level, transitively, may read its value: at the top level, through a closure's `use` or an arrow function,
-  through `global` or `$GLOBALS['x']` in a function or method it declares. A variable only assigned, unset or named by
-  a PHPDoc tag is not read. Where the file reads by name (`extract()`, `$$name`, …) every header variable is checked.
-  The counterpart is reported on the header of the included file, once per tag on the tag's line, in the weaker tier
-  of findings (a tag that does nothing, not a bug): `orisai.spaghetti.headerVariableUnused`. The read flags are part of
-  the `header:<file>` value, so the first read of a header variable re-analyses the includers.
+- **Every header variable is checked at the include sites** (2026-11-25, owner; replaces the coordinator's proposal
+  of the same day to check only the variables the included file may read). Owner: "If variable in header has
+  different type than it has at the call site, it should be reported at the call site and it doesn't matter whether
+  the variable is used or not - it is a defined contract and it should be fulfilled." `includedVariableType`,
+  `includedVariableUndefined` and `includedVariablePossiblyUndefined` are checked for every variable the header
+  declares, read or not.
+- **A header variable nothing reads is reported on its tag** (2026-11-25, owner: "Keep it per tag, always on.").
+  `orisai.spaghetti.headerVariableUnused`, once per tag on the tag's line, in the weaker tier of findings (a tag that
+  does nothing, not a bug): the included file, and every file it includes at its top level, transitively, never reads
+  the variable's value (at the top level, through a closure's `use` or an arrow function, through `global` or
+  `$GLOBALS['x']` in a function or method it declares); a variable only assigned, unset or named by a PHPDoc tag is
+  not read, a file included from a function does not see the top level, and where a file reads by name (`extract()`,
+  `$$name`, …) nothing is reported. With the ruling above, such a tag gives both this finding and the contract
+  findings of the include sites that violate it, as intended: while the tag declares the variable, the includers must
+  pass it. The read flags are part of the `header:<file>` value.
+- **A call of a dynamic name does not read by name** (2026-11-25, owner: "Drop it"). PHP refuses a dynamic call of
+  `extract()`, `compact()`, `get_defined_vars()`, and of `parse_str()`/`mb_parse_str()` with one argument and `assert()` of a string (PHP 7.4: a warning, the call does
+  nothing; PHP 8: an `Error`), so `$callback()` reads only `$callback`. The exception PHP makes is kept:
+  `call_user_func()` and `call_user_func_array()` of a literal name of such a function compile as a direct call and
+  see the caller's scope, so they read every variable (pinned on 7.4 and 8.4 by `Behaviour\DynamicCallBehaviourTest`).
 - **An inline `@var` on a variable outside the header contract is checked against the exact type** (2026-11-25).
   Owner: "That's alright as it is. If it is not in the header contract, then we work with the exact values and wrong
   inline tag is reported." A variable no header declares keeps the exact type the include site passes (or the

@@ -20,15 +20,11 @@ What is not built, in the order it should be built. Each item names what exists 
    array an include site built (`array{1758, 3072}`), and the same in the includer after the include for a variable
    the included file wrote (pinned by `Integration\TrialTest`: one finding of each). Forwarding a generalized type
    (`list<int>`) would silence them at the cost of precision; a header declaring the variable silences them per file.
-3. **What a file reads, remaining** (2026-11-25). The value-read set behind the header checks
+3. **What a file reads, remaining** (2026-11-25). The value-read set behind `headerVariableUnused`
    ([architecture.md](architecture.md#overview), "What the file reads") counts a read after the file's own assignment
-   (`$x = 1; echo $x;` reads `$x`), so such a header variable is still checked at the include sites; the
-   definite-assignment pass of item 1 would drop it, from the read set and the contexts alike. A call of a dynamic name
-   (`$callback()`) reads every variable, as for forwarding, although PHP 7.1+ refuses to call `extract()`,
-   `compact()`, `get_defined_vars()` and `parse_str()` dynamically: treating it as no read would narrow both sets on
-   files that call closures. On the reference application the per-tag `headerVariableUnused` gives 420 findings on 11
-   of the 16 files with a header (boilerplate blocks of about 40 tags each); one finding per header listing the names
-   would be the quieter alternative, if the owner prefers it.
+   (`$x = 1; echo $x;` reads `$x`), so such a header tag is not reported; the definite-assignment pass of item 1 would
+   drop it, from the read set and the contexts alike. `assert($string)` of a variable holding code (PHP 7 evaluates
+   it) is not read by name.
 4. **Include resolution, remaining.** Constants defined in bootstrap files or outside the analysed paths, and class
    constants inherited from a parent or an interface (`parent::`, `static::` of a subclass), resolve only through the
    scope: they work as edges the walks find (one more graph round), not in the constant table.
@@ -63,6 +59,11 @@ What is not built, in the order it should be built. Each item names what exists 
     first if this package is to use them.
 14. **CI.** A GitHub workflow running `make tests` with each profile (`php74`, `lowest`, `php74-lowest`), and a guard
     failing on a PHPStan release newer than the newest one checked, as the sibling has.
+    Every vendor directory links the live checkout of the sibling (a path repository with `symlink: true`), so the
+    tests here run against whatever the sibling's working tree holds: on 2026-11-25 `CombinedExtensionsTest` failed on
+    the lowest profile while the sibling was mid-edit (an internal type error in its `ComponentAddExtractor`). Proposal:
+    install the sibling as a copy (`symlink: false`, refreshed by `make update`/`make profile`) or pin a commit, so a
+    run depends only on an installed version.
 15. **For the sibling, orisai/phpstan-nette** (not changed here; this package no longer uses its salt).
     `Support\PhpstanConfigSalt` salts with every loaded PHP extension except a short list, so loading a profiler
     (`spx`, `excimer`, `memprof`, …) or switching an unrelated extension rebuilds everything; and it honours only
