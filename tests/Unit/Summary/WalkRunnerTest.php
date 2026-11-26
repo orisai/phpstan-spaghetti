@@ -14,10 +14,12 @@ use function array_map;
 use function array_slice;
 use function array_values;
 use function count;
+use function extension_loaded;
 use function file_put_contents;
 use function function_exists;
 use function getmypid;
 use function glob;
+use function ini_get;
 use function is_dir;
 use function max;
 use function min;
@@ -94,6 +96,27 @@ final class WalkRunnerTest extends PHPStanTestCase
 		self::assertSame(0, $runner->getRedone());
 		self::assertSame([], $runner->getWorkerFailures());
 		self::assertSame([], $this->notices);
+		$this->assertCleanedUp();
+	}
+
+	public function testWorkersLeaveTheSharedOpcacheAlone(): void
+	{
+		if (!extension_loaded('Zend OPcache')) {
+			self::markTestSkipped('OPcache is not loaded.');
+		}
+
+		$parent = getmypid();
+		$results = $this->runner(2)->run(
+			[self::Small, self::Large],
+			static fn (string $file): array => self::walk(
+				(getmypid() === $parent ? 'parent ' : 'child ') . ini_get('opcache.enable'),
+			),
+		);
+
+		self::assertSame([
+			self::Small => self::walk('child 0'),
+			self::Large => self::walk('child 0'),
+		], $results);
 		$this->assertCleanedUp();
 	}
 
