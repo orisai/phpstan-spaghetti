@@ -5,7 +5,7 @@
 </h1>
 
 <p align="center">
-	PHPStan understands legacy PHP scripts glued together with include and require
+	Because <code>$connection</code> came from somewhere. PHPStan support for <code>include</code>/<code>require</code> in legacy scripts.
 </p>
 
 ##
