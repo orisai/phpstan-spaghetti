@@ -109,8 +109,13 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    20 as PHPStan's scheduler caps it; before 2026-11-25 `auto` resolved to one process on PHP 7.4, so the build ran
    serially in the main process there) for step (1) and again for step (3); each takes the next file from a
    lock-protected queue, the largest first. The main process walks nothing while they run, it waits for them (until
-   2026-11-25 it took files from the queue too, one worker fewer; it is kept out because PHP 7.4 corrupts the heap of a
-   forked process now and then, the main process's included, see [follow-ups.md](follow-ups.md), item 16).
+   2026-11-25 it took files from the queue too, one worker fewer). A worker first switches OPcache off for itself
+   (`ini_set('opcache.enable', '0')`, the one OPcache switch that works at run time, as PHPStan's own forked workers
+   do): PHPStan's restart enables OPcache on CLI, and on PHP 7.4 processes forked from one parent that populate its
+   shared memory at once corrupt their heaps (a PHP bug, [follow-ups.md](follow-ups.md), item 16); what the main
+   process cached before the fork stays in use, what a worker compiles stays its own. The main process stays out of
+   the walks: walking, it would store into the shared memory while the workers read it, a combination not measured.
+   Pinned by `Unit\Summary\WalkRunnerTest::testWorkersLeaveTheSharedOpcacheAlone`.
    Before forking, the main process runs each file's job as a lookup only (`SummaryBuilder::runJobs()`): a job the walk
    cache answers whole (the file's walk and every context it consumed are cached and still valid) is done there, and a
    job that would have to walk stops (`WalkNotCached`) and goes to the workers, no more of them than such jobs; the
