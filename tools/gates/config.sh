@@ -9,6 +9,10 @@ siblings=(../phpstan-nette)
 gate tooling 'make tests-tooling'
 inputs tools/gates Makefile
 
+gate shellcheck 'make shellcheck'
+inputs tools/gates Makefile
+tool 'shellcheck --version | sed -n 2p'
+
 gate cs 'make cs'
 inputs src tests tools/phpcs.xml composer.json Makefile
 untracked composer.lock

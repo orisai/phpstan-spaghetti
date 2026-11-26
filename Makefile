@@ -65,6 +65,9 @@ tests-profiles: ## Run all tests with the newest and the lowest dependencies on 
 tests-tooling: ## Run the shell tests of the tooling in tools/ (make gates)
 	tools/gates/tests.sh
 
+shellcheck: ## Check the shell scripts in tools/
+	shellcheck --severity=warning tools/gates/*.sh
+
 ## Gates
 
 gates: ## Run every gate on the committed HEAD and record the results in var/gates/<tree>: make gates [ALLOW_DIRTY=1] [REUSE=0] [ONLY_MISSING=1]

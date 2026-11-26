@@ -51,7 +51,7 @@ commit() {
 }
 
 tree() {
-	git rev-parse "${1:-HEAD}^{tree}"
+	git rev-parse 'HEAD^{tree}'
 }
 
 # A project with gates code (src, sibling), style (style.cfg) and lock (an ignored lock file).
