@@ -83,37 +83,47 @@ What is not built, in the order it should be built. Each item names what exists 
     the lowest profile while the sibling was mid-edit (an internal type error in its `ComponentAddExtractor`). Proposal:
     install the sibling as a copy (`symlink: false`, refreshed by `make update`/`make profile`) or pin a commit, so a
     run depends only on an installed version.
-16. **Forked summary workers crash on PHP 7.4** (2026-11-25; non-fatal since then: the main process redoes a failed
-    worker's files, [architecture.md](architecture.md#overview), "A failed worker"). What is known:
-    - Two forms, both in a forked process on PHP 7.4.33 only: SIGSEGV, a general protection fault in ZendMM's
-      small-bin allocation (`_emalloc` / `_zend_mm_alloc` popping the free list of the 256-byte bin, whose next pointer
-      is a valid pointer shifted by one byte, as if a freed block had been moved left in place), and
-      `PHP Fatal error: Anonymous class wasn't preloaded` at `FindReflectionsInTree.php:41` (BetterReflection, every
-      time), which without opcache can only mean the class table lost the anonymous class's key (that key, a string of
-      about 210 bytes, is allocated from the same 256-byte bin). Both point to the same heap corruption, inside the PHP
-      engine or an extension; this package's code is PHP only. With `USE_ZEND_ALLOC=0` the same fatal error is followed
-      by glibc's abort (SIGABRT) in the worker's shutdown.
-    - Rate (full CLI analyses of all fixtures at level max with `--debug`, 24 at once, load 30–105): with
-      shipmonk/dead-code-detector installed, 23 of 4512 forked runs lost a worker (PHPStan 2.3.6 and 2.3.7 alike) and 2
-      lost the main process while its workers ran (a SIGSEGV, the fatal error above; the analysis aborted); with
-      bleedingEdge only, 0 of 480; the standalone build (`tests/Integration/build-summaries.php`), 0 of 3000 forked
-      runs at load up to 178, `USE_ZEND_ALLOC=0` included. Not seen: 2016 one-process runs of the same analysis (cold,
-      cold with the files in random order, cold with padded environments, warm with the walks cached), 480 forked runs
-      on PHP 8.4. Since the main process no longer walks while the workers run: 11 of 1440 forked runs lost a worker,
-      none the main process (too few runs to prove the main process safe, at the earlier rate 0.6 losses were
-      expected); every output was identical to the one-process build's.
-    - Ruled out: opcache, its file cache and preloading (`opcache.enable_cli` is off on both PHPs, no preload); a file
-      descriptor shared with the workers (no phar handle is open when the build forks, checked in every worker at each
-      class load; the queue counter and the walk-cache locks are opened per use); PCRE's JIT (`pcre.jit=0` crashes as
-      often, no shared executable mapping); the cycle collector (`zend.enable_gc=0` crashes too); the facts phase
-      (extracting the facts in the main process, the workers still crash); signal handlers (Symfony Console turns
-      async signals on, but no handler is registered); destructors and shutdown functions of the main process's
-      objects (a worker ends by SIGKILL after writing its result); a sibling file read half-written (a parse error or a
-      fatal error, never heap corruption, and the rate does not follow the sibling's edits).
-    - Not done, needs tools missing on this machine: a C backtrace (gdb), valgrind or an ASan build of PHP 7.4 (the
-      shifted pointer names no culprit by itself). Forking stays the default on PHP 7.4 (owner's decision pending); a
-      one-process build (`orisai.spaghetti.workers: 1`) is the way out if a crashing main process is seen in practice,
-      at the cost of a cold build of 43 s instead of 8 s on the reference application.
+16. **Forked summary workers crashed on PHP 7.4** (2026-11-25, resolved 2026-11-26: a worker switches OPcache off,
+    [architecture.md](architecture.md#overview), "Workers"; the redo of a failed worker's files stays as the safety
+    net). The evidence:
+    - The cause is PHP 7.4's OPcache, enabled by PHPStan itself: PHPStan 2.3.6 and 2.3.7 restart the main process with
+      `opcache.enable_cli=1` and its own buffers (`Process\Restart\OpcacheSettings`, unless `PHPSTAN_RESTART` is set),
+      so the earlier ruling "opcache is off on CLI" read the php.ini, not the analysing process. Workers forked from it
+      share its OPcache memory (a `MAP_SHARED` mapping, `/dev/zero (deleted)` in the cores) and fill it at once.
+    - Two forms, the same corruption: SIGSEGV in `_emalloc` → `zend_mm_alloc_small` popping a bin whose free-list head
+      is a pointer shifted by one byte (`heap->free_slot[15] = 0x1400007fb9d464d8`, the block was `0x7fb9d464d800`);
+      the PHP stack of every SIGSEGV core was PHPStan's `LazySourceLocator::lazyInitialize()` →
+      `DirectoryWalker::readDirectory()` → `implode()`, i.e. the first `hasClass()` of a worker (for
+      `OriPhpstan\Spaghetti\Typing\Seed`, from `SeedEffects::specify()`) building the Composer source locators and
+      compiling the classes the main process never loaded; and `Anonymous class wasn't preloaded` at
+      BetterReflection's `FindReflectionsInTree.php:41` (the anonymous class's key is missing from the class table).
+      Only the second and later workers ever failed (86 failures with 3 workers, none in worker 1): the first compiles
+      a class first, the later ones race it.
+    - Bisect (stress: 4 analyses at once × 3 workers, load 5–20; a failure is a lost worker): the host's php.ini
+      19 of 324, 9 of 176; `php -n` with the six extensions PHPStan needs 0 of 388; those plus `opcache.so` 7 of 196;
+      every extension but `opcache.so` 0 of 264; the host's php.ini with `PHPSTAN_RESTART=manual` (no restart, OPcache
+      stays off) 0 of 268; the same with the restart's OPcache entries passed by hand 21 of 244.
+    - It is PHP's bug, reproduced without PHPStan: a 40-line script forking 4 children that each autoload the same
+      3000 generated classes, every one with an anonymous class, lost a child in 59 % of the runs on PHP 7.4.33 with
+      `opcache.enable_cli=1` (the same SIGSEGV in `_emalloc`, under `zend_compile_class_decl()` of the anonymous class),
+      0 of 30 without OPcache, 0 of 30 with one child, 0 of 40 on PHP 8.4 and 8.5. It needs all of: siblings filling the
+      shared memory at once, anonymous classes (0 of 60 without), the shared interned strings
+      (`opcache.interned_strings_buffer=0`: 0 of 40), and siblings with the same compiler state: a child that first
+      declares as many throwaway anonymous classes as its number, so the siblings' `CG(rtd_key_counter)` differ,
+      never failed (0 of 60). PHP 7.4 names an anonymous class `class@anonymous\0<file>:<line>$<counter>` and interns
+      the name into the shared memory; siblings forked from one parent produce byte-identical names for the same class,
+      which one process can never do. `ini_set('opcache.enable', '0')` in each child: 0 of 80 (41 of 80 without).
+    - After the fix (the real analyses, as above): 0 of 172 and 0 of 96 (2 at once × 6 workers) with `vendor-php74`,
+      0 of 164 with `vendor-php74-lowest` (6 of 176 just before without the fix). Ruled out on the way, besides
+      the earlier list (a shared file descriptor, PCRE's JIT, the cycle collector, the facts phase, signal handlers,
+      destructors): the other extensions of the host (mysqlnd, FFI, intl, …: 0 without `opcache.so`), PHPStan's turbo
+      extension (built for PHP 8.2+ only, not loaded on 7.4). PHPStan's forked analysis workers switch OPcache off the
+      same way (`Parallel\ForkedProcess`, for a map_ptr race it found on PHP 8). A one-process build
+      (`orisai.spaghetti.workers: 1`) or spawned workers are not needed for it.
+    - Captured backtraces and the reproduction script: the round's scratch directory (`sp10/keep`), not kept in the
+      repository. Symbols for gdb without root: `apt-get download php7.4-cli-dbgsym php7.4-opcache-dbgsym` (Sury),
+      `dpkg-deb -x` each, `set debug-file-directory <dir>/usr/lib/debug` (debuginfod.debian.net does not serve Sury
+      builds).
 17. **For the sibling, orisai/phpstan-nette** (not changed here; this package no longer uses its salt).
     `Support\PhpstanConfigSalt` salts with every loaded PHP extension except a short list, so loading a profiler
     (`spx`, `excimer`, `memprof`, …) or switching an unrelated extension rebuilds everything; and it honours only
