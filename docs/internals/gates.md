@@ -20,7 +20,7 @@ fails and exits non-zero if any failed. `make gates-check` prints per gate `ok`,
 `STALE (inputs changed: <what>)`, `STALE (sibling dirty at run, not reproducible)` or `DIRTY`, and exits 0 only if
 every gate is `ok` and, for HEAD, the working tree is clean.
 
-The gates, in order (`tools/gates/config.sh`): `tooling` (`make tests-tooling`, the tests of this tooling), `cs`,
+The gates, in order (`tools/gates/config.sh`): `tooling` (`make tests-tooling`, the tests of this tooling), `shellcheck`, `cs`,
 `lint`, `phpstan`, `tests` and `tests-<profile>` for each dependency profile. A full run takes about 2 minutes on
 32 cores under load (the test profiles 25–35 s each, the rest seconds).
 
