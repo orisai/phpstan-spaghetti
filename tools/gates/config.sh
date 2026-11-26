@@ -22,7 +22,7 @@ gate phpstan 'make phpstan'
 inputs src tests extension.neon tools/phpstan.neon tools/phpstan.baseline.neon composer.json Makefile
 untracked composer.lock
 tool 'php -v'
-tool 'php vendor/bin/phpstan --version'
+tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
 sibling
 
 for profile in default php74 lowest php74-lowest; do
@@ -30,14 +30,14 @@ for profile in default php74 lowest php74-lowest; do
 		gate tests 'make tests'
 		untracked composer.lock
 		tool 'php -v'
-		tool 'php vendor/bin/phpstan --version'
+		tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
 	else
 		php=$(php tools/profile.php "$profile" --php)
 		gate "tests-$profile" "make tests PROFILE=$profile"
 		inputs "tools/profiles/$profile.json"
 		untracked "composer.$profile.json" "composer.$profile.lock"
 		tool "$php -v"
-		tool "$php vendor-$profile/bin/phpstan --version"
+		tool "cd vendor-$profile && $php phpstan/phpstan/phpstan.phar --version"
 	fi
 	inputs src tests extension.neon tools/phpunit.xml tools/profile.php composer.json Makefile
 	sibling
