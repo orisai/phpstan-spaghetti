@@ -21,7 +21,7 @@ fails and exits non-zero if any failed. `make gates-check` prints per gate `ok`,
 every gate is `ok` and, for HEAD, the working tree is clean.
 
 The gates, in order (`tools/gates/config.sh`): `tooling` (`make tests-tooling`, the tests of this tooling), `shellcheck`, `cs`,
-`lint`, `phpstan`, `tests` and `tests-<profile>` for each dependency profile. A full run takes about 2 minutes on
+`lint`, `phpstan`, `tests` and `tests-<profile>` for each dependency profile. The set `local` (`make gates SET=local`) holds all but `tests-php74` and `tests-lowest`. A full run takes about 2 minutes on
 32 cores under load (the test profiles 25–35 s each, the rest seconds).
 
 A reviewer: `make gates-check`. Exit 0 – nothing to run. Otherwise `make gates-missing` runs what the check named
