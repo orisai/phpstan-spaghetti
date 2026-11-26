@@ -62,6 +62,20 @@ tests-profiles: ## Run all tests with the newest and the lowest dependencies on 
 	make tests PROFILE=lowest
 	make tests PROFILE=php74-lowest
 
+tests-tooling: ## Run the shell tests of the tooling in tools/ (make gates)
+	tools/gates/tests.sh
+
+## Gates
+
+gates: ## Run every gate on the committed HEAD and record the results in var/gates/<tree>: make gates [ALLOW_DIRTY=1] [REUSE=0] [ONLY_MISSING=1]
+	ALLOW_DIRTY=$(ALLOW_DIRTY) REUSE=$(REUSE) ONLY_MISSING=$(ONLY_MISSING) tools/gates/gates.sh run
+
+gates-missing: ## Run only the gates the record of HEAD lacks, failed or stale and record them
+	ALLOW_DIRTY=$(ALLOW_DIRTY) REUSE=$(REUSE) ONLY_MISSING=1 tools/gates/gates.sh run
+
+gates-check: ## Check the record of HEAD (or REV=<rev>) is complete and green: make gates-check [REV=<rev>]
+	tools/gates/gates.sh check $(REV)
+
 ## Utilities
 
 .SILENT: $(shell grep -h -E '^[a-zA-Z0-9_-]+:.*?$$' $(MAKEFILE_LIST) | sort -u | awk 'BEGIN {FS = ":.*?"}; {printf "%s ", $$1}')
