@@ -1,6 +1,6 @@
 {
 	"name": "orisai/phpstan-spaghetti",
-	"description": "PHPStan understands legacy PHP scripts glued together with include and require",
+	"description": "Teaches PHPStan to follow your includes, so legacy scripts stop being a bowl of mixed",
 	"keywords": [
 		"include",
 		"legacy",
