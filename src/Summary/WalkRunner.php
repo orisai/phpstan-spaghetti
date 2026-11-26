@@ -25,6 +25,7 @@ use function getmypid;
 use function implode;
 use function in_array;
 use function ini_get;
+use function ini_set;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -324,6 +325,10 @@ final class WalkRunner
 	 */
 	private function child(array $queue, callable $walk, string $counter, string $resultFile, int $index): void
 	{
+		// Siblings populating the shared OPcache at once corrupt their heaps (PHPStan's restart enables it on CLI); what
+		// the main process cached before the fork stays in use.
+		ini_set('opcache.enable', '0');
+
 		$fault = $this->workerFault;
 		if ($fault !== null) {
 			$walk = static function (string $file) use ($walk, $fault, $index, $resultFile): array {
