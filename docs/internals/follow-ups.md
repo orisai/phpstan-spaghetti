@@ -158,9 +158,9 @@ What is not built, in the order it should be built. Each item names what exists 
     ([architecture.md](architecture.md#overview), "What an include defines"); on the reference application 7 findings
     at 4 sites (the round's scratch `sp14/count`). Built on 2026-11-28 too, the declared outputs (`@var-out`, `@phpstan-var-out`;
     [design-rulings.md](design-rulings.md#typing-included-files), "Declared outputs, as built"). Open:
-    - an unknown class in a `@var-out` type is not reported (PHPStan's own checks do not look at the tag); a header
-      kept on a first `foreach`, `static` or `global` statement keeps PHPStan's `phpDoc.phpstanTag` on
-      `@phpstan-var-out`;
+    - a header kept on a first `foreach`, `static` or `global` statement keeps PHPStan's `phpDoc.phpstanTag` on
+      `@phpstan-var-out`; a header kept on a first assignment it describes (item 8) types that assignment, so an
+      output assigned there gets the `@var` type, not what is assigned;
     - adoption: the reference application's bootstrap `template/init.php` would declare 49 outputs (the union of its
       exits over its 4 contexts, the standalone build of the round's scratch `sp15/count.txt`), 15 of them possibly
       undefined at its end: each such output is a `headerOutputPossiblyUndefined` until the file defines it on every

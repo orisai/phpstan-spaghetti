@@ -611,6 +611,7 @@ final class SummaryBuilder
 				$own['invalidOutputs'],
 				self::sortedNames($this->ownWrites[$file]),
 				self::sortedNames($this->facts->of($file)['certainWrites']) ?? [],
+				$this->facts->of($file)['outputs'],
 			));
 		}
 	}

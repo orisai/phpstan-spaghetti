@@ -71,7 +71,7 @@ use const T_INLINE_HTML;
  *     names: list<string>,
  *     php: bool,
  *     header: array{string, int, array<string, true>}|null,
- *     outputs: array<string, array{string, int}>,
+ *     outputs: array<string, array{string, int, string}>,
  *     invalidOutputs: list<array{string, string, int}>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
@@ -324,7 +324,7 @@ final class SourceFacts
 	 * the tag's line, and the tags that do not name a type and a variable.
 	 *
 	 * @param array{string, int, array<string, true>}|null $header
-	 * @return array{array<string, array{string, int}>, list<array{string, string, int}>}
+	 * @return array{array<string, array{string, int, string}>, list<array{string, string, int}>}
 	 */
 	private function outputs(?array $header): array
 	{
@@ -350,7 +350,7 @@ final class SourceFacts
 					continue;
 				}
 
-				$outputs[substr($parsed[0]->variableName, 1)] = [(string) $parsed[0]->type, $tagLine];
+				$outputs[substr($parsed[0]->variableName, 1)] = [(string) $parsed[0]->type, $tagLine, $tagName];
 			}
 		}
 

@@ -8,12 +8,19 @@ use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\FileNode;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\ErrorType;
+use PHPStan\Type\FileTypeMapper;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\Type;
+use PHPStan\Type\TypeTraverser;
 use function sprintf;
 
 /**
- * A header's @var-out tag that does not name a type and a variable.
+ * A header's @var-out tag that does not name a type and a variable, or whose type is unresolvable or names an unknown
+ * class.
  *
  * @implements Rule<FileNode>
  */
@@ -22,9 +29,19 @@ final class HeaderOutputTagRule implements Rule
 
 	private SummaryStore $store;
 
-	public function __construct(SummaryStore $store)
+	private FileTypeMapper $fileTypeMapper;
+
+	private ReflectionProvider $reflectionProvider;
+
+	public function __construct(
+		SummaryStore $store,
+		FileTypeMapper $fileTypeMapper,
+		ReflectionProvider $reflectionProvider
+	)
 	{
 		$this->store = $store;
+		$this->fileTypeMapper = $fileTypeMapper;
+		$this->reflectionProvider = $reflectionProvider;
 	}
 
 	public function getNodeType(): string
@@ -57,7 +74,59 @@ final class HeaderOutputTagRule implements Rule
 				->build();
 		}
 
+		// What PHPStan's InvalidPhpDocVarTagTypeRule reports of a @var tag, with its messages and identifiers.
+		foreach ($summary->outputTags as $name => [$type, $line, $tag]) {
+			$varTag = $this->fileTypeMapper->getResolvedPhpDoc(
+				$file,
+				null,
+				null,
+				null,
+				'/** @var ' . $type . ' $' . $name . ' */',
+			)->getVarTags()[$name] ?? null;
+			if ($varTag === null) {
+				continue;
+			}
+
+			$described = sprintf('PHPDoc tag %s for variable $%s', $tag, $name);
+			if (self::isUnresolvable($varTag->getType())) {
+				$errors[] = RuleErrorBuilder::message(sprintf('%s contains unresolvable type.', $described))
+					->identifier('varTag.unresolvableType')
+					->line($line)
+					->build();
+
+				continue;
+			}
+
+			foreach ($varTag->getType()->getReferencedClasses() as $class) {
+				if ($this->reflectionProvider->hasClass($class)) {
+					continue;
+				}
+
+				$errors[] = RuleErrorBuilder::message(sprintf('%s contains unknown class %s.', $described, $class))
+					->identifier('class.notFound')
+					->line($line)
+					->tip('Learn more at https://phpstan.org/user-guide/discovering-symbols')
+					->build();
+			}
+		}
+
 		return $errors;
+	}
+
+	private static function isUnresolvable(Type $type): bool
+	{
+		$found = false;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$found): Type {
+			if ($type instanceof ErrorType || ($type instanceof NeverType && !$type->isExplicit())) {
+				$found = true;
+
+				return $type;
+			}
+
+			return $traverse($type);
+		});
+
+		return $found;
 	}
 
 }

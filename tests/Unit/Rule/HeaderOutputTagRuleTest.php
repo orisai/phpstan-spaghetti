@@ -28,6 +28,21 @@ final class HeaderOutputTagRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnOutputTypeNamingAnUnknownClassOrUnresolvableIsReportedAsPhpstanReportsAVarTag(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/OutputTags';
+		$files = [$fixtures . '/page.php', $fixtures . '/unknown.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'PHPDoc tag @var-out for variable $ghost contains unknown class Unknown\Klass.',
+				3,
+				'Learn more at https://phpstan.org/user-guide/discovering-symbols',
+			],
+			['PHPDoc tag @phpstan-var-out for variable $odd contains unresolvable type.', 4],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [__DIR__ . '/../../../extension.neon'];
