@@ -70,8 +70,14 @@ includes:
   (`orisai.spaghetti.includedFilePossiblyNotFound`): `include` may give `false` and may change nothing, `require` may
   end the script.
 - A path only the scope resolves (a variable holding a few literal strings) is followed like a literal one: its files
-  are included-only, get their entries from it and are typed before it. A
-  file outside the analysed paths is not followed: its value is `mixed` and it changes nothing PHPStan knows.
+  are included-only, get their entries from it and are typed before it.
+- A file outside the analysed paths (excluded by `excludePaths`, in `scanDirectories`, in `vendor/`, or with an
+  extension PHPStan does not analyse) is not followed: what it does is ignored and its value is `mixed`. Only its
+  header counts: its `@var` tags are checked at the include sites, and its `@var-out` tags are what the includer sees
+  afterwards (without them, the includer's variables are unchanged by it). An include of such a file containing PHP
+  code is reported (`orisai.spaghetti.includedFileNotAnalysed`: "Included file vendor/lib/x.php is outside the
+  analysed paths: what it does is not followed."), with a header or without; a file of plain HTML or text, with no
+  PHP code, does nothing and is not reported.
 - An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
   at some site is possibly undefined. The types are PHPDoc types, as if a `@var` tag declared them: PHP guarantees
   nothing natively about them, so `treatPhpDocTypesAsCertain` applies to them, and an inline `@var` is checked
@@ -178,4 +184,5 @@ The analysis is only as good as these assumptions hold for your code:
   the included file adds; after an include of a file that may read or write the form variable (or of one the package
   cannot resolve), a name the form lacks is only possibly missing and its values are open. An include of a file that
   never touches the variable leaves the form as it was: the package tells orisai/phpstan-nette which locals each
-  include may reach, from the include graph (a file outside the analysed paths reaches none).
+  include may reach, from the include graph (a file outside the analysed paths reaches only the variables its header
+  names).

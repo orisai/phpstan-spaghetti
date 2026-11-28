@@ -30,10 +30,12 @@ use function unlink;
 use function unserialize;
 
 /**
+ * @phpstan-type Foreign array{hash: string, php: bool, header: Declared, outputs: Declared}
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Result from FileSummary
  * @phpstan-import-type Recorded from WalkDependencies
+ * @phpstan-import-type Declared from FileSummary
  */
 final class SummaryStore
 {
@@ -68,6 +70,9 @@ final class SummaryStore
 	private array $unfollowedSites = [];
 
 	private ?IncludeReach $includeReach = null;
+
+	/** @var array<string, Foreign> */
+	private array $foreign = [];
 
 	/** @var (callable(string, Variables, string): (Result|null))|null */
 	private $resolver = null;
@@ -179,6 +184,7 @@ final class SummaryStore
 		$this->summaries = [];
 		$this->putGraph([], [], [], []);
 		$this->includeReach = null;
+		$this->foreign = [];
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -235,6 +241,79 @@ final class SummaryStore
 		$this->unfollowedSites = $unfollowedSites;
 		$this->cycleSites = $cycleSites;
 		$this->onceTargets = $onceTargets;
+	}
+
+	/**
+	 * @param array<string, Foreign> $foreign
+	 */
+	public function putForeign(array $foreign): void
+	{
+		$this->foreign = $foreign;
+	}
+
+	/**
+	 * The files outside the analysed paths that analysed files include.
+	 *
+	 * @return array<string, Foreign>
+	 */
+	public function getForeign(): array
+	{
+		$this->ensureBuilt();
+
+		return $this->foreign;
+	}
+
+	/**
+	 * @return Foreign|null
+	 */
+	public function foreign(string $file): ?array
+	{
+		$this->ensureBuilt();
+
+		return $this->foreign[$file] ?? null;
+	}
+
+	/**
+	 * What an include of a file outside the analysed paths gives: the outputs its header declares, nothing without.
+	 *
+	 * @return Result|null
+	 */
+	public function foreignResult(string $file): ?array
+	{
+		$this->ensureBuilt();
+		$foreign = $this->foreign[$file] ?? null;
+		if ($foreign === null || $foreign['outputs'] === []) {
+			return null;
+		}
+
+		$exit = [];
+		foreach ($foreign['outputs'] as $name => [$description]) {
+			$exit[$name] = [$description, true, false];
+		}
+
+		return ['exit' => $exit, 'includeType' => 'mixed'];
+	}
+
+	/**
+	 * The header (inputs and outputs) of an included file, analysed or not.
+	 *
+	 * @return array{Declared, Declared}|null
+	 */
+	public function contractOf(string $file): ?array
+	{
+		$summary = $this->get($file);
+		if ($summary !== null) {
+			$header = [];
+			foreach ($summary->header as $name => [$description, $line]) {
+				$header[$name] = [$description, $line];
+			}
+
+			return [$header, $summary->outputs];
+		}
+
+		$foreign = $this->foreign($file);
+
+		return $foreign !== null ? [$foreign['header'], $foreign['outputs']] : null;
 	}
 
 	public function putIncludeReach(IncludeReach $includeReach): void
@@ -343,6 +422,9 @@ final class SummaryStore
 				 */
 				$includeReach = $data['includeReach'] ?? ['sites' => [], 'files' => []];
 				$this->includeReach = IncludeReach::fromArray($includeReach);
+				/** @var array<string, Foreign> $foreign */
+				$foreign = $data['foreign'] ?? [];
+				$this->foreign = $foreign;
 				/** @var array<string, list<string>|null> $constants */
 				$constants = $data['constants'] ?? [];
 				$this->constants->replace($constants);
@@ -378,6 +460,7 @@ final class SummaryStore
 			'onceTargets' => $this->onceTargets,
 			'unfollowedSites' => $this->unfollowedSites,
 			'includeReach' => $this->includeReach !== null ? $this->includeReach->toArray() : null,
+			'foreign' => $this->foreign,
 			'constants' => $this->constants->all(),
 			'dependencies' => $this->dependencies,
 		])) !== false) {

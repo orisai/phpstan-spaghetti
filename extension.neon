@@ -47,6 +47,7 @@ services:
 	- OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder
 
 	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
+	- OriPhpstan\Spaghetti\Summary\HeaderTypes
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\FileUniverse
@@ -146,6 +147,13 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\IncludedFileNotFoundRule
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\IncludedFileNotAnalysedRule
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
 		tags:
 			- phpstan.rules.rule
 

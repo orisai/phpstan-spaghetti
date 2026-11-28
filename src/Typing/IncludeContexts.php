@@ -104,7 +104,7 @@ final class IncludeContexts
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::exitKey($target, $context));
 		$summary = $this->store->get($target);
 		if ($summary === null) {
-			return null;
+			return $this->store->foreignResult($target);
 		}
 
 		if (isset($summary->contexts[$context])) {

@@ -23,3 +23,6 @@ class Page
 	}
 
 }
+
+include __DIR__ . '/outside/contract.php';
+include __DIR__ . '/outside/plain.php';

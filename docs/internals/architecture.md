@@ -256,6 +256,17 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    rule checks) an assignment at the top level of an included file giving a header variable a type the header does
    not accept, the outward half of the contract.
 
+**Files outside the analysed paths** (2026-11-28, the owner's ruling). Every target of the graph's sites that is not
+in the universe gets its per-file facts like any file (`SourceFacts::of()`: whether it has PHP code, `token_get_all()`
+finding a token other than `T_INLINE_HTML`, its header doc and its raw `@var-out` tags), and in `prepare()` a
+"foreign" record: its content hash, the PHP flag, its `@var` and `@var-out` types (`Summary\HeaderTypes`, in the
+file's name scope). The records are kept with the summaries (`SummaryStore::getForeign()`); their hashes join the
+summaries' dependencies (an edit of such a file rebuilds), each includer's walk key holds its targets' records, and
+the `header:<file>` and `exit:<file>@…` values of such a file are the record's digest, so its includers are analysed
+again when it changes. Such a file is never walked: `SummaryStore::foreignResult()` is the include's result, the
+declared outputs (certain, the declared types, value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include
+of one with PHP code; `IncludeHeaderRule` checks its `@var` tags at the site.
+
 **What an include defines** (`Rule\IncludeDefinedVariableRule`, 2026-11-28, the owner's "both mechanisms", the
 automatic one). At an include, for each target the site's exit (`IncludeContexts::after()`, the context the type
 extension derived) is compared with the scope before the include: a variable the exit defines that the scope neither
@@ -444,7 +455,11 @@ from the same summaries.
   directory; `orisai.spaghetti.includePath`, default `.`); `chdir()` and `set_include_path()` are not followed.
 - **Statement includes.** An include statement and an include assigned to a variable apply the file's exit; an include
   elsewhere in an expression gets its value only.
-- **Files outside the analysed paths** are not followed: their value is `mixed` and they change nothing.
+- **Files outside the analysed paths** (not in the universe: `excludePaths`, `scanDirectories`, `vendor/`, an
+  extension PHPStan does not analyse) are not followed: they are not walked, their value is PHPStan's own (`mixed`),
+  and they change nothing but what their header declares: its `@var` tags are checked at the include sites, its
+  `@var-out` tags are the include's exit. An include of such a file with PHP code is reported
+  (`IncludedFileNotAnalysedRule`); a file of inline HTML only is not ([design-rulings.md](design-rulings.md#traced-facts-across-includes)).
 - **Function scope.** An include in a function or method gets its local variables, `$this` included (as the class's
   object type; its members are `*ERROR*` in the included file, which is not analysed in the class), and its writes
   stay local. `global` in the included file gives `mixed`; a `static` there restarts at every include (pinned).
@@ -482,12 +497,14 @@ constant-defining files, and per file its reach), so a worker answers from the s
 - variables: the union over the targets of what each may read (the value-read set) or write (the write set above),
   closed over the targets' top-level includes, not over includes in their functions; `this` where a target's top level
   mentions `$this`, holds a non-static closure or arrow function or calls `self::`/`static::`/`parent::`; null where a
-  target or a file it includes at the top level reads or writes by name or has an unresolved top-level include. A
-  target outside the analysed paths reaches nothing, the package's assumption for such files (it changes nothing);
+  target or a file it includes at the top level reads or writes by name or has an unresolved top-level include; the
+  outputs a target's header declares (`@var-out`) are added to what its body writes. A target outside the analysed
+  paths reaches what its header names (its `@var` and `@var-out` variables), nothing without a header (the owner's
+  ruling of 2026-11-28: only the header of such a file counts);
 - dependencies: the including file, the targets and every file they include at the top level, transitively, and the
   files defining the constants the path names (directly or through other constants), so a stored answer of the
-  sibling is re-validated when any of them changes; a target outside the analysed paths is named too, its content is
-  not part of the answer;
+  sibling is re-validated when any of them changes; a target outside the analysed paths is named too (its header is
+  part of the answer);
 - fingerprint: the parse salt (this package's code, PHPStan's version, the analysed PHP version) and the
   `workingDirectory` and `includePath` options, constant for a run.
 Not covered: a path the scope resolves depends on what flows into the includer; the answer's dependencies name the

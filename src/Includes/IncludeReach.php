@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use function array_fill_keys;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
@@ -43,12 +44,23 @@ final class IncludeReach
 		return new self([], []);
 	}
 
-	public static function build(IncludeGraph $graph, SourceFacts $facts): self
+	/**
+	 * @param array<string, array{array<string, mixed>, array<string, mixed>}> $foreign the inputs and the outputs the
+	 *        header of each included file outside the analysed paths declares
+	 */
+	public static function build(IncludeGraph $graph, SourceFacts $facts, array $foreign = []): self
 	{
 		$definitions = [];
 		$variables = [];
 		$reached = [];
 		$readFirst = [];
+		// Nothing such a file does is followed but what its header declares: it reads its inputs and writes its outputs.
+		foreach ($foreign as $file => [$inputs, $outputs]) {
+			$variables[$file] = array_fill_keys(array_keys($inputs + $outputs), true);
+			$reached[$file] = [];
+			$readFirst[$file] = array_fill_keys(array_keys($inputs), true);
+		}
+
 		foreach ($graph->getFiles() as $file) {
 			$fileFacts = $facts->of($file);
 			foreach ($fileFacts['constants'] as [$name]) {
@@ -57,7 +69,10 @@ final class IncludeReach
 
 			$own = $fileFacts['values'] === null || $fileFacts['writes'] === null
 				? null
-				: $fileFacts['values'] + $fileFacts['writes'];
+				: $fileFacts['values'] + $fileFacts['writes'] + array_fill_keys(
+					array_keys($fileFacts['outputs']),
+					true,
+				);
 			if ($own !== null && $fileFacts['this']) {
 				$own[self::This] = true;
 			}
@@ -119,7 +134,7 @@ final class IncludeReach
 		} while ($changed);
 
 		$files = [];
-		foreach ($graph->getFiles() as $file) {
+		foreach ([...$graph->getFiles(), ...array_keys($foreign)] as $file) {
 			$files[$file] = [
 				self::sorted($variables[$file]),
 				self::sorted($reached[$file]) ?? [],
@@ -211,7 +226,6 @@ final class IncludeReach
 
 		foreach ($targets as $target) {
 			$files[$target] = true;
-			// A file outside the analysed paths changes nothing (the package's assumption).
 			if (!isset($this->files[$target])) {
 				continue;
 			}

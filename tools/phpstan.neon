@@ -119,6 +119,8 @@ parameters:
 		# The runtime tests execute real includes; what PHPStan infers about them is not what they test.
 		-
 			identifiers:
+				- orisai.spaghetti.includedFileNotAnalysed
+				- orisai.spaghetti.includedVariableUndefined
 				- orisai.spaghetti.includeNotDiscoverable
 				- function.notFound
 				- greater.alwaysFalse
@@ -128,6 +130,7 @@ parameters:
 			path: ../tests/Unit/Behaviour/IncludeBehaviourTest.php
 		-
 			identifiers:
+				- orisai.spaghetti.includedFileNotAnalysed
 				- function.notFound
 				- staticMethod.alreadyNarrowedType
 				- staticMethod.impossibleType

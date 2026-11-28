@@ -11,7 +11,7 @@ use function sha1;
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Result array{exit: Exit|null, includeType: string}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, int}>}
  */
 final class FileSummary
 {
@@ -35,12 +35,20 @@ final class FileSummary
 	/** @var array<string, Result> */
 	public array $contexts;
 
+	/** @var Declared */
+	public array $outputs;
+
+	/** @var list<array{string, int}> */
+	public array $invalidOutputs;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
 	 * @param Header $header
 	 * @param list<string>|null $reads
 	 * @param array<string, Result> $contexts
+	 * @param Declared $outputs
+	 * @param list<array{string, int}> $invalidOutputs
 	 */
 	public function __construct(
 		array $entry,
@@ -49,9 +57,13 @@ final class FileSummary
 		string $includeType,
 		array $header,
 		?array $reads,
-		array $contexts
+		array $contexts,
+		array $outputs = [],
+		array $invalidOutputs = []
 	)
 	{
+		$this->outputs = $outputs;
+		$this->invalidOutputs = $invalidOutputs;
 		$this->entry = $entry;
 		$this->included = $included;
 		$this->exit = $exit;
@@ -74,6 +86,8 @@ final class FileSummary
 			$data['header'],
 			$data['reads'],
 			$data['contexts'],
+			$data['outputs'],
+			$data['invalidOutputs'],
 		);
 	}
 
@@ -84,7 +98,7 @@ final class FileSummary
 
 	public function headerDigest(): string
 	{
-		return sha1(serialize($this->header));
+		return sha1(serialize([$this->header, $this->outputs, $this->invalidOutputs]));
 	}
 
 	public function contextDigest(string $context): string
@@ -107,6 +121,8 @@ final class FileSummary
 			'header' => $this->header,
 			'reads' => $this->reads,
 			'contexts' => $this->contexts,
+			'outputs' => $this->outputs,
+			'invalidOutputs' => $this->invalidOutputs,
 		];
 	}
 

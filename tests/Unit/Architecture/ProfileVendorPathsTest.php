@@ -26,8 +26,9 @@ use const T_ENCAPSED_AND_WHITESPACE;
 final class ProfileVendorPathsTest extends TestCase
 {
 
-	// PHPStan's phar holds a /vendor/ of its own.
+	// PHPStan's phar holds a /vendor/ of its own; the project a test generates has one.
 	private const Allowed = [
+		'tests/Integration/NotAnalysedFilesTest.php',
 		'tests/Unit/PhpstanApi/ReportingParametersTest.php',
 	];
 
