@@ -73,6 +73,25 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   nothing; PHP 8: an `Error`), so `$callback()` reads only `$callback`. The exception PHP makes is kept:
   `call_user_func()` and `call_user_func_array()` of a literal name of such a function compile as a direct call and
   see the caller's scope, so they read every variable (pinned on 7.4 and 8.4 by `Behaviour\DynamicCallBehaviourTest`).
+- **The package's rules are always on** (2026-11-28, owner, on `headerVariableAssignType`: "Always on, extensions are
+  for users that want extra strictness."). A rule of this package is not gated by PHPStan's level; the new
+  `orisai.spaghetti.headerVariableAssignType` is registered as the others are.
+- **What an included file gives its includers: both an automatic check and declared outputs** (2026-11-28, owner: "Can
+  we adopt both? We want the full analysis out of the box so we don't miss anything, but param-out as a deliberate
+  interface tightening what we deliberately allow would be useful too."). Out of the box, every variable an included
+  file writes is an output and only the surprising ones are reported, in the weaker tier: a variable not defined in
+  the includer before the include, which the includer reads afterwards, at an include that is not a bootstrap
+  include. Deliberately, a header may declare outputs after PHPStan's `@param-out` (working name `@var-out Type
+  $name`): the file must leave the variable with that type on every path back to the includer, the includer sees the
+  declared type, and once a file declares any output its outputs are closed: a new variable it defines that is not
+  declared and that an includer reads is reported at that include, with certain wording, bootstrap or not. A file
+  without `@var-out` keeps the automatic check.
+- **Which includes are bootstrap includes** (2026-11-28, owner, unsure beyond his application: "Works in our case, not
+  sure about other users. I'd either pre-filter used variables so we can limit what is passed to includer to prevent
+  the scope from exploding on long chains and with many files including the same one or make the bootstrap
+  configurable. Not sure at this moment"). The automatic criterion stays the default (the site is the includer's first
+  include and before it the includer assigns only variables the target reads); a parameter listing bootstrap files
+  replaces it when set.
 - **An inline `@var` on a variable outside the header contract is checked against the exact type** (2026-11-25).
   Owner: "That's alright as it is. If it is not in the header contract, then we work with the exact values and wrong
   inline tag is reported." A variable no header declares keeps the exact type the include site passes (or the
@@ -111,8 +130,9 @@ built; these bind its design.
 - **A form mismatch of one includer is reported at the include site** (2026-11-28, owner: "I'd say at the include site
   too for consistency"). The owner doubted it with a counter-example, an included file doing
   `if (!isset($form['email'])) { $form->addText('email'); }`. Resolved this way (the coordinator's reading, to be
-  confirmed by the owner): a file that guards its read requires nothing, so nothing is reported anywhere; only what an
-  included file reads unguarded, on a path where the name is required to exist, is its requirement. An include site
+  confirmed by the owner, still open on 2026-11-28): a file that guards its read requires nothing, so nothing is
+  reported anywhere; only what an included file reads unguarded, on a path where the name is required to exist, is its
+  requirement. An include site
   passing a form that certainly or possibly lacks a required name gets the finding ("Form component 'email' read by
   included file shared/fields.php does not exist." / "… may not exist."). The included file itself is never reported
   for what an includer passes. The owner's "too" treats the variable ruling of 2026-11-25 ("A mismatch is reported at
@@ -121,6 +141,10 @@ built; these bind its design.
   While the project has an include this package cannot resolve (reported as not discoverable) that could reach an
   included file, a certain finding there is reported as possible: an unseen includer might pass what the known ones do
   not. Consistent with the closed-scope assumption and the report of what breaks it.
+- **A file outside the analysed paths reaches no local** (2026-11-28, the coordinator's choice for the include resolver,
+  to be confirmed by the owner). The package's assumption that such a file changes nothing extends to what the
+  sibling's trace is told: an include of a static `.html` (or of a `.php` outside `paths`) does not open a form; the
+  answer does not depend on the file's content.
 - **No PHPDoc syntax for a form's shape** (2026-11-28, owner: "Not needed"). A header declares the form's class only.
 - **The reference application's forms across includes are custom legacy code** (2026-11-28, owner, context for
   later). The forms the application passes across includes do not use nette/forms; the bridge's value there depends on
