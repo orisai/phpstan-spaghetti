@@ -141,47 +141,46 @@ What is not built, in the order it should be built. Each item names what exists 
     the baseline until 2026-11-25, and every new baseline entry rebuilt every walk. Digesting each configuration file
     without its `includes`, `parameters` and `parametersSchema`, as `Summary\SummarySalt` does now, covers both.
 18. **Nette forms across includes** (owner's question of 2026-11-28; design and the owner's answers in
-    [forms-bridge.md](forms-bridge.md)). Today an included file sees a form's class only and the includer's form is
-    opened by any include. First step: the sibling's trace exposes at an include only the locals its targets may read
-    (an `IncludeResolver` hook in the sibling's tracing core, implemented in `Seam\` from the include graph and the read
-    sets); then the trace runs the included file in the including scope and an included file's form is the join of
-    the traces running it; the names an included file reads unguarded are checked at each include site against that
-    site's form, certain findings in an included file are possible while an unresolved include could reach it, and a
-    header's class does not cut the shape. Measured by `Integration\CombinedExtensionsTest` (`testGap…`) against
-    `Behaviour\FormIncludeBehaviourTest`.
-19. **What an included file gives its includers** (owner's observation of 2026-11-28, "more a guess work": included
-    files behave like methods taking and returning every variable by reference, without the checks methods have).
-    Today the include site continues with the file's exit, whatever it is, and nothing is reported about it, except
-    a header variable the file assigns a type the header does not accept (`headerVariableAssignType`, the analogue of
-    PHPStan's `parameterByRef.type`). Counted on 2026-11-28 in the reference application (the standalone summary build
-    and an analysis with a probe rule recording, per include site, each exit variable with the includer's type before
-    and the exit's type after, and a syntax pass for whether the includer reads the value afterwards; the scripts and
-    tables are in the round's scratch directory, `sp13/count`): of 16 files with a header, none writes a declared
-    variable (the rule finds nothing); an includer's variable overwritten by a file that does not declare it: 193 site
-    rows, 20 read afterwards, all with the same type (a repeated bootstrap, services fetched again from the container),
-    3 with another type, none read afterwards; new variables an includer reads afterwards: 3,091 site rows from
-    `template/init.php` at the top of the pages (3,066 at a site before anything is assigned, 805 of them defined on
-    some paths only, 25 after a configuration input the bootstrap reads, `$requiresLoggedInUser = false;`), and 6 others in 3
-    files (`form_update.php`'s results read by `form_list.php`, `payments_to_xls.php`'s `$filename`, and
-    `form_edit_javascript.php`'s loop counter `$i` continued by `index_settings.php`'s `$i++` two includes later);
-    `unset()` of an includer's variable: none (42 site rows unset the file's own locals). Options, none built:
-    - an include-site finding where a file not declaring a variable changes its type and the includer reads it
-      afterwards: 0 findings today;
-    - outputs declared in the header (a `@var-out Type $name` tag, after PHPStan's `@param-out`): the file must leave
-      the variable with that type on every path (as `ParameterOutExecutionEndTypeRule` checks `@param-out`), and a new
-      variable an includer reads that no header declares as an output is a finding at the read; the bootstrap would
-      declare its 43 outputs once, the other 3 files 6;
-    - every undeclared write an output, reporting only the surprising ones: a new variable read after a site that is
-      not a bootstrap site (the site is the includer's first include and the includer assigned only variables the
-      target reads before it): 6 sites.
-    Traced facts flow regardless ([design-rulings.md](design-rulings.md#traced-facts-across-includes)); a header
-    declares types only. Latte has no outward direction for variables (an included template gets its arguments and the
-    render parameters by value, a block the current variables by value); what flows back is block definitions
-    (`{import}`, `{include … with blocks}`, `{embed}`, `{extends}`).
-20. **A variable the included file only tests becomes defined in the includer.** `if (isset($flag) && $flag) { … }`
-    in an included file, `$flag` defined by no include site: after the include the includer has `$flag` as certainly
-    defined `mixed` (PHP: undefined; `$opt ?? 'x'` gives possibly defined). The exit takes every variable whose
-    certainty differs between the file's start and end, and PHPStan's scope at the end holds the tested variable. In
-    the reference application `template/footer.php`'s `$addOverlay` and `$overlayInner` and `template/menu.php`'s
-    `$showProjectBar` (240 site rows), unread afterwards. A fix: keep in the exit only what the file (or a file it
-    includes) writes syntactically or what was defined on entry.
+    [forms-bridge.md](forms-bridge.md)). First step built on 2026-11-28: the sibling's `IncludeResolver` contract (its
+    commit `5725c957`) implemented by `Seam\IncludeResolver` from the include graph, the value-read and the write sets
+    ([architecture.md](architecture.md#the-seam-to-orisaiphpstan-nette)); an include of a file that never touches the
+    form leaves it closed (`unrelated/` flipped), and the 117 reads of the reference application all follow includes
+    answered without the form variable. Next, the design's step 2: the trace runs the included file in the including
+    scope and an included file's form is the join of the traces running it; the names an included file reads
+    unguarded are checked at each include site against that site's form, certain findings in an included file are
+    possible while an unresolved include could reach it, and a header's class does not cut the shape. The `testGap…`
+    methods of `Integration\CombinedExtensionsTest` that still stand wait for it (an included file's own reads need
+    the join, the includer's reads of what the target adds need the inlining; `built/main.php` stays open because
+    `built/handler.php` does reach `$form`). Open: a path the scope resolves names only the includer as the answer's
+    dependency, not the files that gave the variable its strings.
+19. **What an included file gives its includers** (owner's observation of 2026-11-28; rulings of the same day in
+    [design-rulings.md](design-rulings.md#typing-included-files): both mechanisms). Built: the automatic check,
+    `orisai.spaghetti.variableDefinedByInclude` with the `bootstrapFiles` option
+    ([architecture.md](architecture.md#overview), "What an include defines"); on the reference application 7 findings
+    at 4 sites (the round's scratch `sp14/count`). Not built, the declared outputs (part 4b), proposed:
+    - syntax: `@var-out Type $name` (and `@phpstan-var-out`, after `@phpstan-param-out`) in the header doc block, next to
+      the `@var` tags; PHPStan's PHPDoc parser takes a hyphenated tag it does not know as a generic tag (no
+      `phpDoc.parseError`, to be pinned), the type read as the sibling reads `@form-adds`: the tag's text by a regex
+      over the header doc, the type through PHPStan's `TypeStringResolver` (`@api`) with the file's name scope;
+    - semantics, as `@param-out`: on every path back to the includer (each `return` and the end) the variable has a
+      subtype of the declared type, reported in the included file where it ends wrong (as
+      `ParameterOutExecutionEndTypeRule`), a declared output possibly undefined there included; the exit gives the
+      includer exactly the declared type, certain;
+    - closed outputs: a file with any `@var-out` reports at each include site, certain wording, bootstrap or not, every
+      new variable it defines that an includer reads and that it does not declare (the rule above with the bootstrap
+      skip off and its own identifier, e.g. `orisai.spaghetti.undeclaredIncludeOutput`); a file without `@var-out`
+      keeps the automatic check;
+    - caches: the declared outputs join the `header:<file>` value, so an edit re-analyses the includers.
+    On the owner's other concern (scopes exploding on long chains and widely included files): exits already keep only
+    what the includers need (the demand sets), and contexts only the names a target may read. Measured on the
+    reference application with the standalone build: 209 stored contexts over 123 summarized files, the most per file
+    32 (`template/footer.php`), then 12, 11, 10; exit sizes median 5, 90th percentile 6, largest 52 (the bootstrap
+    `template/init.php`). Nothing more is needed for size today; item 1's definite-assignment pass would cut the
+    contexts further.
+20. **A variable the included file only tests became defined in the includer** (resolved 2026-11-28). The exit
+    forwarded every variable whose certainty or type differed between the file's start and end, and PHPStan's scope
+    at the end holds a variable only tested (`isset($flag) && $flag`). Now an exit holds only what the file, or a file
+    it includes at the top level, may write, or what was defined on entry (keeping its entry certainty, and its type
+    unless the end's is narrower) ([architecture.md](architecture.md#overview)). In the reference application
+    `template/footer.php`'s `$addOverlay` and `$overlayInner` and `template/menu.php`'s `$showProjectBar` were in the
+    exits of 31, 30 and 5 contexts before (240 include-site rows), in none after.
