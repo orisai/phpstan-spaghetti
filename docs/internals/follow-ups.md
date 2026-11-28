@@ -82,7 +82,9 @@ What is not built, in the order it should be built. Each item names what exists 
     tests here run against whatever the sibling's working tree holds: on 2026-11-25 `CombinedExtensionsTest` failed on
     the lowest profile while the sibling was mid-edit (an internal type error in its `ComponentAddExtractor`). Proposal:
     install the sibling as a copy (`symlink: false`, refreshed by `make update`/`make profile`) or pin a commit, so a
-    run depends only on an installed version.
+    run depends only on an installed version. The gates record whether the sibling was dirty ([gates.md](gates.md)),
+    which covers the local runs; since 2026-11-28 `CombinedExtensionsTest::testFormsAcrossIncludes` pins the sibling's
+    exact findings on the form fixtures, so a change of the sibling's forms output fails it here.
 16. **Forked summary workers crashed on PHP 7.4** (2026-11-25, resolved 2026-11-26: a worker switches OPcache off,
     [architecture.md](architecture.md#overview), "Workers"; the redo of a failed worker's files stays as the safety
     net). The evidence:
@@ -138,3 +140,10 @@ What is not built, in the order it should be built. Each item names what exists 
     among `additionalConfigFiles` (only the `-c` file is), so leaving those out is not enough: this package digested
     the baseline until 2026-11-25, and every new baseline entry rebuilt every walk. Digesting each configuration file
     without its `includes`, `parameters` and `parametersSchema`, as `Summary\SummarySalt` does now, covers both.
+18. **Nette forms across includes** (owner's question of 2026-11-28; design and open questions in
+    [forms-bridge.md](forms-bridge.md)). Today an included file sees a form's class only and the includer's form is
+    opened by any include. First step: the sibling's trace exposes at an include only the locals its targets may read
+    (an `IncludeResolver` hook in the sibling's tracing core, implemented in `Seam\` from the include graph and the read
+    sets); then the trace runs the included file in the including scope and an included file's form is the join of
+    the traces running it. Measured by `Integration\CombinedExtensionsTest` (`testGap…`) against
+    `Behaviour\FormIncludeBehaviourTest`.
