@@ -58,7 +58,7 @@ final class HeaderTypes
 	}
 
 	/**
-	 * @param array<string, array{string, int}> $outputs
+	 * @param array<string, array{string, int, string}> $outputs
 	 * @return Declared
 	 */
 	public function outputs(string $file, array $outputs): array

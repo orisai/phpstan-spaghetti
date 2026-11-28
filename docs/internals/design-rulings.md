@@ -147,6 +147,13 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `possiblyUndeclaredIncludeOutput`): inside a branch or a loop (a `foreach` that may not iterate), after a possible
   `return`, or in a file it includes.
 - **The declared out type replaces the inferred one** (2026-11-28, owner: "Keep it"). Recorded as built.
+- **A `@var-out` type is checked as PHPStan checks a `@var` type** (2026-11-28, owner: "Yes", asked whether an unknown
+  class in a `@var-out` type is reported). A header's `@var` tags are checked by PHPStan's own
+  `InvalidPhpDocVarTagTypeRule`, with its messages and identifiers; PHPStan does not read `@var-out`, so
+  `HeaderOutputTagRule` mirrors two of those checks with the same messages and identifiers: "PHPDoc tag @var-out for
+  variable $x contains unknown class Foo." (`class.notFound`, with PHPStan's tip) and "… contains unresolvable type."
+  (`varTag.unresolvableType`: an error type or an implicit `never` inside). Not mirrored: generics, missing iterable
+  value types, a trait as a type and class-name case, PHPStan's own helpers for them being outside its promise.
 - **Which includes are bootstrap includes** (2026-11-28, owner, unsure beyond his application: "Works in our case, not
   sure about other users. I'd either pre-filter used variables so we can limit what is passed to includer to prevent
   the scope from exploding on long chains and with many files including the same one or make the bootstrap

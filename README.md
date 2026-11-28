@@ -125,8 +125,9 @@ includes:
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
   `possiblyUndeclaredIncludeOutput` where the file writes it only on some paths), bootstrap include or not; passing a
-  variable to a function is not a write. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`); in a
-  file nobody includes the tags do nothing.
+  variable to a function is not a write. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`), and its
+  type is checked as PHPStan checks a `@var` type (`class.notFound`, `varTag.unresolvableType`); in a file nobody
+  includes the tags do nothing.
 - A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
   on its tag (`orisai.spaghetti.headerVariableUnused`): the tag can be removed, and while it is there the include
   sites still have to pass the variable. Reading counts at the top level (also in `isset()`, `empty()`, `??`,

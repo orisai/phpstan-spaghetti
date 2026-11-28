@@ -11,7 +11,7 @@ use function sha1;
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Result array{exit: Exit|null, includeType: string}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>}
  */
 final class FileSummary
 {
@@ -47,6 +47,9 @@ final class FileSummary
 	/** @var list<string> */
 	public array $certainWrites;
 
+	/** @var array<string, array{string, int, string}> */
+	public array $outputTags;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -57,6 +60,7 @@ final class FileSummary
 	 * @param list<array{string, string, int}> $invalidOutputs
 	 * @param list<string>|null $writes
 	 * @param list<string> $certainWrites
+	 * @param array<string, array{string, int, string}> $outputTags
 	 */
 	public function __construct(
 		array $entry,
@@ -69,9 +73,11 @@ final class FileSummary
 		array $outputs = [],
 		array $invalidOutputs = [],
 		?array $writes = [],
-		array $certainWrites = []
+		array $certainWrites = [],
+		array $outputTags = []
 	)
 	{
+		$this->outputTags = $outputTags;
 		$this->writes = $writes;
 		$this->certainWrites = $certainWrites;
 		$this->outputs = $outputs;
@@ -102,6 +108,7 @@ final class FileSummary
 			$data['invalidOutputs'],
 			$data['writes'],
 			$data['certainWrites'],
+			$data['outputTags'],
 		);
 	}
 
@@ -118,6 +125,7 @@ final class FileSummary
 			$this->invalidOutputs,
 			$this->writes,
 			$this->certainWrites,
+			$this->outputTags,
 		]));
 	}
 
@@ -145,6 +153,7 @@ final class FileSummary
 			'invalidOutputs' => $this->invalidOutputs,
 			'writes' => $this->writes,
 			'certainWrites' => $this->certainWrites,
+			'outputTags' => $this->outputTags,
 		];
 	}
 
