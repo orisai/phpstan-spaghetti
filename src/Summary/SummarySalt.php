@@ -168,8 +168,16 @@ final class SummarySalt
 	/** @var array<string, list<string>> */
 	private array $internal = [];
 
-	public function __construct(Container $container, FileUniverse $universe, InstalledPackages $packages)
+	private ComposerVendorDirectories $vendorDirectories;
+
+	public function __construct(
+		Container $container,
+		FileUniverse $universe,
+		InstalledPackages $packages,
+		ComposerVendorDirectories $vendorDirectories
+	)
 	{
+		$this->vendorDirectories = $vendorDirectories;
 		$this->container = $container;
 		$this->universe = $universe;
 		$this->packages = $packages;
@@ -198,7 +206,8 @@ final class SummarySalt
 	 */
 	public function summaries(array $names): string
 	{
-		return sha1(serialize([$this->walks(), $this->internalSymbols($names)]));
+		// Which included file is Composer's autoloader, never reported.
+		return sha1(serialize([$this->walks(), $this->internalSymbols($names), $this->vendorDirectories->get()]));
 	}
 
 	/**

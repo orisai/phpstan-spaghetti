@@ -77,7 +77,8 @@ includes:
   afterwards (without them, the includer's variables are unchanged by it). An include of such a file containing PHP
   code is reported (`orisai.spaghetti.includedFileNotAnalysed`: "Included file vendor/lib/x.php is outside the
   analysed paths: what it does is not followed."), with a header or without; a file of plain HTML or text, with no
-  PHP code, does nothing and is not reported.
+  PHP code, does nothing and is not reported, nor is Composer's `autoload.php` in the project's vendor directory
+  (`config.vendor-dir` of `composer.json`, `COMPOSER_VENDOR_DIR`).
 - An included file starts with the variables of all its include sites: their types are unioned, and a variable missing
   at some site is possibly undefined. The types are PHPDoc types, as if a `@var` tag declared them: PHP guarantees
   nothing natively about them, so `treatPhpDocTypesAsCertain` applies to them, and an inline `@var` is checked

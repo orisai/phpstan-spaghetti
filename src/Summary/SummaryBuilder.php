@@ -98,6 +98,8 @@ final class SummaryBuilder
 
 	private HeaderTypes $headerTypes;
 
+	private ComposerVendorDirectories $vendorDirectories;
+
 	private WalkDependencies $dependencies;
 
 	private SummarySalt $summarySalt;
@@ -173,6 +175,7 @@ final class SummaryBuilder
 		ConstantTable $constants,
 		WalkRunner $runner,
 		HeaderTypes $headerTypes,
+		ComposerVendorDirectories $vendorDirectories,
 		WalkDependencies $dependencies,
 		SummarySalt $summarySalt
 	)
@@ -190,6 +193,7 @@ final class SummaryBuilder
 		$this->constants = $constants;
 		$this->runner = $runner;
 		$this->headerTypes = $headerTypes;
+		$this->vendorDirectories = $vendorDirectories;
 	}
 
 	/**
@@ -402,6 +406,7 @@ final class SummaryBuilder
 					$foreign[$target] = [
 						'hash' => (string) @sha1_file($target),
 						'php' => $facts['php'],
+						'autoload' => $this->vendorDirectories->isAutoloadFile($target),
 						'header' => $this->headerTypes->inputs($target, $facts['header']),
 						'outputs' => $this->headerTypes->outputs($target, $facts['outputs']),
 					];

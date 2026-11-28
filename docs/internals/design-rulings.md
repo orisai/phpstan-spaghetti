@@ -215,6 +215,22 @@ include resolver) is built; these bind the rest of its design.
   under `paths` but excluded by `excludePaths`, a file of `scanDirectories` or `scanFiles`, a file in `vendor/` not
   under `paths`, and a file under `paths` with an extension PHPStan does not analyse (`legacy.inc`) are outside; each
   is pinned by `NotAnalysedFilesTest`.
+- **Composer's autoloader is never reported** (2026-11-28, owner: "Composer's autoload files specifically should be
+  always excluded (based on the path to vendor/ which is configurable)"). An include of `<vendor-dir>/autoload.php` gets
+  no `includedFileNotAnalysed`; like any file outside the analysed paths it changes no variable. The vendor
+  directories (`Summary\ComposerVendorDirectories`) are the union of what the running process knows, the class
+  loaders Composer registered (`ClassLoader::getRegisteredLoaders()`, keyed by their vendor directory), and, under each
+  project root (PHPStan's `composerAutoloaderProjectPaths`, the roots whose Composer autoloader its binary loaded, and
+  the working directory), the directory the project's `composer.json` configures (`config.vendor-dir`, read from the
+  file `COMPOSER` names as Composer and PHPStan do, `vendor` without one) and `COMPOSER_VENDOR_DIR`. A union, because
+  each source alone misses a case (a PHPStan installed outside the project registers only its own loader; a project
+  never installed has no loader) and a wrong extra candidate only spares a file named `autoload.php` there. Only
+  `autoload.php` itself: the `vendor/composer/autoload_*.php` files are included by it, not by application code, and
+  `vendor/bin` holds executables. The list is in the summaries' salt and the decision in the outside file's record
+  (the `header:<file>` value), so editing `composer.json` re-analyses the includers
+  (`Integration\NotAnalysedFilesTest`: the default `vendor/`, a configured `vendor-dir`, `COMPOSER_VENDOR_DIR`, an
+  `autoload.php` outside a vendor directory and another file of the vendor directory stay reported). The static-file
+  reading above (no PHP code, no report) is accepted by silence only and stays flagged as the coordinator's.
 - **No PHPDoc syntax for a form's shape** (2026-11-28, owner: "Not needed"). A header declares the form's class only.
 - **The reference application's forms across includes are custom legacy code** (2026-11-28, owner, context for
   later). The forms the application passes across includes do not use nette/forms; the bridge's value there depends on

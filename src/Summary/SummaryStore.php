@@ -30,7 +30,7 @@ use function unlink;
 use function unserialize;
 
 /**
- * @phpstan-type Foreign array{hash: string, php: bool, header: Declared, outputs: Declared}
+ * @phpstan-type Foreign array{hash: string, php: bool, autoload: bool, header: Declared, outputs: Declared}
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Result from FileSummary

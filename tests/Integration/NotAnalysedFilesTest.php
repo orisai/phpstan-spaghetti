@@ -53,12 +53,14 @@ final class NotAnalysedFilesTest extends TestCase
 			$this->directory . '/src/page.php',
 			"<?php\ninclude __DIR__ . '/part.php';\ninclude __DIR__ . '/excluded/skipped.php';\n"
 			. "include __DIR__ . '/../scanned/scanned.php';\ninclude __DIR__ . '/../vendor/lib/lib.php';\n"
-			. "include __DIR__ . '/legacy.inc';\ninclude __DIR__ . '/banner.html';\n",
+			. "include __DIR__ . '/legacy.inc';\ninclude __DIR__ . '/banner.html';\n"
+			. "include __DIR__ . '/../vendor/autoload.php';\n",
 		);
 		file_put_contents($this->directory . '/src/part.php', "<?php\necho 'part';\n");
 		file_put_contents($this->directory . '/src/excluded/skipped.php', "<?php\n\$skipped = 1;\n");
 		file_put_contents($this->directory . '/scanned/scanned.php', "<?php\n\$scanned = 1;\n");
 		file_put_contents($this->directory . '/vendor/lib/lib.php', "<?php\n\$lib = 1;\n");
+		file_put_contents($this->directory . '/vendor/autoload.php', "<?php\nreturn null;\n");
 		file_put_contents($this->directory . '/src/legacy.inc', "<?php\n\$legacy = 1;\n");
 		file_put_contents($this->directory . '/src/banner.html', "<p>Banner</p>\n");
 	}
@@ -117,12 +119,62 @@ final class NotAnalysedFilesTest extends TestCase
 		self::assertSame($outside, $this->messages($options), 'static again');
 	}
 
+	public function testComposersAutoloaderInTheConfiguredVendorDirectoryIsNotReported(): void
+	{
+		$project = $this->directory . '/custom';
+		foreach (['src', 'libs/deps/other', 'vendor', 'tools', 'deps2'] as $directory) {
+			@mkdir($project . '/' . $directory, 0777, true);
+		}
+
+		file_put_contents(
+			$project . '/phpstan.neon',
+			"includes:\n\t- ../../../../extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
+		);
+		file_put_contents($project . '/composer.json', '{"config": {"vendor-dir": "libs/deps"}}');
+		file_put_contents(
+			$project . '/src/page.php',
+			"<?php\ninclude __DIR__ . '/../libs/deps/autoload.php';\ninclude __DIR__ . '/../vendor/autoload.php';\n"
+			. "include __DIR__ . '/../libs/deps/other/lib.php';\ninclude __DIR__ . '/../tools/autoload.php';\n"
+			. "include __DIR__ . '/../deps2/autoload.php';\n",
+		);
+		foreach (['libs/deps/autoload.php', 'vendor/autoload.php', 'libs/deps/other/lib.php', 'tools/autoload.php', 'deps2/autoload.php'] as $file) {
+			file_put_contents($project . '/' . $file, "<?php\nreturn null;\n");
+		}
+
+		$reported = [
+			'page.php:3 Included file vendor/autoload.php' . self::Message,
+			'page.php:4 Included file libs/deps/other/lib.php' . self::Message,
+			'page.php:5 Included file tools/autoload.php' . self::Message,
+		];
+		self::assertSame(
+			[...$reported, 'page.php:6 Included file deps2/autoload.php' . self::Message],
+			$this->messages([], $project),
+			'config.vendor-dir',
+		);
+		self::assertSame($reported, $this->messages([], $project, 'deps2'), 'COMPOSER_VENDOR_DIR');
+
+		file_put_contents($project . '/composer.json', '{}');
+		self::assertSame([
+			'page.php:2 Included file libs/deps/autoload.php' . self::Message,
+			'page.php:4 Included file libs/deps/other/lib.php' . self::Message,
+			'page.php:5 Included file tools/autoload.php' . self::Message,
+			'page.php:6 Included file deps2/autoload.php' . self::Message,
+		], $this->messages([], $project), 'the default vendor directory after composer.json changed');
+	}
+
 	/**
 	 * @param list<string> $options
 	 * @return list<string>
 	 */
-	private function messages(array $options): array
+	private function messages(array $options, ?string $project = null, ?string $vendorDirectory = null): array
 	{
+		// The project's Composer configuration alone decides; the profile's own COMPOSER and COMPOSER_VENDOR_DIR do not.
+		$environment = getenv();
+		unset($environment['COMPOSER'], $environment['COMPOSER_VENDOR_DIR']);
+		if ($vendorDirectory !== null) {
+			$environment['COMPOSER_VENDOR_DIR'] = $vendorDirectory;
+		}
+
 		$vendorDirectory = getenv('COMPOSER_VENDOR_DIR');
 		$process = proc_open(
 			[
@@ -140,7 +192,8 @@ final class NotAnalysedFilesTest extends TestCase
 			],
 			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
 			$pipes,
-			$this->directory,
+			$project ?? $this->directory,
+			$environment,
 		);
 		self::assertTrue(is_resource($process));
 		$output = (string) stream_get_contents($pipes[1]);
