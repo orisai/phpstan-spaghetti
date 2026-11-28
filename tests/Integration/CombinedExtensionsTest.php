@@ -127,6 +127,9 @@ final class CombinedExtensionsTest extends TestCase
 		self::assertContains('legacy/page.php:7 property.nonObject Cannot access property $items on mixed.', $without);
 	}
 
+	/**
+	 * @group sibling-output
+	 */
 	public function testFormsAcrossIncludes(): void
 	{
 		$expected = [
@@ -187,6 +190,9 @@ final class CombinedExtensionsTest extends TestCase
 		self::assertSame($expected, $this->formFindings());
 	}
 
+	/**
+	 * @group sibling-output
+	 */
 	public function testGapAnIncludedFileReadsTheIncludersFieldsAsBareComponents(): void
 	{
 		$findings = $this->formFindings();
@@ -213,6 +219,9 @@ final class CombinedExtensionsTest extends TestCase
 		);
 	}
 
+	/**
+	 * @group sibling-output
+	 */
 	public function testGapAnIncludedFileReadsANameTheIncludersFormLacksSilently(): void
 	{
 		$findings = $this->formFindings();
@@ -228,6 +237,9 @@ final class CombinedExtensionsTest extends TestCase
 		}
 	}
 
+	/**
+	 * @group sibling-output
+	 */
 	public function testGapAnIncludedFileReadsTheIncludersValuesUntyped(): void
 	{
 		$findings = $this->formFindings();
@@ -240,6 +252,9 @@ final class CombinedExtensionsTest extends TestCase
 		}
 	}
 
+	/**
+	 * @group sibling-output
+	 */
 	public function testGapTheIncluderDoesNotSeeWhatTheIncludedFileAdded(): void
 	{
 		$findings = $this->formFindings();
@@ -260,6 +275,9 @@ final class CombinedExtensionsTest extends TestCase
 		}
 	}
 
+	/**
+	 * @group sibling-output
+	 */
 	public function testGapAnIncludeOpensTheIncludersForm(): void
 	{
 		$findings = $this->formFindings();

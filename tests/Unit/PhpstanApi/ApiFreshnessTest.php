@@ -363,7 +363,7 @@ final class ApiFreshnessTest extends PHPStanTestCase
 		$reflection = new ReflectionMethod($class, $method);
 		$actual = [];
 		foreach ($reflection->getParameters() as $parameter) {
-			$actual[] = self::typeName($parameter->getType());
+			$actual[] = self::typeName($parameter->getType(), $reflection);
 		}
 
 		self::assertSame(
@@ -378,20 +378,28 @@ final class ApiFreshnessTest extends PHPStanTestCase
 		);
 		self::assertSame(
 			$returnType,
-			self::typeName($reflection->getReturnType()),
+			self::typeName($reflection->getReturnType(), $reflection),
 			self::message(
-				sprintf('%s::%s() returns %s', $class, $method, self::typeName($reflection->getReturnType())),
+				sprintf(
+					'%s::%s() returns %s',
+					$class,
+					$method,
+					self::typeName($reflection->getReturnType(), $reflection),
+				),
 			),
 		);
 	}
 
-	private static function typeName(?ReflectionType $type): string
+	// PHP 8.5 reflects self as the declaring class.
+	private static function typeName(?ReflectionType $type, ReflectionMethod $method): string
 	{
 		if (!$type instanceof ReflectionNamedType) {
 			return $type === null ? '' : (string) $type;
 		}
 
-		return ($type->allowsNull() && $type->getName() !== 'mixed' ? '?' : '') . $type->getName();
+		$name = $type->getName() === $method->getDeclaringClass()->getName() ? 'self' : $type->getName();
+
+		return ($type->allowsNull() && $name !== 'mixed' ? '?' : '') . $name;
 	}
 
 	private static function message(string $what): string

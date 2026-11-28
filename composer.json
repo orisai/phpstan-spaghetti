@@ -35,18 +35,6 @@
 		"shipmonk/dead-code-detector": "^0.15.0 || ^1.4.2",
 		"tomasvotruba/cognitive-complexity": "^1.0.0"
 	},
-	"repositories": [
-		{
-			"type": "path",
-			"url": "../{phpstan-nette}",
-			"options": {
-				"symlink": true,
-				"versions": {
-					"orisai/phpstan-nette": "1.x-dev"
-				}
-			}
-		}
-	],
 	"autoload": {
 		"psr-4": {
 			"OriPhpstan\\Spaghetti\\": "src"

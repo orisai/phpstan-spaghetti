@@ -26,8 +26,12 @@ Install the extension into the same Composer project as PHPStan itself, so that 
 the extension's classes when it builds its container:
 
 ```sh
-composer require --dev orisai/phpstan-spaghetti phpstan/extension-installer
+composer require --dev orisai/phpstan-spaghetti:1.x-dev orisai/phpstan-nette:1.x-dev phpstan/extension-installer
 ```
+
+Neither package has a release yet: the extension requires orisai/phpstan-nette `1.x-dev`, which Composer installs only
+when your project allows it, by requiring it at `1.x-dev` too (above) or with `"minimum-stability": "dev"` and
+`"prefer-stable": true`.
 
 [phpstan/extension-installer](https://github.com/phpstan/extension-installer) includes the extension's configuration.
 The extension depends on orisai/phpstan-nette for now, which the installer would include too; without a Nette
