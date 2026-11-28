@@ -117,8 +117,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
 
 ## Traced facts across includes
 
-The owner's answers of 2026-11-28 to the open questions of [forms-bridge.md](forms-bridge.md). Nothing of the bridge is
-built; these bind its design.
+The owner's answers of 2026-11-28 to the open questions of [forms-bridge.md](forms-bridge.md). Its first step (the
+include resolver) is built; these bind the rest of its design.
 
 - **The header constrains the type, traced facts flow regardless** (2026-11-28, owner). A header `@var Form $form` does
   not cut the form's shape off: the class is the contract, what the form holds still flows in from the includers.
