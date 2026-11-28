@@ -119,6 +119,12 @@ parameters:
 				- staticMethod.alreadyNarrowedType
 				- staticMethod.impossibleType
 			path: ../tests/Unit/Behaviour/IncludeBehaviourTest.php
+		-
+			identifiers:
+				- function.notFound
+				- staticMethod.alreadyNarrowedType
+				- staticMethod.impossibleType
+			path: ../tests/Unit/Behaviour/FormIncludeBehaviourTest.php
 
 		# The spike and the header tests pin PHPStan's own rules; the spike prototypes seeding through its internal statement handlers.
 		-
