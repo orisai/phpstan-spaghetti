@@ -76,15 +76,14 @@ What is not built, in the order it should be built. Each item names what exists 
     their own package, replace the `orisai/phpstan-nette` requirement with it; only `OriPhpstan\Spaghetti\Seam\`
     changes (`AnalysisRuntime` today). `ScopeValueTyper` and `PhpFactsCache` would have to move out of `Latte\Bridge`
     first if this package is to use them.
-15. **CI.** A GitHub workflow running `make tests` with each profile (`php74`, `lowest`, `php74-lowest`), and a guard
-    failing on a PHPStan release newer than the newest one checked, as the sibling has.
-    Every vendor directory links the live checkout of the sibling (a path repository with `symlink: true`), so the
-    tests here run against whatever the sibling's working tree holds: on 2026-11-25 `CombinedExtensionsTest` failed on
-    the lowest profile while the sibling was mid-edit (an internal type error in its `ComponentAddExtractor`). Proposal:
-    install the sibling as a copy (`symlink: false`, refreshed by `make update`/`make profile`) or pin a commit, so a
-    run depends only on an installed version. The gates record whether the sibling was dirty ([gates.md](gates.md)),
-    which covers the local runs; since 2026-11-28 `CombinedExtensionsTest::testFormsAcrossIncludes` pins the sibling's
-    exact findings on the form fixtures, so a change of the sibling's forms output fails it here.
+15. **CI** (done 2026-11-28, `.github/workflows/ci.yaml`, [gates.md](gates.md#gates-and-ci)). The sibling is no longer
+    a path repository linking the live checkout: every vendor directory, locally and on CI, holds the commit Packagist
+    serves for `1.x-dev` (`make update-sibling` updates it), and the gates record that commit instead of the
+    checkout's state. Open: a guard failing on a PHPStan release newer than the newest one checked, as the sibling has.
+    The sibling's exact findings on the form fixtures (`CombinedExtensionsTest::testFormsAcrossIncludes` and the
+    `testGap…` tests, group `sibling-output`) run on CI in a job no status check requires; they belong to the shared
+    benchmark application (orisai/phpstan-ext-bench) as the cross-package test, leaving here the seam's behaviour (the
+    sibling's findings unchanged by this extension, its trace past the include markers).
 16. **Forked summary workers crashed on PHP 7.4** (2026-11-25, resolved 2026-11-26: a worker switches OPcache off,
     [architecture.md](architecture.md#overview), "Workers"; the redo of a failed worker's files stays as the safety
     net). The evidence:

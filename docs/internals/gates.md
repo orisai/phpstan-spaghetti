@@ -5,6 +5,19 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 `make gates` runs every check CI would run on the committed state of the code and records the results; `make gates-check`
 says whether a commit has a complete green record. A reviewer checks the record instead of running everything again.
 
+## Gates and CI
+
+CI (`.github/workflows/ci.yaml`) runs the same checks on every push, pull request and on Mondays, without the
+record: coding standard, lint on PHP 7.4 and 8.6, ShellCheck and the tooling's tests, PHPStan on the newest set on
+PHP 8.4, the tests with the newest set on PHP 8.4, 8.5 and 8.6 (above 8.4 without the dev tools' PHP requirement), and
+each profile on its PHP (`php74` and `php74-lowest` on 7.4, `lowest` on 8.4). Each job installs its dependencies
+fresh, orisai/phpstan-nette at the commit Packagist serves for `1.x-dev` then. The required test jobs leave out the
+group `sibling-output` (the sibling's exact findings on the form fixtures of `Integration\CombinedExtensionsTest`); the
+job `Sibling output` runs it against that newest sibling and no status check requires it, so a change of the sibling's
+output shows there without failing this package's checks. `Status check - CI` aggregates the required jobs. The gates
+add what CI cannot: the record of a tree, the tests on PHP 8.4 with the profiles of this machine, the sibling group in
+every test gate.
+
 ## Use
 
 ```sh
@@ -57,13 +70,14 @@ hash from any kept record, so a docs-only commit costs seconds. `REUSE=0` turns 
 input, a tool version or a sibling changed since the run. The untracked inputs and the tools are read from this
 machine now, also for `REV=`.
 
-## Siblings
+## The installed sibling
 
-The vendor directories link `orisai/phpstan-nette` to the live checkout `../phpstan-nette`, so its source is an input of
-`phpstan` and the tests: their inputs include its `HEAD^{tree}` and whether its working tree is dirty
-(`GATES_SIBLINGS` overrides the list). A result recorded while the sibling was dirty is never reused and never
-accepted – it is not reproducible – and the record says `sibling_dirty=1`; commit the sibling first. A new commit of
-the sibling makes these gates stale.
+orisai/phpstan-nette comes from Packagist (`1.x-dev`) into each vendor directory as an installed copy; `make
+update-sibling` updates it to the newest pushed commit in `vendor` and in every installed profile. The commit each
+vendor directory holds (`tools/installed.php <vendor-dir> orisai/phpstan-nette`) is a `tool` input of `phpstan` and of
+the test gates, so updating the sibling makes them stale. The generic sibling mechanism of `gates.sh` (a checkout's
+`HEAD^{tree}` and dirty state, `sibling`, `siblings`, `GATES_SIBLINGS`) stays for projects linking a live checkout; this
+package lists none (`siblings=()`).
 
 ## Dirty trees and resuming
 

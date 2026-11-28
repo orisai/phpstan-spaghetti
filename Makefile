@@ -30,6 +30,12 @@ profile: ## Install a dependency profile of tools/profiles into vendor-<name> on
 	$(PRE_PHP) php tools/profile.php $(PROFILE)
 	$(PROFILE_ENV) $(PRE_PHP) $(PROFILE_PHP) "$(shell command -v composer)" update --no-interaction --no-progress --prefer-dist $$(php tools/profile.php $(PROFILE) --flags) $(ARGS)
 
+update-sibling: ## Update orisai/phpstan-nette to the commit Packagist serves for 1.x-dev, in vendor and in each installed profile
+	make update ARGS="orisai/phpstan-nette"
+	for profile in $(basename $(notdir $(wildcard tools/profiles/*.json))); do \
+		if [ -d "vendor-$$profile" ]; then make profile PROFILE=$$profile ARGS="orisai/phpstan-nette" || exit 1; fi; \
+	done
+
 ## QA
 
 cs: ## Check PHP files coding style

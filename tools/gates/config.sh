@@ -4,7 +4,7 @@
 keep=20
 tmpdir=var/tmp/gates
 clean=(var/tests var/tools)
-siblings=(../phpstan-nette)
+siblings=()
 
 gate tooling 'make tests-tooling'
 sets local
@@ -28,11 +28,11 @@ tool 'php7.4 -v'
 
 gate phpstan 'make phpstan'
 sets local
-inputs src tests extension.neon tools/phpstan.neon tools/phpstan.baseline.neon composer.json Makefile
+inputs src tests extension.neon tools/phpstan.neon tools/phpstan.baseline.neon tools/installed.php composer.json Makefile
 untracked composer.lock
 tool 'php -v'
 tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
-sibling
+tool 'php tools/installed.php vendor orisai/phpstan-nette'
 
 for profile in default php74 lowest php74-lowest; do
 	if [ "$profile" = default ]; then
@@ -41,6 +41,7 @@ for profile in default php74 lowest php74-lowest; do
 		untracked composer.lock
 		tool 'php -v'
 		tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
+		tool 'php tools/installed.php vendor orisai/phpstan-nette'
 	else
 		php=$(php tools/profile.php "$profile" --php)
 		gate "tests-$profile" "make tests PROFILE=$profile"
@@ -51,7 +52,7 @@ for profile in default php74 lowest php74-lowest; do
 		untracked "composer.$profile.json" "composer.$profile.lock"
 		tool "$php -v"
 		tool "cd vendor-$profile && $php phpstan/phpstan/phpstan.phar --version"
+		tool "php tools/installed.php vendor-$profile orisai/phpstan-nette"
 	fi
-	inputs src tests extension.neon tools/phpunit.xml tools/profile.php composer.json Makefile
-	sibling
+	inputs src tests extension.neon tools/phpunit.xml tools/profile.php tools/installed.php composer.json Makefile
 done
