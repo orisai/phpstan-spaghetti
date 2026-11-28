@@ -11,6 +11,7 @@ use PhpParser\NodeVisitorAbstract;
 use function count;
 use function in_array;
 use function is_string;
+use function spl_object_id;
 use function strtolower;
 
 // The variables the top level of a file writes (the targets of writes and by-reference bindings) and those it may write:
@@ -28,6 +29,12 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 	public array $unset = [];
 
 	public bool $all = false;
+
+	/** @var array<string, bool> */
+	public array $firstMentions = [];
+
+	/** @var array<int, true> */
+	private array $targets = [];
 
 	private NodeFinder $finder;
 
@@ -52,9 +59,17 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 			return NodeVisitor::DONT_TRAVERSE_CHILDREN;
 		}
 
-		if ($node instanceof Expr\Assign || $node instanceof Expr\AssignOp) {
+		if ($node instanceof Expr\Variable && is_string($node->name) && !isset($this->firstMentions[$node->name])) {
+			$this->firstMentions[$node->name] = !isset($this->targets[spl_object_id($node)]);
+		}
+
+		if ($node instanceof Expr\Assign) {
+			$this->markTarget($node->var);
+			$this->collect($node->var);
+		} elseif ($node instanceof Expr\AssignOp) {
 			$this->collect($node->var);
 		} elseif ($node instanceof Expr\AssignRef) {
+			$this->markTarget($node->var);
 			$this->collect($node->var);
 			$this->collect($node->expr);
 		} elseif (
@@ -72,18 +87,23 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 				}
 			}
 		} elseif ($node instanceof Stmt\Foreach_) {
+			$this->markTarget($node->valueVar);
 			$this->collect($node->valueVar);
 			if ($node->keyVar !== null) {
+				$this->markTarget($node->keyVar);
 				$this->collect($node->keyVar);
 			}
 		} elseif ($node instanceof Stmt\Catch_) {
 			if ($node->var !== null) {
+				$this->markTarget($node->var);
 				$this->collect($node->var);
 			}
 		} elseif ($node instanceof Node\StaticVar) {
+			$this->markTarget($node->var);
 			$this->collect($node->var);
 		} elseif ($node instanceof Stmt\Global_) {
 			foreach ($node->vars as $var) {
+				$this->markTarget($var);
 				$this->collect($var);
 			}
 		} elseif ($node instanceof Node\ArrayItem && $node->byRef) {
@@ -120,6 +140,21 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 				$this->collect($arg->value, true);
 			}
 		}
+	}
+
+	/**
+	 * @return array<string, true>
+	 */
+	public function readFirst(): array
+	{
+		$names = [];
+		foreach ($this->firstMentions as $name => $read) {
+			if ($read) {
+				$names[$name] = true;
+			}
+		}
+
+		return $names;
 	}
 
 	/**
@@ -174,6 +209,19 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 				$this->names[$variable->name] = true;
 			} else {
 				$this->all = true;
+			}
+		}
+	}
+
+	private function markTarget(Expr $target): void
+	{
+		if ($target instanceof Expr\Variable) {
+			$this->targets[spl_object_id($target)] = true;
+		} elseif ($target instanceof Expr\List_ || $target instanceof Expr\Array_) {
+			foreach ($target->items as $item) {
+				if ($item !== null) {
+					$this->markTarget($item->value);
+				}
 			}
 		}
 	}

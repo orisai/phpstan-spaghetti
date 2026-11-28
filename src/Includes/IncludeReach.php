@@ -6,6 +6,7 @@ use function array_key_exists;
 use function array_key_first;
 use function array_keys;
 use function count;
+use function in_array;
 use function ltrim;
 use function sort;
 
@@ -13,7 +14,7 @@ use function sort;
 // include at their top level, may read or write (`this` for $this; null: any), with the files that decided it.
 /**
  * @phpstan-type Sites array<string, array<int, array{list<string>|null, list<string>}>>
- * @phpstan-type Files array<string, array{list<string>|null, list<string>}>
+ * @phpstan-type Files array<string, array{list<string>|null, list<string>, list<string>}>
  * @phpstan-type ReachShape array{sites: Sites, files: Files}
  */
 final class IncludeReach
@@ -47,6 +48,7 @@ final class IncludeReach
 		$definitions = [];
 		$variables = [];
 		$reached = [];
+		$readFirst = [];
 		foreach ($graph->getFiles() as $file) {
 			$fileFacts = $facts->of($file);
 			foreach ($fileFacts['constants'] as [$name]) {
@@ -62,6 +64,7 @@ final class IncludeReach
 
 			$variables[$file] = $own;
 			$reached[$file] = [];
+			$readFirst[$file] = $fileFacts['readFirst'];
 		}
 
 		do {
@@ -82,6 +85,12 @@ final class IncludeReach
 					}
 
 					foreach ($site->targets as $target) {
+						$first = $readFirst[$file] + ($readFirst[$target] ?? []);
+						if (count($first) !== count($readFirst[$file])) {
+							$readFirst[$file] = $first;
+							$changed = true;
+						}
+
 						$files = $reached[$file] + [$target => true] + ($reached[$target] ?? []);
 						if (count($files) !== count($reached[$file])) {
 							$reached[$file] = $files;
@@ -111,7 +120,11 @@ final class IncludeReach
 
 		$files = [];
 		foreach ($graph->getFiles() as $file) {
-			$files[$file] = [self::sorted($variables[$file]), self::sorted($reached[$file]) ?? []];
+			$files[$file] = [
+				self::sorted($variables[$file]),
+				self::sorted($reached[$file]) ?? [],
+				self::sorted($readFirst[$file]) ?? [],
+			];
 		}
 
 		$sites = [];
@@ -160,6 +173,20 @@ final class IncludeReach
 	public function toArray(): array
 	{
 		return ['sites' => $this->sites, 'files' => $this->files];
+	}
+
+	// Whether the file, or what it includes at its top level, may read the variable before writing it.
+	public function readsFirst(string $file, string $name): bool
+	{
+		return isset($this->files[$file]) && in_array($name, $this->files[$file][2], true);
+	}
+
+	/**
+	 * @return list<string>|null
+	 */
+	public function targetsAt(string $file, int $position): ?array
+	{
+		return $this->sites[$file][$position][0] ?? null;
 	}
 
 	// The include at the byte offset of the file: its targets, the locals they may reach (null: any) and the files the

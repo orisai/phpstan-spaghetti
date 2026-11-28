@@ -256,6 +256,22 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    rule checks) an assignment at the top level of an included file giving a header variable a type the header does
    not accept, the outward half of the contract.
 
+**What an include defines** (`Rule\IncludeDefinedVariableRule`, 2026-11-28, the owner's "both mechanisms", the
+automatic one). At an include, for each target the site's exit (`IncludeContexts::after()`, the context the type
+extension derived) is compared with the scope before the include: a variable the exit defines that the scope neither
+defines nor maybe defines is new. It is reported when the including body (the file's top level or the function, by
+a syntax index of the including file, the last file kept) reads it after the include before assigning it again
+(assignments, destructuring, `foreach`, `catch`, `static`, `global` count as assignments), or when a later include in
+that body, before such an assignment, has a target that may read it first (`IncludeReach::readsFirst()`: the first
+top-level mention of the name is not a write target, `WrittenVariablesVisitor::readFirst()`, closed over the target's
+top-level includes). A bootstrap include is skipped: with `bootstrapFiles` null, the first include of the body whose
+body assigned before it only names the target may read (`readsOf()`); with a list, exactly the listed files.
+Counted on the reference application (scratch `sp14/count/defined.php`, the standalone build and a syntax pass
+approximating the rule, the union of a target's contexts in place of the site's own): 7 findings at 4 sites
+(`form_list.php` after `form_update.php` 4, `payments.php`'s `$filename`, `form_edit.php`'s `$i` continued by
+`index_settings.php`, `overview.php`'s `$status_array` read by the next include), 3,101 rows at bootstrap includes not
+reported.
+
 ## Caches and what invalidates them
 
 Everything is under `%tmpDir%/orisai-spaghetti/`. A summary's content is a function of: the universe's files (their

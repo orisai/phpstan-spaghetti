@@ -1,0 +1,2 @@
+<?php
+$db = $requiresLogin ?? true;

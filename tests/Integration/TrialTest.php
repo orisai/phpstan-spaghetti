@@ -88,6 +88,15 @@ final class TrialTest extends TestCase
 
 		self::assertSame(
 			[
+				// Results of a part included after the script's own variables, read after it: not a bootstrap include.
+				'content/access_client.php:11 orisai.spaghetti.variableDefinedByInclude Variable $count read after the include is'
+				. ' defined only by included file ' . realpath(
+					self::Root,
+				) . '/tests/Integration/Fixtures/Trial/content/access_list.php.',
+				'content/access_client.php:11 orisai.spaghetti.variableDefinedByInclude Variable $sorted read after the include is'
+				. ' defined only by included file ' . realpath(
+					self::Root,
+				) . '/tests/Integration/Fixtures/Trial/content/access_list.php.',
 				// A header tag copied from another script: the file never reads it, the include site still has to pass it.
 				'content/access_client.php:13 orisai.spaghetti.includedVariableUndefined Variable $title of included file'
 				. ' ' . realpath(

@@ -112,6 +112,14 @@ includes:
   it, and a file included from a function does not see the top level. A file reading variables by name (`extract()`,
   `$$name`, `get_defined_vars()`, `$GLOBALS` at the top level, `eval`, `call_user_func('extract', …)`, an include
   whose path is not resolved) reads every variable.
+- A variable an include defines that the including code then reads is reported at the include, unless the include is
+  a bootstrap include (`orisai.spaghetti.variableDefinedByInclude`: "Variable $filename read after the include is
+  defined only by included file payments_to_xls.php."), once per include and variable. It is a weaker finding, a
+  hidden output rather than a bug: the variable was not defined before the include (not even on some paths), and the
+  code after the include, or a file it includes later in the same scope, reads it before assigning it again. A
+  bootstrap include is the first include of the including code (its file's top level, or a function's body) before
+  which that code assigns only variables the included file reads (`$requiresLogin = false; require 'init.php';`); the
+  option `bootstrapFiles` replaces this criterion with a list of files.
 
 ## Configuration
 
@@ -127,6 +135,10 @@ parameters:
 			# may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: only the main process
 			# (also without the pcntl and posix extensions, e.g. on Windows)
 			workers: null
+			# Files whose includes are bootstrap includes (relative to the working directory or absolute): a variable
+			# they define and the includer reads is not reported; null: the first include of the including code,
+			# where that code assigned only variables the included file reads before it
+			bootstrapFiles: null
 ```
 
 ## Assumptions
