@@ -277,9 +277,12 @@ what it gives beyond the out type); `HeaderOutputEndRule`, on PHPStan's `Collect
 but a wrong type every part of which those assignments explain. Collectors, so the decision sees the whole file and
 the result cache keeps both halves per file; `IncludeDefinedVariableRule` reports the undeclared ones of a
 file with outputs (`undeclaredIncludeOutput`), new to the includer or overwritten: the summary keeps the file's own
-writes closed over its top-level includes (`FileSummary::$writes`, the write set without call arguments, plus its
-unsets) and the certain ones (`$certainWrites`, from the per-file facts: top-level assignments, destructurings,
-`unset()` and `global` before the first statement that may return). A doc comment of `@var-out` tags only is moved to the header statement
+writes closed over its top-level includes (`FileSummary::$writes`: the write set without call arguments, plus its
+unsets, plus the by-reference arguments PHPStan wrote back in the file's walks, the `VariableAssignNode`s of their
+virtual assignments) and the certain ones (`$certainWrites`: from the per-file facts' certain region, the
+top-level assignments, destructurings, `unset()` and `global`, and direct arguments of statement-level calls written
+by reference, before the first statement that may return, closed over the include statements of that region
+`SummaryBuilder::writtenByFiles()`). A doc comment of `@var-out` tags only is moved to the header statement
 like one with `@var` tags, so the `phpDoc.phpstanTag` error PHPStan gives `@phpstan-var-out` can be dropped there
 (`Integration\OutputTagTest`: no PHPDoc error on a header, PHPStan's on another statement kept, every profile).
 

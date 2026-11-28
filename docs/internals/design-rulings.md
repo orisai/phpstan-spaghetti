@@ -138,14 +138,38 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   write (the coordinator's reading, **to be confirmed**): what the file itself, or a file it includes at its top
   level, writes syntactically at the top level: an assignment (also an operator assignment or a write through an
   offset or a property of the variable), a destructuring, `foreach` key and value, `catch`, `static`, `global`, a
-  reference, `++`/`--`, and `unset()` ("… is unset by …", the same surprise: the includer's variable is gone). Not a
-  write: passing the variable to a call, which may take it by reference but usually does not (counting it would
-  report every variable a file hands to a function); a file that writes by name (`extract()`, `$$name`) is not
-  checked for overwrites. Two tiers after the package's convention: certain ("is overwritten", "is unset",
-  `undeclaredIncludeOutput`) when a top-level assignment, destructuring, `unset()` or `global` writes it before any
-  statement that may `return`, so on every path back; otherwise possible ("may be overwritten", "may be unset",
-  `possiblyUndeclaredIncludeOutput`): inside a branch or a loop (a `foreach` that may not iterate), after a possible
-  `return`, or in a file it includes.
+  reference, `++`/`--`, and `unset()` ("… is unset by …", the same surprise: the includer's variable is gone). A file
+  that writes by name (`extract()`, `$$name`) is not checked for overwrites. Two tiers after the package's
+  convention: certain ("is overwritten", "is unset", `undeclaredIncludeOutput`) when the write is on every path back
+  to the includer, otherwise possible ("may be overwritten", "may be unset", `possiblyUndeclaredIncludeOutput`):
+  inside a branch or a loop (a `foreach` that may not iterate), after a possible `return`.
+- **A by-reference argument is a write** (2026-11-28, owner: "Yes, count it. And not just internal ones, all
+  param-out are writes. Also check whether they can be conditional in phpdoc and whether that is resolved"). A
+  variable passed to a by-reference parameter of a callee PHPStan resolves (a function, a method, a static method, a
+  constructor, a closure or callable whose signature PHPStan knows; internal and user-land alike) is a write of the
+  closed-outputs check. It comes from PHPStan itself: after a call it writes each by-reference argument back with the
+  parameter's out type (its `ArgumentsHandler`: a parameter-out extension's type, else `@param-out`, else the
+  declared type of a user-land parameter, else `mixed`) through `AssignHandler::processVirtualAssign()`, which reports
+  the write to the node callback as a `VariableAssignNode`. The summary build collects those nodes at the top level of
+  each walk (`typedWrites`, unioned over the file's contexts and closed over its top-level includes), so it costs no
+  reflection lookup of the package's own: PHPStan resolved the callee anyway. A call PHPStan cannot resolve (a
+  dynamic name, `$fn($x)` with `$fn` unknown) writes nothing, as in PHPStan's scope. Certain when the variable is
+  passed directly to a call that is a top-level statement (or the value one assigns) before any possible `return`:
+  PHPStan's scope treats the argument as assigned after the call, whether the callee assigns it or not; otherwise
+  possible. The same node already made a by-reference write visible elsewhere: `headerVariableAssignType` and the
+  output assignment check see it (a declared variable passed by reference is checked against the out type PHPStan
+  resolved for that call), and the exit, `variableDefinedByInclude` and the include resolver followed it before
+  (the exit is PHPStan's scope; the syntactic write set counts every call argument). **The `@param-out` type is
+  resolved per call**: `ResolvedFunctionVariantWithOriginal::getParameters()` resolves an out type's conditional
+  types for parameters (`($flag is true ? string : int)`) with the call's arguments and its template types with the
+  call's inferred template map, and the write-back uses that resolved acceptor (pinned by
+  `Typing\ParamOutTypeInferenceTest` and `Rule\HeaderVariableAssignTypeRuleTest`: `string` and `int` by the flag,
+  `'x'` and `5` by the template, the mismatches reported at those calls only).
+- **Certainty carries through unconditional includes** (2026-11-28, owner: "ok"). A write of a file the closed file
+  includes by an include statement at its top level before any possible `return` is certain when the included file
+  writes it on every path itself: for every target of the site (all of them write it), the path naming no missing
+  file, and a `_once` include only where the target has no other include site (the package's "a file with a single
+  include site runs there"); otherwise possible. A fixpoint over the graph, so cycles end.
 - **The declared out type replaces the inferred one** (2026-11-28, owner: "Keep it"). Recorded as built.
 - **A `@var-out` type is checked as PHPStan checks a `@var` type** (2026-11-28, owner: "Yes", asked whether an unknown
   class in a `@var-out` type is reported). A header's `@var` tags are checked by PHPStan's own

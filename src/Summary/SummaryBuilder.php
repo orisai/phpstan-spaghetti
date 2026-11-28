@@ -8,6 +8,7 @@ use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\IncludeReach;
+use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
@@ -22,10 +23,12 @@ use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
+use PHPStan\Node\VariableAssignNode;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -36,6 +39,8 @@ use function array_unique;
 use function array_values;
 use function assert;
 use function count;
+use function in_array;
+use function is_string;
 use function ksort;
 use function max;
 use function serialize;
@@ -61,7 +66,7 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary
@@ -240,7 +245,7 @@ final class SummaryBuilder
 				$real = $this->walkPages($graph, $order);
 				$entries = $this->unionEntries($graph, $order, $real);
 				$this->walkUnions($order, $entries);
-				$this->assemble($order, $entries, $real);
+				$this->assemble($graph, $order, $entries, $real);
 
 				$next = $this->foundTargets($graph, $order, $scopeTargets);
 				$grown = $next !== $scopeTargets;
@@ -390,6 +395,86 @@ final class SummaryBuilder
 		$this->touched = [];
 
 		return $order;
+	}
+
+	/**
+	 * What each file, or what it includes at its top level, writes: syntactically and as PHPStan's walks saw it (a
+	 * by-reference argument), and what it writes on every path back to its includer (closed over the include statements
+	 * before any possible return whose files certainly run there).
+	 *
+	 * @param list<string> $order
+	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>>}
+	 */
+	private function writtenByFiles(IncludeGraph $graph, array $order): array
+	{
+		$typed = [];
+		$certain = [];
+		foreach ($order as $file) {
+			$typed[$file] = [];
+			$certain[$file] = $this->facts->of($file)['certain']['writes'];
+			foreach ($this->memo[$file] ?? [] as $walked) {
+				foreach ($walked['typedWrites'] as $name) {
+					$typed[$file][$name] = true;
+				}
+
+				foreach ($walked['typedCertain'] as $name) {
+					$certain[$file][$name] = true;
+				}
+			}
+		}
+
+		$typed = self::closeOverIncludes($graph, $order, $typed);
+		$writes = [];
+		foreach ($order as $file) {
+			$writes[$file] = $this->ownWrites[$file] === null ? null : $this->ownWrites[$file] + ($typed[$file] ?? []);
+		}
+
+		do {
+			$changed = false;
+			foreach ($order as $file) {
+				$facts = $this->facts->of($file);
+				foreach ($graph->getSitesIn($file) as $index => $site) {
+					if (
+						!isset($facts['certain']['includes'][$site->line])
+						|| $site->inFunction
+						|| $site->targets === null
+						|| $site->targets === []
+						|| $this->pathResolver->missing(
+							PathExpressions::decode($facts['sites'][$index][4]),
+							$file,
+						) !== []
+					) {
+						continue;
+					}
+
+					$runs = null;
+					foreach ($site->targets as $target) {
+						// A _once include runs for certain only where the target has no other include site.
+						if (
+							!isset($certain[$target])
+							|| (
+								$site->isOnce()
+								&& in_array($target, $this->onceTargets, true)
+							)
+						) {
+							$runs = [];
+
+							break;
+						}
+
+						$runs = $runs === null ? $certain[$target] : array_intersect_key($runs, $certain[$target]);
+					}
+
+					$merged = $certain[$file] + $runs;
+					if (count($merged) !== count($certain[$file])) {
+						$certain[$file] = $merged;
+						$changed = true;
+					}
+				}
+			}
+		} while ($changed);
+
+		return [$writes, $certain];
 	}
 
 	/**
@@ -575,8 +660,9 @@ final class SummaryBuilder
 	 * @param array<string, Variables> $entries
 	 * @param array<string, array<string, true>> $real
 	 */
-	private function assemble(array $order, array $entries, array $real): void
+	private function assemble(IncludeGraph $graph, array $order, array $entries, array $real): void
 	{
+		[$writes, $certainWrites] = $this->writtenByFiles($graph, $order);
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
 		foreach ($order as $file) {
@@ -609,8 +695,8 @@ final class SummaryBuilder
 				$contexts,
 				$own['outputs'],
 				$own['invalidOutputs'],
-				self::sortedNames($this->ownWrites[$file]),
-				self::sortedNames($this->facts->of($file)['certainWrites']) ?? [],
+				self::sortedNames($writes[$file]),
+				self::sortedNames($certainWrites[$file]) ?? [],
 				$this->facts->of($file)['outputs'],
 			));
 		}
@@ -863,6 +949,9 @@ final class SummaryBuilder
 		$store->put($file, new FileSummary($entry, $included, [], 'int', [], null, []));
 
 		$resolved = [];
+		$typedWrites = [];
+		$typedCertain = [];
+		$certainArguments = $facts['certain']['arguments'];
 		$ends = [];
 		$returns = [];
 		$reachesEnd = false;
@@ -878,7 +967,10 @@ final class SummaryBuilder
 				) use (
 					$file,
 					$written,
+					$certainArguments,
 					&$resolved,
+					&$typedWrites,
+					&$typedCertain,
 					&$ends,
 					&$returns,
 					&$reachesEnd,
@@ -896,6 +988,19 @@ final class SummaryBuilder
 					}
 
 					if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+						return;
+					}
+
+					// Every write PHPStan sees, a by-reference argument included (its virtual assignment).
+					if ($node instanceof VariableAssignNode) {
+						$variable = $node->getVariable();
+						if (is_string($variable->name)) {
+							$typedWrites[$variable->name] = true;
+							if (isset($certainArguments[$variable->getStartFilePos()])) {
+								$typedCertain[$variable->name] = true;
+							}
+						}
+
 						return;
 					}
 
@@ -974,6 +1079,8 @@ final class SummaryBuilder
 			'outputs' => $outputs,
 			'invalidOutputs' => $facts['invalidOutputs'],
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
+			'typedWrites' => self::sortedNames($typedWrites) ?? [],
+			'typedCertain' => self::sortedNames($typedCertain) ?? [],
 			'digest' => sha1(serialize($result)),
 			'dependencies' => $this->dependencies->resolve($found),
 		];

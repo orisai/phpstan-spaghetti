@@ -39,6 +39,23 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAByReferenceArgumentIsCheckedWithTheOutTypeResolvedForTheCall(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/ParamOut';
+		$files = [$fixtures . '/page.php', $fixtures . '/part.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Variable $s declared by the file header expects string, int assigned.', 9, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				6,
+			)],
+			['Variable $s declared by the file header expects string, int assigned.', 13, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				6,
+			)],
+		]);
+	}
+
 	public function testAnIncludedFileAssigningAHeaderVariableATypeTheHeaderDoesNotAcceptIsReported(): void
 	{
 		$fixtures = RuleFixtures::HeaderAssign;
