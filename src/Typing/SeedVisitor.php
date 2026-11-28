@@ -244,7 +244,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			if (
 				!$comment instanceof Doc
 				|| preg_match_all(
-					'~@(?:phpstan-|psalm-)?var\s([^\n]*)~',
+					'~@(?:phpstan-|psalm-)?var(?:-out)?\s([^\n]*)~',
 					$comment->getText(),
 					$tags,
 				) === 0
@@ -301,7 +301,12 @@ final class SeedVisitor extends NodeVisitorAbstract
 				) ?? [] : []];
 			}
 
-			if (!$node instanceof Stmt\Declare_ && !$node instanceof Stmt\InlineHTML) {
+			if (
+				!$node instanceof Stmt\Declare_
+				&& !$node instanceof Stmt\InlineHTML
+				&& !$node instanceof Stmt\Use_
+				&& !$node instanceof Stmt\GroupUse
+			) {
 				return null;
 			}
 		}

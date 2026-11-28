@@ -1,0 +1,58 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
+
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+
+// What several rule tests share; a test class never names another one (PHPUnit then cannot load the other's file).
+final class RuleFixtures
+{
+
+	public const HeaderAssign = __DIR__ . '/Fixtures/HeaderAssign';
+
+	public const HeaderAssignTip = 'The header declares it on line %d; the include sites continue with what the file assigns.';
+
+	public const Defined = __DIR__ . '/Fixtures/Defined';
+
+	public const DefinedTip = 'Assign it in the including file, declare the included file a bootstrap file '
+		. '(orisai.spaghetti.bootstrapFiles) or ignore the finding.';
+
+	public const Outputs = __DIR__ . '/Fixtures/Outputs';
+
+	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
+
+	/**
+	 * @return list<string>
+	 */
+	public static function definedFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'bootstrap', 'part', 'configured', 'late', 'counter', 'loop', 'continues', 'counted'] as $name) {
+			$files[] = self::Defined . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
+
+	public static function definedMessage(string $name, string $file): string
+	{
+		return 'Variable $' . $name . ' read after the include is defined only by included file ' . self::Defined . '/'
+			. $file . '.';
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function buildOutputs(SummaryStore $store): array
+	{
+		$files = [];
+		foreach (['page', 'out', 'bad', 'returns', 'inout', 'inout_bad', 'invalid', 'open', 'plain'] as $name) {
+			$files[] = self::Outputs . '/' . $name . '.php';
+		}
+
+		$store->build($files);
+
+		return $files;
+	}
+
+}

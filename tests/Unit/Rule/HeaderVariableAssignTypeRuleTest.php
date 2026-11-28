@@ -14,34 +14,60 @@ use function sprintf;
 final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 {
 
-	public const Fixtures = __DIR__ . '/Fixtures/HeaderAssign';
-
-	public const Tip = 'The header declares it on line %d; the include sites continue with what the file assigns.';
-
 	protected function getRule(): Rule
 	{
 		return self::getContainer()->getByType(HeaderVariableAssignTypeRule::class);
 	}
 
+	public function testAnAssignmentOfAnOutputIsCheckedAgainstItsOutType(): void
+	{
+		$tip = RuleFixtures::OutputTip;
+		$this->analyse(RuleFixtures::buildOutputs(self::getContainer()->getByType(SummaryStore::class)), [
+			['Variable $total declared as output by the file header expects string, int<0, max> assigned.', 6, sprintf(
+				$tip,
+				4,
+			)],
+			['Variable $result declared as output by the file header expects int, string assigned.', 8, sprintf(
+				$tip,
+				3,
+			)],
+			[
+				'Variable $wrong declared as output by the file header expects string, string|null assigned.',
+				13,
+				sprintf($tip, 5),
+			],
+		]);
+	}
+
 	public function testAnIncludedFileAssigningAHeaderVariableATypeTheHeaderDoesNotAcceptIsReported(): void
 	{
-		$files = [self::Fixtures . '/page.php', self::Fixtures . '/part.php', self::Fixtures . '/sub.php', self::Fixtures . '/entry.php'];
+		$fixtures = RuleFixtures::HeaderAssign;
+		$files = [$fixtures . '/page.php', $fixtures . '/part.php', $fixtures . '/sub.php', $fixtures . '/entry.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			['Variable $count declared by the file header expects int, string assigned.', 11, sprintf(self::Tip, 3)],
-			['Variable $title declared by the file header expects string, null assigned.', 14, sprintf(self::Tip, 5)],
+			['Variable $count declared by the file header expects int, string assigned.', 11, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				3,
+			)],
+			['Variable $title declared by the file header expects string, null assigned.', 14, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				5,
+			)],
 			[
 				'Variable $items declared by the file header expects list<int>, non-empty-list<\'x\'|int> assigned.',
 				16,
-				sprintf(self::Tip, 6),
+				sprintf(RuleFixtures::HeaderAssignTip, 6),
 			],
 			['Variable $counter declared by the file header expects int, string assigned.', 18, sprintf(
-				self::Tip,
+				RuleFixtures::HeaderAssignTip,
 				8,
 			)],
-			['Variable $count declared by the file header expects int, string assigned.', 19, sprintf(self::Tip, 3)],
+			['Variable $count declared by the file header expects int, string assigned.', 19, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				3,
+			)],
 			['Variable $count declared by the file header expects int, string|null assigned.', 24, sprintf(
-				self::Tip,
+				RuleFixtures::HeaderAssignTip,
 				3,
 			)],
 		]);

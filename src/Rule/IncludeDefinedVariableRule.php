@@ -117,17 +117,23 @@ final class IncludeDefinedVariableRule implements Rule
 		$assigns = $index['assigns'][$body] ?? [];
 		$errors = [];
 		foreach ($targets as $target) {
-			if (
-				$this->runs->of($node, $target, $scope) === IncludeRuns::NoOp
-				|| $this->isBootstrap($target, $first, $assignedBefore)
-			) {
+			if ($this->runs->of($node, $target, $scope) === IncludeRuns::NoOp) {
+				continue;
+			}
+
+			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
+			$contract = $this->store->contractOf($target);
+			// A file declaring any output declares all of them, bootstrap or not.
+			$closed = $contract !== null && $contract[1] !== [];
+			if (!$closed && $this->isBootstrap($target, $first, $assignedBefore)) {
 				continue;
 			}
 
 			$result = $this->contexts->after($node, $target, $scope);
 			foreach ($result['exit'] ?? [] as $name => $variable) {
 				if (
-					$variable === null
+					($closed && (isset($contract[0][$name]) || isset($contract[1][$name])))
+					|| $variable === null
 					|| $name === 'this'
 					|| OnceFlags::fileOf($name) !== null
 					|| in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
@@ -143,6 +149,21 @@ final class IncludeDefinedVariableRule implements Rule
 						$node->getEndFilePos(),
 					)
 				) {
+					continue;
+				}
+
+				if ($closed) {
+					$errors[] = RuleErrorBuilder::message(sprintf(
+						'Variable $%s read after the include is defined by included file %s, which does not declare it as an output.',
+						$name,
+						$this->relative($target),
+					))
+						->identifier('orisai.spaghetti.undeclaredIncludeOutput')
+						->tip(
+							'Declare it with @var-out in the header of the included file, or assign it in the including file.',
+						)
+						->build();
+
 					continue;
 				}
 

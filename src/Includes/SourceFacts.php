@@ -70,7 +70,7 @@ use const T_INLINE_HTML;
  *     php: bool,
  *     header: array{string, int, array<string, true>}|null,
  *     outputs: array<string, array{string, int}>,
- *     invalidOutputs: list<array{string, int}>,
+ *     invalidOutputs: list<array{string, string, int}>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
  */
@@ -321,7 +321,7 @@ final class SourceFacts
 	 * the tag's line, and the tags that do not name a type and a variable.
 	 *
 	 * @param array{string, int, array<string, true>}|null $header
-	 * @return array{array<string, array{string, int}>, list<array{string, int}>}
+	 * @return array{array<string, array{string, int}>, list<array{string, string, int}>}
 	 */
 	private function outputs(?array $header): array
 	{
@@ -342,7 +342,7 @@ final class SourceFacts
 					new TokenIterator($this->phpDocLexer->tokenize('/** @var ' . $value . ' */')),
 				)->getVarTagValues();
 				if (count($parsed) !== 1 || $parsed[0]->variableName === '') {
-					$invalid[] = [$tagName . ($value !== '' ? ' ' . $value : ''), $tagLine];
+					$invalid[] = [$tagName, $value, $tagLine];
 
 					continue;
 				}

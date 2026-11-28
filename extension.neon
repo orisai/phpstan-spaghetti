@@ -180,6 +180,16 @@ services:
 			- phpstan.rules.rule
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputTagRule
+		tags:
+			- phpstan.rules.rule
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\IncludeDefinedVariableRule
 		arguments:
 			parser: @currentPhpVersionRichParser

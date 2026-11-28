@@ -21,8 +21,8 @@ final class HeaderVariableAssignTypeExplicitMixedRuleTest extends RuleTestCase
 
 	public function testAMixedValueIsReportedWithCheckExplicitMixedAndPhpDocTypesCountWhenNotCertain(): void
 	{
-		$fixtures = HeaderVariableAssignTypeRuleTest::Fixtures;
-		$tip = HeaderVariableAssignTypeRuleTest::Tip;
+		$fixtures = RuleFixtures::HeaderAssign;
+		$tip = RuleFixtures::HeaderAssignTip;
 		$files = [$fixtures . '/page.php', $fixtures . '/part.php', $fixtures . '/sub.php', $fixtures . '/entry.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [

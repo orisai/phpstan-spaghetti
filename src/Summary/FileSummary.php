@@ -11,7 +11,7 @@ use function sha1;
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Result array{exit: Exit|null, includeType: string}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, int}>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>}
  */
 final class FileSummary
 {
@@ -38,7 +38,7 @@ final class FileSummary
 	/** @var Declared */
 	public array $outputs;
 
-	/** @var list<array{string, int}> */
+	/** @var list<array{string, string, int}> */
 	public array $invalidOutputs;
 
 	/**
@@ -48,7 +48,7 @@ final class FileSummary
 	 * @param list<string>|null $reads
 	 * @param array<string, Result> $contexts
 	 * @param Declared $outputs
-	 * @param list<array{string, int}> $invalidOutputs
+	 * @param list<array{string, string, int}> $invalidOutputs
 	 */
 	public function __construct(
 		array $entry,

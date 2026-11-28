@@ -13,11 +13,6 @@ use PHPStan\Testing\RuleTestCase;
 final class IncludeDefinedVariableRuleTest extends RuleTestCase
 {
 
-	public const Fixtures = __DIR__ . '/Fixtures/Defined';
-
-	public const Tip = 'Assign it in the including file, declare the included file a bootstrap file '
-		. '(orisai.spaghetti.bootstrapFiles) or ignore the finding.';
-
 	protected function getRule(): Rule
 	{
 		return self::getContainer()->getByType(IncludeDefinedVariableRule::class);
@@ -27,11 +22,29 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 	{
 		$files = self::build();
 		$this->analyse($files, [
-			[self::message('result', 'part.php'), 6, self::Tip],
-			[self::message('maybe', 'part.php'), 6, self::Tip],
-			[self::message('i', 'counter.php'), 3, self::Tip],
-			[self::message('db', 'bootstrap.php'), 3, self::Tip],
-			[self::message('i', 'counter.php'), 4, self::Tip],
+			[RuleFixtures::definedMessage('result', 'part.php'), 6, RuleFixtures::DefinedTip],
+			[RuleFixtures::definedMessage('maybe', 'part.php'), 6, RuleFixtures::DefinedTip],
+			[RuleFixtures::definedMessage('i', 'counter.php'), 3, RuleFixtures::DefinedTip],
+			[RuleFixtures::definedMessage('db', 'bootstrap.php'), 3, RuleFixtures::DefinedTip],
+			[RuleFixtures::definedMessage('i', 'counter.php'), 4, RuleFixtures::DefinedTip],
+		]);
+	}
+
+	public function testAFileDeclaringOutputsHasClosedOutputsAtEveryIncludeBootstrapOrNot(): void
+	{
+		$fixtures = RuleFixtures::Outputs;
+		$this->analyse(RuleFixtures::buildOutputs(self::getContainer()->getByType(SummaryStore::class)), [
+			[
+				'Variable $leaked read after the include is defined by included file ' . $fixtures
+				. '/out.php, which does not declare it as an output.',
+				3,
+				'Declare it with @var-out in the header of the included file, or assign it in the including file.',
+			],
+			[
+				'Variable $opened read after the include is defined only by included file ' . $fixtures . '/open.php.',
+				14,
+				RuleFixtures::DefinedTip,
+			],
 		]);
 	}
 
@@ -43,31 +56,12 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 	/**
 	 * @return list<string>
 	 */
-	public static function files(): array
-	{
-		$files = [];
-		foreach (['page', 'bootstrap', 'part', 'configured', 'late', 'counter', 'loop', 'continues', 'counted'] as $name) {
-			$files[] = self::Fixtures . '/' . $name . '.php';
-		}
-
-		return $files;
-	}
-
-	/**
-	 * @return list<string>
-	 */
 	private static function build(): array
 	{
-		$files = self::files();
+		$files = RuleFixtures::definedFiles();
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 
 		return $files;
-	}
-
-	public static function message(string $name, string $file): string
-	{
-		return 'Variable $' . $name . ' read after the include is defined only by included file ' . self::Fixtures . '/'
-			. $file . '.';
 	}
 
 }

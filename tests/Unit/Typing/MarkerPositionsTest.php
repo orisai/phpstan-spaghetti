@@ -11,15 +11,9 @@ use PhpParser\Parser as PhpParser;
 use PhpParser\PrettyPrinter\Standard;
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
 use function file_get_contents;
 use function is_array;
 use function property_exists;
-use function realpath;
-use function sort;
-use function strpos;
 
 final class MarkerPositionsTest extends PHPStanTestCase
 {
@@ -29,24 +23,7 @@ final class MarkerPositionsTest extends PHPStanTestCase
 	 */
 	public static function provideFiles(): iterable
 	{
-		$files = [];
-		$iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../..'));
-		foreach ($iterator as $file) {
-			if (
-				!$file instanceof SplFileInfo
-				|| $file->getExtension() !== 'php'
-				|| strpos($file->getPathname(), '/Fixtures/') === false
-			) {
-				continue;
-			}
-
-			$files[] = (string) realpath($file->getPathname());
-		}
-
-		sort($files);
-		foreach ($files as $file) {
-			yield $file => [$file];
-		}
+		return FixtureFiles::provide();
 	}
 
 	/**
