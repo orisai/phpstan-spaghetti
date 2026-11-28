@@ -114,6 +114,17 @@ includes:
   declares are not checked, and a `mixed` value is reported only with `checkExplicitMixed` (or `checkImplicitMixed`),
   as in PHPStan's rules; `treatPhpDocTypesAsCertain` does not change it, as it does not change PHPStan's rule. A file
   nobody includes is not checked: its header is a plain `@var`.
+- The header may also declare the file's outputs, after PHPStan's `@param-out`: `/** @phpstan-var-out Foo $foo */` (or
+  `@var-out`). On every path back to the includer (each `return` at the top level and the end of the file; a path
+  ending with `exit` does not return) a declared output must be defined with the declared type
+  (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`: "Variable $title
+  declared as output by the file header expects string, string|null given at the end of the file."), and each
+  assignment of it is checked against that type (`headerOutputType`). An output may be an input too, with another
+  type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
+  file declares any output, its outputs are closed: a variable it defines that the header does not declare and that
+  the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`), bootstrap include
+  or not. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`); in a
+  file nobody includes the tags do nothing.
 - A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
   on its tag (`orisai.spaghetti.headerVariableUnused`): the tag can be removed, and while it is there the include
   sites still have to pass the variable. Reading counts at the top level (also in `isset()`, `empty()`, `??`,

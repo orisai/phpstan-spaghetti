@@ -86,6 +86,25 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   declared type, and once a file declares any output its outputs are closed: a new variable it defines that is not
   declared and that an includer reads is reported at that include, with certain wording, bootstrap or not. A file
   without `@var-out` keeps the automatic check.
+- **Declared outputs, as built** (2026-11-28, the coordinator's reading of the ruling above, after PHPStan's
+  `@param-out`; **to be confirmed by the owner**). The tag is `@phpstan-var-out Type $name` or `@var-out Type $name` in
+  the header doc block (the `@phpstan-` spelling wins for the same variable, as everywhere in the package). On every
+  path back to the includer (each top-level `return`, the end; a path ending in `exit`, `die` or an uncaught throw does
+  not return) a declared output must be defined with a subtype of the declared type: `headerOutputUndefined`,
+  `headerOutputPossiblyUndefined` (weaker), `headerOutputType`, reported in the included file at the `return` or the
+  last statement. An assignment of an output is checked against the out type at the assignment (`headerOutputType`),
+  as PHPStan's `ParameterOutAssignedTypeRule` checks a `@param-out` parameter; like PHPStan, a wrong last assignment
+  is reported both there and where the file returns. An input that is also an output (`@var int $count` and `@var-out
+  string $count`) has the in-type on entry and the out type for its assignments and at the exit, as a by-reference
+  parameter with `@param-out`; an input that is not an output keeps `headerVariableAssignType`. The includer sees
+  exactly the declared type, certain, not the narrower inferred one (as a caller sees a `@param-out` type): the
+  contract is stable when the file's body changes, at the cost of precision the declaration does not state. Closed
+  outputs: at an include of a file declaring any output, a variable the include defines that the includer did not
+  define before, that the header declares neither as output nor as input and that the includer reads afterwards is
+  reported (`undeclaredIncludeOutput`, certain wording), bootstrap include or not; `variableDefinedByInclude` is not
+  reported for such a file. A tag on a file nobody includes does nothing. PHPStan reports an unknown `@phpstan-` tag
+  (`phpDoc.phpstanTag`, its `InvalidPHPStanDocTagRule`); the package drops that one error for `@phpstan-var-out` on the
+  header statement only.
 - **Which includes are bootstrap includes** (2026-11-28, owner, unsure beyond his application: "Works in our case, not
   sure about other users. I'd either pre-filter used variables so we can limit what is passed to includer to prevent
   the scope from exploding on long chains and with many files including the same one or make the bootstrap

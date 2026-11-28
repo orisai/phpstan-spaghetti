@@ -30,8 +30,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
 - A variable an include defines and the including code reads afterwards reported at a non-bootstrap include
   (`orisai.spaghetti.variableDefinedByInclude`); option `bootstrapFiles`
+- Declared outputs of an included file (`@phpstan-var-out`/`@var-out` in its header): checked where the file returns
+  (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`) and at their
+  assignments, seen by the includer with the declared type, and closed: an undeclared variable the includer reads is
+  reported (`orisai.spaghetti.undeclaredIncludeOutput`); invalid tags reported (`orisai.spaghetti.headerOutputInvalid`)
 - Includes of files with PHP code outside the analysed paths reported (`orisai.spaghetti.includedFileNotAnalysed`);
-  such a file is not followed, only its header counts (its `@var` tags checked at the include site)
+  such a file is not followed, only its header counts (its `@var` tags checked at the include site, its `@var-out`
+  tags what the includer sees after it)
 - orisai/phpstan-nette's trace told which locals each include may read or write (its include resolver), so an include
   of a file that never touches a form keeps the form's fields
 - Only the variables an included file may read are passed into it and only what its includers need comes back; the
