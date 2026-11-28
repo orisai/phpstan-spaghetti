@@ -147,3 +147,7 @@ The analysis is only as good as these assumptions hold for your code:
   variables, `_once` state and `global` variables are not passed in or changed by it.
 - A helper that includes a path it is given and `extract()`s variables into it is not followed, and its include is
   reported as not discoverable: `function render($file, $vars) { extract($vars); include $file; }`.
+- With orisai/phpstan-nette, the fields of a Nette form do not cross an include: an included file sees the form's class,
+  so `$form['email']` there is any component and a missing name is not reported; the includer does not see the fields
+  the included file adds; and after any include, even of a file that never mentions the form, a name the form lacks is
+  only possibly missing and its values are open.
