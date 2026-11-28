@@ -174,18 +174,9 @@ What is not built, in the order it should be built. Each item names what exists 
     32 (`template/footer.php`), then 12, 11, 10; exit sizes median 5, 90th percentile 6, largest 52 (the bootstrap
     `template/init.php`). Nothing more is needed for size today; item 1's definite-assignment pass would cut the
     contexts further.
-    **Open, for the owner** (2026-11-28, owner on whether a later include reading the variable counts as a read for
-    `variableDefinedByInclude`: "Maybe? I don't have context at this moment"). Built as it counts:
-    `IncludeReach::readsFirst()` (the first top-level mention of the name in the later target, or in a file it
-    includes at the top level, is not an assignment). The context, from the two such findings of the reference
-    application (of its 7): (a) a page includes a script whose loop leaves its counter defined, and much later
-    includes another script which reads that counter before assigning it, continuing the count; the page never names
-    the variable, so the two included files talk through the page's scope without either declaring it; (b) a page
-    includes one sub-report script, which builds a lookup array, and the very next include is a sibling sub-report
-    reading that array first. Counted as a read, the page's include of the defining script is reported, though the
-    page itself never reads the variable; not counted, both pass silently and the dependency between the two included
-    files stays invisible. A third way: report such a read at the reading include (the file that needs the variable)
-    instead of at the defining one.
+    **Decided** (2026-11-28, owner: "Count it."): a later include reading the variable first counts as a read for
+    `variableDefinedByInclude` (`IncludeReach::readsFirst()`, as built;
+    [design-rulings.md](design-rulings.md#typing-included-files)).
 20. **A variable the included file only tests became defined in the includer** (resolved 2026-11-28). The exit
     forwarded every variable whose certainty or type differed between the file's start and end, and PHPStan's scope
     at the end holds a variable only tested (`isset($flag) && $flag`). Now an exit holds only what the file, or a file
