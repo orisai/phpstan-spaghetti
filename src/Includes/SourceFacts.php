@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Summary\WalkRunner;
 use OriPhpstan\Spaghetti\Summary\WrittenVariablesVisitor;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
+use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -19,6 +20,10 @@ use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
+use PHPStan\PhpDocParser\Ast\PhpDoc\GenericTagValueNode;
+use PHPStan\PhpDocParser\Lexer\Lexer;
+use PHPStan\PhpDocParser\Parser\PhpDocParser;
+use PHPStan\PhpDocParser\Parser\TokenIterator;
 use function array_keys;
 use function array_pop;
 use function array_slice;
@@ -33,14 +38,18 @@ use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
+use function is_int;
 use function mkdir;
 use function rename;
 use function serialize;
 use function sha1_file;
 use function strtolower;
 use function substr;
+use function token_get_all;
+use function trim;
 use function unlink;
 use function unserialize;
+use const T_INLINE_HTML;
 
 /**
  * What the rich parse of a file gives the summary build besides the walk, cached per file under its content's hash and
@@ -58,6 +67,10 @@ use function unserialize;
  *     unsets: array<string, true>,
  *     this: bool,
  *     names: list<string>,
+ *     php: bool,
+ *     header: array{string, int, array<string, true>}|null,
+ *     outputs: array<string, array{string, int}>,
+ *     invalidOutputs: list<array{string, int}>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
  */
@@ -67,6 +80,10 @@ final class SourceFacts
 	private const KeptConfigurations = 4;
 
 	private SourceFiles $sources;
+
+	private Lexer $phpDocLexer;
+
+	private PhpDocParser $phpDocParser;
 
 	private string $directory;
 
@@ -82,9 +99,16 @@ final class SourceFacts
 
 	private int $misses = 0;
 
-	public function __construct(SourceFiles $sources, string $cacheDirectory)
+	public function __construct(
+		SourceFiles $sources,
+		Lexer $phpDocLexer,
+		PhpDocParser $phpDocParser,
+		string $cacheDirectory
+	)
 	{
 		$this->sources = $sources;
+		$this->phpDocLexer = $phpDocLexer;
+		$this->phpDocParser = $phpDocParser;
 		$this->directory = $cacheDirectory . '/orisai-spaghetti';
 	}
 
@@ -250,6 +274,9 @@ final class SourceFacts
 			}
 		}
 
+		$header = SeedVisitor::header($nodes);
+		[$outputs, $invalidOutputs] = $this->outputs($header);
+
 		return [
 			'constants' => self::constants($nodes),
 			'sites' => self::sites($nodes),
@@ -265,7 +292,66 @@ final class SourceFacts
 			'unsets' => $writes->unset,
 			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
+			'php' => self::hasCode($file),
+			'header' => $header,
+			'outputs' => $outputs,
+			'invalidOutputs' => $invalidOutputs,
 		];
+	}
+
+	// Whether PHP runs any code of the file: a file of inline HTML only (a static page) does nothing when included.
+	private static function hasCode(string $file): bool
+	{
+		$contents = @file_get_contents($file);
+		if ($contents === false) {
+			return false;
+		}
+
+		foreach (token_get_all($contents) as $token) {
+			if (!is_array($token) || $token[0] !== T_INLINE_HTML) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The header's @var-out tags (@phpstan-var-out taking precedence): the declared type of each output by name, with
+	 * the tag's line, and the tags that do not name a type and a variable.
+	 *
+	 * @param array{string, int, array<string, true>}|null $header
+	 * @return array{array<string, array{string, int}>, list<array{string, int}>}
+	 */
+	private function outputs(?array $header): array
+	{
+		if ($header === null) {
+			return [[], []];
+		}
+
+		[$doc, $line] = $header;
+		$phpDoc = $this->phpDocParser->parse(new TokenIterator($this->phpDocLexer->tokenize($doc)));
+		$outputs = [];
+		$invalid = [];
+		foreach (['@var-out', '@phpstan-var-out'] as $tagName) {
+			foreach ($phpDoc->getTagsByName($tagName) as $tag) {
+				$value = $tag->value instanceof GenericTagValueNode ? trim($tag->value->value) : '';
+				$startLine = $tag->getAttribute('startLine');
+				$tagLine = $line + (is_int($startLine) ? $startLine : 1) - 1;
+				$parsed = $this->phpDocParser->parse(
+					new TokenIterator($this->phpDocLexer->tokenize('/** @var ' . $value . ' */')),
+				)->getVarTagValues();
+				if (count($parsed) !== 1 || $parsed[0]->variableName === '') {
+					$invalid[] = [$tagName . ($value !== '' ? ' ' . $value : ''), $tagLine];
+
+					continue;
+				}
+
+				$outputs[substr($parsed[0]->variableName, 1)] = [(string) $parsed[0]->type, $tagLine];
+			}
+		}
+
+		return [$outputs, $invalid];
 	}
 
 	/**

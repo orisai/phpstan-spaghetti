@@ -21,6 +21,7 @@ use function dirname;
 use function function_exists;
 use function get_class;
 use function get_defined_constants;
+use function ini_get;
 use function interface_exists;
 use function is_array;
 use function is_file;
@@ -182,6 +183,8 @@ final class SummarySalt
 			'code' => self::code(),
 			'visitors' => $this->classFiles($this->services(self::ParserTags)),
 			'phpParser' => $this->classFiles([Parser::class]),
+			// The lexer takes `<?` for an open tag only with it.
+			'shortOpenTag' => (bool) ini_get('short_open_tag'),
 		]));
 	}
 

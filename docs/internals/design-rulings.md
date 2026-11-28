@@ -141,10 +141,41 @@ include resolver) is built; these bind the rest of its design.
   While the project has an include this package cannot resolve (reported as not discoverable) that could reach an
   included file, a certain finding there is reported as possible: an unseen includer might pass what the known ones do
   not. Consistent with the closed-scope assumption and the report of what breaks it.
-- **A file outside the analysed paths reaches no local** (2026-11-28, the coordinator's choice for the include resolver,
-  to be confirmed by the owner). The package's assumption that such a file changes nothing extends to what the
-  sibling's trace is told: an include of a static `.html` (or of a `.php` outside `paths`) does not open a form; the
-  answer does not depend on the file's content.
+- **The include resolver's answers are trusted for certain findings** (2026-11-28, owner: "I guess it should. I don't
+  know what would the opposite mean - everything below include being uncertain?"). What `Seam\IncludeResolver` tells
+  the sibling's trace (an include of a file that does not touch a local leaves it as it was) is a fact of the model,
+  as a body model is: a finding the trace derives through such an answer keeps its certain wording. Only an include
+  the package cannot resolve weakens findings (above).
+- **A file outside the analysed paths is reported, and only its header counts** (2026-11-28, owner, supersedes the
+  coordinator's "A file outside the analysed paths reaches no local" of the same day, which it confirms for a file
+  without a header). Owner: "Report it is outside analysed paths and ignore whatever it does. We don't need it at this
+  moment and following whole files in vendor would likely be costly. Most that I'd do is following the header in and
+  out definitions (report file outside analysed paths even with these definitions)". So:
+  - an include site whose resolved target is a file outside the analysed paths is reported there,
+    `orisai.spaghetti.includedFileNotAnalysed`, once per site and target, in the weaker tier ("Included file
+    vendor/lib/x.php is outside the analysed paths: what it does is not followed."), whether the file has a header or
+    not;
+  - what such a file does is ignored: it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
+    only its header contract counts: its `@var` tags are checked at the include site as for an analysed file (the
+    incoming contract), and its `@var-out` tags are what the includer sees after the include (exactly those, certain,
+    with the declared types); without `@var-out` the includer's variables are unchanged by it;
+  - the sibling's include resolver: such a target reaches no local, unless its header names variables (`@var` or
+    `@var-out`), then exactly those.
+
+  **The coordinator's reading, to be confirmed by the owner**: the report applies only to a target that contains PHP
+  code. A file of inline HTML only (a static `.html` or `.txt`; the reference application includes nine static
+  `.html` files in one script) does nothing when included, by construction, and is not reported. "Contains PHP code"
+  is decided by PHP's own lexer, `token_get_all()` of the file's content: a file whose every token is `T_INLINE_HTML`
+  has none, any other token (`<?php`, `<?=`, and `<?` where `short_open_tag` is on, as the lexer of the running PHP
+  takes it; the setting is in the parse salt) is code. It is cheap (one lexer pass, cached with the per-file facts
+  under the content's hash) and deterministic, and the file's content is part of what the include depends on (its
+  hash among the summaries' dependencies, its facts in the includer's walk key and in the `header:<file>` value), so
+  adding PHP to a static file reports its include sites on the next run, warm cache or not
+  (`Integration\NotAnalysedFilesTest`). **"Analysed paths"** is the package's universe: the files PHPStan's analyse
+  file finder gives for `paths` and the command line's paths (`excludePaths` and `fileExtensions` applied). So a file
+  under `paths` but excluded by `excludePaths`, a file of `scanDirectories` or `scanFiles`, a file in `vendor/` not
+  under `paths`, and a file under `paths` with an extension PHPStan does not analyse (`legacy.inc`) are outside; each
+  is pinned by `NotAnalysedFilesTest`.
 - **No PHPDoc syntax for a form's shape** (2026-11-28, owner: "Not needed"). A header declares the form's class only.
 - **The reference application's forms across includes are custom legacy code** (2026-11-28, owner, context for
   later). The forms the application passes across includes do not use nette/forms; the bridge's value there depends on

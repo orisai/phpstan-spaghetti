@@ -1,0 +1,85 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Rule;
+
+use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
+use PhpParser\Node;
+use PhpParser\Node\Expr\Include_;
+use PHPStan\Analyser\DependencyTracker;
+use PHPStan\Analyser\Scope;
+use PHPStan\Rules\Rule;
+use PHPStan\Rules\RuleErrorBuilder;
+use function sprintf;
+use function strlen;
+use function strpos;
+use function substr;
+
+/**
+ * An include of a file with PHP code outside the analysed paths: what it does is not followed.
+ *
+ * @implements Rule<Include_>
+ */
+final class IncludedFileNotAnalysedRule implements Rule
+{
+
+	private const Tip = 'Variables it reads or defines are not known here. Add the file to the analysed paths, or declare '
+		. 'what it reads (@var) and defines (@var-out) in its header.';
+
+	private SummaryStore $store;
+
+	private IncludePathResolver $pathResolver;
+
+	private string $currentWorkingDirectory;
+
+	public function __construct(SummaryStore $store, IncludePathResolver $pathResolver, string $currentWorkingDirectory)
+	{
+		$this->store = $store;
+		$this->pathResolver = $pathResolver;
+		$this->currentWorkingDirectory = $currentWorkingDirectory;
+	}
+
+	public function getNodeType(): string
+	{
+		return Include_::class;
+	}
+
+	/**
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function processNode(Node $node, Scope $scope): array
+	{
+		$targets = $this->pathResolver->resolve($node->expr, $scope->getFile(), $scope);
+		if ($targets === null || $targets === []) {
+			return [];
+		}
+
+		$errors = [];
+		foreach ($targets as $target) {
+			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
+			$foreign = $this->store->foreign($target);
+			if ($foreign === null || !$foreign['php']) {
+				continue;
+			}
+
+			$errors[] = RuleErrorBuilder::message(sprintf(
+				'Included file %s is outside the analysed paths: what it does is not followed.',
+				$this->relative($target),
+			))
+				->identifier('orisai.spaghetti.includedFileNotAnalysed')
+				->tip(self::Tip)
+				->build();
+		}
+
+		return $errors;
+	}
+
+	private function relative(string $file): string
+	{
+		$base = $this->currentWorkingDirectory . '/';
+
+		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+	}
+
+}

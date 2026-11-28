@@ -77,12 +77,12 @@ final class IncludeHeaderRule implements Rule
 			}
 
 			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
-			$summary = $this->store->get($target);
-			if ($summary === null) {
+			$contract = $this->store->contractOf($target);
+			if ($contract === null) {
 				continue;
 			}
 
-			foreach ($summary->header as $name => [$description, $line]) {
+			foreach ($contract[0] as $name => [$description, $line]) {
 				$certainty = self::certainty($scope, $name);
 				if ($certainty->no()) {
 					$errors[] = $this->undefinedError($name, false, $target, $line);

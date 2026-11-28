@@ -23,7 +23,6 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Type\Constant\ConstantIntegerType;
-use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -37,12 +36,8 @@ use function array_unique;
 use function array_values;
 use function assert;
 use function count;
-use function explode;
-use function is_string;
 use function ksort;
 use function max;
-use function preg_match;
-use function preg_quote;
 use function serialize;
 use function sha1;
 use function sha1_file;
@@ -66,7 +61,7 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, resolved: array<int, list<string>>, digest: string, dependencies: Recorded}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary
@@ -74,6 +69,7 @@ use function sort;
  * @phpstan-import-type Declared from FileSummary
  * @phpstan-import-type Result from FileSummary
  * @phpstan-import-type Recorded from WalkDependencies
+ * @phpstan-import-type Foreign from SummaryStore
  */
 final class SummaryBuilder
 {
@@ -100,7 +96,7 @@ final class SummaryBuilder
 
 	private WalkRunner $runner;
 
-	private FileTypeMapper $fileTypeMapper;
+	private HeaderTypes $headerTypes;
 
 	private WalkDependencies $dependencies;
 
@@ -176,7 +172,7 @@ final class SummaryBuilder
 		ConstantTableBuilder $constantTableBuilder,
 		ConstantTable $constants,
 		WalkRunner $runner,
-		FileTypeMapper $fileTypeMapper,
+		HeaderTypes $headerTypes,
 		WalkDependencies $dependencies,
 		SummarySalt $summarySalt
 	)
@@ -193,7 +189,7 @@ final class SummaryBuilder
 		$this->constantTableBuilder = $constantTableBuilder;
 		$this->constants = $constants;
 		$this->runner = $runner;
-		$this->fileTypeMapper = $fileTypeMapper;
+		$this->headerTypes = $headerTypes;
 	}
 
 	/**
@@ -262,6 +258,13 @@ final class SummaryBuilder
 			}
 		}
 
+		$foreignFiles = [];
+		foreach ($store->getForeign() as $file => $foreign) {
+			$foreignFiles[$file] = $foreign['hash'];
+		}
+
+		// What a file outside the analysed paths declares, and whether it has code, decides what its includers get.
+		$dependencies[] = ['files' => $foreignFiles, 'packages' => []];
 		$store->putDependencies(WalkDependencies::union($dependencies));
 
 		$this->statistics = [
@@ -301,7 +304,14 @@ final class SummaryBuilder
 			$graph->getOnceTargets(),
 			$graph->getUnfollowedSites(),
 		);
-		$store->putIncludeReach(IncludeReach::build($graph, $this->facts));
+		$foreign = $this->foreign($graph);
+		$store->putForeign($foreign);
+		$foreignReach = [];
+		foreach ($foreign as $file => $foreignFile) {
+			$foreignReach[$file] = [$foreignFile['header'], $foreignFile['outputs']];
+		}
+
+		$store->putIncludeReach(IncludeReach::build($graph, $this->facts, $foreignReach));
 		$this->onceTargets = $graph->getOnceTargets();
 		$order = [];
 		$this->summarized = [];
@@ -340,19 +350,25 @@ final class SummaryBuilder
 		foreach ($order as $file) {
 			// How the file's walk derives the contexts of the files it includes.
 			$targetReads = [];
+			$foreignTargets = [];
 			foreach ($graph->getSitesIn($file) as $site) {
 				foreach ($site->targets ?? [] as $target) {
 					$targetReads[$target] = array_key_exists($target, $this->reads) ? $this->reads[$target] : [];
+					if (isset($foreign[$target])) {
+						$foreignTargets[$target] = $foreign[$target];
+					}
 				}
 			}
 
 			ksort($targetReads);
+			ksort($foreignTargets);
 			$this->keyParts[$file] = sha1(serialize([
 				sha1_file($file),
 				$this->reads[$file],
 				$this->demands[$file],
 				$this->writes[$file],
 				$targetReads,
+				$foreignTargets,
 			]));
 		}
 
@@ -360,6 +376,42 @@ final class SummaryBuilder
 		$this->touched = [];
 
 		return $order;
+	}
+
+	/**
+	 * The files outside the analysed paths the graph's sites include: nothing they do is followed but their header.
+	 *
+	 * @return array<string, Foreign>
+	 */
+	private function foreign(IncludeGraph $graph): array
+	{
+		$universe = [];
+		foreach ($graph->getFiles() as $file) {
+			$universe[$file] = true;
+		}
+
+		$foreign = [];
+		foreach ($graph->getFiles() as $file) {
+			foreach ($graph->getSitesIn($file) as $site) {
+				foreach ($site->targets ?? [] as $target) {
+					if (isset($universe[$target]) || isset($foreign[$target])) {
+						continue;
+					}
+
+					$facts = $this->facts->of($target);
+					$foreign[$target] = [
+						'hash' => (string) @sha1_file($target),
+						'php' => $facts['php'],
+						'header' => $this->headerTypes->inputs($target, $facts['header']),
+						'outputs' => $this->headerTypes->outputs($target, $facts['outputs']),
+					];
+				}
+			}
+		}
+
+		ksort($foreign);
+
+		return $foreign;
 	}
 
 	/**
@@ -524,6 +576,8 @@ final class SummaryBuilder
 				$header,
 				$reads,
 				$contexts,
+				$own['outputs'],
+				$own['invalidOutputs'],
 			));
 		}
 	}
@@ -636,7 +690,10 @@ final class SummaryBuilder
 	private function resolve(string $target, array $entry, string $context): ?array
 	{
 		if (!isset($this->summarized[$target])) {
-			return null;
+			$store = $this->store;
+			assert($store instanceof SummaryStore);
+
+			return $store->foreignResult($target);
 		}
 
 		$walked = $this->context($target, $entry, $context, true);
@@ -762,6 +819,7 @@ final class SummaryBuilder
 		$mayWrite = array_key_exists($file, $this->writes) ? $this->writes[$file] : $facts['writes'];
 		$written = $facts['assigns'];
 		$unset = $facts['unsets'];
+		$outputs = $this->headerTypes->outputs($file, $facts['outputs']);
 		$typedEntry = [];
 		foreach ($entry as $name => [$description, $certain]) {
 			$typedEntry[$name] = [$this->descriptions->resolve($description), $certain];
@@ -853,11 +911,20 @@ final class SummaryBuilder
 			$returns[] = new ConstantIntegerType(1);
 		}
 
+		$exit = null;
+		if ($ends !== []) {
+			$exit = $this->exit($base ?? $typedEntry, $ends, $written, $mayWrite, $unset);
+			// The includers see the declared type of an output, as a caller sees a @param-out type.
+			foreach ($outputs as $name => [$description]) {
+				$exit[$name] = [$description, true, false];
+			}
+		}
+
 		$result = [
 			'exit' => !$script
 				? []
-				: ($ends === [] ? null : self::demanded(
-					$this->exit($base ?? $typedEntry, $ends, $written, $mayWrite, $unset),
+				: ($exit === null ? null : self::demanded(
+					$exit,
 					array_key_exists($file, $this->demands) ? $this->demands[$file] : [],
 				)),
 			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
@@ -869,7 +936,9 @@ final class SummaryBuilder
 			'entry' => $entry,
 			'included' => $included,
 			'result' => $result,
-			'header' => $this->header($file, $nodes),
+			'header' => $this->headerTypes->inputs($file, $facts['header']),
+			'outputs' => $outputs,
+			'invalidOutputs' => $facts['invalidOutputs'],
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
 			'digest' => sha1(serialize($result)),
 			'dependencies' => $this->dependencies->resolve($found),
@@ -988,59 +1057,6 @@ final class SummaryBuilder
 		} while ($changed);
 
 		return [$demands, $needs];
-	}
-
-	/**
-	 * @param array<Node> $nodes
-	 * @return Declared
-	 */
-	private function header(string $file, array $nodes): array
-	{
-		$header = SeedVisitor::header($nodes);
-		if ($header === null) {
-			return [];
-		}
-
-		[$doc, $line, $assigned] = $header;
-		$declared = [];
-		foreach ($this->fileTypeMapper->getResolvedPhpDoc(
-			$file,
-			null,
-			null,
-			null,
-			$doc,
-		)->getVarTags() as $name => $varTag) {
-			if (is_string($name) && !isset($assigned[$name])) {
-				$declared[$name] = [
-					$this->descriptions->describe($varTag->getType()),
-					self::tagLine($doc, $line, $name),
-				];
-			}
-		}
-
-		return $declared;
-	}
-
-	private static function tagLine(string $doc, int $line, string $name): int
-	{
-		$found = null;
-		foreach (explode("\n", $doc) as $offset => $text) {
-			if (preg_match(
-				'~@(phpstan-|psalm-)?var\s[^\n]*?\$' . preg_quote($name, '~') . '\b~',
-				$text,
-				$match,
-			) !== 1) {
-				continue;
-			}
-
-			// PHPStan takes @phpstan-var over @psalm-var over @var.
-			$rank = ['phpstan-' => 0, 'psalm-' => 1, '' => 2][$match[1] ?? ''];
-			if ($found === null || $rank < $found[0]) {
-				$found = [$rank, $line + $offset];
-			}
-		}
-
-		return $found !== null ? $found[1] : $line;
 	}
 
 	/**

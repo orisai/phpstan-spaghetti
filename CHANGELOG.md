@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
 - A variable an include defines and the including code reads afterwards reported at a non-bootstrap include
   (`orisai.spaghetti.variableDefinedByInclude`); option `bootstrapFiles`
+- Includes of files with PHP code outside the analysed paths reported (`orisai.spaghetti.includedFileNotAnalysed`);
+  such a file is not followed, only its header counts (its `@var` tags checked at the include site)
 - orisai/phpstan-nette's trace told which locals each include may read or write (its include resolver), so an include
   of a file that never touches a form keeps the form's fields
 - Only the variables an included file may read are passed into it and only what its includers need comes back; the

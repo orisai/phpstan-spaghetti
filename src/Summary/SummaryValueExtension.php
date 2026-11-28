@@ -3,6 +3,8 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
+use function serialize;
+use function sha1;
 use function strlen;
 use function strpos;
 use function strrpos;
@@ -63,7 +65,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 		$summary = $this->store->get($file);
 		if ($summary === null) {
-			return 'none';
+			$foreign = $this->store->foreign($file);
+
+			// A file outside the analysed paths: its header and whether it has code.
+			return $foreign !== null ? 'foreign:' . sha1(serialize($foreign)) : 'none';
 		}
 
 		if ($prefix === self::EntryPrefix) {

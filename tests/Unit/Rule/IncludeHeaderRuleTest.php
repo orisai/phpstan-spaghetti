@@ -45,6 +45,22 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testTheHeaderOfAFileOutsideTheAnalysedPathsIsCheckedAtTheIncludeSite(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/NotAnalysed';
+		$files = [$fixtures . '/app/page.php', $fixtures . '/app/part.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'Variable $count of included file ' . self::relative(
+					$fixtures,
+				) . '/outside/contract.php expects int, string given.',
+				8,
+				'The header of the included file declares it on line 3.',
+			],
+		]);
+	}
+
 	public function testEveryHeaderVariableIsCheckedWhetherTheFileReadsItOrNot(): void
 	{
 		$files = [];

@@ -67,6 +67,8 @@ final class IncludeResolverTest extends PHPStanTestCase
 			11 => null,
 			14 => [['parts/reads.php'], ['a', 'b'], ['main.php', 'parts/reads.php']],
 			22 => [['parts/this.php'], ['this', 'title'], ['main.php', 'parts/this.php']],
+			27 => [['outside/contract.php'], ['count', 'title'], ['main.php', 'outside/contract.php']],
+			28 => [['outside/plain.php'], [], ['main.php', 'outside/plain.php']],
 		], $answers);
 		self::assertNull($resolver->resolve(new IncludeSite($file, 4, 1, Include_::TYPE_INCLUDE, true)));
 		self::assertNull(
