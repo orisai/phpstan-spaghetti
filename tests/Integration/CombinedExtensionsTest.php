@@ -178,9 +178,9 @@ final class CombinedExtensionsTest extends TestCase
 			'legacy/forms/shared/fields.php:6 phpstan.dumpType Dumped type: Nette\\ComponentModel\\IComponent',
 			'legacy/forms/shared/fields.php:7 phpstan.dumpType Dumped type: Nette\\ComponentModel\\IComponent',
 			'legacy/forms/unrelated/main.php:9 phpstan.dumpType Dumped type: Nette\\Forms\\Controls\\TextInput',
-			'legacy/forms/unrelated/main.php:10 phpstan.dumpType Dumped type: Nette\\Utils\\ArrayHash{email: string, ...<mixed>}',
-			"legacy/forms/unrelated/main.php:11 orisai.nette.component.possiblyNoSuchComponent Form component 'nope' may not exist.",
-			'legacy/forms/unrelated/main.php:11 phpstan.dumpType Dumped type: Nette\\ComponentModel\\IComponent',
+			'legacy/forms/unrelated/main.php:10 phpstan.dumpType Dumped type: Nette\\Utils\\ArrayHash{email: string}',
+			"legacy/forms/unrelated/main.php:11 orisai.nette.component.noSuchComponent Form component 'nope' does not exist.",
+			'legacy/forms/unrelated/main.php:11 phpstan.dumpType Dumped type: *ERROR*',
 		];
 		sort($expected);
 
@@ -276,11 +276,11 @@ final class CombinedExtensionsTest extends TestCase
 			$findings,
 		);
 		self::assertContains(
-			'legacy/forms/unrelated/main.php:10 phpstan.dumpType Dumped type: Nette\\Utils\\ArrayHash{email: string, ...<mixed>}',
+			'legacy/forms/unrelated/main.php:10 phpstan.dumpType Dumped type: Nette\\Utils\\ArrayHash{email: string}',
 			$findings,
 		);
 		self::assertContains(
-			"legacy/forms/unrelated/main.php:11 orisai.nette.component.possiblyNoSuchComponent Form component 'nope' may not exist.",
+			"legacy/forms/unrelated/main.php:11 orisai.nette.component.noSuchComponent Form component 'nope' does not exist.",
 			$findings,
 		);
 	}

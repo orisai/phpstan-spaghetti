@@ -1,0 +1,225 @@
+<?php declare(strict_types = 1);
+
+namespace OriPhpstan\Spaghetti\Includes;
+
+use function array_key_exists;
+use function array_key_first;
+use function array_keys;
+use function count;
+use function ltrim;
+use function sort;
+
+// What each include site may reach of the including scope: the files it may run and the locals they, and what they
+// include at their top level, may read or write (`this` for $this; null: any), with the files that decided it.
+/**
+ * @phpstan-type Sites array<string, array<int, array{list<string>|null, list<string>}>>
+ * @phpstan-type Files array<string, array{list<string>|null, list<string>}>
+ * @phpstan-type ReachShape array{sites: Sites, files: Files}
+ */
+final class IncludeReach
+{
+
+	public const This = 'this';
+
+	/** @var Sites */
+	private array $sites;
+
+	/** @var Files */
+	private array $files;
+
+	/**
+	 * @param Sites $sites
+	 * @param Files $files
+	 */
+	private function __construct(array $sites, array $files)
+	{
+		$this->sites = $sites;
+		$this->files = $files;
+	}
+
+	public static function empty(): self
+	{
+		return new self([], []);
+	}
+
+	public static function build(IncludeGraph $graph, SourceFacts $facts): self
+	{
+		$definitions = [];
+		$variables = [];
+		$reached = [];
+		foreach ($graph->getFiles() as $file) {
+			$fileFacts = $facts->of($file);
+			foreach ($fileFacts['constants'] as [$name]) {
+				$definitions[ltrim($name, '\\')][$file] = true;
+			}
+
+			$own = $fileFacts['values'] === null || $fileFacts['writes'] === null
+				? null
+				: $fileFacts['values'] + $fileFacts['writes'];
+			if ($own !== null && $fileFacts['this']) {
+				$own[self::This] = true;
+			}
+
+			$variables[$file] = $own;
+			$reached[$file] = [];
+		}
+
+		do {
+			$changed = false;
+			foreach ($graph->getFiles() as $file) {
+				foreach ($graph->getSitesIn($file) as $site) {
+					if ($site->inFunction) {
+						continue;
+					}
+
+					if ($site->targets === null) {
+						if ($variables[$file] !== null) {
+							$variables[$file] = null;
+							$changed = true;
+						}
+
+						continue;
+					}
+
+					foreach ($site->targets as $target) {
+						$files = $reached[$file] + [$target => true] + ($reached[$target] ?? []);
+						if (count($files) !== count($reached[$file])) {
+							$reached[$file] = $files;
+							$changed = true;
+						}
+
+						if ($variables[$file] === null || !array_key_exists($target, $variables)) {
+							continue;
+						}
+
+						if ($variables[$target] === null) {
+							$variables[$file] = null;
+							$changed = true;
+
+							continue;
+						}
+
+						$merged = $variables[$file] + $variables[$target];
+						if (count($merged) !== count($variables[$file])) {
+							$variables[$file] = $merged;
+							$changed = true;
+						}
+					}
+				}
+			}
+		} while ($changed);
+
+		$files = [];
+		foreach ($graph->getFiles() as $file) {
+			$files[$file] = [self::sorted($variables[$file]), self::sorted($reached[$file]) ?? []];
+		}
+
+		$sites = [];
+		foreach ($graph->getFiles() as $file) {
+			$sitesFacts = $facts->of($file)['sites'];
+			foreach ($graph->getSitesIn($file) as $index => $site) {
+				$constantFiles = [];
+				$wanted = PathExpressions::constantNames($sitesFacts[$index][4] ?? null);
+				$seen = [];
+				while ($wanted !== []) {
+					$name = array_key_first($wanted);
+					unset($wanted[$name]);
+					if (isset($seen[$name])) {
+						continue;
+					}
+
+					$seen[$name] = true;
+					foreach (array_keys($definitions[$name] ?? []) as $definingFile) {
+						$constantFiles[$definingFile] = true;
+						foreach ($facts->of($definingFile)['constants'] as [$defined, $value]) {
+							if (ltrim($defined, '\\') === $name) {
+								$wanted += PathExpressions::constantNames($value);
+							}
+						}
+					}
+				}
+
+				$sites[$file][$site->position] = [$site->targets, self::sorted($constantFiles) ?? []];
+			}
+		}
+
+		return new self($sites, $files);
+	}
+
+	/**
+	 * @param ReachShape $data
+	 */
+	public static function fromArray(array $data): self
+	{
+		return new self($data['sites'], $data['files']);
+	}
+
+	/**
+	 * @return ReachShape
+	 */
+	public function toArray(): array
+	{
+		return ['sites' => $this->sites, 'files' => $this->files];
+	}
+
+	// The include at the byte offset of the file: its targets, the locals they may reach (null: any) and the files the
+	// answer depends on; null for a site not known or not resolved.
+
+	/**
+	 * @return array{list<string>, list<string>|null, list<string>}|null
+	 */
+	public function at(string $file, int $position): ?array
+	{
+		$site = $this->sites[$file][$position] ?? null;
+		if ($site === null || $site[0] === null) {
+			return null;
+		}
+
+		[$targets, $dependencies] = $site;
+		$variables = [];
+		$files = [$file => true];
+		foreach ($dependencies as $dependency) {
+			$files[$dependency] = true;
+		}
+
+		foreach ($targets as $target) {
+			$files[$target] = true;
+			// A file outside the analysed paths changes nothing (the package's assumption).
+			if (!isset($this->files[$target])) {
+				continue;
+			}
+
+			[$reach, $reached] = $this->files[$target];
+			foreach ($reached as $reachedFile) {
+				$files[$reachedFile] = true;
+			}
+
+			if ($reach === null) {
+				$variables = null;
+			} elseif ($variables !== null) {
+				foreach ($reach as $name) {
+					$variables[$name] = true;
+				}
+			}
+		}
+
+		return [$targets, self::sorted($variables), self::sorted($files) ?? []];
+	}
+
+	/**
+	 * @param array<string, true>|null $set
+	 * @return list<string>|null
+	 */
+	private static function sorted(?array $set): ?array
+	{
+		if ($set === null) {
+			return null;
+		}
+
+		$names = array_keys($set);
+		sort($names);
+
+		return $names;
+	}
+
+}

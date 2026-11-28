@@ -4,8 +4,8 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 The owner asked (2026-11-28): "are e.g. forms created in main file and handled in included file understood? Now that we
 have also phpstan-spaghetti". This note records what both extensions give today, how common the pattern is in the
-reference application, and the design of a bridge. Nothing of the bridge is built; the owner's answers to the
-decisions it needs are at the end.
+reference application, and the design of a bridge. Its first step is built (2026-11-28, [below](#first-step-and-test-plan));
+the owner's answers to the decisions it needs are at the end.
 
 ## What is reported today
 
@@ -23,8 +23,9 @@ gap, so a fix flips exact assertions.
 | includer reads what the included file added: `$form['late']` after the include (`built/`, `function/`, `once/`) | `TextInput` | `IComponent` and `possiblyNoSuchComponent` |
 | the same after a conditional include (`conditional/`) | present on some paths | `IComponent` and `possiblyNoSuchComponent` (the finding is right, the type is not) |
 | includer reads its own field after the include: `$form['email']` (`built/`, `service/`, `conditional/`, `early/`, `unrelated/`) | `TextInput` | `TextInput` |
-| includer reads a name nobody adds after any include, also of a file that never mentions `$form` (`built/`, `unrelated/`) | exception | `IComponent` and `possiblyNoSuchComponent` (certain without the include) |
-| includer reads the values after any include (`built/`, `unrelated/`) | `ArrayHash{email}` | `ArrayHash{email: string, ...<mixed>}` (open) |
+| includer reads a name nobody adds after an include of a file reaching `$form` (`built/`) | exception | `IComponent` and `possiblyNoSuchComponent` (certain without the include) |
+| includer reads the values after an include of a file reaching `$form` (`built/`) | `ArrayHash{email}` | `ArrayHash{email: string, ...<mixed>}` (open) |
+| the same after an include of a file that never touches `$form` (`unrelated/`, since the first step) | exception, `ArrayHash{email}` | `noSuchComponent`, `ArrayHash{email: string}` (closed) |
 | form from a factory service, the factory from an included bootstrap (`service/`) | the factory's form | traced: `TextInput`, `Checkbox`, the whole shape; this package types `$factory` from the bootstrap and the trace asks the scope for it |
 | file included by two scripts building different forms (`shared/`) | each includer's form | `IComponent` for both names |
 | a repeated plain include of a file adding a field (behaviour test only) | `Nette\InvalidStateException` on the second add | not modelled |
@@ -228,7 +229,15 @@ A read of a name certainly missing throws in the trace as in PHP, so the paths e
 
 1. **The exposure narrowed to what the targets may read** (`targets()` and `reads()` only, no inlining): an include of
    a file that never mentions the form leaves it closed. This alone is everything the reference application has: the
-   117 reads of (v). Flips `testGapAnIncludeOpensTheIncludersForm` for `unrelated/`.
+   117 reads of (v). Flips `testGapAnIncludeOpensTheIncludersForm` for `unrelated/`. **Built** 2026-11-28: the sibling's
+   contract (`Tracing\Includes\IncludeResolver`, its commit `5725c957`: per site a file and byte offset, the answer
+   targets, variables read or written, dependencies, and a fingerprint) is implemented by `Seam\IncludeResolver`
+   ([architecture.md](architecture.md#the-seam-to-orisaiphpstan-nette)); the `unrelated/` expectations flipped.
+   Recounted over the reference application with the standalone build (scratch `sp14/count`): the 117 reads follow
+   14 include sites (`template/user_status_holder.php` at 4 sites, `content/form_edit_javascript.php` at 1, 9 static
+   `.html` files of `project_show.php`), every one answered with a bounded set without the form variable (6 names for
+   `user_status_holder.php`, 31 for `form_edit_javascript.php`, none for the `.html` files, which are outside the
+   analysed paths): no include there exposes the form any more, so all 117 reads are judged against the closed form.
 2. **Inlining for the includer and the join for the included file** (the hook complete, `Frame::including()`, `_once`
    flags, the observer's `left()`). Flips `testGapAnIncludedFileReadsTheIncludersFieldsAsBareComponents`,
    `…ReadsANameTheIncludersFormLacksSilently`, `…ReadsTheIncludersValuesUntyped`,

@@ -436,7 +436,8 @@ from the same summaries.
 
 ## The seam to orisai/phpstan-nette
 
-Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds `AnalysisRuntime`, which the summary build calls first: in the main process the
+Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds `IncludeResolver`
+(below) and `AnalysisRuntime`, which the summary build calls first: in the main process the
 build runs from the result-cache
 hook, before PHPStan loads its runtime stubs for PHP < 8 (`ReflectionAttribute` & co., which BetterReflection's
 adapters extend) and before it runs `bootstrapFiles`. `AnalysisRuntime` loads both through phpstan-nette's
@@ -452,13 +453,38 @@ include hook of [forms-bridge.md](forms-bridge.md) first) must not assume one co
 resolves for an include (its targets, read sets, roots) is answered for any domain, and a domain's facts ride on the
 trace, not on this package's summaries.
 
+**The include resolver** (2026-11-28, built against the sibling's `5725c957`, unchanged up to `b9cd62ce`).
+`Seam\IncludeResolver` implements the sibling's `Tracing\Includes\IncludeResolver`, registered in `extension.neon`
+under its tag `orisai.nette.tracing.includeResolver` (the package requires the sibling, so its interface always
+exists; without the sibling's extension loaded nothing asks it). The sibling identifies a site by its file and the byte
+offset of the include expression (`getStartFilePos()`); the per-file facts record that offset with each site
+(`IncludeSite::$position`). The answer is `Includes\IncludeReach`, built from each round's graph in
+`SummaryBuilder::prepare()` and persisted with the summaries (new in the summaries file: the sites' targets and
+constant-defining files, and per file its reach), so a worker answers from the summaries it loads:
+- targets: the graph's (static and scope-found paths, several targets as one list, `_once` the same as plain); a site
+  the graph does not resolve, or one not in the graph, gets no answer (null: the sibling's unknown, today's exposure);
+- variables: the union over the targets of what each may read (the value-read set) or write (the write set above),
+  closed over the targets' top-level includes, not over includes in their functions; `this` where a target's top level
+  mentions `$this`, holds a non-static closure or arrow function or calls `self::`/`static::`/`parent::`; null where a
+  target or a file it includes at the top level reads or writes by name or has an unresolved top-level include. A
+  target outside the analysed paths reaches nothing, the package's assumption for such files (it changes nothing);
+- dependencies: the including file, the targets and every file they include at the top level, transitively, and the
+  files defining the constants the path names (directly or through other constants), so a stored answer of the
+  sibling is re-validated when any of them changes; a target outside the analysed paths is named too, its content is
+  not part of the answer;
+- fingerprint: the parse salt (this package's code, PHPStan's version, the analysed PHP version) and the
+  `workingDirectory` and `includePath` options, constant for a run.
+Not covered: a path the scope resolves depends on what flows into the includer; the answer's dependencies name the
+includer, not the files that gave the variable its strings. Pinned by `Unit\Seam\IncludeResolverTest` (per site of
+a fixture, by the sibling's own `IncludeSite`) and by `Integration\CombinedExtensionsTest` (the `unrelated/` scenario).
+
 The summaries themselves come from PHPStan's own walk, not from the sibling's tracing. What the next steps need:
 
 | phpstan-nette class | Needed for | Nette/Latte-specific (blocks extraction) |
 |---|---|---|
 | `Tracing\Parse\SharedRichParser`, `RetainingParser` | sharing the build's rich parse with PHPStan's own AST cache; not used: the main process does not analyse files (workers do), so `Includes\SourceFiles` parses once per build instead | no |
 | `Tracing\Compose\Composer` (`invokeScript()`), `TraceHooks`, `Values`, `PathState`, `ConvergingState`, `Flow`, `Frame` | context-sensitive summaries (an exit per site instead of the union), includes reached through a called function (the caller's variables, `global`, `_once` flags changed by the call), `chdir()`/`set_include_path()` followed along the path. `_once` inside a file and along include chains does not need it: PHPStan's own scope carries the flags. | no |
-| an include hook of the tracing core (`IncludeResolver`, not in the sibling yet), `Frame`, `Forms\Tracing\TracedFormShapes` | Nette forms across includes: the trace following an include in the including scope, an included file's form the join of the traces running it ([forms-bridge.md](forms-bridge.md)) | no (the hook is neutral; the forms domain consumes it) |
+| `Tracing\Includes\IncludeResolver` (used), then `Frame`, `Forms\Tracing\TracedFormShapes` | Nette forms across includes: the exposure narrowed to what an include may reach (built), then the trace following an include in the including scope and an included file's form the join of the traces running it ([forms-bridge.md](forms-bridge.md)) | no (the hook is neutral; the forms domain consumes it) |
 | `Tracing\Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | no |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | no (generic, under the sibling's `Support`) |
 | `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | not used: `Summary\SummarySalt` salts the summaries with what they depend on (see [Cache](#overview) and the recommendation in [follow-ups.md](follow-ups.md)) | no (generic, under the sibling's `Support`) |
