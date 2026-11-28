@@ -40,7 +40,19 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
      differs between what the file sees after its header and entry markers and its end), with their type at the end
      and whether they are certain there, `null` for one it unsets, a "may be unset" flag for one defined on entry and
      possibly undefined at the end (or unset syntactically); written superglobals with their type at the end; `null`
-     when no path reaches the end or a `return`;
+     when no path reaches the end or a `return`. Only a variable the file may write or that was defined on entry is
+     in it (since 2026-11-28): PHPStan's scope at the end also holds what the file only tests (`isset($flag) &&
+     $flag`, `empty()`, `??`), which PHP leaves undefined. "May write" is `Summary\WrittenVariablesVisitor`'s set
+     closed over the top-level includes: the targets of assignments (offsets and properties of a variable included),
+     destructuring, `foreach`, `catch`, `static`, `global`, `unset()`, references (both sides, a closure's `use (&$x)`,
+     `[&$x]`), increments, every argument of a call (any may be by reference), all of them for `extract()`,
+     `parse_str()` of one argument, `$$name`, `$GLOBALS` by another key than a literal, `eval` and an unresolved
+     include (pinned per construct by `Unit\Summary\WrittenVariablesVisitorTest`, what PHP does by
+     `Behaviour\IncludeBehaviourTest::testAFileOnlyTestingAVariableCreatesNothing`, the exits by
+     `Typing\WriteSetTypeInferenceTest`). A variable defined on entry that the file may not write keeps its entry
+     certainty, and its type unless the end's type is narrower (paths that end the script narrow it); only an
+     argument (not a write of its own) does not force a variable into the exit, so passing `$name` to a function
+     keeps its native type;
    - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns.
 
    A file that only declares (no executable statement, so no `end` marker) returns `1` and writes nothing.

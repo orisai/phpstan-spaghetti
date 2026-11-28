@@ -6,6 +6,7 @@ use OrisaiSpaghettiDeclaredClass;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use function array_key_exists;
+use function array_keys;
 use function assert;
 use function class_exists;
 use function copy;
@@ -13,6 +14,7 @@ use function fclose;
 use function function_exists;
 use function get_defined_vars;
 use function getmypid;
+use function gettype;
 use function is_int;
 use function is_resource;
 use function json_encode;
@@ -83,6 +85,47 @@ final class IncludeBehaviourTest extends TestCase
 		self::assertFalse(array_key_exists('removed', $variables));
 		self::assertSame('mutated', $original->property);
 		self::assertNotSame($original, $object);
+	}
+
+	public function testAFileOnlyTestingAVariableCreatesNothing(): void
+	{
+		$expected = [
+			'isset' => 'undefined',
+			'empty' => 'undefined',
+			'coalesce' => 'undefined',
+			'issetOffset' => 'undefined',
+			'compacted' => 'undefined',
+			'byReference' => 'array',
+			'global' => 'NULL',
+			'appended' => 'array',
+			'offset' => 'array',
+			'listed' => 'NULL',
+			'foreachValue' => 'integer',
+			'caught' => 'object',
+			'static' => 'NULL',
+			'unset' => 'undefined',
+			'definedTested' => 'string',
+			'nestedTested' => 'undefined',
+			'nestedWritten' => 'integer',
+		];
+		self::assertSame([0, json_encode($expected)], $this->runScript('script_tests_only.php'));
+
+		set_error_handler(static fn (): bool => true);
+		try {
+			$definedTested = 'a';
+			$nullable = 1;
+			include __DIR__ . '/../Typing/Fixtures/WriteSet/tests.php';
+			$variables = get_defined_vars();
+		} finally {
+			restore_error_handler();
+		}
+
+		$seen = [];
+		foreach (array_keys($expected) as $name) {
+			$seen[$name] = array_key_exists($name, $variables) ? gettype($variables[$name]) : 'undefined';
+		}
+
+		self::assertSame($expected, $seen);
 	}
 
 	public function testUnsetInTheIncludedFileRemovesTheIncludingScopesVariables(): void

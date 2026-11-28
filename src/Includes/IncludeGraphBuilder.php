@@ -24,7 +24,7 @@ final class IncludeGraphBuilder
 		$sitesByFile = [];
 		foreach ($files as $file) {
 			$sites = [];
-			foreach ($this->facts->of($file)['sites'] as [$line, $type, $inFunction, $inLoop, $path]) {
+			foreach ($this->facts->of($file)['sites'] as [$line, $type, $inFunction, $inLoop, $path, $position]) {
 				$sites[] = new IncludeSite(
 					$file,
 					$line,
@@ -35,6 +35,7 @@ final class IncludeGraphBuilder
 						PathExpressions::decode($path),
 						$file,
 					) ?? $scopeTargets[$file][$line] ?? null,
+					$position,
 				);
 			}
 
