@@ -87,6 +87,11 @@ final class IncludeBehaviourTest extends TestCase
 		self::assertNotSame($original, $object);
 	}
 
+	public function testALaterIncludeSeesWhatAnEarlierOneDefinedThoughTheIncluderNeverNamesIt(): void
+	{
+		self::assertSame(1, include self::Fixtures . '/later_main.php');
+	}
+
 	public function testAFileOnlyTestingAVariableCreatesNothing(): void
 	{
 		$expected = [

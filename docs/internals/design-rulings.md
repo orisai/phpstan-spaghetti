@@ -105,6 +105,26 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   reported for such a file. A tag on a file nobody includes does nothing. PHPStan reports an unknown `@phpstan-` tag
   (`phpDoc.phpstanTag`, its `InvalidPHPStanDocTagRule`); the package drops that one error for `@phpstan-var-out` on the
   header statement only.
+- **A later include reading a variable counts as a read** (2026-11-28, owner: "Count it."). For
+  `variableDefinedByInclude`, a variable an include defines is read after it also when a later include of the same
+  body has a target that may read it before writing it (transitively over that target's top-level includes).
+- **What one included file defines reaches a later include through an includer that never names it** (2026-11-28,
+  owner's hypothesis, checked: no bug). Owner: "this is a case that might easily be a hidden bug. Main file includes
+  A and B. We check variables from A in main and from main in A, but not variables from A in B. If they are not in
+  the main file, they are likely invisible to both user and our analysis that filters out unused variables from
+  cross-boundary." The exit filter keeps what the includer's other include targets may read (the demand set, closed
+  over their top-level includes and the includer's own includers), so `$x` that `a.php` defines reaches `b.php`
+  with its type and certainty, also through a further hop (`b.php` including `c.php` which reads it), after a
+  conditional include of `a.php` (possibly defined), after `_once`, and when `b.php` overwrites it for a later
+  `c.php`; `b.php`'s header is checked against it at `b.php`'s include site (`includedVariableType`, or
+  `includedVariableUndefined` when nothing defines it). Pinned by `Typing\LaterIncludeTypeInferenceTest`,
+  `Rule\IncludeHeaderRuleTest` and `Behaviour\IncludeBehaviourTest` (PHP: `$x` is `1` in `b.php`). On the reference
+  application 2,452 (include site, variable) pairs have a variable defined by one included file and read first by a
+  later include of the same body that the including script never names: 2,448 at the bootstrap `template/init.php`
+  (its services read by `header.php`, `menu.php`, `footer.php`), and 4 elsewhere: the two `variableDefinedByInclude`
+  reports (`$i`, `$status_array`) and two the check rightly does not report because the variable was already defined
+  (`$i` again, passed on by `index_settings.php` to `form_reporting.php`; `$translator` redefined by `form_update.php`
+  and read by `footer.php`); the typing carries all of them.
 - **Which includes are bootstrap includes** (2026-11-28, owner, unsure beyond his application: "Works in our case, not
   sure about other users. I'd either pre-filter used variables so we can limit what is passed to includer to prevent
   the scope from exploding on long chains and with many files including the same one or make the bootstrap

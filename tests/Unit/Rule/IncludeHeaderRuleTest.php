@@ -61,6 +61,19 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAVariableAnEarlierIncludeDefinedIsCheckedAtALaterIncludeTheIncluderNeverNamingIt(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/Later';
+		$files = [$fixtures . '/main.php', $fixtures . '/a.php', $fixtures . '/b.php', $fixtures . '/none.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$header = self::relative($fixtures) . '/b.php';
+		$tip = 'The header of the included file declares it on line 2.';
+		$this->analyse($files, [
+			['Variable $x of included file ' . $header . ' expects string, int given.', 3, $tip],
+			['Variable $x of included file ' . $header . ' is not defined.', 2, $tip],
+		]);
+	}
+
 	public function testEveryHeaderVariableIsCheckedWhetherTheFileReadsItOrNot(): void
 	{
 		$files = [];
