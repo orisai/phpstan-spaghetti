@@ -11,6 +11,8 @@ final class IncludeSite
 
 	public int $line;
 
+	public int $position;
+
 	public int $type;
 
 	public bool $inFunction;
@@ -23,8 +25,17 @@ final class IncludeSite
 	/**
 	 * @param list<string>|null $targets
 	 */
-	public function __construct(string $file, int $line, int $type, bool $inFunction, bool $inLoop, ?array $targets)
+	public function __construct(
+		string $file,
+		int $line,
+		int $type,
+		bool $inFunction,
+		bool $inLoop,
+		?array $targets,
+		int $position
+	)
 	{
+		$this->position = $position;
 		$this->inLoop = $inLoop;
 		$this->file = $file;
 		$this->line = $line;

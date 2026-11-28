@@ -17,7 +17,6 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Return_;
-use PhpParser\NodeTraverser;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
@@ -123,6 +122,9 @@ final class SummaryBuilder
 
 	/** @var array<string, array<string, true>|null> */
 	private array $values = [];
+
+	/** @var array<string, array<string, true>|null> */
+	private array $writes = [];
 
 	/** @var array<string, string> */
 	private array $keyParts = [];
@@ -309,6 +311,12 @@ final class SummaryBuilder
 		}
 
 		[$mentioned, $this->reads, $this->values] = $this->readSets($graph, $order);
+		$writes = [];
+		foreach ($order as $file) {
+			$writes[$file] = $this->facts->of($file)['writes'];
+		}
+
+		$this->writes = self::closeOverIncludes($graph, $order, $writes);
 		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
 		$names = [];
 		foreach ($order as $file) {
@@ -341,6 +349,7 @@ final class SummaryBuilder
 				sha1_file($file),
 				$this->reads[$file],
 				$this->demands[$file],
+				$this->writes[$file],
 				$targetReads,
 			]));
 		}
@@ -745,7 +754,12 @@ final class SummaryBuilder
 		assert($store instanceof SummaryStore);
 		$this->walks[$file] = ($this->walks[$file] ?? 0) + 1;
 		$nodes = $this->sources->parse($file);
-		$script = $this->facts->of($file)['script'];
+		$facts = $this->facts->of($file);
+		$script = $facts['script'];
+		// What the file or a file it includes at its top level may write; null: anything.
+		$mayWrite = array_key_exists($file, $this->writes) ? $this->writes[$file] : $facts['writes'];
+		$written = $facts['assigns'];
+		$unset = $facts['unsets'];
 		$typedEntry = [];
 		foreach ($entry as $name => [$description, $certain]) {
 			$typedEntry[$name] = [$this->descriptions->resolve($description), $certain];
@@ -758,7 +772,6 @@ final class SummaryBuilder
 		$ends = [];
 		$returns = [];
 		$reachesEnd = false;
-		[$written, $unset] = $this->writtenNames($nodes);
 		$entered = false;
 		$base = null;
 		try {
@@ -842,7 +855,7 @@ final class SummaryBuilder
 			'exit' => !$script
 				? []
 				: ($ends === [] ? null : self::demanded(
-					$this->exit($base ?? $typedEntry, $ends, $written, $unset),
+					$this->exit($base ?? $typedEntry, $ends, $written, $mayWrite, $unset),
 					array_key_exists($file, $this->demands) ? $this->demands[$file] : [],
 				)),
 			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
@@ -1152,14 +1165,28 @@ final class SummaryBuilder
 	 * @param TypedVariables $entry
 	 * @param non-empty-list<TypedVariables> $ends
 	 * @param array<string, true> $written
+	 * @param array<string, true>|null $mayWrite
 	 * @param array<string, true> $unset
 	 * @return Exit
 	 */
-	private function exit(array $entry, array $ends, array $written, array $unset): array
+	private function exit(array $entry, array $ends, array $written, ?array $mayWrite, array $unset): array
 	{
 		$atEnd = $this->merge($this->asSites($ends));
 		$names = $written;
 		foreach ($atEnd as $name => [$type, $certain]) {
+			if ($mayWrite !== null && !isset($mayWrite[$name]) && OnceFlags::fileOf($name) === null) {
+				// PHPStan's scope holds a variable the file only tests (isset(), empty(), ??); PHP creates nothing.
+				if (!isset($entry[$name])) {
+					continue;
+				}
+
+				// Unwritten, the variable keeps what it held: the paths that go on may narrow its type, testing it changes
+				// neither its type nor whether it is defined.
+				[$entryType, $certain] = $entry[$name];
+				$type = $entryType->isSuperTypeOf($type)->yes() ? $type : $entryType;
+				$atEnd[$name] = [$type, $certain];
+			}
+
 			if (
 				!isset($entry[$name])
 				|| $entry[$name][1] !== $certain
@@ -1206,20 +1233,6 @@ final class SummaryBuilder
 		}
 
 		return $sites;
-	}
-
-	/**
-	 * @param array<Node> $nodes
-	 * @return array{array<string, true>, array<string, true>}
-	 */
-	private function writtenNames(array $nodes): array
-	{
-		$visitor = new WrittenVariablesVisitor();
-		$traverser = new NodeTraverser();
-		$traverser->addVisitor($visitor);
-		$traverser->traverse($nodes);
-
-		return [$visitor->names, $visitor->unset];
 	}
 
 	/**

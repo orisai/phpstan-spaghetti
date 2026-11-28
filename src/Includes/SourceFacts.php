@@ -4,10 +4,12 @@ namespace OriPhpstan\Spaghetti\Includes;
 
 use OriPhpstan\Spaghetti\Summary\ReadVariablesVisitor;
 use OriPhpstan\Spaghetti\Summary\WalkRunner;
+use OriPhpstan\Spaghetti\Summary\WrittenVariablesVisitor;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Name;
@@ -27,6 +29,7 @@ use function file_put_contents;
 use function filemtime;
 use function getmypid;
 use function glob;
+use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -45,10 +48,14 @@ use function unserialize;
  *
  * @phpstan-type Facts array{
  *     constants: list<array{string, Encoded}>,
- *     sites: list<array{int, int, bool, bool, Encoded}>,
+ *     sites: list<array{int, int, bool, bool, Encoded, int}>,
  *     script: bool,
  *     reads: array<string, true>|null,
  *     values: array<string, true>|null,
+ *     writes: array<string, true>|null,
+ *     assigns: array<string, true>,
+ *     unsets: array<string, true>,
+ *     this: bool,
  *     names: list<string>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
@@ -228,6 +235,11 @@ final class SourceFacts
 		$traverser->addVisitor($reads);
 		$traverser->traverse($nodes);
 
+		$writes = new WrittenVariablesVisitor();
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($writes);
+		$traverser->traverse($nodes);
+
 		$names = [];
 		foreach ((new NodeFinder())->findInstanceOf($nodes, Name::class) as $name) {
 			$names[$name->toString()] = true;
@@ -246,8 +258,60 @@ final class SourceFacts
 			) !== null,
 			'reads' => $reads->all ? null : $reads->names,
 			'values' => $reads->valuesAll ? null : $reads->values,
+			'writes' => $writes->mayWrite(),
+			'assigns' => $writes->names,
+			'unsets' => $writes->unset,
+			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
 		];
+	}
+
+	/**
+	 * Whether the top level may reach $this of a method including the file: by name, through a closure binding it, or
+	 * by a call of self::, static:: or parent:: that may run an instance method.
+	 *
+	 * @param array<Node> $nodes
+	 */
+	private static function reachesThis(array $nodes): bool
+	{
+		$visitor = new class extends NodeVisitorAbstract {
+
+			public bool $reaches = false;
+
+			public function enterNode(Node $node): ?int
+			{
+				if (
+					$node instanceof Stmt\Function_
+					|| $node instanceof Stmt\ClassLike
+					|| (($node instanceof Expr\Closure || $node instanceof Expr\ArrowFunction) && $node->static)
+				) {
+					return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+				}
+
+				if (
+					($node instanceof Expr\Variable && $node->name === 'this')
+					|| $node instanceof Expr\Closure
+					|| $node instanceof Expr\ArrowFunction
+					|| (
+						$node instanceof Expr\StaticCall
+						&& $node->class instanceof Name
+						&& in_array($node->class->toLowerString(), ['self', 'static', 'parent'], true)
+					)
+				) {
+					$this->reaches = true;
+
+					return NodeVisitor::STOP_TRAVERSAL;
+				}
+
+				return null;
+			}
+
+		};
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($visitor);
+		$traverser->traverse($nodes);
+
+		return $visitor->reaches;
 	}
 
 	/**
@@ -314,13 +378,13 @@ final class SourceFacts
 
 	/**
 	 * @param array<Node> $nodes
-	 * @return list<array{int, int, bool, bool, Encoded}>
+	 * @return list<array{int, int, bool, bool, Encoded, int}>
 	 */
 	private static function sites(array $nodes): array
 	{
 		$visitor = new class extends NodeVisitorAbstract {
 
-			/** @var list<array{int, int, bool, bool, array<mixed>|null}> */
+			/** @var list<array{int, int, bool, bool, array<mixed>|null, int}> */
 			public array $sites = [];
 
 			private int $functionDepth = 0;
@@ -351,6 +415,7 @@ final class SourceFacts
 						$this->functionDepth > 0,
 						$this->loopDepth > 0,
 						PathExpressions::encode($node->expr, $this->classes[count($this->classes) - 1] ?? null),
+						$node->getStartFilePos(),
 					];
 				}
 
