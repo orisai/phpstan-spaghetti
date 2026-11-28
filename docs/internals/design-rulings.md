@@ -254,8 +254,8 @@ include resolver) is built; these bind the rest of its design.
   - the sibling's include resolver: such a target reaches no local, unless its header names variables (`@var` or
     `@var-out`), then exactly those.
 
-  **The coordinator's reading, to be confirmed by the owner**: the report applies only to a target that contains PHP
-  code. A file of inline HTML only (a static `.html` or `.txt`; the reference application includes nine static
+  **Confirmed by the owner** (2026-11-28, the coordinator's reading; owner: "yes, don't report it"): the report
+  applies only to a target that contains PHP code. A file of inline HTML only (a static `.html` or `.txt`; the reference application includes nine static
   `.html` files in one script) does nothing when included, by construction, and is not reported. "Contains PHP code"
   is decided by PHP's own lexer, `token_get_all()` of the file's content: a file whose every token is `T_INLINE_HTML`
   has none, any other token (`<?php`, `<?=`, and `<?` where `short_open_tag` is on, as the lexer of the running PHP
@@ -283,7 +283,7 @@ include resolver) is built; these bind the rest of its design.
   (the `header:<file>` value), so editing `composer.json` re-analyses the includers
   (`Integration\NotAnalysedFilesTest`: the default `vendor/`, a configured `vendor-dir`, `COMPOSER_VENDOR_DIR`, an
   `autoload.php` outside a vendor directory and another file of the vendor directory stay reported). The static-file
-  reading above (no PHP code, no report) is accepted by silence only and stays flagged as the coordinator's.
+  reading above (no PHP code, no report) is confirmed.
 - **No PHPDoc syntax for a form's shape** (2026-11-28, owner: "Not needed"). A header declares the form's class only.
 - **The reference application's forms across includes are custom legacy code** (2026-11-28, owner, context for
   later). The forms the application passes across includes do not use nette/forms; the bridge's value there depends on
