@@ -11,7 +11,7 @@ use function sha1;
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Result array{exit: Exit|null, includeType: string}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>}
  */
 final class FileSummary
 {
@@ -41,6 +41,12 @@ final class FileSummary
 	/** @var list<array{string, string, int}> */
 	public array $invalidOutputs;
 
+	/** @var list<string>|null */
+	public ?array $writes;
+
+	/** @var list<string> */
+	public array $certainWrites;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -49,6 +55,8 @@ final class FileSummary
 	 * @param array<string, Result> $contexts
 	 * @param Declared $outputs
 	 * @param list<array{string, string, int}> $invalidOutputs
+	 * @param list<string>|null $writes
+	 * @param list<string> $certainWrites
 	 */
 	public function __construct(
 		array $entry,
@@ -59,9 +67,13 @@ final class FileSummary
 		?array $reads,
 		array $contexts,
 		array $outputs = [],
-		array $invalidOutputs = []
+		array $invalidOutputs = [],
+		?array $writes = [],
+		array $certainWrites = []
 	)
 	{
+		$this->writes = $writes;
+		$this->certainWrites = $certainWrites;
 		$this->outputs = $outputs;
 		$this->invalidOutputs = $invalidOutputs;
 		$this->entry = $entry;
@@ -88,6 +100,8 @@ final class FileSummary
 			$data['contexts'],
 			$data['outputs'],
 			$data['invalidOutputs'],
+			$data['writes'],
+			$data['certainWrites'],
 		);
 	}
 
@@ -98,7 +112,13 @@ final class FileSummary
 
 	public function headerDigest(): string
 	{
-		return sha1(serialize([$this->header, $this->outputs, $this->invalidOutputs]));
+		return sha1(serialize([
+			$this->header,
+			$this->outputs,
+			$this->invalidOutputs,
+			$this->writes,
+			$this->certainWrites,
+		]));
 	}
 
 	public function contextDigest(string $context): string
@@ -123,6 +143,8 @@ final class FileSummary
 			'contexts' => $this->contexts,
 			'outputs' => $this->outputs,
 			'invalidOutputs' => $this->invalidOutputs,
+			'writes' => $this->writes,
+			'certainWrites' => $this->certainWrites,
 		];
 	}
 

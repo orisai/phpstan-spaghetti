@@ -32,8 +32,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (`orisai.spaghetti.variableDefinedByInclude`); option `bootstrapFiles`
 - Declared outputs of an included file (`@phpstan-var-out`/`@var-out` in its header): checked where the file returns
   (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`) and at their
-  assignments, seen by the includer with the declared type, and closed: an undeclared variable the includer reads is
-  reported (`orisai.spaghetti.undeclaredIncludeOutput`); invalid tags reported (`orisai.spaghetti.headerOutputInvalid`)
+  assignments, seen by the includer with the declared type, and closed: an undeclared variable the file defines,
+  overwrites or unsets and the includer reads is reported (`orisai.spaghetti.undeclaredIncludeOutput`,
+  `possiblyUndeclaredIncludeOutput`); invalid tags reported (`orisai.spaghetti.headerOutputInvalid`)
 - Includes of files with PHP code outside the analysed paths reported (`orisai.spaghetti.includedFileNotAnalysed`);
   Composer's `autoload.php` exempt; such a file is not followed, only its header counts (its `@var` tags checked at the include site, its `@var-out`
   tags what the includer sees after it)

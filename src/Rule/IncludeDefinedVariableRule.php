@@ -17,6 +17,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use function array_pop;
@@ -130,15 +131,24 @@ final class IncludeDefinedVariableRule implements Rule
 			}
 
 			$result = $this->contexts->after($node, $target, $scope);
+			$summary = $closed ? $this->store->get($target) : null;
 			foreach ($result['exit'] ?? [] as $name => $variable) {
+				$existed = in_array($name, $scope->getDefinedVariables(), true)
+					|| in_array($name, $scope->getMaybeDefinedVariables(), true);
 				if (
 					($closed && (isset($contract[0][$name]) || isset($contract[1][$name])))
-					|| $variable === null
+					|| ($variable === null && !$existed)
 					|| $name === 'this'
 					|| OnceFlags::fileOf($name) !== null
 					|| in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
-					|| in_array($name, $scope->getDefinedVariables(), true)
-					|| in_array($name, $scope->getMaybeDefinedVariables(), true)
+					|| ($existed && !$closed)
+					// A variable it had: only one the file (or what it includes at its top level) writes itself counts, not one
+					// it merely passes to a call.
+					|| ($existed && ($summary === null || $summary->writes === null || !in_array(
+						$name,
+						$summary->writes,
+						true,
+					)))
 					|| !$this->readsAfter(
 						$scope->getFile(),
 						$name,
@@ -153,16 +163,12 @@ final class IncludeDefinedVariableRule implements Rule
 				}
 
 				if ($closed) {
-					$errors[] = RuleErrorBuilder::message(sprintf(
-						'Variable $%s read after the include is defined by included file %s, which does not declare it as an output.',
+					$errors[] = $this->undeclared(
 						$name,
-						$this->relative($target),
-					))
-						->identifier('orisai.spaghetti.undeclaredIncludeOutput')
-						->tip(
-							'Declare it with @var-out in the header of the included file, or assign it in the including file.',
-						)
-						->build();
+						$target,
+						$existed ? ($variable === null ? 'unset' : 'overwritten') : 'defined',
+						!$existed || in_array($name, $summary->certainWrites, true),
+					);
 
 					continue;
 				}
@@ -182,6 +188,22 @@ final class IncludeDefinedVariableRule implements Rule
 		}
 
 		return $errors;
+	}
+
+	private function undeclared(string $name, string $target, string $how, bool $certain): IdentifierRuleError
+	{
+		return RuleErrorBuilder::message(sprintf(
+			'Variable $%s read after the include %s %s by included file %s, which does not declare it as an output.',
+			$name,
+			$certain ? 'is' : 'may be',
+			$how,
+			$this->relative($target),
+		))
+			->identifier(
+				$certain ? 'orisai.spaghetti.undeclaredIncludeOutput' : 'orisai.spaghetti.possiblyUndeclaredIncludeOutput',
+			)
+			->tip('Declare it with @var-out in the header of the included file, or assign it in the including file.')
+			->build();
 	}
 
 	/**

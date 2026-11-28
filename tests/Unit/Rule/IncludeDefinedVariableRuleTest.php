@@ -48,6 +48,22 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAFileDeclaringOutputsOverwritingOrUnsettingAVariableOfTheIncluderIsReported(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/Overwrites';
+		$files = [$fixtures . '/page.php', $fixtures . '/loop.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$tip = 'Declare it with @var-out in the header of the included file, or assign it in the including file.';
+		$message = static fn (string $name, string $how): string => 'Variable $' . $name . ' read after the include '
+			. $how . ' by included file ' . $fixtures . '/loop.php, which does not declare it as an output.';
+		$this->analyse($files, [
+			[$message('i', 'may be overwritten'), 9, $tip],
+			[$message('name', 'is overwritten'), 9, $tip],
+			[$message('gone', 'is unset'), 9, $tip],
+			[$message('sometimes', 'may be overwritten'), 9, $tip],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [__DIR__ . '/../../../extension.neon'];

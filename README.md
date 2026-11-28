@@ -122,9 +122,10 @@ includes:
   declared as output by the file header expects string, string|null given at the end of the file."), and each
   assignment of it is checked against that type (`headerOutputType`). An output may be an input too, with another
   type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
-  file declares any output, its outputs are closed: a variable it defines that the header does not declare and that
-  the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`), bootstrap include
-  or not. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`); in a
+  file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
+  not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
+  `possiblyUndeclaredIncludeOutput` where the file writes it only on some paths), bootstrap include or not; passing a
+  variable to a function is not a write. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`); in a
   file nobody includes the tags do nothing.
 - A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
   on its tag (`orisai.spaghetti.headerVariableUnused`): the tag can be removed, and while it is there the include
