@@ -59,7 +59,8 @@ final class IncludedFileNotAnalysedRule implements Rule
 		foreach ($targets as $target) {
 			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
 			$foreign = $this->store->foreign($target);
-			if ($foreign === null || !$foreign['php']) {
+			// Composer's autoloader is outside the analysed paths by design.
+			if ($foreign === null || !$foreign['php'] || $foreign['autoload']) {
 				continue;
 			}
 

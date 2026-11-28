@@ -50,6 +50,12 @@ services:
 	- OriPhpstan\Spaghetti\Summary\HeaderTypes
 
 	-
+		class: OriPhpstan\Spaghetti\Summary\ComposerVendorDirectories
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
+			composerAutoloaderProjectPaths: %composerAutoloaderProjectPaths%
+
+	-
 		class: OriPhpstan\Spaghetti\Summary\FileUniverse
 		arguments:
 			fileFinder: @fileFinderAnalyse

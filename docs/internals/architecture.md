@@ -286,9 +286,10 @@ summaries' dependencies (an edit of such a file rebuilds), each includer's walk 
 the `header:<file>` and `exit:<file>@…` values of such a file are the record's digest, so its includers are analysed
 again when it changes. Such a file is never walked: `SummaryStore::foreignResult()` is the include's result, the
 declared outputs (certain, the declared types, value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include
-of one with PHP code; `IncludeHeaderRule` checks its `@var` tags at the site. On the reference application (the standalone build,
-the round's scratch `sp15/count.txt`): 11 such targets, 7 sites reported for 2 files with code (`vendor/autoload.php`
-at 6 sites, a `content/*.phtml` at one), the 9 static `.html` files at 9 sites not reported.
+of one with PHP code, but not of Composer's `autoload.php` (the record's `autoload` flag,
+`Summary\ComposerVendorDirectories`); `IncludeHeaderRule` checks its `@var` tags at the site. On the reference application (the standalone build,
+the round's scratch `sp15/count.txt`): 11 such targets; 1 site reported (a `content/*.phtml`), `vendor/autoload.php`
+at 6 sites exempt, the 9 static `.html` files at 9 sites not reported.
 
 **What an include defines** (`Rule\IncludeDefinedVariableRule`, 2026-11-28, the owner's "both mechanisms", the
 automatic one). At an include, for each target the site's exit (`IncludeContexts::after()`, the context the type
