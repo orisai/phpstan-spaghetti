@@ -2,7 +2,6 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
-use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Error;
 use PHPStan\Analyser\IgnoreErrorExtension;
@@ -30,10 +29,7 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 			return true;
 		}
 
-		if (
-			($error->getMetadata()[UnreachableAfterMarkerRule::MetadataKey] ?? false) === true
-			|| ($error->getMetadata()[HeaderOutputEndRule::MetadataKey] ?? false) === true
-		) {
+		if (($error->getMetadata()[UnreachableAfterMarkerRule::MetadataKey] ?? false) === true) {
 			return false;
 		}
 

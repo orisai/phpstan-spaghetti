@@ -46,7 +46,7 @@ final class RuleFixtures
 	public static function buildOutputs(SummaryStore $store): array
 	{
 		$files = [];
-		foreach (['page', 'out', 'bad', 'returns', 'inout', 'inout_bad', 'invalid', 'open', 'plain'] as $name) {
+		foreach (['page', 'out', 'bad', 'returns', 'inout', 'inout_bad', 'invalid', 'open', 'plain', 'join', 'untouched'] as $name) {
 			$files[] = self::Outputs . '/' . $name . '.php';
 		}
 

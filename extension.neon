@@ -190,6 +190,18 @@ services:
 		tags:
 			- phpstan.rules.rule
 
+	- OriPhpstan\Spaghetti\Rule\HeaderAssignmentCheck
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector
+		tags:
+			- phpstan.collector
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputAssignCollector
+		tags:
+			- phpstan.collector
+
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputTagRule
 		tags:

@@ -23,7 +23,7 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 	{
 		$tip = RuleFixtures::OutputTip;
 		$this->analyse(RuleFixtures::buildOutputs(self::getContainer()->getByType(SummaryStore::class)), [
-			['Variable $total declared as output by the file header expects string, int<0, max> assigned.', 6, sprintf(
+			['Variable $total declared as output by the file header expects string, int<0, max> assigned.', 7, sprintf(
 				$tip,
 				4,
 			)],

@@ -13,3 +13,8 @@ echo $total;
 include __DIR__ . '/invalid.php';
 include __DIR__ . '/open.php';
 echo $opened;
+$n = 1;
+$m = 2;
+include __DIR__ . '/join.php';
+include __DIR__ . '/untouched.php';
+echo $n, $m;
