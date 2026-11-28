@@ -194,7 +194,7 @@ jobs:
       - name: "PHPUnit"
         uses: "orisai/github-workflows/.github/actions/phpunit@v1"
         with:
-          command: "make tests"
+          command: "make tests ARGS='--exclude-group=sibling-output'"
           cache-path: "var/tools/PHPUnit"
 
   tests-profile:
@@ -239,7 +239,45 @@ jobs:
       - name: "PHPUnit"
         uses: "orisai/github-workflows/.github/actions/phpunit@v1"
         with:
-          command: "make tests PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
+          command: "make tests PROFILE=${{ matrix.profile }} PROFILE_PHP=php ARGS='--exclude-group=sibling-output'"
+          cache-path: "var/tools/PHPUnit"
+
+  # The exact findings of orisai/phpstan-nette on the form fixtures (CombinedExtensionsTest), against the newest
+  # 1.x-dev Packagist serves: a change of the sibling's output fails this job, which no status check requires.
+  sibling-output:
+    name: "Sibling output"
+    runs-on: "${{ matrix.operating-system }}"
+
+    if: |
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - operating-system: "ubuntu-latest"
+            php-version: "8.4"
+
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@v7"
+
+      - name: "PHP"
+        uses: "orisai/github-workflows/.github/actions/setup-php@v1"
+        with:
+          version: "${{ matrix.php-version }}"
+          token: "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: "Composer"
+        uses: "orisai/github-workflows/.github/actions/setup-composer@v1"
+        with:
+          command: "make update"
+
+      - name: "PHPUnit"
+        uses: "orisai/github-workflows/.github/actions/phpunit@v1"
+        with:
+          command: "make tests ARGS='--group=sibling-output'"
           cache-path: "var/tools/PHPUnit"
 
   status-check:
