@@ -239,7 +239,10 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
    `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
    header does not accept, or not defining it (with the scope PHPStan analyses the including file with), whether the
-   file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the tag's line.
+   file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the tag's line;
+   `HeaderVariableAssignTypeRule` (on PHPStan's `VariableAssignNode`, internal, the node its `parameterByRef.type`
+   rule checks) an assignment at the top level of an included file giving a header variable a type the header does
+   not accept, the outward half of the contract.
 
 ## Caches and what invalidates them
 
@@ -362,6 +365,17 @@ Forwarding works, so no header is required:
   `mixed`); definedness comes from the variables the scope lists, since after an include PHPStan lets any name exist.
   The header does not leak: the exit compares against what the file sees
   after the header, so a declared variable the file does not write keeps the including site's own type.
+- What the file writes into a declared variable is checked in the file, as PHPStan's `ParameterOutAssignedTypeRule`
+  checks a by-reference parameter without `@param-out` against its own type (`parameterByRef.type`, level 3):
+  `HeaderVariableAssignTypeRule` reports, on the variable of the assignment, a type the header does not accept
+  (`headerVariableAssignType`). It follows that rule: `RuleLevelHelper::findTypeToCheck()` skips `mixed` unless
+  `checkExplicitMixed`/`checkImplicitMixed` asks for it, `never` and unknown classes, then the PHPDoc type of the
+  assigned value is compared (`treatPhpDocTypesAsCertain` does not soften it there either). Only the top level of an
+  include-only file (`included` of its summary): a function, method or closure the file declares is another scope,
+  a closure's `use (&$x)` write is not seen (as PHPStan's rule skips anonymous functions), and nor is a write by a file
+  the included file includes (PHPStan checks a by-reference parameter passed on only at the end with `@param-out`).
+  The rule depends on `header:<file>` and `entry:<file>`. The exit is unchanged: the includers continue with what
+  the file assigned, so the finding is where the contract is broken, and the site's own reads see the real type.
 - A variable missing at some site is possibly undefined: PHPStan reports reading it ("might not be defined") and
   types it `mixed`.
 - An include whose path cannot be resolved is reported (`orisai.spaghetti.includeNotDiscoverable`); its target gets

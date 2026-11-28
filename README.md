@@ -94,6 +94,15 @@ includes:
   variable, `orisai.spaghetti.includedVariablePossiblyUndefined` where it may not define it. A variable the header does
   not declare is forwarded with the include sites' type. PHPStan checks the header itself (an unknown class in a tag);
   its check of the header against the native types of the forwarded variables (`varTag.nativeType`) is left out.
+- The header binds the included file too, as PHPStan checks what a method assigns to a by-reference parameter
+  (`parameterByRef.type`): an assignment at the file's top level giving a declared variable a type the header does not
+  accept is reported there (`orisai.spaghetti.headerVariableAssignType`: "Variable $count declared by the file header
+  expects int, string assigned."), since the include sites continue with what the file assigns. Every way of
+  assigning counts (`=`, `.=` and the other operators, a write through an offset, `foreach`, `catch`, a destructuring);
+  assigning a subtype (narrowing) and `unset()` are fine, assignments in functions, methods and closures the file
+  declares are not checked, and a `mixed` value is reported only with `checkExplicitMixed` (or `checkImplicitMixed`),
+  as in PHPStan's rules; `treatPhpDocTypesAsCertain` does not change it, as it does not change PHPStan's rule. A file
+  nobody includes is not checked: its header is a plain `@var`.
 - A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
   on its tag (`orisai.spaghetti.headerVariableUnused`): the tag can be removed, and while it is there the include
   sites still have to pass the variable. Reading counts at the top level (also in `isset()`, `empty()`, `??`,
