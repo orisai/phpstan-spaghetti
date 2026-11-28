@@ -140,10 +140,12 @@ What is not built, in the order it should be built. Each item names what exists 
     among `additionalConfigFiles` (only the `-c` file is), so leaving those out is not enough: this package digested
     the baseline until 2026-11-25, and every new baseline entry rebuilt every walk. Digesting each configuration file
     without its `includes`, `parameters` and `parametersSchema`, as `Summary\SummarySalt` does now, covers both.
-18. **Nette forms across includes** (owner's question of 2026-11-28; design and open questions in
+18. **Nette forms across includes** (owner's question of 2026-11-28; design and the owner's answers in
     [forms-bridge.md](forms-bridge.md)). Today an included file sees a form's class only and the includer's form is
     opened by any include. First step: the sibling's trace exposes at an include only the locals its targets may read
     (an `IncludeResolver` hook in the sibling's tracing core, implemented in `Seam\` from the include graph and the read
     sets); then the trace runs the included file in the including scope and an included file's form is the join of
-    the traces running it. Measured by `Integration\CombinedExtensionsTest` (`testGap…`) against
+    the traces running it; the names an included file reads unguarded are checked at each include site against that
+    site's form, certain findings in an included file are possible while an unresolved include could reach it, and a
+    header's class does not cut the shape. Measured by `Integration\CombinedExtensionsTest` (`testGap…`) against
     `Behaviour\FormIncludeBehaviourTest`.
