@@ -142,6 +142,13 @@ parameters:
 				- staticMethod.impossibleType
 			path: ../tests/Unit/Behaviour/FormIncludeBehaviourTest.php
 
+		# PHPStan's test reflection finds a fixture's functions only once they are declared.
+		-
+			identifier: orisai.spaghetti.includedFileNotAnalysed
+			paths:
+				- ../tests/Unit/PhpstanApi/ParameterOutTypeTest.php
+				- ../tests/Unit/Rule/IncludeDefinedVariableRuleTest.php
+
 		# The spike and the header tests pin PHPStan's own rules; the spike prototypes seeding through its internal statement handlers.
 		-
 			identifier: phpstanApi.classConstant

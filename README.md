@@ -126,7 +126,9 @@ includes:
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
   `possiblyUndeclaredIncludeOutput` where the file writes it only on some paths), bootstrap include or not. Passing a
   variable to a by-reference parameter counts as a write (`sort($rows)`, a method's `&$into`), with the out type
-  PHPStan resolves for the call (`@param-out`, also a conditional or generic one). A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`), and its
+  PHPStan resolves for the call (`@param-out`, also a conditional or generic one); it is certain only where the callee
+  promises the write (a `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a
+  function PHPStan models such as `sort()`), otherwise a by-reference argument "may" overwrite the variable. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`), and its
   type is checked as PHPStan checks a `@var` type (`class.notFound`, `varTag.unresolvableType`); in a file nobody
   includes the tags do nothing.
 - A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
