@@ -281,8 +281,12 @@ writes closed over its top-level includes (`FileSummary::$writes`: the write set
 unsets, plus the by-reference arguments PHPStan wrote back in the file's walks, the `VariableAssignNode`s of their
 virtual assignments) and the certain ones (`$certainWrites`: from the per-file facts' certain region, the
 top-level assignments, destructurings, `unset()` and `global`, and direct arguments of statement-level calls written
-by reference, before the first statement that may return, closed over the include statements of that region
-`SummaryBuilder::writtenByFiles()`). A doc comment of `@var-out` tags only is moved to the header statement
+by reference where the callee promises the write, before the first statement that may return, closed over the include
+statements of that region `SummaryBuilder::writtenByFiles()`). Whether a callee promises it is
+`Summary\ByReferencePromise` (an out type, a parameter-out extension claiming the parameter, or PHPStan's own effect of
+the function on a `readsArgument` parameter such as `sort()`'s), asked only for such an argument PHPStan wrote back;
+the walk pairs the virtual assignment with its call node by the argument's position, PHPStan calling back the call
+after its arguments' assignments. A doc comment of `@var-out` tags only is moved to the header statement
 like one with `@var` tags, so the `phpDoc.phpstanTag` error PHPStan gives `@phpstan-var-out` can be dropped there
 (`Integration\OutputTagTest`: no PHPDoc error on a header, PHPStan's on another statement kept, every profile).
 

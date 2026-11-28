@@ -48,6 +48,7 @@ services:
 
 	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
 	- OriPhpstan\Spaghetti\Summary\HeaderTypes
+	- OriPhpstan\Spaghetti\Summary\ByReferencePromise
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\ComposerVendorDirectories

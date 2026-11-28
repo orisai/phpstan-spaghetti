@@ -51,29 +51,41 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 	public function testAFileDeclaringOutputsOverwritingOrUnsettingAVariableOfTheIncluderIsReported(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/Overwrites';
+		require_once __DIR__ . '/Fixtures/Overwrites/functions.php';
 		$files = [];
 		foreach (['page', 'loop', 'reset', 'reset_once', 'reset_twice', 'reset_late', 'other'] as $file) {
 			$files[] = $fixtures . '/' . $file . '.php';
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$line = 29;
 		$tip = 'Declare it with @var-out in the header of the included file, or assign it in the including file.';
 		$message = static fn (string $name, string $how): string => 'Variable $' . $name . ' read after the include '
 			. $how . ' by included file ' . $fixtures . '/loop.php, which does not declare it as an output.';
 		$this->analyse($files, [
-			[$message('i', 'may be overwritten'), 19, $tip],
-			[$message('name', 'is overwritten'), 19, $tip],
-			[$message('passed', 'is overwritten'), 19, $tip],
-			[$message('gone', 'is unset'), 19, $tip],
-			[$message('sometimes', 'may be overwritten'), 19, $tip],
-			[$message('matches', 'may be overwritten'), 19, $tip],
-			[$message('viaMethod', 'is overwritten'), 19, $tip],
-			[$message('viaStatic', 'is overwritten'), 19, $tip],
-			[$message('viaNew', 'is overwritten'), 19, $tip],
-			[$message('reset', 'is overwritten'), 19, $tip],
-			[$message('once', 'is overwritten'), 19, $tip],
-			[$message('twice', 'may be overwritten'), 19, $tip],
-			[$message('late', 'may be overwritten'), 19, $tip],
+			[$message('i', 'may be overwritten'), $line, $tip],
+			[$message('name', 'is overwritten'), $line, $tip],
+			[$message('passed', 'is overwritten'), $line, $tip],
+			[$message('gone', 'is unset'), $line, $tip],
+			[$message('sometimes', 'may be overwritten'), $line, $tip],
+			[$message('matches', 'may be overwritten'), $line, $tip],
+			[$message('viaMethod', 'may be overwritten'), $line, $tip],
+			[$message('viaStatic', 'may be overwritten'), $line, $tip],
+			[$message('viaNew', 'may be overwritten'), $line, $tip],
+			[$message('viaMethodOut', 'is overwritten'), $line, $tip],
+			[$message('viaStaticOut', 'is overwritten'), $line, $tip],
+			[$message('viaNewOut', 'is overwritten'), $line, $tip],
+			[$message('maybe', 'may be overwritten'), $line, $tip],
+			[$message('matched', 'is overwritten'), $line, $tip],
+			[$message('matchedDynamic', 'is overwritten'), $line, $tip],
+			[$message('parsed', 'is overwritten'), $line, $tip],
+			[$message('imageInfo', 'may be overwritten'), $line, $tip],
+			[$message('maybeFn', 'may be overwritten'), $line, $tip],
+			[$message('filledFn', 'is overwritten'), $line, $tip],
+			[$message('reset', 'is overwritten'), $line, $tip],
+			[$message('once', 'is overwritten'), $line, $tip],
+			[$message('twice', 'may be overwritten'), $line, $tip],
+			[$message('late', 'may be overwritten'), $line, $tip],
 		]);
 	}
 

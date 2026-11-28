@@ -156,7 +156,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   dynamic name, `$fn($x)` with `$fn` unknown) writes nothing, as in PHPStan's scope. Certain when the variable is
   passed directly to a call that is a top-level statement (or the value one assigns) before any possible `return`:
   PHPStan's scope treats the argument as assigned after the call, whether the callee assigns it or not; otherwise
-  possible. The same node already made a by-reference write visible elsewhere: `headerVariableAssignType` and the
+  possible (superseded for the certainty on 2026-11-29: only where the callee promises the write, below). The same node already made a by-reference write visible elsewhere: `headerVariableAssignType` and the
   output assignment check see it (a declared variable passed by reference is checked against the out type PHPStan
   resolved for that call), and the exit, `variableDefinedByInclude` and the include resolver followed it before
   (the exit is PHPStan's scope; the syntactic write set counts every call argument). **The `@param-out` type is
@@ -165,6 +165,37 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   call's inferred template map, and the write-back uses that resolved acceptor (pinned by
   `Typing\ParamOutTypeInferenceTest` and `Rule\HeaderVariableAssignTypeRuleTest`: `string` and `int` by the flag,
   `'x'` and `5` by the template, the mismatches reported at those calls only).
+- **A by-reference argument is a certain write only where the callee promises it** (2026-11-29, owner: "yes" to the
+  coordinator's recommendation; supersedes the certainty of the ruling above). `function maybeFill(array &$into) { if
+  (rand()) { $into[] = 1; } }` called as a top-level statement on the includer's `$rows` was "is overwritten"; it is
+  "may be overwritten" (`possiblyUndeclaredIncludeOutput`). The position rule stays (passed directly to a call that is a
+  top-level statement, or the value one assigns, before any possible `return`; anywhere else possible), and in that
+  position the write is certain only when the callee promises it: the parameter has an out type (a user-land
+  `@param-out`, resolved per call as before, or an internal function's from PHPStan's stubs and signature maps), a
+  parameter-out extension claims the parameter, or the write is PHPStan's own model of the function. Everything else
+  passed by reference is possible: a user-land parameter without `@param-out` (PHPStan writes back its declared type),
+  an internal one without an out type (PHPStan writes back `mixed`). As built (`Summary\ByReferencePromise`), from what
+  PHPStan 2.3 exposes (pinned by `Unit\PhpstanApi\ParameterOutTypeTest`): `ExtendedParameterReflection::getOutType()`
+  is not `null` for a `@param-out` and for an internal parameter PHPStan's stubs give one (`preg_match()`'s
+  `$matches`, a type conditional on the flags; `parse_str()`'s `$result`; `exec()`'s `$output`), and `null` for a
+  plain by-reference internal parameter (`getimagesize()`'s `$image_info`; 71 of the 106 such `createsNewVariable`
+  parameters of the internal functions of the PHP 8.4 build here, `openssl_sign()`, `dns_get_mx()`, `mb_ereg()` among them) and for a user-land one without `@param-out`;
+  the signature map's `&w_` prefix is only how the parameter is passed (`PassedByReference::createsNewVariable()`).
+  `preg_match()` and `parse_str()` are also claimed by PHPStan's parameter-out extensions; the package asks the
+  extensions of the call's kind (`isFunctionSupported()`, `isMethodSupported()`, `isStaticMethodSupported()`) and does
+  not ask them for the type, so an extension that claims a parameter promises the write even where it gives no type
+  for the call (`preg_match($pattern, …)` of an unknown pattern; the stub's out type promises it there anyway).
+  `sort()`'s `$array` has no out type and is passed as `&rw_` (`readsArgument`), which PHPStan never writes back from
+  the signature; PHPStan writes it, and `rsort()`, `usort()`, the other sorts, `array_push()`, `array_pop()`,
+  `array_shift()`, `array_unshift()`, `array_splice()`, `shuffle()` and `array_walk()`, by its own model of the function
+  after the call; such a write is certain (a `readsArgument` parameter PHPStan wrote back). The cost: nothing for an
+  argument outside that position and nothing for an argument PHPStan does not write back; for each by-reference write of
+  an argument in that position, one callee resolution (a function look-up, `Scope::getMethodReflection()` of the
+  receiver's type, or a class and its constructor), a variant selection only for a callee with several variants, and
+  one `is*Supported()` call per registered parameter-out extension of the call's kind when the parameter has no out
+  type. PHPStan's virtual assignment node does not say where the type came from, and PHPStan calls back the call node
+  after the virtual assignments of its arguments (2.3), so the walk pairs them by the argument's position whichever
+  comes first. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`.
 - **Certainty carries through unconditional includes** (2026-11-28, owner: "ok"). A write of a file the closed file
   includes by an include statement at its top level before any possible `return` is certain when the included file
   writes it on every path itself: for every target of the site (all of them write it), the path naming no missing

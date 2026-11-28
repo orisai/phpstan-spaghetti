@@ -1,6 +1,7 @@
 <?php
 
 use Tests\OriPhpstan\Spaghetti\Unit\Rule\Fixtures\Overwrites\Filler;
+use Tests\OriPhpstan\Spaghetti\Unit\Rule\Fixtures\Overwrites\PromisingFiller;
 
 /**
  * @var int $declared
@@ -22,6 +23,16 @@ $fn($dyn);
 (new Filler())->fill($viaMethod);
 Filler::fillStatic($viaStatic);
 new Filler($viaNew);
+(new PromisingFiller())->fill($viaMethodOut);
+PromisingFiller::fillStatic($viaStaticOut);
+new PromisingFiller($viaNewOut);
+PromisingFiller::maybeFill($maybe);
+preg_match('/x/', 'x', $matched);
+preg_match($_GET['p'], 'x', $matchedDynamic);
+parse_str('a=1', $parsed);
+getimagesize('x.png', $imageInfo);
+spaghettiMaybeFill($maybeFn);
+spaghettiFill($filledFn);
 echo $kept;
 unset($gone);
 if (rand(0, 1) === 1) {
@@ -35,4 +46,3 @@ if (rand(0, 1) === 1) {
 
 include __DIR__ . '/reset_late.php';
 $declared = 2;
-

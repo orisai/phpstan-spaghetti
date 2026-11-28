@@ -16,6 +16,7 @@ use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Return_;
@@ -171,6 +172,8 @@ final class SummaryBuilder
 	/** @var array<string, array<string, true>|null> */
 	private array $reads = [];
 
+	private ByReferencePromise $promise;
+
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
@@ -185,9 +188,11 @@ final class SummaryBuilder
 		HeaderTypes $headerTypes,
 		ComposerVendorDirectories $vendorDirectories,
 		WalkDependencies $dependencies,
-		SummarySalt $summarySalt
+		SummarySalt $summarySalt,
+		ByReferencePromise $promise
 	)
 	{
+		$this->promise = $promise;
 		$this->dependencies = $dependencies;
 		$this->summarySalt = $summarySalt;
 		$this->graphBuilder = $graphBuilder;
@@ -952,6 +957,8 @@ final class SummaryBuilder
 		$typedWrites = [];
 		$typedCertain = [];
 		$certainArguments = $facts['certain']['arguments'];
+		$calls = [];
+		$pending = [];
 		$ends = [];
 		$returns = [];
 		$reachesEnd = false;
@@ -968,6 +975,8 @@ final class SummaryBuilder
 					$file,
 					$written,
 					$certainArguments,
+					&$calls,
+					&$pending,
 					&$resolved,
 					&$typedWrites,
 					&$typedCertain,
@@ -991,13 +1000,39 @@ final class SummaryBuilder
 						return;
 					}
 
+					// Certain only where the callee promises the write; PHPStan calls back the call before or after the
+					// virtual assignments of its arguments.
+					if ($node instanceof Expr\CallLike && !$node->isFirstClassCallable()) {
+						foreach ($node->getArgs() as $arg) {
+							$position = $arg->value->getStartFilePos();
+							if (!isset($certainArguments[$position])) {
+								continue;
+							}
+
+							if (isset($pending[$position])) {
+								if ($this->promise->promised($node, $scope, $position)) {
+									$typedCertain[$pending[$position]] = true;
+								}
+
+								unset($pending[$position]);
+							} else {
+								$calls[$position] = [$node, $scope];
+							}
+						}
+					}
+
 					// Every write PHPStan sees, a by-reference argument included (its virtual assignment).
 					if ($node instanceof VariableAssignNode) {
 						$variable = $node->getVariable();
 						if (is_string($variable->name)) {
 							$typedWrites[$variable->name] = true;
-							if (isset($certainArguments[$variable->getStartFilePos()])) {
-								$typedCertain[$variable->name] = true;
+							$position = $variable->getStartFilePos();
+							if (isset($calls[$position])) {
+								if ($this->promise->promised($calls[$position][0], $calls[$position][1], $position)) {
+									$typedCertain[$variable->name] = true;
+								}
+							} elseif (isset($certainArguments[$position])) {
+								$pending[$position] = $variable->name;
 							}
 						}
 
