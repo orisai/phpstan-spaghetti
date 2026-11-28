@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedStatementHandler;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PHPStan\Analyser\ExpressionResultStorage;
@@ -29,6 +30,7 @@ use PHPStan\File\FileFinder;
 use PHPStan\File\FileFinderResult;
 use PHPStan\Internal\ComposerHelper;
 use PHPStan\Node\IssetExpr;
+use PHPStan\Node\VariableAssignNode;
 use PHPStan\Parser\Parser;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Rules\DeadCode\UnreachableStatementRule;
@@ -302,6 +304,13 @@ final class ApiFreshnessTest extends PHPStanTestCase
 				'the dependencies of NodeScopeResolver::processFileNodes() no longer give the file of a class',
 			),
 		);
+	}
+
+	public function testVariableAssignNode(): void
+	{
+		self::assertTrue(class_exists(VariableAssignNode::class), self::message('class VariableAssignNode'));
+		self::assertSignature(VariableAssignNode::class, 'getVariable', [], Variable::class);
+		self::assertSignature(VariableAssignNode::class, 'getAssignedExpr', [], Expr::class);
 	}
 
 	public function testNeonAdapterLoadsAConfigurationFile(): void

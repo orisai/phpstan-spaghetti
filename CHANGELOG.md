@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   the include statement
 - File header `@var` tags as the included file's contract: inside the file the declared type, every include site
   checked against it at the include statement (`orisai.spaghetti.includedVariableType`, `includedVariableUndefined`,
-  `includedVariablePossiblyUndefined`); a header variable the file and what it includes never read reported on its tag
-  (`orisai.spaghetti.headerVariableUnused`)
+  `includedVariablePossiblyUndefined`), and the file's own assignments of a declared variable checked against it at
+  the assignment, as PHPStan checks a by-reference parameter (`orisai.spaghetti.headerVariableAssignType`); a header
+  variable the file and what it includes never read reported on its tag (`orisai.spaghetti.headerVariableUnused`)
 - Includes of missing files reported (`orisai.spaghetti.includedFileNotFound`), `false` for `include`, the end of
   the script for `require`; paths of which only some name a file reported
   (`orisai.spaghetti.includedFilePossiblyNotFound`)

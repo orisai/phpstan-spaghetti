@@ -149,3 +149,39 @@ What is not built, in the order it should be built. Each item names what exists 
     site's form, certain findings in an included file are possible while an unresolved include could reach it, and a
     header's class does not cut the shape. Measured by `Integration\CombinedExtensionsTest` (`testGap…`) against
     `Behaviour\FormIncludeBehaviourTest`.
+19. **What an included file gives its includers** (owner's observation of 2026-11-28, "more a guess work": included
+    files behave like methods taking and returning every variable by reference, without the checks methods have).
+    Today the include site continues with the file's exit, whatever it is, and nothing is reported about it, except
+    a header variable the file assigns a type the header does not accept (`headerVariableAssignType`, the analogue of
+    PHPStan's `parameterByRef.type`). Counted on 2026-11-28 in the reference application (the standalone summary build
+    and an analysis with a probe rule recording, per include site, each exit variable with the includer's type before
+    and the exit's type after, and a syntax pass for whether the includer reads the value afterwards; the scripts and
+    tables are in the round's scratch directory, `sp13/count`): of 16 files with a header, none writes a declared
+    variable (the rule finds nothing); an includer's variable overwritten by a file that does not declare it: 193 site
+    rows, 20 read afterwards, all with the same type (a repeated bootstrap, services fetched again from the container),
+    3 with another type, none read afterwards; new variables an includer reads afterwards: 3,091 site rows from
+    `template/init.php` at the top of the pages (3,066 at a site before anything is assigned, 805 of them defined on
+    some paths only, 25 after a configuration input the bootstrap reads, `$requiresLoggedInUser = false;`), and 6 others in 3
+    files (`form_update.php`'s results read by `form_list.php`, `payments_to_xls.php`'s `$filename`, and
+    `form_edit_javascript.php`'s loop counter `$i` continued by `index_settings.php`'s `$i++` two includes later);
+    `unset()` of an includer's variable: none (42 site rows unset the file's own locals). Options, none built:
+    - an include-site finding where a file not declaring a variable changes its type and the includer reads it
+      afterwards: 0 findings today;
+    - outputs declared in the header (a `@var-out Type $name` tag, after PHPStan's `@param-out`): the file must leave
+      the variable with that type on every path (as `ParameterOutExecutionEndTypeRule` checks `@param-out`), and a new
+      variable an includer reads that no header declares as an output is a finding at the read; the bootstrap would
+      declare its 43 outputs once, the other 3 files 6;
+    - every undeclared write an output, reporting only the surprising ones: a new variable read after a site that is
+      not a bootstrap site (the site is the includer's first include and the includer assigned only variables the
+      target reads before it): 6 sites.
+    Traced facts flow regardless ([design-rulings.md](design-rulings.md#traced-facts-across-includes)); a header
+    declares types only. Latte has no outward direction for variables (an included template gets its arguments and the
+    render parameters by value, a block the current variables by value); what flows back is block definitions
+    (`{import}`, `{include … with blocks}`, `{embed}`, `{extends}`).
+20. **A variable the included file only tests becomes defined in the includer.** `if (isset($flag) && $flag) { … }`
+    in an included file, `$flag` defined by no include site: after the include the includer has `$flag` as certainly
+    defined `mixed` (PHP: undefined; `$opt ?? 'x'` gives possibly defined). The exit takes every variable whose
+    certainty differs between the file's start and end, and PHPStan's scope at the end holds the tested variable. In
+    the reference application `template/footer.php`'s `$addOverlay` and `$overlayInner` and `template/menu.php`'s
+    `$showProjectBar` (240 site rows), unread afterwards. A fix: keep in the exit only what the file (or a file it
+    includes) writes syntactically or what was defined on entry.

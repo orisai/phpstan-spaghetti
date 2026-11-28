@@ -1,0 +1,3 @@
+parameters:
+	checkExplicitMixed: true
+	treatPhpDocTypesAsCertain: false
