@@ -8,7 +8,10 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use function file_put_contents;
 use function getmypid;
-use function mkdir;
+use function is_file;
+use function rename;
+use function sha1;
+use function sys_get_temp_dir;
 
 /**
  * @extends RuleTestCase<IncludeDefinedVariableRule>
@@ -38,14 +41,15 @@ final class IncludeDefinedVariableBootstrapFilesRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		$directory = __DIR__ . '/../../../var/tests';
-		@mkdir($directory, 0777, true);
-		$configuration = $directory . '/bootstrap-files-' . getmypid() . '.neon';
-		file_put_contents(
-			$configuration,
-			"parameters:\n\torisai:\n\t\tspaghetti:\n\t\t\tbootstrapFiles:\n\t\t\t\t- "
-			. RuleFixtures::Defined . "/counter.php\n",
-		);
+		// Outside var/, which the gates empty between runs: named by its content, written whole, never removed.
+		$contents = "parameters:\n\torisai:\n\t\tspaghetti:\n\t\t\tbootstrapFiles:\n\t\t\t\t- "
+			. RuleFixtures::Defined . "/counter.php\n";
+		$configuration = sys_get_temp_dir() . '/orisai-spaghetti-bootstrap-files-' . sha1($contents) . '.neon';
+		if (!is_file($configuration)) {
+			$temporary = $configuration . '.' . getmypid();
+			file_put_contents($temporary, $contents);
+			rename($temporary, $configuration);
+		}
 
 		return [__DIR__ . '/../../../extension.neon', $configuration];
 	}
