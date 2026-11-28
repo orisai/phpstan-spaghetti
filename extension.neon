@@ -62,6 +62,16 @@ services:
 		arguments:
 			bootstrapFilesLoader: @orisai.spaghetti.bootstrapFilesLoader
 
+	# Tells orisai/phpstan-nette's trace which locals each include may reach (its include resolver contract).
+	-
+		class: OriPhpstan\Spaghetti\Seam\IncludeResolver
+		arguments:
+			workingDirectory: %orisai.spaghetti.workingDirectory%
+			includePath: %orisai.spaghetti.includePath%
+		tags:
+			- orisai.nette.tracing.includeResolver
+		autowired: false
+
 	- OriPhpstan\Spaghetti\Summary\SummarySalt
 
 	-

@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
+use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use PHPStan\DependencyInjection\Container;
@@ -65,6 +66,8 @@ final class SummaryStore
 
 	/** @var array<string, true> */
 	private array $unfollowedSites = [];
+
+	private ?IncludeReach $includeReach = null;
 
 	/** @var (callable(string, Variables, string): (Result|null))|null */
 	private $resolver = null;
@@ -175,6 +178,7 @@ final class SummaryStore
 		$this->building = true;
 		$this->summaries = [];
 		$this->putGraph([], [], [], []);
+		$this->includeReach = null;
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -231,6 +235,18 @@ final class SummaryStore
 		$this->unfollowedSites = $unfollowedSites;
 		$this->cycleSites = $cycleSites;
 		$this->onceTargets = $onceTargets;
+	}
+
+	public function putIncludeReach(IncludeReach $includeReach): void
+	{
+		$this->includeReach = $includeReach;
+	}
+
+	public function getIncludeReach(): IncludeReach
+	{
+		$this->ensureBuilt();
+
+		return $this->includeReach ?? IncludeReach::empty();
 	}
 
 	/**
@@ -319,6 +335,14 @@ final class SummaryStore
 				/** @var array<string, true> $unfollowedSites */
 				$unfollowedSites = $data['unfollowedSites'] ?? [];
 				$this->putGraph($noOpSites, $cycleSites, $onceTargets, $unfollowedSites);
+				/**
+				 * @var array{
+				 *     sites: array<string, array<int, array{list<string>|null, list<string>}>>,
+				 *     files: array<string, array{list<string>|null, list<string>}>,
+				 * } $includeReach
+				 */
+				$includeReach = $data['includeReach'] ?? ['sites' => [], 'files' => []];
+				$this->includeReach = IncludeReach::fromArray($includeReach);
 				/** @var array<string, list<string>|null> $constants */
 				$constants = $data['constants'] ?? [];
 				$this->constants->replace($constants);
@@ -353,6 +377,7 @@ final class SummaryStore
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
 			'unfollowedSites' => $this->unfollowedSites,
+			'includeReach' => $this->includeReach !== null ? $this->includeReach->toArray() : null,
 			'constants' => $this->constants->all(),
 			'dependencies' => $this->dependencies,
 		])) !== false) {

@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Includes\ConstantTableBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
@@ -300,6 +301,7 @@ final class SummaryBuilder
 			$graph->getOnceTargets(),
 			$graph->getUnfollowedSites(),
 		);
+		$store->putIncludeReach(IncludeReach::build($graph, $this->facts));
 		$this->onceTargets = $graph->getOnceTargets();
 		$order = [];
 		$this->summarized = [];

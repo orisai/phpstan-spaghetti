@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Paths the scope resolves to a few strings order the include graph and give their files entries as literal paths do
 - `_once` includes run, maybe run or do nothing depending on whether the path included the file before
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
+- orisai/phpstan-nette's trace told which locals each include may read or write (its include resolver), so an include
+  of a file that never touches a form keeps the form's fields
 - Only the variables an included file may read are passed into it and only what its includers need comes back; the
   types are built incrementally and cached per file under the configuration
 - Fixes of other rules (`--fix`) work in scripts with includes; dead code after an include of a file that ends the

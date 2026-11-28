@@ -75,7 +75,8 @@ includes:
 - After an include statement, the variables the included file assigned have the types it left them with when it ran
   with this site's variables (each site gets its own result, as PHP runs the file with them), the include
   expression has the type of the file's `return` (`1` without one), and an include of a file which always ends the
-  script (`exit()`, a never-returning call) ends the including code too.
+  script (`exit()`, a never-returning call) ends the including code too. A variable the included file only tests
+  (`isset($flag)`, `empty()`, `??`) and nobody defined stays undefined, as in PHP.
 - The types are computed before the analysis, in PHPStan's main process, and cached under `tmpDir` with what they
   depend on: a run with no change builds nothing, and an edit parses the edited file and recomputes only what it
   affects, also an edit of a class, function or constant a script uses. A new baseline entry, `ignoreErrors`, the error
@@ -158,5 +159,7 @@ The analysis is only as good as these assumptions hold for your code:
   reported as not discoverable: `function render($file, $vars) { extract($vars); include $file; }`.
 - With orisai/phpstan-nette, the fields of a Nette form do not cross an include: an included file sees the form's class,
   so `$form['email']` there is any component and a missing name is not reported; the includer does not see the fields
-  the included file adds; and after any include, even of a file that never mentions the form, a name the form lacks is
-  only possibly missing and its values are open.
+  the included file adds; after an include of a file that may read or write the form variable (or of one the package
+  cannot resolve), a name the form lacks is only possibly missing and its values are open. An include of a file that
+  never touches the variable leaves the form as it was: the package tells orisai/phpstan-nette which locals each
+  include may reach, from the include graph (a file outside the analysed paths reaches none).
