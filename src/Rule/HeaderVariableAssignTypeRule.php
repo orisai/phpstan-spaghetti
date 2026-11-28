@@ -56,11 +56,20 @@ final class HeaderVariableAssignTypeRule implements Rule
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);
-		if ($summary === null || !$summary->included || !isset($summary->header[$name])) {
+		if ($summary === null || !$summary->included) {
 			return [];
 		}
 
-		[$description, $line] = $summary->header[$name];
+		// An output is checked against its out type, as PHPStan checks a parameter with @param-out.
+		$output = isset($summary->outputs[$name]);
+		if ($output) {
+			[$description, $line] = $summary->outputs[$name];
+		} elseif (isset($summary->header[$name])) {
+			[$description, $line] = $summary->header[$name];
+		} else {
+			return [];
+		}
+
 		$declared = $this->descriptions->resolve($description);
 		$assignedExpr = $node->getAssignedExpr();
 		$found = $this->ruleLevelHelper->findTypeToCheck(
@@ -82,14 +91,19 @@ final class HeaderVariableAssignTypeRule implements Rule
 
 		return [
 			RuleErrorBuilder::message(sprintf(
-				'Variable $%s declared by the file header expects %s, %s assigned.',
+				'Variable $%s declared %sby the file header expects %s, %s assigned.',
 				$name,
+				$output ? 'as output ' : '',
 				$declared->describe($verbosity),
 				$assigned->describe($verbosity),
 			))
-				->identifier('orisai.spaghetti.headerVariableAssignType')
+				->identifier(
+					$output ? 'orisai.spaghetti.headerOutputType' : 'orisai.spaghetti.headerVariableAssignType',
+				)
 				->tip(sprintf(
-					'The header declares it on line %d; the include sites continue with what the file assigns.',
+					$output
+						? 'The header declares it on line %d; the include sites continue with the declared type.'
+						: 'The header declares it on line %d; the include sites continue with what the file assigns.',
 					$line,
 				))
 				->build(),

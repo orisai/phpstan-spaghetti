@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
 use PhpParser\Node;
 use PHPStan\Analyser\Error;
 use PHPStan\Analyser\IgnoreErrorExtension;
@@ -20,7 +21,19 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 			return true;
 		}
 
-		if (($error->getMetadata()[UnreachableAfterMarkerRule::MetadataKey] ?? false) === true) {
+		// PHPStan does not know the header's @phpstan-var-out, the package's own tag.
+		if (
+			$error->getIdentifier() === 'phpDoc.phpstanTag'
+			&& $error->getMessage() === 'Unknown PHPDoc tag: @phpstan-var-out'
+			&& $node->getAttribute(SeedVisitor::HeaderAttribute) === true
+		) {
+			return true;
+		}
+
+		if (
+			($error->getMetadata()[UnreachableAfterMarkerRule::MetadataKey] ?? false) === true
+			|| ($error->getMetadata()[HeaderOutputEndRule::MetadataKey] ?? false) === true
+		) {
 			return false;
 		}
 

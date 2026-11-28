@@ -61,7 +61,7 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary

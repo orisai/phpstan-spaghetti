@@ -23,16 +23,16 @@ final class IncludeDefinedVariableBootstrapFilesRuleTest extends RuleTestCase
 
 	public function testTheConfiguredBootstrapFilesReplaceTheAutomaticCriterion(): void
 	{
-		$tip = IncludeDefinedVariableRuleTest::Tip;
-		$files = IncludeDefinedVariableRuleTest::files();
+		$tip = RuleFixtures::DefinedTip;
+		$files = RuleFixtures::definedFiles();
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			[IncludeDefinedVariableRuleTest::message('db', 'bootstrap.php'), 2, $tip],
-			[IncludeDefinedVariableRuleTest::message('result', 'part.php'), 6, $tip],
-			[IncludeDefinedVariableRuleTest::message('maybe', 'part.php'), 6, $tip],
-			[IncludeDefinedVariableRuleTest::message('db', 'bootstrap.php'), 3, $tip],
-			[IncludeDefinedVariableRuleTest::message('db', 'bootstrap.php'), 3, $tip],
-			[IncludeDefinedVariableRuleTest::message('result', 'part.php'), 8, $tip],
+			[RuleFixtures::definedMessage('db', 'bootstrap.php'), 2, $tip],
+			[RuleFixtures::definedMessage('result', 'part.php'), 6, $tip],
+			[RuleFixtures::definedMessage('maybe', 'part.php'), 6, $tip],
+			[RuleFixtures::definedMessage('db', 'bootstrap.php'), 3, $tip],
+			[RuleFixtures::definedMessage('db', 'bootstrap.php'), 3, $tip],
+			[RuleFixtures::definedMessage('result', 'part.php'), 8, $tip],
 		]);
 	}
 
@@ -44,7 +44,7 @@ final class IncludeDefinedVariableBootstrapFilesRuleTest extends RuleTestCase
 		file_put_contents(
 			$configuration,
 			"parameters:\n\torisai:\n\t\tspaghetti:\n\t\t\tbootstrapFiles:\n\t\t\t\t- "
-			. IncludeDefinedVariableRuleTest::Fixtures . "/counter.php\n",
+			. RuleFixtures::Defined . "/counter.php\n",
 		);
 
 		return [__DIR__ . '/../../../extension.neon', $configuration];

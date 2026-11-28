@@ -29,7 +29,7 @@ final class MarkerTortureTest extends PHPStanTestCase
 	 */
 	public static function provideFiles(): iterable
 	{
-		return MarkerPositionsTest::provideFiles();
+		return FixtureFiles::provide();
 	}
 
 	/**

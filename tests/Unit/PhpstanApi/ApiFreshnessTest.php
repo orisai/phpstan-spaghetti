@@ -46,6 +46,7 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionType;
+use Tests\OriPhpstan\Spaghetti\Integration\SyntheticTree;
 use function array_map;
 use function array_slice;
 use function class_exists;
@@ -288,7 +289,7 @@ final class ApiFreshnessTest extends PHPStanTestCase
 		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
 		self::assertInstanceOf(Parser::class, $parser);
 		$dependencies = self::getContainer()->getByType(NodeScopeResolver::class)->processFileNodes(
-			$parser->parseString('<?php $test = new \\' . ReportingParametersTest::class . '();'),
+			$parser->parseString('<?php $test = new \\' . SyntheticTree::class . '();'),
 			$this->scope(),
 			static function (): void {
 			},
@@ -298,7 +299,7 @@ final class ApiFreshnessTest extends PHPStanTestCase
 			[],
 		);
 		self::assertContains(
-			(new ReflectionClass(ReportingParametersTest::class))->getFileName(),
+			(new ReflectionClass(SyntheticTree::class))->getFileName(),
 			$resolved->fileDependencies,
 			self::message(
 				'the dependencies of NodeScopeResolver::processFileNodes() no longer give the file of a class',

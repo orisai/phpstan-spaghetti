@@ -134,6 +134,38 @@ final class HeaderInvalidationTest extends TestCase
 		self::assertSame(self::Mismatch, $this->messages($options), 'the header file reads it');
 	}
 
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testEditingTheOutputsReanalysesTheIncluder(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/reader.php',
+			"<?php\ninclude __DIR__ . '/out.php';\necho \$extra;\n",
+		);
+		$undeclared = [
+			'reader.php:2 orisai.spaghetti.undeclaredIncludeOutput Variable $extra read after the include is defined by included'
+			. ' file src/out.php, which does not declare it as an output.',
+		];
+		$this->writeHeader('string');
+		$this->writeOutputs('/** @var-out int $n */');
+		self::assertSame($undeclared, $this->messages($options), 'cold');
+		self::assertSame($undeclared, $this->messages($options), 'warm');
+
+		$this->writeOutputs("/**\n * @var-out int \$n\n * @var-out int \$extra\n */");
+		self::assertSame([], $this->messages($options), 'the output is declared');
+
+		$this->writeOutputs('/** @var-out int $n */');
+		self::assertSame($undeclared, $this->messages($options), 'undeclared again');
+	}
+
+	private function writeOutputs(string $doc): void
+	{
+		file_put_contents($this->directory . '/src/out.php', "<?php\n" . $doc . "\n\$n = 1;\n\$extra = 2;\n");
+	}
+
 	private function writeHeader(string $type): void
 	{
 		file_put_contents(
