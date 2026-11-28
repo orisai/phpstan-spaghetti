@@ -196,6 +196,20 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   type. PHPStan's virtual assignment node does not say where the type came from, and PHPStan calls back the call node
   after the virtual assignments of its arguments (2.3), so the walk pairs them by the argument's position whichever
   comes first. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`.
+- **A closure's by-reference binding is a possible write** (2026-11-29, owner: "yes" to the coordinator's
+  recommendation). `$f = function () use (&$total) { $total++; };` in a closed file writes the includer's `$total` only
+  if `$f` is called: "may be overwritten" (`possiblyUndeclaredIncludeOutput`), whether or not anything calls it; a
+  `static function` alike, a closure passed to a call (`array_map(function ($v) use (&$total) { … }, $rows)`) alike;
+  an arrow function cannot bind by reference. Also an immediately invoked closure, `(function () use (&$total) {
+  $total = 2; })();`, is possible: PHPStan's scope treats it as run (after it `$total` is `2`, with a conditional
+  write in the body `1|2`, and after a closure that is only bound also `1|2`, the body may have run), but whether the
+  body writes the variable on every path is not in that scope (a body writing the old value again leaves the same
+  type), and knowing it needs the package's own analysis of the body; not built. As built, nothing changed: the binding
+  is in the file's write set (`WrittenVariablesVisitor`, a closure's `use (&$x)`), never in the certain region, and
+  PHPStan's virtual assignments of by-reference arguments are certain only for a variable passed directly to a call;
+  pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites` (a bound, a `static`, an immediately
+  invoked closure and one passed to `array_map()`). A variable the includer did not have keeps the certain wording
+  ("is defined by"), as every new variable does: PHP creates it, `null`, when the closure is created, called or not.
 - **Certainty carries through unconditional includes** (2026-11-28, owner: "ok"). A write of a file the closed file
   includes by an include statement at its top level before any possible `return` is certain when the included file
   writes it on every path itself: for every target of the site (all of them write it), the path naming no missing

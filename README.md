@@ -124,7 +124,8 @@ includes:
   type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
-  `possiblyUndeclaredIncludeOutput` where the file writes it only on some paths), bootstrap include or not. Passing a
+  `possiblyUndeclaredIncludeOutput` where the file writes it only on some paths or binds it by reference in a closure,
+  `function () use (&$total)`, which writes it only if called), bootstrap include or not. Passing a
   variable to a by-reference parameter counts as a write (`sort($rows)`, a method's `&$into`), with the out type
   PHPStan resolves for the call (`@param-out`, also a conditional or generic one); it is certain only where the callee
   promises the write (a `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a

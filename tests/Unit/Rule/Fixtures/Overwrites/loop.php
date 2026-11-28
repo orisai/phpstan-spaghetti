@@ -33,6 +33,21 @@ parse_str('a=1', $parsed);
 getimagesize('x.png', $imageInfo);
 spaghettiMaybeFill($maybeFn);
 spaghettiFill($filledFn);
+$f = function () use (&$bound): void {
+	$bound = 2;
+};
+$g = static function () use (&$boundStatic): void {
+	$boundStatic = 2;
+};
+(function () use (&$invoked): void {
+	$invoked = 2;
+})();
+array_map(function (int $value) use (&$mapped): void {
+	$mapped = $value;
+}, [1]);
+$h = function () use (&$created): void {
+	$created = 2;
+};
 echo $kept;
 unset($gone);
 if (rand(0, 1) === 1) {
