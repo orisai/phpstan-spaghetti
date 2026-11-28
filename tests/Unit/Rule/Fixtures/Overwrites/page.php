@@ -24,6 +24,10 @@ $matched = [];
 $matchedDynamic = [];
 $parsed = [];
 $imageInfo = [];
+$bound = 1;
+$boundStatic = 1;
+$invoked = 1;
+$mapped = 1;
 $maybeFn = [];
 $filledFn = [];
 include __DIR__ . '/loop.php';
@@ -31,3 +35,4 @@ echo $i, $name, $kept, $passed[0], $gone, $sometimes, $declared, $total, count($
 echo count($viaMethod), count($viaStatic), count($viaNew), $reset, $once, $twice, $late;
 echo count($viaMethodOut), count($viaStaticOut), count($viaNewOut), count($maybe), count($matched);
 echo count($matchedDynamic), count($parsed), count($maybeFn), count($filledFn), count($imageInfo);
+echo $bound, $boundStatic, $invoked, $mapped, $created;

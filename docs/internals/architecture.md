@@ -286,7 +286,8 @@ statements of that region `SummaryBuilder::writtenByFiles()`). Whether a callee 
 `Summary\ByReferencePromise` (an out type, a parameter-out extension claiming the parameter, or PHPStan's own effect of
 the function on a `readsArgument` parameter such as `sort()`'s), asked only for such an argument PHPStan wrote back;
 the walk pairs the virtual assignment with its call node by the argument's position, PHPStan calling back the call
-after its arguments' assignments. A doc comment of `@var-out` tags only is moved to the header statement
+after its arguments' assignments. A closure's by-reference binding is in the write set only, never certain, also where the closure is
+invoked at once. A doc comment of `@var-out` tags only is moved to the header statement
 like one with `@var` tags, so the `phpDoc.phpstanTag` error PHPStan gives `@phpstan-var-out` can be dropped there
 (`Integration\OutputTagTest`: no PHPDoc error on a header, PHPStan's on another statement kept, every profile).
 

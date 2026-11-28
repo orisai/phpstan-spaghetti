@@ -58,7 +58,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$line = 29;
+		$line = 33;
 		$tip = 'Declare it with @var-out in the header of the included file, or assign it in the including file.';
 		$message = static fn (string $name, string $how): string => 'Variable $' . $name . ' read after the include '
 			. $how . ' by included file ' . $fixtures . '/loop.php, which does not declare it as an output.';
@@ -82,6 +82,11 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 			[$message('imageInfo', 'may be overwritten'), $line, $tip],
 			[$message('maybeFn', 'may be overwritten'), $line, $tip],
 			[$message('filledFn', 'is overwritten'), $line, $tip],
+			[$message('bound', 'may be overwritten'), $line, $tip],
+			[$message('boundStatic', 'may be overwritten'), $line, $tip],
+			[$message('invoked', 'may be overwritten'), $line, $tip],
+			[$message('mapped', 'may be overwritten'), $line, $tip],
+			[$message('created', 'is defined'), $line, $tip],
 			[$message('reset', 'is overwritten'), $line, $tip],
 			[$message('once', 'is overwritten'), $line, $tip],
 			[$message('twice', 'may be overwritten'), $line, $tip],
