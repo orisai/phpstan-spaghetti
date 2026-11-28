@@ -294,7 +294,7 @@ again when it changes. Such a file is never walked: `SummaryStore::foreignResult
 declared outputs (certain, the declared types, value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include
 of one with PHP code, but not of Composer's `autoload.php` (the record's `autoload` flag,
 `Summary\ComposerVendorDirectories`); `IncludeHeaderRule` checks its `@var` tags at the site. On the reference application (the standalone build):
-11 such targets; 1 site reported (a `content/*.phtml`), `vendor/autoload.php`
+11 such targets; 1 site reported (a `.phtml` page part), `vendor/autoload.php`
 at 6 sites exempt, the 9 static `.html` files at 9 sites not reported.
 
 **What an include defines** (`Rule\IncludeDefinedVariableRule`, 2026-11-28, the owner's "both mechanisms", the
