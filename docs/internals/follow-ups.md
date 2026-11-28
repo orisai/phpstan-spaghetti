@@ -158,9 +158,6 @@ What is not built, in the order it should be built. Each item names what exists 
     ([architecture.md](architecture.md#overview), "What an include defines"); on the reference application 7 findings
     at 4 sites (the round's scratch `sp14/count`). Built on 2026-11-28 too, the declared outputs (`@var-out`, `@phpstan-var-out`;
     [design-rulings.md](design-rulings.md#typing-included-files), "Declared outputs, as built"). Open:
-    - closed outputs report only a variable new to the includer; a file overwriting a variable the includer already
-      had (its loop variable `$i` over the includer's `$i`) and the includer reading it later is not reported. For the
-      owner: should an undeclared write of an existing variable count too (it does change what the includer reads)?
     - an unknown class in a `@var-out` type is not reported (PHPStan's own checks do not look at the tag); a header
       kept on a first `foreach`, `static` or `global` statement keeps PHPStan's `phpDoc.phpstanTag` on
       `@phpstan-var-out`;

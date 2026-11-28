@@ -125,6 +125,9 @@ final class SummaryBuilder
 	/** @var array<string, array<string, true>|null> */
 	private array $writes = [];
 
+	/** @var array<string, array<string, true>|null> */
+	private array $ownWrites = [];
+
 	/** @var array<string, string> */
 	private array $keyParts = [];
 
@@ -333,6 +336,13 @@ final class SummaryBuilder
 		}
 
 		$this->writes = self::closeOverIncludes($graph, $order, $writes);
+		$own = [];
+		foreach ($order as $file) {
+			$facts = $this->facts->of($file);
+			$own[$file] = $facts['writes'] === null ? null : $facts['assigns'] + $facts['unsets'];
+		}
+
+		$this->ownWrites = self::closeOverIncludes($graph, $order, $own);
 		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
 		$names = [];
 		foreach ($order as $file) {
@@ -380,6 +390,22 @@ final class SummaryBuilder
 		$this->touched = [];
 
 		return $order;
+	}
+
+	/**
+	 * @param array<string, true>|null $names
+	 * @return list<string>|null
+	 */
+	private static function sortedNames(?array $names): ?array
+	{
+		if ($names === null) {
+			return null;
+		}
+
+		$sorted = array_keys($names);
+		sort($sorted);
+
+		return $sorted;
 	}
 
 	/**
@@ -583,6 +609,8 @@ final class SummaryBuilder
 				$contexts,
 				$own['outputs'],
 				$own['invalidOutputs'],
+				self::sortedNames($this->ownWrites[$file]),
+				self::sortedNames($this->facts->of($file)['certainWrites']) ?? [],
 			));
 		}
 	}

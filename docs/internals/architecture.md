@@ -273,7 +273,10 @@ top-level `Return_` and the `end` marker, whose scope is the end of the file; it
 ignore extension keeps, as `UnreachableAfterMarkerRule`'s) checks definedness (the variables the scope lists) and the
 type (`RuleLevelHelper::findTypeToCheck()`, as PHPStan's `ParameterOutTypeCheck`); `HeaderVariableAssignTypeRule`
 checks an output's assignments against its out type; `IncludeDefinedVariableRule` reports the undeclared ones of a
-file with outputs (`undeclaredIncludeOutput`). A doc comment of `@var-out` tags only is moved to the header statement
+file with outputs (`undeclaredIncludeOutput`), new to the includer or overwritten: the summary keeps the file's own
+writes closed over its top-level includes (`FileSummary::$writes`, the write set without call arguments, plus its
+unsets) and the certain ones (`$certainWrites`, from the per-file facts: top-level assignments, destructurings,
+`unset()` and `global` before the first statement that may return). A doc comment of `@var-out` tags only is moved to the header statement
 like one with `@var` tags, so the `phpDoc.phpstanTag` error PHPStan gives `@phpstan-var-out` can be dropped there
 (`Integration\OutputTagTest`: no PHPDoc error on a header, PHPStan's on another statement kept, every profile).
 

@@ -39,6 +39,7 @@ use function is_array;
 use function is_dir;
 use function is_file;
 use function is_int;
+use function is_string;
 use function mkdir;
 use function rename;
 use function serialize;
@@ -65,6 +66,7 @@ use const T_INLINE_HTML;
  *     assigns: array<string, true>,
  *     readFirst: array<string, true>,
  *     unsets: array<string, true>,
+ *     certainWrites: array<string, true>,
  *     this: bool,
  *     names: list<string>,
  *     php: bool,
@@ -290,6 +292,7 @@ final class SourceFacts
 			'assigns' => $writes->names,
 			'readFirst' => $writes->readFirst(),
 			'unsets' => $writes->unset,
+			'certainWrites' => self::certainWrites($nodes),
 			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
 			'php' => self::hasCode($file),
@@ -352,6 +355,81 @@ final class SourceFacts
 		}
 
 		return [$outputs, $invalid];
+	}
+
+	/**
+	 * The variables a top-level statement writes (an assignment, a destructuring, `unset()`, `global`) before the first
+	 * statement that may return: on every path back to an includer.
+	 *
+	 * @param array<Node> $nodes
+	 * @return array<string, true>
+	 */
+	private static function certainWrites(array $nodes): array
+	{
+		$written = [];
+		foreach ($nodes as $node) {
+			if ($node instanceof Stmt\Namespace_) {
+				return self::certainWrites($node->stmts);
+			}
+
+			if (self::mayReturn($node)) {
+				break;
+			}
+
+			$targets = [];
+			if ($node instanceof Stmt\Expression) {
+				$expr = $node->expr;
+				if ($expr instanceof Expr\Assign || $expr instanceof Expr\AssignRef || $expr instanceof Expr\AssignOp) {
+					$targets[] = $expr->var;
+				}
+			} elseif ($node instanceof Stmt\Unset_ || $node instanceof Stmt\Global_) {
+				$targets = $node->vars;
+			}
+
+			while ($targets !== []) {
+				$target = array_pop($targets);
+				if ($target instanceof Expr\Variable && is_string($target->name)) {
+					$written[$target->name] = true;
+				} elseif ($target instanceof Expr\List_ || $target instanceof Expr\Array_) {
+					foreach ($target->items as $item) {
+						if ($item !== null) {
+							$targets[] = $item->value;
+						}
+					}
+				}
+			}
+		}
+
+		return $written;
+	}
+
+	private static function mayReturn(Node $node): bool
+	{
+		$visitor = new class extends NodeVisitorAbstract {
+
+			public bool $found = false;
+
+			public function enterNode(Node $node): ?int
+			{
+				if ($node instanceof Node\FunctionLike || $node instanceof Stmt\ClassLike) {
+					return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+				}
+
+				if ($node instanceof Stmt\Return_) {
+					$this->found = true;
+
+					return NodeVisitor::STOP_TRAVERSAL;
+				}
+
+				return null;
+			}
+
+		};
+		$traverser = new NodeTraverser();
+		$traverser->addVisitor($visitor);
+		$traverser->traverse([$node]);
+
+		return $visitor->found;
 	}
 
 	/**

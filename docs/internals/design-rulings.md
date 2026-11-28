@@ -125,6 +125,24 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   reports (`$i`, `$status_array`) and two the check rightly does not report because the variable was already defined
   (`$i` again, passed on by `index_settings.php` to `form_reporting.php`; `$translator` redefined by `form_update.php`
   and read by `footer.php`); the typing carries all of them.
+- **Closed outputs also cover overwrites** (2026-11-28, owner: "Yes", asked whether an undeclared write of a variable
+  the includer already has, which it reads afterwards, is reported, e.g. the included file's `foreach ($rows as $i =>
+  …)` clobbering the includer's `$i`). At an include of a file declaring any output, a variable the includer had
+  (defined or possibly defined) that the file writes, is not declared (neither output nor input: an input keeps
+  `headerVariableAssignType`) and that the includer reads afterwards is reported at the include site: "Variable $i read
+  after the include is overwritten by included file loop.php, which does not declare it as an output." What is a
+  write (the coordinator's reading, **to be confirmed**): what the file itself, or a file it includes at its top
+  level, writes syntactically at the top level: an assignment (also an operator assignment or a write through an
+  offset or a property of the variable), a destructuring, `foreach` key and value, `catch`, `static`, `global`, a
+  reference, `++`/`--`, and `unset()` ("… is unset by …", the same surprise: the includer's variable is gone). Not a
+  write: passing the variable to a call, which may take it by reference but usually does not (counting it would
+  report every variable a file hands to a function); a file that writes by name (`extract()`, `$$name`) is not
+  checked for overwrites. Two tiers after the package's convention: certain ("is overwritten", "is unset",
+  `undeclaredIncludeOutput`) when a top-level assignment, destructuring, `unset()` or `global` writes it before any
+  statement that may `return`, so on every path back; otherwise possible ("may be overwritten", "may be unset",
+  `possiblyUndeclaredIncludeOutput`): inside a branch or a loop (a `foreach` that may not iterate), after a possible
+  `return`, or in a file it includes.
+- **The declared out type replaces the inferred one** (2026-11-28, owner: "Keep it"). Recorded as built.
 - **Which includes are bootstrap includes** (2026-11-28, owner, unsure beyond his application: "Works in our case, not
   sure about other users. I'd either pre-filter used variables so we can limit what is passed to includer to prevent
   the scope from exploding on long chains and with many files including the same one or make the bootstrap
