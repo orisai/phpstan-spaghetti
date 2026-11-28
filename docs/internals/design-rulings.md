@@ -96,6 +96,37 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   both the analysis and the fixer process files in include order (an including file before the files it includes);
   otherwise fixing one file breaks another and many passes are needed.
 
+## Traced facts across includes
+
+The owner's answers of 2026-11-28 to the open questions of [forms-bridge.md](forms-bridge.md). Nothing of the bridge is
+built; these bind its design.
+
+- **The header constrains the type, traced facts flow regardless** (2026-11-28, owner). A header `@var Form $form` does
+  not cut the form's shape off: the class is the contract, what the form holds still flows in from the includers.
+  Owner: "That goes against the 'header is contract', but there is only so much the contract can define. With form
+  values, query builders and others we will have same problem of values that can't be in contract. So it is a no [to
+  cutting]." The general principle: a header constrains the variable's PHPStan type (checked at every include site);
+  facts a trace knows about the value (a form's fields, later a query builder's calls) cross the include whatever the
+  header declares, as a method parameter declared `Form $form` takes its callers' shapes in the sibling.
+- **A form mismatch of one includer is reported at the include site** (2026-11-28, owner: "I'd say at the include site
+  too for consistency"). The owner doubted it with a counter-example, an included file doing
+  `if (!isset($form['email'])) { $form->addText('email'); }`. Resolved this way (the coordinator's reading, to be
+  confirmed by the owner): a file that guards its read requires nothing, so nothing is reported anywhere; only what an
+  included file reads unguarded, on a path where the name is required to exist, is its requirement. An include site
+  passing a form that certainly or possibly lacks a required name gets the finding ("Form component 'email' read by
+  included file shared/fields.php does not exist." / "… may not exist."). The included file itself is never reported
+  for what an includer passes. The owner's "too" treats the variable ruling of 2026-11-25 ("A mismatch is reported at
+  the include site", above) as settled.
+- **Certain findings in an included file are downgraded under unresolved includes** (2026-11-28, owner: "Downgrade").
+  While the project has an include this package cannot resolve (reported as not discoverable) that could reach an
+  included file, a certain finding there is reported as possible: an unseen includer might pass what the known ones do
+  not. Consistent with the closed-scope assumption and the report of what breaks it.
+- **No PHPDoc syntax for a form's shape** (2026-11-28, owner: "Not needed"). A header declares the form's class only.
+- **The reference application's forms across includes are custom legacy code** (2026-11-28, owner, context for
+  later). The forms the application passes across includes do not use nette/forms; the bridge's value there depends on
+  tracing or models of those classes, not on nette/forms
+  ([forms-bridge.md](forms-bridge.md#how-common-it-is-in-the-reference-application)).
+
 ## Cross-file analysis
 
 - **Entry types up front** (2026-11-24). The entry types of each file are computed up front, in PHPStan's main process,
@@ -137,3 +168,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   its caches). The dependency is temporary (confirmed 2026-11-24): the tracing core will be extracted into its own
   package. Every use of
   phpstan-nette stays behind a thin seam, one namespace of this package that touches it.
+- **A shared `phpstan-trace` package, walks with several consumers** (2026-11-28, owner). Once both libraries are
+  done, the tracing core is extracted into a `phpstan-trace` repository both depend on. Later domains (the owner named
+  SQL query builders: "our tracing feeding a query resolver", not replacing one) are expected to overlap with the walks
+  done here, so a new seam must not assume a walk has a single consumer
+  ([architecture.md](architecture.md#the-seam-to-orisaiphpstan-nette)).

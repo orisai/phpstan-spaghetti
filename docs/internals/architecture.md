@@ -417,6 +417,15 @@ adapters extend) and before it runs `bootstrapFiles`. `AnalysisRuntime` loads bo
 `Support\PhpstanRuntimeStubs` and `Support\BootstrapFilesLoader`, as the sibling's own pre-analysis build does. A
 crash of exactly this kind on PHP 7.4 is pinned by `CliAnalysisTest` under `make tests PROFILE=php74` and `PROFILE=php74-lowest`.
 
+**Direction** (owner, 2026-11-28). Once both libraries are done, the tracing core is extracted into a shared
+`phpstan-trace` repository both depend on, and this seam then names that package instead of the sibling. Later domains
+are expected to overlap with the walks done here: the owner named SQL query builders, "our tracing feeding a query
+resolver", not replacing one, and the facts such a domain traces flow across includes as a form's fields do, whatever a
+header declares ([design-rulings.md](design-rulings.md#traced-facts-across-includes)). So a new seam or hook (the
+include hook of [forms-bridge.md](forms-bridge.md) first) must not assume one consumer of a walk: what this package
+resolves for an include (its targets, read sets, roots) is answered for any domain, and a domain's facts ride on the
+trace, not on this package's summaries.
+
 The summaries themselves come from PHPStan's own walk, not from the sibling's tracing. What the next steps need:
 
 | phpstan-nette class | Needed for | Nette/Latte-specific (blocks extraction) |

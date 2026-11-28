@@ -4,8 +4,8 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 The owner asked (2026-11-28): "are e.g. forms created in main file and handled in included file understood? Now that we
 have also phpstan-spaghetti". This note records what both extensions give today, how common the pattern is in the
-reference application, and the design of a bridge. Nothing of the bridge is built; the decisions it needs are at the
-end.
+reference application, and the design of a bridge. Nothing of the bridge is built; the owner's answers to the
+decisions it needs are at the end.
 
 ## What is reported today
 
@@ -70,7 +70,12 @@ other form entries are value types (`possiblyWriteWiderThanRead`, `writeUnknownV
 variables. **None would be removed by a bridge.**
 What a bridge changes there are the 117 reads of (v): a name absent from the builder would be `noSuchComponent` instead
 of possibly missing, and `getValues()` there would be closed. The pattern the owner asked about does not occur in the
-application today; the include opening the includer's form does.
+application today with nette/forms; the include opening the includer's form does.
+
+The owner noted (2026-11-28) that the forms his application passes across includes are custom legacy form code, not
+nette/forms, which is why the counts above find none: there the bridge's value depends on the trace knowing those
+classes (a model or a tracing domain of their own), not on nette/forms. The mechanism (the include hook, the join, the
+requirements checked at the sites) is neutral; only the domain consuming it would differ.
 
 ## Design
 
@@ -109,7 +114,9 @@ as "a non-private method's form parameter takes the join of its callers". Unlike
 includer is known under this package's closed-scope assumption, so the join is not opened for unknown includers.
 
 **Recommended: (A) for the includer, (C) for the included file**, which is one mechanism: the traces that inline the
-file are observed at the file's positions. The prototype below shows it.
+file are observed at the file's positions. The prototype below shows it. Per the owner's answers
+([below](#answered-questions)), (C) gives the included file's reads their types only; a name an included file requires
+and one includer's form lacks is reported at that includer's include site, not in the included file.
 
 ### Against the rulings
 
@@ -118,12 +125,13 @@ file are observed at the file's positions. The prototype below shows it.
 - "The header is the included file's contract": a header declares the class only. The sibling has no PHPDoc syntax for a
   form's shape (its `@form-*` tags describe controls and methods, not a variable), so a header cannot declare one. A
   method parameter declared `Form $form` still takes its callers' shapes in the sibling; the same here keeps the class as
-  the contract and lets the shape flow (open question 3).
-- "A mismatch is reported at the include site": with (C), a name one includer's form lacks is `possiblyNoSuchComponent`
-  in the shared file, a finding one bad includer puts on it (open question 1).
+  the contract and lets the shape flow (answer 3: it flows).
+- "A mismatch is reported at the include site": with (C) alone, a name one includer's form lacks is
+  `possiblyNoSuchComponent` in the shared file, a finding one bad includer puts on it (answer 1: the requirement is
+  checked at the include sites instead).
 - The sibling's closed shapes and "a certain finding is never wrong": a certain finding in an included file needs every
   path of every trace running it to lack the name, which holds under the closed-scope assumption; an unresolved include
-  anywhere breaks that assumption, as it breaks this package's typing (open question 2).
+  anywhere breaks that assumption, as it breaks this package's typing (answer 2: downgraded to possible).
 - Dynamic access is unchanged.
 
 ### What it needs from the sibling
@@ -234,25 +242,29 @@ A read of a name certainly missing throws in the trace as in PHP, so the paths e
 The sibling's own suites must stay green with the default resolver; its tests of the hook use a fixture resolver, not
 this package.
 
-## Open questions for the owner
+## Answered questions
+
+Asked 2026-11-28, answered by the owner the same day; the rulings are in
+[design-rulings.md](design-rulings.md#traced-facts-across-includes).
 
 1. **Where does a form mismatch of one includer show?** `shared/first.php` builds `email`, `shared/second.php` builds
-   `age`, both include `shared/fields.php`, which reads `$form['email']`. With the join it is `possiblyNoSuchComponent`
-   in `fields.php`, one finding on the shared file. The ruling for variables puts a mismatch at the include site
-   ("Variable $count of included file header.php expects int, string given."). For forms that needs the names an
-   included file requires (read before it adds them, certainly), checked at each site against the site's form: "Form
-   component 'email' read by included file shared/fields.php does not exist." at `second.php`'s include, and the read in
-   `fields.php` judged by the includers passing it. Join (simpler, the sibling's rule for a method's callers) or the
-   include-site check?
+   `age`, both include `shared/fields.php`, which reads `$form['email']`. With the join alone it would be
+   `possiblyNoSuchComponent` in `fields.php`, one finding on the shared file. **Answer: at the include site**, "I'd say
+   at the include site too for consistency". The owner's doubt, an included file doing
+   `if (!isset($form['email'])) { $form->addText('email'); }`, is resolved this way (the coordinator's reading, to be
+   confirmed): a guarded read requires nothing and nothing is reported anywhere; what an included file reads unguarded,
+   on a path where the name must exist, is its requirement, checked at each site against the site's form ("Form
+   component 'email' read by included file shared/fields.php does not exist." at `second.php`'s include, "… may not
+   exist." where the site's form possibly lacks it). The included file is never reported for what an includer passes;
+   its reads keep the join's types.
 2. **Certain findings under an unresolved include.** `early/handler.php` reads `$form['later']` and every known includer
-   adds `later` after the include: `noSuchComponent`, certain. If the application has an include this package reports as
-   not discoverable, an unseen includer might pass a form with `later`. Follow this package's closed-scope assumption
-   (certain, the unresolved include is reported anyway), or make every included file's answer possible while any include
-   is unresolved?
-3. **A header declaring the form variable.** `/** @var \Nette\Forms\Form $form */` at the top of `built/handler.php`:
-   does the declared class cut the shape (the contract says "any form", so reads judged against an open form, as today),
-   or does the shape still flow from the includers (as a method parameter declared `Form $form` takes its callers'
-   shapes in the sibling)? Recommended: it flows; the class is the contract.
-4. **A shape in a header.** A file included only from places the analysis does not see (an entry point by this
-   package's rules) could declare its form's fields if the sibling had a type for it, `@var Form{email: TextInput} $form`
-   or a `@form-*` tag. Wanted, or is the class with an open shape enough?
+   adds `later` after the include: `noSuchComponent`, certain. **Answer: "Downgrade"**: while the project has an include
+   this package reports as not discoverable that could reach the file, such a finding is possible, not certain, as the
+   closed-scope assumption it breaks requires.
+3. **A header declaring the form variable.** `/** @var \Nette\Forms\Form $form */` at the top of `built/handler.php`.
+   **Answer: the shape flows; the class is the contract.** "That goes against the 'header is contract', but there is
+   only so much the contract can define. With form values, query builders and others we will have same problem of
+   values that can't be in contract. So it is a no [to cutting]." The header constrains the type; traced facts about
+   the value cross the include regardless.
+4. **A shape in a header.** `@var Form{email: TextInput} $form` or a `@form-*` tag for a file the analysis sees no
+   includer of. **Answer: "Not needed".**
