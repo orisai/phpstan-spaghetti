@@ -93,8 +93,12 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   not return) a declared output must be defined with a subtype of the declared type: `headerOutputUndefined`,
   `headerOutputPossiblyUndefined` (weaker), `headerOutputType`, reported in the included file at the `return` or the
   last statement. An assignment of an output is checked against the out type at the assignment (`headerOutputType`),
-  as PHPStan's `ParameterOutAssignedTypeRule` checks a `@param-out` parameter; like PHPStan, a wrong last assignment
-  is reported both there and where the file returns. An input that is also an output (`@var int $count` and `@var-out
+  as PHPStan's `ParameterOutAssignedTypeRule` checks a `@param-out` parameter. A wrong last assignment is reported
+  once, at the assignment (2026-11-28, owner: "Assignment only"; PHPStan reports both): the finding where the file
+  returns is dropped when every part of the exit type the declaration does not accept (`TypeCombinator::remove()` of
+  the declared type) is accepted by the union of what the file's reported assignments of the output gave beyond the
+  declared type; it stays where no reported assignment explains it (an input's type left on a path through a join, an
+  input never assigned, an assignment of `mixed` that is not reported). An input that is also an output (`@var int $count` and `@var-out
   string $count`) has the in-type on entry and the out type for its assignments and at the exit, as a by-reference
   parameter with `@param-out`; an input that is not an output keeps `headerVariableAssignType`. The includer sees
   exactly the declared type, certain, not the narrower inferred one (as a caller sees a `@param-out` type): the

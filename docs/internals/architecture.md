@@ -268,11 +268,14 @@ are resolved). A walk replaces each output's entry in the exit with the declared
 filter, so every includer, the build's later walks and PHPStan's analysis alike, continues with it; the outputs and
 the invalid tags are part of the summary (`FileSummary::$outputs`, in `headerDigest()`, so the `header:<file>`
 value and with it the includers change with them; `Integration\HeaderInvalidationTest`). The include resolver adds
-the outputs to what a target writes. In the included file, `HeaderOutputEndRule` (on every statement, acting on a
-top-level `Return_` and the `end` marker, whose scope is the end of the file; its errors carry a metadata key the
-ignore extension keeps, as `UnreachableAfterMarkerRule`'s) checks definedness (the variables the scope lists) and the
-type (`RuleLevelHelper::findTypeToCheck()`, as PHPStan's `ParameterOutTypeCheck`); `HeaderVariableAssignTypeRule`
-checks an output's assignments against its out type; `IncludeDefinedVariableRule` reports the undeclared ones of a
+the outputs to what a target writes. In the included file, `HeaderOutputEndCollector` (on every statement, acting on
+a top-level `Return_` and the `end` marker, whose scope is the end of the file) collects what is wrong with an output
+there: undefined, possibly undefined, or a type the declaration does not accept (`RuleLevelHelper::findTypeToCheck()`,
+as PHPStan's `ParameterOutTypeCheck`), with the part beyond the declared type; `HeaderAssignmentCheck` decides a wrong
+assignment for `HeaderVariableAssignTypeRule` (which reports it) and for `HeaderOutputAssignCollector` (which collects
+what it gives beyond the out type); `HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, reports the end findings
+but a wrong type every part of which those assignments explain. Collectors, so the decision sees the whole file and
+the result cache keeps both halves per file; `IncludeDefinedVariableRule` reports the undeclared ones of a
 file with outputs (`undeclaredIncludeOutput`), new to the includer or overwritten: the summary keeps the file's own
 writes closed over its top-level includes (`FileSummary::$writes`, the write set without call arguments, plus its
 unsets) and the certain ones (`$certainWrites`, from the per-file facts: top-level assignments, destructurings,
