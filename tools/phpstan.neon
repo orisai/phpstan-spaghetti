@@ -42,9 +42,12 @@ parameters:
 			identifier: orisai.spaghetti.includeNotDiscoverable
 			path: ../src/Summary/SummarySalt.php
 
-		# A walk depends on the files and packages PHPStan's own result cache tracks for an analysed file.
+		# A walk depends on the files and packages PHPStan's own result cache tracks for an analysed file, and sees every
+		# write PHPStan's assignments and by-reference arguments make.
 		-
-			identifier: phpstanApi.method
+			identifiers:
+				- phpstanApi.class
+				- phpstanApi.method
 			path: ../src/Summary/SummaryBuilder.php
 		-
 			identifiers:

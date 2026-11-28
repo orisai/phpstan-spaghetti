@@ -66,7 +66,7 @@ use const T_INLINE_HTML;
  *     assigns: array<string, true>,
  *     readFirst: array<string, true>,
  *     unsets: array<string, true>,
- *     certainWrites: array<string, true>,
+ *     certain: array{writes: array<string, true>, includes: array<int, true>, arguments: array<int, true>},
  *     this: bool,
  *     names: list<string>,
  *     php: bool,
@@ -292,7 +292,7 @@ final class SourceFacts
 			'assigns' => $writes->names,
 			'readFirst' => $writes->readFirst(),
 			'unsets' => $writes->unset,
-			'certainWrites' => self::certainWrites($nodes),
+			'certain' => self::certainRegion($nodes),
 			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
 			'php' => self::hasCode($file),
@@ -358,18 +358,20 @@ final class SourceFacts
 	}
 
 	/**
-	 * The variables a top-level statement writes (an assignment, a destructuring, `unset()`, `global`) before the first
-	 * statement that may return: on every path back to an includer.
+	 * What the top level does on every path back to an includer, before the first statement that may return: the
+	 * variables a statement writes (an assignment, a destructuring, `unset()`, `global`), the lines of the include
+	 * statements, and the positions of the variables passed directly to a call that is a statement (or the value a
+	 * statement assigns), which PHPStan writes where the parameter is by reference.
 	 *
 	 * @param array<Node> $nodes
-	 * @return array<string, true>
+	 * @return array{writes: array<string, true>, includes: array<int, true>, arguments: array<int, true>}
 	 */
-	private static function certainWrites(array $nodes): array
+	private static function certainRegion(array $nodes): array
 	{
-		$written = [];
+		$region = ['writes' => [], 'includes' => [], 'arguments' => []];
 		foreach ($nodes as $node) {
 			if ($node instanceof Stmt\Namespace_) {
-				return self::certainWrites($node->stmts);
+				return self::certainRegion($node->stmts);
 			}
 
 			if (self::mayReturn($node)) {
@@ -381,6 +383,17 @@ final class SourceFacts
 				$expr = $node->expr;
 				if ($expr instanceof Expr\Assign || $expr instanceof Expr\AssignRef || $expr instanceof Expr\AssignOp) {
 					$targets[] = $expr->var;
+					$expr = $expr->expr;
+				}
+
+				if ($expr instanceof Include_) {
+					$region['includes'][$expr->getStartLine()] = true;
+				} elseif ($expr instanceof Expr\CallLike && !$expr->isFirstClassCallable()) {
+					foreach ($expr->getArgs() as $arg) {
+						if ($arg->value instanceof Expr\Variable && is_string($arg->value->name)) {
+							$region['arguments'][$arg->value->getStartFilePos()] = true;
+						}
+					}
 				}
 			} elseif ($node instanceof Stmt\Unset_ || $node instanceof Stmt\Global_) {
 				$targets = $node->vars;
@@ -389,7 +402,7 @@ final class SourceFacts
 			while ($targets !== []) {
 				$target = array_pop($targets);
 				if ($target instanceof Expr\Variable && is_string($target->name)) {
-					$written[$target->name] = true;
+					$region['writes'][$target->name] = true;
 				} elseif ($target instanceof Expr\List_ || $target instanceof Expr\Array_) {
 					foreach ($target->items as $item) {
 						if ($item !== null) {
@@ -400,7 +413,7 @@ final class SourceFacts
 			}
 		}
 
-		return $written;
+		return $region;
 	}
 
 	private static function mayReturn(Node $node): bool
