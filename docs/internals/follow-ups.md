@@ -156,20 +156,18 @@ What is not built, in the order it should be built. Each item names what exists 
     [design-rulings.md](design-rulings.md#typing-included-files): both mechanisms). Built: the automatic check,
     `orisai.spaghetti.variableDefinedByInclude` with the `bootstrapFiles` option
     ([architecture.md](architecture.md#overview), "What an include defines"); on the reference application 7 findings
-    at 4 sites (the round's scratch `sp14/count`). Not built, the declared outputs (part 4b), proposed:
-    - syntax: `@var-out Type $name` (and `@phpstan-var-out`, after `@phpstan-param-out`) in the header doc block, next to
-      the `@var` tags; PHPStan's PHPDoc parser takes a hyphenated tag it does not know as a generic tag (no
-      `phpDoc.parseError`, to be pinned), the type read as the sibling reads `@form-adds`: the tag's text by a regex
-      over the header doc, the type through PHPStan's `TypeStringResolver` (`@api`) with the file's name scope;
-    - semantics, as `@param-out`: on every path back to the includer (each `return` and the end) the variable has a
-      subtype of the declared type, reported in the included file where it ends wrong (as
-      `ParameterOutExecutionEndTypeRule`), a declared output possibly undefined there included; the exit gives the
-      includer exactly the declared type, certain;
-    - closed outputs: a file with any `@var-out` reports at each include site, certain wording, bootstrap or not, every
-      new variable it defines that an includer reads and that it does not declare (the rule above with the bootstrap
-      skip off and its own identifier, e.g. `orisai.spaghetti.undeclaredIncludeOutput`); a file without `@var-out`
-      keeps the automatic check;
-    - caches: the declared outputs join the `header:<file>` value, so an edit re-analyses the includers.
+    at 4 sites (the round's scratch `sp14/count`). Built on 2026-11-28 too, the declared outputs (`@var-out`, `@phpstan-var-out`;
+    [design-rulings.md](design-rulings.md#typing-included-files), "Declared outputs, as built"). Open:
+    - closed outputs report only a variable new to the includer; a file overwriting a variable the includer already
+      had (its loop variable `$i` over the includer's `$i`) and the includer reading it later is not reported. For the
+      owner: should an undeclared write of an existing variable count too (it does change what the includer reads)?
+    - an unknown class in a `@var-out` type is not reported (PHPStan's own checks do not look at the tag); a header
+      kept on a first `foreach`, `static` or `global` statement keeps PHPStan's `phpDoc.phpstanTag` on
+      `@phpstan-var-out`;
+    - adoption: the reference application's bootstrap `template/init.php` would declare 49 outputs (the union of its
+      exits over its 4 contexts, the standalone build of the round's scratch `sp15/count.txt`), 15 of them possibly
+      undefined at its end: each such output is a `headerOutputPossiblyUndefined` until the file defines it on every
+      path, so the tag block is the contract to grow into, not a drop-in.
     On the owner's other concern (scopes exploding on long chains and widely included files): exits already keep only
     what the includers need (the demand sets), and contexts only the names a target may read. Measured on the
     reference application with the standalone build: 209 stored contexts over 123 summarized files, the most per file

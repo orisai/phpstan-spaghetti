@@ -256,6 +256,27 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    rule checks) an assignment at the top level of an included file giving a header variable a type the header does
    not accept, the outward half of the contract.
 
+**Declared outputs** (2026-11-28, `@var-out`, [design-rulings.md](design-rulings.md#typing-included-files)). The per-file
+facts hold the header doc (`SeedVisitor::header()`: the first doc comment before any statement but `declare`, inline
+HTML and imports; before 2026-11-28 an import ended the search, so a header after `use` statements was not the
+contract) and its `@var-out`/`@phpstan-var-out` tags: PHPStan's PHPDoc parser (the `Lexer` and `PhpDocParser`
+services) gives them as generic tags, each value is parsed again as `@var <value>` for its type and variable, and
+the type's text is kept with the tag's line (`outputs`); a value that does not parse to one named `@var` is kept as
+invalid (`invalidOutputs`, reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` resolves the
+types in the file's name scope (`FileTypeMapper::getResolvedPhpDoc()` of a one-tag doc, as the header's `@var` tags
+are resolved). A walk replaces each output's entry in the exit with the declared type, certain, before the demand
+filter, so every includer, the build's later walks and PHPStan's analysis alike, continues with it; the outputs and
+the invalid tags are part of the summary (`FileSummary::$outputs`, in `headerDigest()`, so the `header:<file>`
+value and with it the includers change with them; `Integration\HeaderInvalidationTest`). The include resolver adds
+the outputs to what a target writes. In the included file, `HeaderOutputEndRule` (on every statement, acting on a
+top-level `Return_` and the `end` marker, whose scope is the end of the file; its errors carry a metadata key the
+ignore extension keeps, as `UnreachableAfterMarkerRule`'s) checks definedness (the variables the scope lists) and the
+type (`RuleLevelHelper::findTypeToCheck()`, as PHPStan's `ParameterOutTypeCheck`); `HeaderVariableAssignTypeRule`
+checks an output's assignments against its out type; `IncludeDefinedVariableRule` reports the undeclared ones of a
+file with outputs (`undeclaredIncludeOutput`). A doc comment of `@var-out` tags only is moved to the header statement
+like one with `@var` tags, so the `phpDoc.phpstanTag` error PHPStan gives `@phpstan-var-out` can be dropped there
+(`Integration\OutputTagTest`: no PHPDoc error on a header, PHPStan's on another statement kept, every profile).
+
 **Files outside the analysed paths** (2026-11-28, the owner's ruling). Every target of the graph's sites that is not
 in the universe gets its per-file facts like any file (`SourceFacts::of()`: whether it has PHP code, `token_get_all()`
 finding a token other than `T_INLINE_HTML`, its header doc and its raw `@var-out` tags), and in `prepare()` a
@@ -265,7 +286,9 @@ summaries' dependencies (an edit of such a file rebuilds), each includer's walk 
 the `header:<file>` and `exit:<file>@…` values of such a file are the record's digest, so its includers are analysed
 again when it changes. Such a file is never walked: `SummaryStore::foreignResult()` is the include's result, the
 declared outputs (certain, the declared types, value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include
-of one with PHP code; `IncludeHeaderRule` checks its `@var` tags at the site.
+of one with PHP code; `IncludeHeaderRule` checks its `@var` tags at the site. On the reference application (the standalone build,
+the round's scratch `sp15/count.txt`): 11 such targets, 7 sites reported for 2 files with code (`vendor/autoload.php`
+at 6 sites, a `content/*.phtml` at one), the 9 static `.html` files at 9 sites not reported.
 
 **What an include defines** (`Rule\IncludeDefinedVariableRule`, 2026-11-28, the owner's "both mechanisms", the
 automatic one). At an include, for each target the site's exit (`IncludeContexts::after()`, the context the type
