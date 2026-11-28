@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Paths the scope resolves to a few strings order the include graph and give their files entries as literal paths do
 - `_once` includes run, maybe run or do nothing depending on whether the path included the file before
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
+- A variable an include defines and the including code reads afterwards reported at a non-bootstrap include
+  (`orisai.spaghetti.variableDefinedByInclude`); option `bootstrapFiles`
 - orisai/phpstan-nette's trace told which locals each include may read or write (its include resolver), so an include
   of a file that never touches a form keeps the form's fields
 - Only the variables an included file may read are passed into it and only what its includers need comes back; the

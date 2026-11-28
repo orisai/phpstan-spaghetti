@@ -338,7 +338,7 @@ final class SummaryStore
 				/**
 				 * @var array{
 				 *     sites: array<string, array<int, array{list<string>|null, list<string>}>>,
-				 *     files: array<string, array{list<string>|null, list<string>}>,
+				 *     files: array<string, array{list<string>|null, list<string>, list<string>}>,
 				 * } $includeReach
 				 */
 				$includeReach = $data['includeReach'] ?? ['sites' => [], 'files' => []];

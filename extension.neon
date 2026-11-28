@@ -7,6 +7,11 @@ parameters:
 			includePath: null
 			# How many processes walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel analysis may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: no forking. Without pcntl and posix the walks run in the main process.
 			workers: null
+			# The files whose includes are bootstrap includes: a variable such an include defines and the including file
+			# reads is not reported (orisai.spaghetti.variableDefinedByInclude). Paths relative to the working directory of
+			# the analysis; null: an include is a bootstrap include when it is the first of the including code and that
+			# code assigns before it only variables the included file reads.
+			bootstrapFiles: null
 
 	# The number of processes does not change what the analysis reports.
 	parametersNotInvalidatingCache:
@@ -163,5 +168,14 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderVariableAssignTypeRule
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\IncludeDefinedVariableRule
+		arguments:
+			parser: @currentPhpVersionRichParser
+			currentWorkingDirectory: %currentWorkingDirectory%
+			bootstrapFiles: %orisai.spaghetti.bootstrapFiles%
 		tags:
 			- phpstan.rules.rule
