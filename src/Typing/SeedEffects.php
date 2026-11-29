@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PHPStan\Analyser\DependencyTracker;
@@ -123,6 +124,42 @@ final class SeedEffects
 		}
 
 		return (new SpecifiedTypes($sure, $sureNot))->setAlwaysOverwriteTypes();
+	}
+
+	/**
+	 * After the file's default of an optional input: its declared type with the default's, null replaced.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function defaulted(string $name, Expr $default, Scope $scope): ?SpecifiedTypes
+	{
+		if (
+			$scope->getFunction() !== null
+			|| $scope->isInAnonymousFunction()
+			|| !$scope->hasVariableType($name)->yes()
+		) {
+			return null;
+		}
+
+		$file = $scope->getFile();
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
+		$summary = $this->store->get($file);
+		if (
+			$summary === null
+			|| !$summary->included
+			|| !in_array($name, $summary->optional, true)
+			|| !$scope->getVariableType($name) instanceof MixedType
+		) {
+			return null;
+		}
+
+		$type = TypeCombinator::union(
+			TypeCombinator::removeNull($this->descriptions->resolve($summary->header[$name][0])),
+			$scope->getType($default),
+		);
+
+		return $this->typeSpecifier->create(new Variable($name), $type, TypeSpecifierContext::createTrue(), $scope)
+			->setAlwaysOverwriteTypes();
 	}
 
 	/**

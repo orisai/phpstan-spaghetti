@@ -15,11 +15,11 @@ use PhpParser\Node\Stmt\TraitUseAdaptation\Alias;
 final class SeedStatement extends Alias
 {
 
-	/** @var Seed::Enter|Seed::EnterMaybe|Seed::Leave|Seed::LeaveMaybe|Seed::LeaveFlags|Seed::End|Seed::Wrote */
+	/** @var Seed::Enter|Seed::EnterMaybe|Seed::Leave|Seed::LeaveMaybe|Seed::LeaveFlags|Seed::End|Seed::Wrote|Seed::Defaulted */
 	public string $seed;
 
 	/**
-	 * @param Seed::Enter|Seed::EnterMaybe|Seed::Leave|Seed::LeaveMaybe|Seed::LeaveFlags|Seed::End|Seed::Wrote $seed
+	 * @param Seed::Enter|Seed::EnterMaybe|Seed::Leave|Seed::LeaveMaybe|Seed::LeaveFlags|Seed::End|Seed::Wrote|Seed::Defaulted $seed
 	 * @param array<string, mixed> $attributes
 	 */
 	public function __construct(string $seed, array $attributes = [])

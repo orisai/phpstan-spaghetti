@@ -353,10 +353,27 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   declared type (also in the walks, through the temporary summary), the requirement collection skips them,
   `IncludeHeaderRule` skips their undefined checks, `HeaderOutputTagRule` checks their tags. Pinned by
   `Rule\OptionalInputRuleTest`, `Rule\OptionalInputInsideTest`, `Rule\HeaderOutputTagRuleTest` (`Fixtures/Optional`).
-  Limitation as built (PHPStan's): a possibly undefined variable at the top level is `mixed`, so inside the file the
-  declared type does not survive the read or the default: after `$x = $x ?? false;` the variable is `mixed`, and the
-  includers then continue with `mixed` (a later site of the same includer gets "Variable $limit of included file
-  init.php expects int, mixed given.").
+  Limitation as first built (PHPStan's): a possibly undefined variable at the top level is `mixed`, so inside the file
+  the declared type did not survive the read or the default: after `$x = $x ?? false;` the variable was `mixed`, and
+  the includers continued with `mixed` (superseded for the default, below).
+- **A defaulted optional input has its declared type joined with the default's** (2026-11-29, coordinator's default,
+  reported 2026-11-29). After the file's default of an optional input at its top level (`$x = $x ?? D;`, `$x ??= D;`,
+  `if (!isset($x)) { $x = D; }`), the variable is certainly defined with the declared type without `null` (`??` and
+  `isset()` replace `null` too) joined with the type of `D`, and the includers continue with that: `@var-optional
+  int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>` in the file and after the include,
+  `@var-optional string|null $title` and `$title ??= 'none';` give `string`. At the file's entry the variable stays
+  possibly defined and, read there, `mixed`: the exact limitation is PHPStan's `MutatingScope::getVariableType()`,
+  which returns `mixed` for any variable whose certainty is maybe while `canAnyVariableExist()` holds (the top level
+  of a file, or after `extract()`), whatever type the scope holds for it; the scope does keep the declared type the
+  entry gives (`SeedEffects::entryVariables()`), but no public API reads it back, and no extension point changes the
+  read (PHPStan 2.3.7's `VariableHandler` reads `getVariableType()` directly; an `ExpressionTypeResolverExtension` is
+  not asked for a variable read). As built (`Typing\OptionalDefaults`): the parse inserts a marker after each such
+  top-level default of a variable the header declares with `@var-optional`; its effect (`SeedEffects::defaulted()`),
+  where the variable is then certainly defined and `mixed`, sets it to that type (a PHPDoc type over a native
+  `mixed`, as every forwarded type). Other ways of defaulting (`isset($x) || $x = D;`, a default in a branch, `$x ??
+  D` without assigning it) keep PHPStan's `mixed`. Pinned by `Typing\OptionalTypeInferenceTest`
+  (`Fixtures/Optional`); moved: `Rule\OptionalInputRuleTest` lost "Variable $limit of included file init.php expects
+  int, mixed given." at `page_maybe.php:8` (after the first include, `$limit` is `int`, which the header accepts).
 - **A later include reading a variable counts as a read** (2026-11-28, owner: "Count it."). For
   `variableDefinedByInclude`, a variable an include defines is read after it also when a later include of the same
   body has a target that may read it before writing it (transitively over that target's top-level includes).

@@ -22,6 +22,8 @@ final class Seed
 
 	public const Wrote = 'wrote';
 
+	public const Defaulted = 'defaulted';
+
 	public const Included = 'included';
 
 	public const Writer = 'writer';

@@ -208,6 +208,11 @@ final class SeedVisitor extends NodeVisitorAbstract
 					$stmts = OutputWriters::mark($stmts, $outputs);
 				}
 
+				$optionals = $header !== null ? OptionalDefaults::declaredIn($header[0]) : [];
+				if ($optionals !== []) {
+					$stmts = OptionalDefaults::mark($stmts, $optionals);
+				}
+
 				$line = $stmts[$first]->getStartLine();
 				$last = $stmts[count($stmts) - 1];
 				$stmts[] = $this->call(Seed::End, $last->getEndLine(), $last->getEndTokenPos() + 1, null);
