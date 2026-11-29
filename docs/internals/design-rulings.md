@@ -28,6 +28,10 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   the existing 32 strings (`IncludePathResolver::MaxCandidates`; above it the site is not discoverable); literal
   branches resolve without a scope in the per-file facts, a variable's strings through the walks' scope and one graph
   round more ([architecture.md](architecture.md#overview)).
+- **Conditional include targets, the edges** (coordinator's default, reported 2026-11-29): the bound of a target set
+  stays 32 path strings; a ternary whose condition is known still adds both branches to the include graph; an
+  `include_once` with several targets none of which has another include site keeps the targets' certain writes; a
+  `match` in a path resolves to all its arms.
 - **Entry points** (2026-11-24, confirmed). A file with no include site anywhere is an entry point, accessed
   directly. A file with at least one include site is include-only. Documented limitation for now: "an included file
   means that it is not accessed directly". A way to declare a file as both is future work.
