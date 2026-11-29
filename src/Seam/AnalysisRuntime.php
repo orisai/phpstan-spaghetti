@@ -2,8 +2,8 @@
 
 namespace OriPhpstan\Spaghetti\Seam;
 
-use OriPhpstan\Nette\Support\BootstrapFilesLoader;
-use OriPhpstan\Nette\Support\PhpstanRuntimeStubs;
+use OriPhpstan\Nette\Tracing\Support\BootstrapFilesLoader;
+use OriPhpstan\Nette\Tracing\Support\PhpstanRuntimeStubs;
 
 final class AnalysisRuntime
 {
