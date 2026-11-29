@@ -273,3 +273,42 @@ Where they disagree today:
 - `$a++`: W-syn write, but outside the certain region (which knows statement assignments, `unset()`, `global` and
   statement-level calls only).
 - Item 5 adds no notion: it uses W-typed (`VariableAssignNode`).
+
+# 4. Configurable entry scripts
+
+Owner (2026-11-29): "It would likely not hurt to make entry scripts configurable instead of relying on automatic
+recognition (conventional spaghetti like wordpress could use that, not Spring)".
+
+Ruling text for design-rulings.md (Include model), replacing "A way to declare a file as both is future work" of
+"Entry points":
+
+- **Entry scripts are configurable** (2026-11-29, owner, above). `orisai.spaghetti.entryScripts` (default `null`:
+  none) lists files analysed as entry scripts, accessed directly with no variables, even where something includes
+  them: paths relative to the working directory of the analysis or absolute, as `bootstrapFiles`, with `*` and `?` of
+  `fnmatch()` (`FNM_PATHNAME`: `*` does not cross a `/`). The option is additive: a file nobody includes stays an
+  entry point by recognition (the coordinator's proposal; a second switch "only the listed ones", which would make
+  every file nobody includes and nobody lists include-only with no entry, is proposed, not built). Such a file is
+  walked as a page (its own entry: nothing, `_once` flags `false`) and is still followed at each include site (its
+  exit there is what it does with that site's variables, its header is checked at the site, its requirements are
+  reported at the site), but PHPStan analyses it with the entry context: `FileSummary::$included` is false, so PHPStan
+  keeps its own `variable.undefined` reports in it (item 1) and its include sites report the requirements of the files
+  it includes (nothing is passed on). Both the report at an includer's site and PHPStan's report in the entry script
+  for the same read are kept: running directly, the read is undefined; included from that site, too.
+- **A ternary include with a known condition keeps both branches as targets** (2026-11-29, owner: "Keep it analysed,
+  always true report might still be wrong and I'd rather not match a whole file unreachable (and make it entry script
+  by coincidence)"). Already the behaviour (the coordinator's default reported earlier); now pinned by
+  `Typing\ConditionalTypeInferenceTest::testBothBranchesOfAKnownConditionStayTargetsInTheGraph` (both `a.php` and
+  `b.php` are the graph's targets of `include $always ? … : …;`, the analysis takes the `a.php` branch).
+
+README.md, Configuration, after `bootstrapFiles`:
+
+```neon
+			# Files analysed as entry scripts (accessed directly, starting with no variables) even where something
+			# includes them, in addition to the files nobody includes (relative to the working directory or absolute,
+			# * and ? as in fnmatch()); null: none
+			entryScripts: null
+```
+
+As built: `SummaryBuilder::isIncludeOnly()` (the graph's include-only minus the configured files) decides the pages,
+the union entries and the summary's `included`; the graph itself is unchanged (ordering, `_once` single-site rule).
+Pinned by `Rule\EntryScriptsRuleTest`. No expectation moved.
