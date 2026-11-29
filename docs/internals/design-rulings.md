@@ -205,7 +205,11 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   one `is*Supported()` call per registered parameter-out extension of the call's kind when the parameter has no out
   type. PHPStan's virtual assignment node does not say where the type came from, and PHPStan calls back the call node
   after the virtual assignments of its arguments (2.3), so the walk pairs them by the argument's position whichever
-  comes first. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`.
+  comes first. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`. Two of these choices are
+  the coordinator's defaults, reported to the owner on 2026-11-29 without objection (not owner rulings): `sort()` and
+  PHPStan's other modelled by-reference functions stay certain writes, and an internal function's by-reference
+  parameter without an out type stays a possible write, with no hand-kept list of internal functions that always
+  write.
 - **A closure's by-reference binding is a possible write** (2026-11-29, owner: "yes" to the coordinator's
   recommendation). `$f = function () use (&$total) { $total++; };` in a closed file writes the includer's `$total` only
   if `$f` is called: "may be overwritten" (`possiblyUndeclaredIncludeOutput`), whether or not anything calls it; a
@@ -220,6 +224,9 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites` (a bound, a `static`, an immediately
   invoked closure and one passed to `array_map()`). A variable the includer did not have keeps the certain wording
   ("is defined by"), as every new variable does: PHP creates it, `null`, when the closure is created, called or not.
+  Both, the immediately invoked closure whose body certainly writes staying possible and a new variable a
+  by-reference binding creates keeping "is defined by", are the coordinator's defaults, reported to the owner on
+  2026-11-29 without objection (not owner rulings).
 - **Certainty carries through unconditional includes** (2026-11-28, owner: "ok"). A write of a file the closed file
   includes by an include statement at its top level before any possible `return` is certain when the included file
   writes it on every path itself: for every target of the site (all of them write it), the path naming no missing
