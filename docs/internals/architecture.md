@@ -340,7 +340,7 @@ configuration and its package's version rebuild, a warm build then giving what a
 |---|---|---|
 | `facts-<parse salt>.ser`, the parse salt | PHPStan's version | the parser and PHPStan's own node visitors (php-parser and the stubs are inside its phar) |
 | | the analysed PHP version (`phpVersion`) | the parser's emulation of the analysed version |
-| | this package's code (`src/`, `extension.neon`) | every fact |
+| | this package's code: the path and hash of every file of `src/` and `extension.neon` (56 files, about 0.4 ms once per process; the `codeRoots` argument of `orisai.spaghetti.summarySalt`, for the tests) | every fact |
 | | the classes of the `phpstan.parser.richParserNodeVisitor` services (file, parents, the version of the package they belong to) | the AST the facts are read from (the sibling registers such visitors) |
 | | `PhpParser\Parser` when it is loaded from outside PHPStan's phar (file, package version) | the AST |
 | facts, per file | the file's content hash | its facts |
