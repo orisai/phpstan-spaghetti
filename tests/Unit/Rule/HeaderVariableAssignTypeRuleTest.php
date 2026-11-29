@@ -19,24 +19,9 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 		return self::getContainer()->getByType(HeaderVariableAssignTypeRule::class);
 	}
 
-	public function testAnAssignmentOfAnOutputIsCheckedAgainstItsOutType(): void
+	public function testAnOutputIsCheckedWhereTheFileGoesBackToTheIncluderNotWhereItIsAssigned(): void
 	{
-		$tip = RuleFixtures::OutputTip;
-		$this->analyse(RuleFixtures::buildOutputs(self::getContainer()->getByType(SummaryStore::class)), [
-			['Variable $total declared as output by the file header expects string, int<0, max> assigned.', 7, sprintf(
-				$tip,
-				4,
-			)],
-			['Variable $result declared as output by the file header expects int, string assigned.', 8, sprintf(
-				$tip,
-				3,
-			)],
-			[
-				'Variable $wrong declared as output by the file header expects string, string|null assigned.',
-				13,
-				sprintf($tip, 5),
-			],
-		]);
+		$this->analyse(RuleFixtures::buildOutputs(self::getContainer()->getByType(SummaryStore::class)), []);
 	}
 
 	public function testAByReferenceArgumentIsCheckedWithTheOutTypeResolvedForTheCall(): void

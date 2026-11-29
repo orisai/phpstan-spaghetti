@@ -82,10 +82,11 @@ final class OutputTagTest extends TestCase
 		rmdir($this->directory);
 	}
 
-	public function testTheTagsGiveNoPhpDocFindingOnAHeaderAndPhpstanStillChecksItElsewhere(): void
+	public function testTheTagsGiveNoPhpDocFindingOnAHeaderAndTheMisplacedOneIsReportedOnceByThePackage(): void
 	{
 		self::assertSame([
-			'part.php:9 phpDoc.phpstanTag Unknown PHPDoc tag: @phpstan-var-out',
+			'part.php:9 orisai.spaghetti.outputTagNotInHeader PHPDoc tag @phpstan-var-out is only read in the file\'s header'
+				. ' doc block; here it is ignored.',
 		], $this->messages([]));
 	}
 

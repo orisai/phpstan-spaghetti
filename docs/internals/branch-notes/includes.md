@@ -142,3 +142,134 @@ declared type (also in the walks, through the temporary summary), the requiremen
 `IncludeHeaderRule` skips their undefined checks, `HeaderOutputTagRule` checks their tags. Pins:
 `Rule\OptionalInputRuleTest`, `Rule\OptionalInputInsideTest`, `Rule\HeaderOutputTagRuleTest` (`Fixtures/Optional`).
 No expectation moved.
+
+# 5. Declared outputs checked at the stopping points, header-only
+
+Owner (2026-11-29): "I'd report the var-out if it does not match what phpstan thinks is there. Keep narrowing on
+inline var annotations and asserts, phpstan might have its own rules for it and I'd rather not invent another way of
+narrowing or duplicate any of its checks. mixed might stay as is - it is up to user to enable the mixed checking. And
+I am thinking it would make sense to make var-out header-only instead of being inline and validate it against the last
+writes before a stopping point. By stopping point I mean last write to a variable, including conditional and writes in
+a loop and writes before a throw, return etc. Report at the writing line that it does not match header. Report in
+var-out when it is not in header and ignore it. This would match a method with a return type, it also declares
+contract in a header".
+
+The two questions prepared for the owner (5a, 5b of the round) are answered by it: (a) a `mixed` value given to a
+declared non-mixed `@var-out int $id` stays unreported unless PHPStan's `checkExplicitMixed`/`checkImplicitMixed` asks
+(as before; now pinned at the stopping point with both settings: `Rule\HeaderOutputStopsRuleTest` and
+`HeaderOutputStopsExplicitMixedRuleTest`, `$id = $_GET['id'];`); (b) `$row = DateTime::createFromFormat(…);
+assert($row !== false);` with `@var-out DateTime $row` is clean (it was reported at the assignment).
+
+Ruling text for design-rulings.md (Typing included files), superseding in "Declared outputs, as built" (2026-11-28)
+the check at the assignment and "A wrong last assignment is reported once, at the assignment":
+
+- **A declared output is checked where the file goes back to its includer, with PHPStan's type** (2026-11-29, owner,
+  above). The stopping points are the end of the file, each top-level `return`, and each top-level `throw` statement
+  (also in a top-level branch, loop or `try`) that no top-level `try` with a `catch` encloses (an includer may catch it
+  and continue in the same scope; a `throw` in a `try` block with a `catch` continues in the file, whatever the caught
+  class: the class is not matched, as built). Not stopping points: `exit`/`die`, a call that never returns (`never`:
+  PHPStan ends the path, like `exit`), an exception a call throws (as a method's return type is checked at its
+  `return` statements only). At each stopping point the output's type in PHPStan's scope there, with all of PHPStan's
+  narrowing (`assert()`, an inline `@var`, conditions, by-reference out types), is compared with the declared type,
+  `RuleLevelHelper::findTypeToCheck()` as PHPStan's `ParameterOutTypeCheck` does (so `mixed` only with
+  `checkExplicitMixed`/`checkImplicitMixed`). An assignment is no longer checked by itself (`headerVariableAssignType`
+  stays for inputs that are not outputs): `$result = 'one'; $result = 1;` with `@var-out int $result` is clean.
+- **A wrong type is reported at the writes that give it** (2026-11-29). For a stopping point whose type the
+  declaration does not accept, the part not accepted (`TypeCombinator::remove()` of the declared type) is attributed to
+  the top-level writes of the output (`VariableAssignNode`s, the package's typed writes: assignments, operator
+  assignments, offset writes, destructuring, `foreach`, `catch`, by-reference arguments PHPStan writes back) that stand
+  before the stopping point in the source and whose assigned type is not accepted and still carries some of that part
+  (`TypeCombinator::intersect()` not `never`, so a part a later narrowing removed does not count): one
+  `headerOutputType` per write line and output, the first stopping point naming it: "Variable $label declared as output
+  by the file header expects string, string|false given at the throw on line 24, written here." When no write
+  explains it (the incoming value never written, a join), it is reported at the stopping point as before ("… expects
+  string, int given at the end of the file."; on the fixtures 2 of 6 type findings: `join.php`'s `$n`, an input left on
+  a path, and `$m`). Undefined and possibly undefined outputs (`headerOutputUndefined`, `…PossiblyUndefined`) are
+  reported at the stopping point, now also at a `throw` ("… is not defined when the file throws.").
+  "Before in the source" is the coordinator's approximation of the owner's reaching writes: a write on a path that
+  cannot reach the stopping point (`if ($c) { $x = null; exit; }` before the end) whose type carries the wrong part
+  is reported too; a write after the stopping point in a loop that reaches it on a later iteration is not. Question
+  for the owner below.
+- **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner: "Report in var-out when it is not in header
+  and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on a later
+  statement, inside a function, method or class) is reported on its line and ignored:
+  `orisai.spaghetti.outputTagNotInHeader` / `orisai.spaghetti.optionalTagNotInHeader`, "PHPDoc tag @var-out is only
+  read in the file's header doc block; here it is ignored." (`Rule\HeaderTagPlacementRule`, on `FileNode`, every
+  file, included or not; a tag is a line of the doc starting with it). PHPStan's own `phpDoc.phpstanTag` "Unknown
+  PHPDoc tag: @phpstan-var-out" (and `-var-optional`) is dropped everywhere, so a misplaced tag has one finding, the
+  package's; this also closes the known gap of a header kept on a first `foreach`/`static`/`global` statement, which
+  kept PHPStan's error.
+
+As built: `HeaderOutputEndCollector` (end marker, top-level `Return_`, top-level `throw` statement) records each
+stopping point's findings with its position and PHPStan's type; `HeaderOutputAssignCollector` records every top-level
+write of an output (line, position, assigned type) through `HeaderAssignmentCheck::outputWrite()`;
+`HeaderOutputCaughtCollector` (on `FileNode`) the positions of the `throw` statements a top-level `try` with a `catch`
+encloses; `HeaderOutputEndRule` attributes. No new notion of a write: the typed writes (`VariableAssignNode`).
+
+Moved expectations:
+- `Rule\HeaderVariableAssignTypeRuleTest` (the output test, now `testAnOutputIsCheckedWhereTheFileGoesBackToTheIncluderNotWhereItIsAssigned`):
+  `$total` (`inout_bad.php:7`), `$result` (`bad.php:8`), `$wrong` (`bad.php:13`) at the assignment are gone from this
+  rule. `$result = 'one'` is overwritten by `$result = 1` before any stopping point: clean.
+- `Rule\HeaderOutputEndRuleTest`: `$total` and `$wrong` are now reported by it at their write lines ("… given at the end
+  of the file, written here."); `$m`, `$n` stay at the end (unattributable).
+- `Integration\OutputTagTest`: PHPStan's `phpDoc.phpstanTag` on a misplaced `@phpstan-var-out` is gone, the package's
+  `outputTagNotInHeader` replaces it (see the commit).
+
+# Variable reads and writes as this package defines them today
+
+For the owner's generalisation in the tracing core (2026-11-29: "To make reads and writes of variables consistent and
+to track local shape references and modifications to them, this should be generalized in the tracing"). The
+mechanisms, each at the top level of a file only (a function, method or class body is skipped unless stated):
+
+- **W-syn**: the syntactic write set of the per-file facts, `Summary\WrittenVariablesVisitor` (`names`, `unset`,
+  `arguments`; `mayWrite()` = names + arguments, `null` = anything), closed over top-level includes
+  (`SummaryBuilder::closeOverIncludes()`). Used by the exit filter (what an include may write), the include resolver,
+  the closed-outputs check (without call arguments: `FileSummary::$writes`).
+- **W-typed**: PHPStan's `VariableAssignNode`s seen by the walk (`SummaryBuilder::walk()`, `typedWrites`) and by
+  `HeaderAssignmentCheck` (`headerVariableAssignType`, item 5's output writes).
+- **W-certain**: the certain region, `SourceFacts::certainRegion()` (top-level statements before the first that may
+  return), plus `ByReferencePromise::promised()` for by-reference arguments, closed over the region's includes
+  (`SummaryBuilder::writtenByFiles()`): the certain tier of the closed-outputs check.
+- **R-names**: `ReadVariablesVisitor::$names` (what flows into the file; `null`/`all` = everything).
+- **R-values**: `ReadVariablesVisitor::$values` (the value-read set: `headerVariableUnused`).
+- **R-req**: item 1's requirements, `SummaryBuilder::requireRead()`: PHPStan's node callback on `Variable`, minus
+  PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`).
+- **First**: `WrittenVariablesVisitor::readFirst()`, whether a name's first top-level mention is not a write target
+  (`IncludeReach::readsFirst()`, `variableDefinedByInclude`).
+
+| Construct | W-syn | W-typed | W-certain | R-names | R-values | R-req |
+|---|---|---|---|---|---|---|
+| `$a = …` | write | write (the assigned type) | certain (statement) | mention | not a read of `$a` | not a read (assign target) |
+| `$a .= …`, `$a += …` (operator assignment) | write (`AssignOp`) | write | certain (statement) | mention | read | read (PHPStan reads the left side) |
+| `$a ??= …` | write (`AssignOp`) | write | certain (statement) | mention | read | guarded (not a requirement) |
+| `$a['k'] = …`, `$o->p = …` (through an offset or property) | write of `$a`/`$o` (the root variable) | write of the variable (PHPStan assigns the new array; a property write of an object is not a `VariableAssignNode`) | certain for `$a[…] =` as a statement (root collected) | mention | read (the root is not marked a target) | read of the root for an offset (PHPStan reads `$a` to write into it: a requirement) — undecided whether a modification of the held value should be a write |
+| `[$a, $b] = …`, `list(…) = …` | write of each | write of each | certain (statement) | mention | not a read | not a read |
+| `foreach ($x as $k => $v)`, `as &$v` | write of `$k`, `$v` (by reference too) | write | possible (may not iterate) | mention | not a read | not a read |
+| `catch (E $e)` | write | write | possible | mention | not a read | not a read |
+| `static $a` | write | — | possible | mention | not a read | not a read |
+| `global $a` | write | — | certain (statement) | mention | not a read at the top level; in a function a read of the top level's `$a` | — |
+| `$a = &$b` | write of `$a` and `$b` | write of `$a` | certain for `$a` (statement) | mention both | `$a` not a read, `$b` a read | `$b` a read |
+| `$a++`, `--$a` | write | write | not in the region (not an assignment statement) | mention | read | read |
+| `unset($a)` | write (`unset`) | — | certain (statement) | mention | not a read | — |
+| by-reference argument `f($a)`, `$o->m($a)`, `C::m($a)`, `new C($a)`, `$closure($a)` | every argument of every call (`arguments`, by reference or not) | only where PHPStan writes back a resolved by-reference parameter (out type, declared type or `mixed`) | certain only passed directly in a statement-level call before any return and the callee promises it (out type, parameter-out extension, PHPStan's own model) | mention | read (passed) | read when PHPStan's rule reads it (a by-reference parameter that creates the variable is an assign target) |
+| closure `use (&$x)` | write | — | never certain (possible) | mention | read | not a node at the top level the walk sees as a read |
+| closure `use ($x)`, arrow function body | — | — | — | mention | read | not collected (inside an anonymous function) |
+| `compact('a')` | — | — | — | mention `a` | read `a` | — |
+| `compact($x)`, `extract()`, `$$name`, `get_defined_vars()`, `parse_str($s)`, `eval`, `$GLOBALS[$k]` | `null` (anything) for `extract`, `parse_str` of one argument, `$$name`, `eval`, `$GLOBALS` by a non-literal key | — | — | all | all | `$$name` not collected (no string name) |
+| `isset($a)`, `empty($a)`, `$a ?? …` | — | — | — | mention | read | guarded |
+| `"…$a…"`, `"{$a}"` | — | — | — | mention | read | read |
+| include of a file that writes `$a` | write when the target writes it (closed over top-level includes); `null` for an unresolved include | the target's typed writes, closed over its top-level includes | certain when the include is in the region and every target certainly writes it (fixpoint) | the target's names (closed) | the target's values (closed) | the target's requirements, passed on (item 1) |
+
+Where they disagree today:
+- Call arguments: W-syn counts every argument of every call (any may be by reference), W-typed only the by-reference
+  ones PHPStan resolves and writes back, W-certain only those whose callee promises the write.
+- Offset and property writes: W-syn and W-certain count `$a['k'] = …` as a write of `$a`; R-values and R-req also
+  count it as a read of `$a` (PHPStan reads the array to write into it); a property write of an object variable is a
+  W-syn write but not a W-typed one.
+- `static`, `global`, `unset()`: W-syn writes, no W-typed node (PHPStan does not emit `VariableAssignNode` for them).
+- Closure `use (&$x)`: a W-syn write and an R-values read; no W-typed write; never certain.
+- Guarded reads: R-names and R-values count `isset($a)` as a read (the value must flow); R-req does not (PHPStan's
+  guards), First counts it as a read-first mention.
+- `$a++`: W-syn write, but outside the certain region (which knows statement assignments, `unset()`, `global` and
+  statement-level calls only).
+- Item 5 adds no notion: it uses W-typed (`VariableAssignNode`).

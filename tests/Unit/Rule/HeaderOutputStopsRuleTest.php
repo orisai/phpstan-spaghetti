@@ -1,0 +1,62 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
+
+use OriPhpstan\Spaghetti\Rule\HeaderOutputAssignCollector;
+use OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector;
+use OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector;
+use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use PhpParser\Node;
+use PHPStan\Collectors\Collector;
+use PHPStan\Rules\Rule;
+use PHPStan\Testing\RuleTestCase;
+use function sprintf;
+
+/**
+ * @extends RuleTestCase<HeaderOutputEndRule>
+ */
+final class HeaderOutputStopsRuleTest extends RuleTestCase
+{
+
+	protected function getRule(): Rule
+	{
+		return self::getContainer()->getByType(HeaderOutputEndRule::class);
+	}
+
+	public function testAnOutputIsCheckedWithPhpstansNarrowingAtEachStoppingPointAndReportedAtItsWrites(): void
+	{
+		$files = RuleFixtures::stopsFiles();
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'Variable $label declared as output by the file header expects string, string|false given at the throw on line 24, written here.',
+				11,
+				sprintf(RuleFixtures::OutputTip, 5),
+			],
+			[
+				'Variable $count declared as output by the file header expects int, null given at the throw on line 24, written here.',
+				23,
+				sprintf(RuleFixtures::OutputTip, 6),
+			],
+		]);
+	}
+
+	/**
+	 * @return list<Collector<Node, mixed>>
+	 */
+	protected function getCollectors(): array
+	{
+		return [
+			self::getContainer()->getByType(HeaderOutputEndCollector::class),
+			self::getContainer()->getByType(HeaderOutputAssignCollector::class),
+			self::getContainer()->getByType(HeaderOutputCaughtCollector::class),
+		];
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+}

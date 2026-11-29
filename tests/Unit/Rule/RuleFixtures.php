@@ -23,6 +23,8 @@ final class RuleFixtures
 
 	public const Optional = __DIR__ . '/Fixtures/Optional';
 
+	public const Stops = __DIR__ . '/Fixtures/Stops';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**
@@ -46,6 +48,19 @@ final class RuleFixtures
 		$files = [];
 		foreach (['page', 'page_wrong', 'page_maybe', 'init', 'unguarded', 'invalid', 'unknown'] as $name) {
 			$files[] = self::Optional . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function stopsFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'stops', 'misplaced'] as $name) {
+			$files[] = self::Stops . '/' . $name . '.php';
 		}
 
 		return $files;
