@@ -28,8 +28,11 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		$fixtures = self::relative(RuleFixtures::Requires);
 		$row = $fixtures . '/row.php';
 		$list = $fixtures . '/list.php';
+		$need = $fixtures . '/need.php';
 		$this->analyse($files, [
 			['Included file ' . $list . ' reads $item, which is not defined here.', 2, 'It is read in ' . $row . ' on line 14.'],
+			['Included file ' . $need . ' reads $needed, which is not defined here.', 2, 'It is read in ' . $need . ' on line 2.'],
+			['Included file ' . $need . ' reads $needed, which might not be defined here.', 6, 'It is read in ' . $need . ' on line 2.'],
 			['Included file ' . $row . ' reads $item, which might not be defined here.', 7, 'It is read in ' . $row . ' on line 14.'],
 			['Included file ' . $row . ' reads $item, which is not defined here.', 3, 'It is read in ' . $row . ' on line 14.'],
 			['Included file ' . $row . ' reads $item, which is not defined here.', 5, 'It is read in ' . $row . ' on line 14.'],

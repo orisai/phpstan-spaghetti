@@ -104,13 +104,14 @@ includes:
   not declare is forwarded with the include sites' type. PHPStan checks the header itself (an unknown class in a tag);
   its check of the header against the native types of the forwarded variables (`varTag.nativeType`) is left out.
 - A variable an included file reads unguarded at its top level without declaring it (not in `isset()`, `empty()` or
-  the left side of `??`, not assigned first) is a requirement of the file, reported at each include site that does
+  the left side of `??`) and does not define itself before the read on any path is a requirement of the file, reported at each include site that does
   not define it: "Included file row.php reads $item, which is not defined here." (`includedVariableUndefined`; "…
   might not be defined here.", `includedVariablePossiblyUndefined`, where the site may not define it), with the line
   of the read in the tip. A file that passes the variable on to a file it includes requires it too, and the gap is
   reported at its own includers. PHPStan's own "Variable $item might not be defined." on that read inside the included
   file is left out, since the include sites are reported instead; in an entry point, an entry script and an included
-  file no analysed file reaches it stays.
+  file no analysed file reaches it stays. A read of a variable the file defines itself on some paths only is the
+  file's own "might not be defined", reported by PHPStan in the file, not at the include sites.
 - The header may declare optional inputs: `/** @var-optional bool $requiresLogin */` (or `@phpstan-var-optional`). A
   site that does not define the variable is not reported; a site that does must pass the declared type. Inside the
   file the variable might not be defined: read it guarded or give it a default (`$requiresLogin = $requiresLogin ??

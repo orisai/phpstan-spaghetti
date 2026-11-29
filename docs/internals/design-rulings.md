@@ -127,8 +127,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   site whose scope does not certainly define it is reported, `orisai.spaghetti.includedVariableUndefined` ("Included
   file row.php reads $item, which is not defined here.") where the read sees it undefined, the weaker
   `orisai.spaghetti.includedVariablePossiblyUndefined` ("… which might not be defined here.") where the read sees it
-  possibly undefined (the site maybe defines it, or the file defines it before the read on some paths only); the tip
-  names the read ("It is read in row.php on line 14."). The
+  possibly undefined (the site maybe defines it; for a file defining it on some paths, below); the tip names the read ("It is read in row.php on line 14."). The
   identifiers are the header contract's, whose meaning this is (the site does not provide what the included file
   needs); a header-declared variable keeps the header's message and tip ("Variable $x of included file h.php is not
   defined." / "The header of the included file declares it on line N."), so the message says which kind of
@@ -155,6 +154,26 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   whose local scope has no `$hidden` (true positive); `Integration\CombinedExtensionsTest`'s `app/MenuControl.php:13`
   included `legacy/widget.php`, which reads `$title`, from a method without `$title` (true positive), so the fixture
   assigns `$title` before the include.
+- **A read the file itself may have defined before is its own, not a requirement** (2026-11-29, coordinator's default,
+  reported 2026-11-29; refines the ruling above). A file that defines the variable itself on some paths before an
+  unguarded read (the reference application's bootstrap defines `$project_id` only when a project is selected and
+  later reads `$_GET['project_to_login'] ?? $project_id`) has a possibly undefined read of its own: PHPStan's in-file
+  `variable.undefined` ("Variable $project_id might not be defined.") is kept, not dropped, and no include site is
+  reported. A read is a requirement only when the file never defines the variable before it on any path, so the
+  value can only come from an includer. The mixed case, an includer that defines it at some sites (or maybe defines
+  it) and a file that defines it on some paths, is still the file's own report. The right-hand side of `??` is not
+  guarded (`??` guards its left operand only): `$_GET['x'] ?? $needed` reads `$needed` unguarded, so with no
+  definition in the file it is a requirement, and PHPStan reports it in a file nobody includes. As built
+  (`SummaryBuilder::requireRead()`): a read PHPStan's scope sees possibly defined is the file's own when the walk has
+  met a top-level write of the variable before it (a `VariableAssignNode`, by-reference arguments included), or when
+  the context does not have the variable at all and no unresolved include may have run (then only the file's own
+  paths, or what an include of it defined, can have defined it); a read the scope sees undefined is a requirement
+  (nothing on its path defined it). Approximation: where the site maybe defines the variable, a write before the read
+  in the walk's order counts even when it is on a branch that does not lead to the read (`if ($c) { $x = 1; } else {
+  echo $x; }`: the file's own report, not a requirement). Pinned by `Rule\IncludeRequirementRuleTest` and
+  `Rule\IncludeRequirementIgnoreTest` (`Fixtures/Requires`: `self.php` defining `$project` on some paths, included
+  with and without a maybe-defining site, keeps PHPStan's one finding and reports no site; `need.php` reading
+  `$_GET['x'] ?? $needed` before its own `$needed = 1;` is a requirement at both its sites). No expectation moved.
 - **No double report** (2026-11-29). Inside an included file that is include-only and reached (it has includer
   contexts: `FileSummary::$included`), PHPStan's own `variable.undefined` on a top-level read of a variable that is a
   requirement of the walk PHPStan's analysis of the file mirrors (the walk of its entry, the union of its contexts) is
