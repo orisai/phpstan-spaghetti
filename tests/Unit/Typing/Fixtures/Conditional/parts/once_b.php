@@ -1,0 +1,3 @@
+<?php
+
+$fromOnceB = 1;

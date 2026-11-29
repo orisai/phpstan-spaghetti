@@ -46,7 +46,14 @@ What is not built, in the order it should be built. Each item names what exists 
    it) is not read by name.
 5. **Include resolution, remaining.** Constants defined in bootstrap files or outside the analysed paths, and class
    constants inherited from a parent or an interface (`parent::`, `static::` of a subclass), resolve only through the
-   scope: they work as edges the walks find (one more graph round), not in the constant table.
+   scope: they work as edges the walks find (one more graph round), not in the constant table. Conditional targets
+   (2026-11-29): the branches of a ternary or `match` in the path resolve without a scope, a variable's few strings
+   through the walks; what stays unresolved is a path that may hold a non-literal string (a parameter, a function's
+   return value, `$_GET`) or more than 32 strings. On the reference application (the standalone build, the round's
+   scratch `sp18/count.php`) all 473 include sites of the analysed files resolve without a scope before and after,
+   none is conditional; outside them, two stay unresolved by design: `Translator::loadDictionary()`'s `include $path`
+   (a method's return value) and `libs/functions.php`'s `includeRawFile()` wrapper (`include $phpFile` after
+   `extract($vars)`, a parameter).
 6. **Path-following through calls** (needs the sibling's `Composer::invokeScript()`, wired through
    `OriPhpstan\Spaghetti\Seam\`): an include in a function called from a script — the caller's `_once` flags,
    `global` variables of the caller's global scope, writes through `global`; `chdir()` and `set_include_path()`

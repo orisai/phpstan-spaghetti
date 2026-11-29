@@ -45,6 +45,19 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testTheHeaderOfEachTargetOfAConditionalIncludeIsCheckedAtTheSite(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/HeaderConditional';
+		$files = [$fixtures . '/page.php', $fixtures . '/int_header.php', $fixtures . '/string_header.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$header = self::relative($fixtures) . '/string_header.php';
+		$tip = 'The header of the included file declares it on line 2.';
+		$this->analyse($files, [
+			['Variable $count of included file ' . $header . ' expects string, int given.', 4, $tip],
+			['Variable $count of included file ' . $header . ' expects string, int given.', 6, $tip],
+		]);
+	}
+
 	public function testTheHeaderOfAFileOutsideTheAnalysedPathsIsCheckedAtTheIncludeSite(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/NotAnalysed';

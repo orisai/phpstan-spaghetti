@@ -71,6 +71,13 @@ includes:
   end the script.
 - A path only the scope resolves (a variable holding a few literal strings) is followed like a literal one: its files
   are included-only, get their entries from it and are typed before it.
+- A conditional include (`include $admin ? 'admin.php' : 'user.php';`, `include __DIR__ . ($admin ? '/a.php' :
+  '/b.php');`, a `match` of literal arms, or a variable a branch, a `switch`, `?:` or `??` gave a few literal strings)
+  includes one of its targets: each target gets the site's variables and its header is checked at the site, and after
+  the include the including code continues with the join of the targets' results (a variable only one target assigns
+  is possibly assigned). After such an `include_once` or `require_once`, a later `_once` include of one of the targets
+  maybe runs. A path of more than 32 strings, or one that may also hold something else than a literal string, is
+  reported as not discoverable.
 - A file outside the analysed paths (excluded by `excludePaths`, in `scanDirectories`, in `vendor/`, or with an
   extension PHPStan does not analyse) is not followed: what it does is ignored and its value is `mixed`. Only its
   header counts: its `@var` tags are checked at the include sites, and its `@var-out` tags are what the includer sees

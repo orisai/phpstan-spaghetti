@@ -18,6 +18,16 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   constant strings resolves each string, and the result is their union. A path that cannot be resolved to specific
   files is reported as not discoverable. Such a path breaks the closed-scope assumption, an assumption of the package,
   and is documented as such.
+- **Conditional include targets** (2026-11-29, owner: "yes to include conditions"). A path that may name one of a
+  few files (`include $c ? 'a.php' : 'b.php';`, `include __DIR__ . ($c ? '/a.php' : '/b.php');`, a variable a branch,
+  a `switch`, a `match`, `?:` or `??` gave literal strings) resolves to the set of its targets: each is a target of the
+  site, its header is checked at the site against the scope (a finding per target, naming it), the includer continues
+  with the join of the targets' exits (as a conditional include joins), and the sibling's include resolver gets every
+  target. A union with a member that is not a constant string stays unresolved. After such a `_once` include none of
+  the targets certainly ran there. As built (the coordinator's choices, reported to the owner): the bound of a set is
+  the existing 32 strings (`IncludePathResolver::MaxCandidates`; above it the site is not discoverable); literal
+  branches resolve without a scope in the per-file facts, a variable's strings through the walks' scope and one graph
+  round more ([architecture.md](architecture.md#overview)).
 - **Entry points** (2026-11-24, confirmed). A file with no include site anywhere is an entry point, accessed
   directly. A file with at least one include site is include-only. Documented limitation for now: "an included file
   means that it is not accessed directly". A way to declare a file as both is future work.

@@ -26,3 +26,4 @@ class Page
 
 include __DIR__ . '/outside/contract.php';
 include __DIR__ . '/outside/plain.php';
+include rand(0, 1) === 1 ? __DIR__ . '/parts/other.php' : __DIR__ . '/parts/reads.php';

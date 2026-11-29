@@ -7,7 +7,11 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\Error;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Match_;
+use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Name;
@@ -16,6 +20,7 @@ use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\MagicConst\Dir;
 use PhpParser\Node\Scalar\MagicConst\File;
 use PhpParser\Node\Scalar\String_;
+use function array_reverse;
 use function count;
 use function explode;
 use function is_array;
@@ -85,6 +90,23 @@ final class PathExpressions
 			return null;
 		}
 
+		if ($expr instanceof Ternary) {
+			return $expr->if === null
+				? ['shortTernary', self::encode($expr->cond, $class), self::encode($expr->else, $class)]
+				: ['branches', [self::encode($expr->if, $class), self::encode($expr->else, $class)]];
+		}
+
+		if ($expr instanceof Match_) {
+			$branches = [];
+			foreach ($expr->arms as $arm) {
+				if (!$arm->body instanceof Throw_) {
+					$branches[] = self::encode($arm->body, $class);
+				}
+			}
+
+			return ['branches', $branches];
+		}
+
 		if ($expr instanceof ConstFetch) {
 			return ['const', $expr->name->toString()];
 		}
@@ -127,6 +149,22 @@ final class PathExpressions
 				}
 
 				return new FuncCall(new Name('dirname'), $args);
+			case 'shortTernary':
+				return new Ternary(
+					self::decodeMixed($encoded[1] ?? null),
+					null,
+					self::decodeMixed($encoded[2] ?? null),
+				);
+			case 'branches':
+				// The branches as a chain of ternaries of unknown conditions, which fold to the union of the branches.
+				$branches = is_array($encoded[1] ?? null) ? $encoded[1] : [];
+				$expr = null;
+				foreach (array_reverse($branches) as $branch) {
+					$branchExpr = self::decodeMixed($branch);
+					$expr = $expr === null ? $branchExpr : new Ternary(new Error(), $branchExpr, $expr);
+				}
+
+				return $expr ?? new Error();
 			case 'const':
 				return new ConstFetch(new Name(is_string($encoded[1] ?? null) ? $encoded[1] : ''));
 			case 'classConst':
