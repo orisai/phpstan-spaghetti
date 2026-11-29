@@ -32,11 +32,6 @@ final class OptionalInputRuleTest extends RuleTestCase
 				3,
 				'The header of the included file declares it on line 3.',
 			],
-			[
-				'Variable $limit of included file ' . $init . ' expects int, mixed given.',
-				8,
-				'The header of the included file declares it on line 4.',
-			],
 		]);
 	}
 

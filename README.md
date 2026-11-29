@@ -115,7 +115,8 @@ includes:
 - The header may declare optional inputs: `/** @var-optional bool $requiresLogin */` (or `@phpstan-var-optional`). A
   site that does not define the variable is not reported; a site that does must pass the declared type. Inside the
   file the variable might not be defined: read it guarded or give it a default (`$requiresLogin = $requiresLogin ??
-  true;`).
+  true;`, `$requiresLogin ??= true;` or `if (!isset($requiresLogin)) { $requiresLogin = true; }`); after such a default
+  at the top level it has the declared type joined with the default's, in the file and for the includers.
 - The header binds the included file too, as PHPStan checks what a method assigns to a by-reference parameter
   (`parameterByRef.type`): an assignment at the file's top level giving a declared variable a type the header does not
   accept is reported there (`orisai.spaghetti.headerVariableAssignType`: "Variable $count declared by the file header

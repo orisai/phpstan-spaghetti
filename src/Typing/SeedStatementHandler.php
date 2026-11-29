@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
@@ -61,11 +62,22 @@ final class SeedStatementHandler implements StmtHandler
 		}
 
 		$include = $stmt->getAttribute(SeedVisitor::IncludeAttribute);
-		$specified = $this->effects->specify(
-			$stmt->seed,
-			$include instanceof Include_ ? $include : null,
-			$scope,
-		);
+		$default = $stmt->getAttribute(OptionalDefaults::Attribute);
+		if (
+			$stmt->seed === Seed::Defaulted
+			&& is_array($default)
+			&& is_string($default[0] ?? null)
+			&& ($default[1] ?? null) instanceof Expr
+		) {
+			$specified = $this->effects->defaulted($default[0], $default[1], $scope);
+		} else {
+			$specified = $this->effects->specify(
+				$stmt->seed,
+				$include instanceof Include_ ? $include : null,
+				$scope,
+			);
+		}
+
 		if ($specified !== null) {
 			$applied = $scope->applySpecifiedTypes($specified);
 			foreach ($specified->getSureTypes() as [$expr, $type]) {
