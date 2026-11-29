@@ -34,6 +34,31 @@ final class HeaderAssignmentCheck
 	}
 
 	/**
+	 * A write at the top level of an included file of a variable its header declares as output: its name and the type
+	 * it assigns.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 * @return array{string, Type}|null
+	 */
+	public function outputWrite(VariableAssignNode $node, Scope $scope): ?array
+	{
+		$name = $node->getVariable()->name;
+		if (!is_string($name) || $scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+			return null;
+		}
+
+		$file = $scope->getFile();
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
+		$summary = $this->store->get($file);
+		if ($summary === null || !$summary->included || !isset($summary->outputs[$name])) {
+			return null;
+		}
+
+		return [$name, $scope->getType($node->getAssignedExpr())];
+	}
+
+	/**
 	 * @param Scope&DependencyTracker $scope
 	 * @return array{name: string, output: bool, declared: Type, assigned: Type, line: int}|null
 	 */
@@ -52,15 +77,13 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		$output = isset($summary->outputs[$name]);
-		if ($output) {
-			[$description, $line] = $summary->outputs[$name];
-		} elseif (isset($summary->header[$name])) {
-			[$description, $line] = $summary->header[$name];
-		} else {
+		// An output is checked where the file leaves to the includer (HeaderOutputEndCollector).
+		if (isset($summary->outputs[$name]) || !isset($summary->header[$name])) {
 			return null;
 		}
 
+		$output = false;
+		[$description, $line] = $summary->header[$name];
 		$declared = $this->descriptions->resolve($description);
 		$assignedExpr = $node->getAssignedExpr();
 		$found = $this->ruleLevelHelper->findTypeToCheck(

@@ -63,7 +63,9 @@ parameters:
 		# The node PHPStan's own by-reference parameter rule checks gives every assignment of a variable alike.
 		-
 			identifier: phpstanApi.method
-			path: ../src/Rule/HeaderAssignmentCheck.php
+			paths:
+				- ../src/Rule/HeaderAssignmentCheck.php
+				- ../src/Rule/HeaderOutputAssignCollector.php
 		-
 			identifier: phpstanApi.classConstant
 			paths:
@@ -117,6 +119,14 @@ parameters:
 				- property.private
 			path: ../tests/Unit/PhpstanApi/ApiFreshnessTest.php
 
+		# The test runs PHPStan's own rule of undefined variables, whose reports in an included file the package drops.
+		-
+			identifier: phpstanApi.classConstant
+			paths:
+				- ../tests/Unit/Rule/IncludeRequirementIgnoreTest.php
+				- ../tests/Unit/Rule/OptionalInputInsideTest.php
+				- ../tests/Unit/Rule/EntryScriptsRuleTest.php
+
 		# The test names the PHPStan version it checked.
 		-
 			identifier: phpstanApi.method
@@ -133,7 +143,7 @@ parameters:
 		-
 			identifiers:
 				- orisai.spaghetti.includedFileNotAnalysed
-				- orisai.spaghetti.includedVariableUndefined
+				- orisai.spaghetti.includedVariablePossiblyUndefined
 				- orisai.spaghetti.includeNotDiscoverable
 				- function.notFound
 				- greater.alwaysFalse

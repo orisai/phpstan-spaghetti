@@ -10,8 +10,9 @@ use function sha1;
  * @phpstan-type Exit array<string, array{string, bool, bool}|null>
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
- * @phpstan-type Result array{exit: Exit|null, includeType: string}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>}
+ * @phpstan-type Requires array<string, array{bool, string, int}>
+ * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>}
  */
 final class FileSummary
 {
@@ -50,6 +51,18 @@ final class FileSummary
 	/** @var array<string, array{string, int, string}> */
 	public array $outputTags;
 
+	/** @var Requires */
+	public array $requires;
+
+	/** @var list<string> */
+	public array $requirements;
+
+	/** @var list<string> */
+	public array $optional;
+
+	/** @var array<string, array{string, int, string}> */
+	public array $optionalTags;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -61,6 +74,10 @@ final class FileSummary
 	 * @param list<string>|null $writes
 	 * @param list<string> $certainWrites
 	 * @param array<string, array{string, int, string}> $outputTags
+	 * @param Requires $requires
+	 * @param list<string> $requirements
+	 * @param list<string> $optional
+	 * @param array<string, array{string, int, string}> $optionalTags
 	 */
 	public function __construct(
 		array $entry,
@@ -74,9 +91,17 @@ final class FileSummary
 		array $invalidOutputs = [],
 		?array $writes = [],
 		array $certainWrites = [],
-		array $outputTags = []
+		array $outputTags = [],
+		array $requires = [],
+		array $requirements = [],
+		array $optional = [],
+		array $optionalTags = []
 	)
 	{
+		$this->optional = $optional;
+		$this->optionalTags = $optionalTags;
+		$this->requires = $requires;
+		$this->requirements = $requirements;
 		$this->outputTags = $outputTags;
 		$this->writes = $writes;
 		$this->certainWrites = $certainWrites;
@@ -109,12 +134,16 @@ final class FileSummary
 			$data['writes'],
 			$data['certainWrites'],
 			$data['outputTags'],
+			$data['requires'],
+			$data['requirements'],
+			$data['optional'],
+			$data['optionalTags'],
 		);
 	}
 
 	public function entryDigest(): string
 	{
-		return sha1(serialize([$this->entry, $this->included]));
+		return sha1(serialize([$this->entry, $this->included, $this->requirements]));
 	}
 
 	public function headerDigest(): string
@@ -126,6 +155,8 @@ final class FileSummary
 			$this->writes,
 			$this->certainWrites,
 			$this->outputTags,
+			$this->optional,
+			$this->optionalTags,
 		]));
 	}
 
@@ -133,7 +164,7 @@ final class FileSummary
 	{
 		return isset($this->contexts[$context])
 			? sha1(serialize($this->contexts[$context]))
-			: 'miss:' . sha1(serialize([$this->exit, $this->includeType]));
+			: 'miss:' . sha1(serialize([$this->exit, $this->includeType, $this->requires]));
 	}
 
 	/**
@@ -154,6 +185,10 @@ final class FileSummary
 			'writes' => $this->writes,
 			'certainWrites' => $this->certainWrites,
 			'outputTags' => $this->outputTags,
+			'requires' => $this->requires,
+			'requirements' => $this->requirements,
+			'optional' => $this->optional,
+			'optionalTags' => $this->optionalTags,
 		];
 	}
 

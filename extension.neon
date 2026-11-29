@@ -12,6 +12,10 @@ parameters:
 			# the analysis; null: an include is a bootstrap include when it is the first of the including code and that
 			# code assigns before it only variables the included file reads.
 			bootstrapFiles: null
+			# Files analysed as entry scripts (accessed directly, starting with no variables) even where something includes
+			# them, in addition to the files nobody includes. Paths relative to the working directory of the analysis or
+			# absolute, * and ? as in fnmatch(); null: none.
+			entryScripts: null
 
 	# The number of processes does not change what the analysis reports.
 	parametersNotInvalidatingCache:
@@ -95,7 +99,11 @@ services:
 		arguments:
 			cacheDirectory: %tmpDir%
 
-	- OriPhpstan\Spaghetti\Summary\SummaryBuilder
+	-
+		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
+			entryScripts: %orisai.spaghetti.entryScripts%
 	- OriPhpstan\Spaghetti\Summary\WalkDependencies
 	- OriPhpstan\Spaghetti\Summary\InstalledPackages
 
@@ -147,6 +155,11 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Typing\SyntheticNodeIgnoreExtension
+		tags:
+			- phpstan.ignoreErrorExtension
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\RequirementIgnoreExtension
 		tags:
 			- phpstan.ignoreErrorExtension
 
@@ -205,6 +218,16 @@ services:
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputAssignCollector
 		tags:
 			- phpstan.collector
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector
+		tags:
+			- phpstan.collector
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderTagPlacementRule
+		tags:
+			- phpstan.rules.rule
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputTagRule

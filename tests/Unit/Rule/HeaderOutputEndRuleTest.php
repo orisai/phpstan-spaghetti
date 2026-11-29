@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
 
 use OriPhpstan\Spaghetti\Rule\HeaderOutputAssignCollector;
+use OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
@@ -32,6 +33,11 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 				sprintf(RuleFixtures::OutputTip, 2),
 			],
 			[
+				'Variable $total declared as output by the file header expects string, int<0, max> given at the end of the file, written here.',
+				7,
+				sprintf(RuleFixtures::OutputTip, 4),
+			],
+			[
 				'Variable $n declared as output by the file header expects string, int|string given at the end of the file.',
 				8,
 				sprintf(RuleFixtures::OutputTip, 4),
@@ -51,6 +57,24 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 				13,
 				sprintf(RuleFixtures::OutputTip, 6),
 			],
+			[
+				'Variable $wrong declared as output by the file header expects string, string|null given at the end of the file, written here.',
+				13,
+				sprintf(RuleFixtures::OutputTip, 5),
+			],
+		]);
+	}
+
+	public function testAnOutputIsOnlyPossiblyUndefinedAfterAnIncludeThePackageCannotFollow(): void
+	{
+		$files = [__DIR__ . '/Fixtures/Unresolved/page_out.php', __DIR__ . '/Fixtures/Unresolved/out.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'Variable $value declared as output by the file header might not be defined at the end of the file.',
+				5,
+				sprintf(RuleFixtures::OutputTip, 2),
+			],
 		]);
 	}
 
@@ -62,6 +86,7 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 		return [
 			self::getContainer()->getByType(HeaderOutputEndCollector::class),
 			self::getContainer()->getByType(HeaderOutputAssignCollector::class),
+			self::getContainer()->getByType(HeaderOutputCaughtCollector::class),
 		];
 	}
 
