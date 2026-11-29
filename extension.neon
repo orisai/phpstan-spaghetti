@@ -212,6 +212,16 @@ services:
 			- phpstan.collector
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector
+		tags:
+			- phpstan.collector
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderTagPlacementRule
+		tags:
+			- phpstan.rules.rule
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputTagRule
 		tags:
 			- phpstan.rules.rule

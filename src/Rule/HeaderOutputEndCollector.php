@@ -9,6 +9,7 @@ use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PHPStan\Analyser\DependencyTracker;
@@ -22,13 +23,14 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function in_array;
 use function sprintf;
+use const PHP_INT_MAX;
 
 /**
  * Where an included file returns to its includer (a top-level return, its end), each output its header declares must
  * be defined with the declared type, as PHPStan checks a @param-out parameter where a function returns; what is wrong
  * there, with the part of the type the declaration does not accept, for HeaderOutputEndRule.
  *
- * @phpstan-type Finding array{string, string, string, int, string, string|null}
+ * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string}
  *
  * @implements Collector<Stmt, list<Finding>>
  */
@@ -60,8 +62,9 @@ final class HeaderOutputEndCollector implements Collector
 	public function processNode(Node $node, Scope $scope): ?array
 	{
 		$atEnd = $node instanceof SeedStatement && $node->seed === Seed::End;
+		$throws = $node instanceof Stmt\Expression && $node->expr instanceof Expr\Throw_;
 		if (
-			(!$atEnd && !$node instanceof Stmt\Return_)
+			(!$atEnd && !$throws && !$node instanceof Stmt\Return_)
 			|| $scope->getFunction() !== null
 			|| $scope->isInAnonymousFunction()
 		) {
@@ -76,7 +79,12 @@ final class HeaderOutputEndCollector implements Collector
 			return null;
 		}
 
-		$where = $atEnd ? 'at the end of the file' : 'when the file returns';
+		$where = $atEnd ? 'at the end of the file' : ($throws ? 'when the file throws' : 'when the file returns');
+		$stop = $atEnd
+			? 'at the end of the file'
+			: sprintf($throws ? 'at the throw on line %d' : 'at the return on line %d', $node->getStartLine());
+		// The end marker stands after the last statement: every write precedes it.
+		$position = $atEnd ? PHP_INT_MAX : $node->getStartFilePos();
 		$errors = [];
 		foreach ($summary->outputs as $name => [$description, $line]) {
 			$tip = sprintf(
@@ -98,6 +106,10 @@ final class HeaderOutputEndCollector implements Collector
 					$node->getStartLine(),
 					$name,
 					null,
+					$position,
+					$stop,
+					$description,
+					'',
 				];
 
 				continue;
@@ -115,6 +127,10 @@ final class HeaderOutputEndCollector implements Collector
 					$node->getStartLine(),
 					$name,
 					null,
+					$position,
+					$stop,
+					$description,
+					'',
 				];
 			}
 
@@ -150,6 +166,10 @@ final class HeaderOutputEndCollector implements Collector
 				$node->getStartLine(),
 				$name,
 				$this->descriptions->describe(TypeCombinator::remove($given, $declared)),
+				$position,
+				$stop,
+				$description,
+				$this->descriptions->describe($given),
 			];
 		}
 

@@ -63,7 +63,9 @@ parameters:
 		# The node PHPStan's own by-reference parameter rule checks gives every assignment of a variable alike.
 		-
 			identifier: phpstanApi.method
-			path: ../src/Rule/HeaderAssignmentCheck.php
+			paths:
+				- ../src/Rule/HeaderAssignmentCheck.php
+				- ../src/Rule/HeaderOutputAssignCollector.php
 		-
 			identifier: phpstanApi.classConstant
 			paths:
