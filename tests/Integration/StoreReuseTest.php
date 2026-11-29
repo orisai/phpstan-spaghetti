@@ -18,6 +18,7 @@ use function is_dir;
 use function is_resource;
 use function is_string;
 use function json_decode;
+use function min;
 use function mkdir;
 use function proc_close;
 use function proc_open;
@@ -25,6 +26,8 @@ use function realpath;
 use function rmdir;
 use function sort;
 use function stream_get_contents;
+use function strlen;
+use function substr;
 use function unlink;
 use function unserialize;
 use const FILE_APPEND;
@@ -146,6 +149,49 @@ final class StoreReuseTest extends TestCase
 		self::assertSame($cold['summaries'], $rebuilt['summaries']);
 		self::assertCount(2, $this->glob($this->directory . '/code-tmp/orisai-spaghetti/summaries-*.ser'));
 		self::assertCount(2, $this->glob($this->directory . '/code-tmp/orisai-spaghetti/facts-*.ser'));
+	}
+
+	public function testDamagedStoreFilesReadAsEmpty(): void
+	{
+		$cold = $this->build('damaged', '1');
+		$store = $this->directory . '/damaged/orisai-spaghetti';
+		$files = [
+			...$this->glob($store . '/summaries-*.ser'),
+			...$this->glob($store . '/facts-*.ser'),
+			...$this->glob($store . '/walks/*/*.ser'),
+		];
+		self::assertCount(2 + 5, $files);
+		foreach ($files as $file) {
+			$contents = (string) file_get_contents($file);
+			file_put_contents($file, substr($contents, 0, (int) (strlen($contents) / 2)));
+		}
+
+		$rebuilt = $this->build('damaged', '1');
+		self::assertSame(1, $rebuilt['builds']);
+		self::assertSame(0, $rebuilt['statistics']['cacheHits']);
+		self::assertSame(5, $rebuilt['statistics']['factMisses']);
+		self::assertSame($cold['statistics']['walks'], $rebuilt['statistics']['walks']);
+		self::assertSame($cold['summaries'], $rebuilt['summaries']);
+		self::assertSame(0, $this->build('damaged', '1')['builds']);
+	}
+
+	public function testStoresOfOtherIdentitiesArePruned(): void
+	{
+		$store = $this->directory . '/code-tmp/orisai-spaghetti';
+		for ($identity = 1; $identity <= 6; $identity++) {
+			file_put_contents($this->directory . '/code/src.php', "// $identity\n", FILE_APPEND);
+			if ($identity === 6) {
+				file_put_contents($store . '/summaries-0000000000000000.ser.123', 'a:1:{');
+				file_put_contents($store . '/facts-0000000000000000.ser.123', 'a:1:{');
+			}
+
+			$this->build('code', '1', true);
+			self::assertCount(min($identity, 4), $this->glob($store . '/summaries-*.ser'));
+			self::assertCount(min($identity, 4), $this->glob($store . '/facts-*.ser'));
+		}
+
+		self::assertSame([], $this->glob($store . '/*.ser.*'));
+		self::assertCount(6, $this->glob($this->walkDirectory('code-tmp', 'deep.php') . '/*.ser'));
 	}
 
 	private function requireForking(string $workers): void
