@@ -11,9 +11,10 @@ use PHPStan\Node\FileNode;
 use function array_pop;
 
 /**
- * The positions of the top-level throw statements a top-level try with a catch encloses: control goes on in the file.
+ * The top-level throw statements a top-level try with a catch encloses, each with the classes the catches of the
+ * enclosing tries accept, the innermost try first: a throw one of them catches goes on in the file.
  *
- * @implements Collector<FileNode, list<int>>
+ * @implements Collector<FileNode, list<array{int, list<list<string>>}>>
  */
 final class HeaderOutputCaughtCollector implements Collector
 {
@@ -26,20 +27,27 @@ final class HeaderOutputCaughtCollector implements Collector
 	public function processNode(Node $node, Scope $scope): ?array
 	{
 		$caught = [];
-		$pending = [[$node->getNodes(), false]];
+		$pending = [[$node->getNodes(), []]];
 		while ($pending !== []) {
 			[$statements, $inTry] = array_pop($pending);
 			foreach ($statements as $statement) {
 				if ($statement instanceof Stmt\Expression && $statement->expr instanceof Expr\Throw_) {
-					if ($inTry) {
-						$caught[] = $statement->getStartFilePos();
+					if ($inTry !== []) {
+						$caught[] = [$statement->getStartFilePos(), $inTry];
 					}
 
 					continue;
 				}
 
 				if ($statement instanceof Stmt\TryCatch) {
-					$pending[] = [$statement->stmts, $inTry || $statement->catches !== []];
+					$classes = [];
+					foreach ($statement->catches as $catch) {
+						foreach ($catch->types as $type) {
+							$classes[] = $type->toString();
+						}
+					}
+
+					$pending[] = [$statement->stmts, $classes !== [] ? [$classes, ...$inTry] : $inTry];
 					foreach ($statement->catches as $catch) {
 						$pending[] = [$catch->stmts, $inTry];
 					}
