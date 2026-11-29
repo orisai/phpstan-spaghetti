@@ -204,12 +204,21 @@ final class SourceFacts
 
 		$path = $this->path();
 		$temporary = $path . '.' . getmypid();
-		if (@file_put_contents($temporary, serialize(['salt' => $this->salt, 'files' => $used])) !== false) {
-			@rename($temporary, $path);
+		if (
+			@file_put_contents($temporary, serialize(['salt' => $this->salt, 'files' => $used])) === false
+			|| !@rename($temporary, $path)
+		) {
+			@unlink($temporary);
 		}
 
 		$this->cached = $used;
 		$this->changed = false;
+
+		// The temporaries of the processes killed writing one.
+		$leftovers = glob($this->directory . '/facts-*.ser.*');
+		foreach ($leftovers !== false ? $leftovers : [] as $leftover) {
+			@unlink($leftover);
+		}
 
 		$others = [];
 		$paths = glob($this->directory . '/facts-*.ser');

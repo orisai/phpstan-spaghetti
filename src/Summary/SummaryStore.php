@@ -463,8 +463,14 @@ final class SummaryStore
 			'foreign' => $this->foreign,
 			'constants' => $this->constants->all(),
 			'dependencies' => $this->dependencies,
-		])) !== false) {
-			@rename($temporary, $cacheFile);
+		])) === false || !@rename($temporary, $cacheFile)) {
+			@unlink($temporary);
+		}
+
+		// The temporaries of the processes killed writing one.
+		$leftovers = glob($this->cacheDirectory . '/summaries-*.ser.*');
+		foreach ($leftovers !== false ? $leftovers : [] as $leftover) {
+			@unlink($leftover);
 		}
 
 		// The summaries of a few configurations are kept, so that switching back to one (a profiler extension loaded

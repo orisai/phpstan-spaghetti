@@ -183,7 +183,11 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    changed and those that reflected a changed declaration, and undoing an edit finds the earlier walks. What each key
    holds and what changes it is in [Caches and what invalidates them](#caches-and-what-invalidates-them).
    After a build the main process deletes the locks, the walks of files that no longer exist and all but the 64
-   newest walks of a file no build used lately.
+   newest walks of a file no build used lately. Of the summaries and of the facts it keeps the current file and the
+   three last written others (another configuration or version of this package switched back to finds its own), and
+   deletes the temporaries of processes killed writing one. Every store file is written to a temporary and renamed,
+   a temporary that could not be written whole is deleted, and a file that does not unserialize (a truncated one)
+   reads as empty (`Integration\StoreReuseTest`).
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
 
    ```php
