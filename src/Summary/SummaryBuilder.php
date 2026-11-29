@@ -31,6 +31,7 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_fill_keys;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
@@ -69,7 +70,7 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, requirements: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, requirements: list<string>, optional: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
@@ -722,6 +723,8 @@ final class SummaryBuilder
 				$this->facts->of($file)['outputs'],
 				$own['result']['requires'],
 				isset($real[$file]) && $own['included'] ? $own['requirements'] : [],
+				$own['optional'],
+				$this->facts->of($file)['optionals'],
 			));
 		}
 	}
@@ -997,13 +1000,37 @@ final class SummaryBuilder
 		$written = $facts['assigns'];
 		$unset = $facts['unsets'];
 		$outputs = $this->headerTypes->outputs($file, $facts['outputs']);
+		$optionals = $this->headerTypes->outputs($file, $facts['optionals']);
+		$optional = array_fill_keys(array_keys($optionals), true);
+		$inputs = $this->headerTypes->inputs($file, $facts['header']) + $optionals;
+		$temporaryHeader = [];
+		foreach ($optionals as $name => [$description, $line]) {
+			$temporaryHeader[$name] = [$description, $line, true];
+		}
+
 		$typedEntry = [];
 		foreach ($entry as $name => [$description, $certain]) {
 			$typedEntry[$name] = [$this->descriptions->resolve($description), $certain];
 		}
 
 		$stored = $store->get($file);
-		$store->put($file, new FileSummary($entry, $included, [], 'int', [], null, []));
+		$store->put($file, new FileSummary(
+			$entry,
+			$included,
+			[],
+			'int',
+			$temporaryHeader,
+			null,
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			array_keys($optional),
+		));
 
 		$resolved = [];
 		$requires = [];
@@ -1031,6 +1058,7 @@ final class SummaryBuilder
 					$certainArguments,
 					$included,
 					$typedEntry,
+					$optional,
 					&$requires,
 					&$own,
 					&$calls,
@@ -1062,7 +1090,12 @@ final class SummaryBuilder
 						return;
 					}
 
-					if ($included && $node instanceof Expr\Variable && is_string($node->name)) {
+					if (
+						$included
+						&& $node instanceof Expr\Variable
+						&& is_string($node->name)
+						&& !isset($optional[$node->name])
+					) {
 						$this->requireRead($node, $node->name, $scope, $file, $typedEntry, $requires, $own);
 
 						return;
@@ -1179,7 +1212,8 @@ final class SummaryBuilder
 			'entry' => $entry,
 			'included' => $included,
 			'result' => $result,
-			'header' => $this->headerTypes->inputs($file, $facts['header']),
+			'header' => $inputs,
+			'optional' => array_keys($optional),
 			'outputs' => $outputs,
 			'invalidOutputs' => $facts['invalidOutputs'],
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),

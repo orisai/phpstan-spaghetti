@@ -17,6 +17,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use function sprintf;
+use function strpos;
 
 /**
  * A header's @var-out tag that does not name a type and a variable, or whose type is unresolvable or names an unknown
@@ -70,12 +71,21 @@ final class HeaderOutputTagRule implements Rule
 			))
 				->identifier('orisai.spaghetti.headerOutputInvalid')
 				->line($line)
-				->tip('Declare an output of the included file as @var-out Type $name.')
+				->tip(strpos($tag, 'optional') !== false
+					? 'Declare an optional input of the included file as @var-optional Type $name.'
+					: 'Declare an output of the included file as @var-out Type $name.')
 				->build();
 		}
 
 		// What PHPStan's InvalidPhpDocVarTagTypeRule reports of a @var tag, with its messages and identifiers.
-		foreach ($summary->outputTags as $name => [$type, $line, $tag]) {
+		$tags = [];
+		foreach ([$summary->outputTags, $summary->optionalTags] as $tagged) {
+			foreach ($tagged as $name => [$type, $line, $tag]) {
+				$tags[] = [$name, $type, $line, $tag];
+			}
+		}
+
+		foreach ($tags as [$name, $type, $line, $tag]) {
 			$varTag = $this->fileTypeMapper->getResolvedPhpDoc(
 				$file,
 				null,

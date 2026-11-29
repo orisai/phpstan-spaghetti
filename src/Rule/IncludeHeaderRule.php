@@ -98,13 +98,18 @@ final class IncludeHeaderRule implements Rule
 
 			foreach ($contract[0] as $name => [$description, $line]) {
 				$certainty = self::certainty($scope, $name);
+				$optional = in_array($name, $contract[2], true);
+				if ($optional && $certainty->no()) {
+					continue;
+				}
+
 				if ($certainty->no()) {
 					$errors[] = $this->undefinedError($name, $unresolved, $target, $line);
 
 					continue;
 				}
 
-				if ($certainty->maybe()) {
+				if ($certainty->maybe() && !$optional) {
 					$errors[] = $this->undefinedError($name, true, $target, $line);
 				}
 

@@ -151,6 +151,11 @@ final class SeedEffects
 			$variables[$name] = [$this->descriptions->resolve($description), $certain, false];
 		}
 
+		// An optional input is possibly defined, with the declared type, whatever the include sites pass.
+		foreach ($summary->optional as $name) {
+			$variables[$name] = [$this->descriptions->resolve($summary->header[$name][0]), false, false];
+		}
+
 		return $variables;
 	}
 

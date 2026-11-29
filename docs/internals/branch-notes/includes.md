@@ -94,3 +94,51 @@ moved one: `tests/Unit/Behaviour/IncludeBehaviourTest.php`, which executes real 
 gets `includedVariablePossiblyUndefined` where it got `includedVariableUndefined` (`tools/phpstan.neon` ignores the
 weaker identifier there instead). New pins: `Rule\IncludeUnresolvedRuleTest`, `Rule\HeaderOutputEndRuleTest`
 (`Fixtures/Unresolved`).
+
+# 3. Optional header inputs
+
+Owner (2026-11-29): "With explicit syntax, yes. Callbacks have ?: instead of : for optional parameters. We could do
+something similar that could not be mistaken for something else. Perhaps ?$example ? I don't know whether precedence
+for this case exists".
+
+The syntax investigation (PHPStan 2.3.6, the floor of `vendor-lowest`/`vendor-php74-lowest`, and 2.3.7, the newest of
+`vendor`/`vendor-php74`; the same results on both; a header doc of each candidate on a file read in an `echo` and a
+`??`, analysed by PHPStan alone at level max, scratch `sp19/syntax`):
+
+| Candidate | PHPStan's own findings | How PHPStan types the variable | Package can read it | Mistaken for nullable |
+|---|---|---|---|---|
+| (a) `@var bool ?$name` | `varTag.noVariable` "PHPDoc tag @var does not specify variable name." (the parser reads `bool` with no variable and `?$name` as the description) | not declared: "might not be defined", `mixed` | only by its own text parsing, against PHPStan's reading | yes: `?` before a name reads as `?Type` |
+| (b) `@var bool $name?` | none | a plain `@var bool $name`: certainly defined, `bool` (`nullCoalesce.variable` "always exists and is not nullable" on `$name ?? …`); the `?` is silently a description | yes, but PHPStan without the package (and any other tool) reads the opposite: a mandatory, certainly defined variable; the package would have to undo PHPStan's own `@var` | less (array-shape `key?:`), but silent |
+| (c) `@var-optional bool $name` / `@phpstan-var-optional bool $name` | none for `@var-optional` (an unknown generic tag); `phpDoc.phpstanTag` "Unknown PHPDoc tag: @phpstan-var-optional" for the prefixed spelling, which the package drops on the header statement as it drops the one of `@phpstan-var-out` | not declared ("might not be defined", `mixed`) | yes, exactly as `@var-out`: PHPStan's PHPDoc parser gives a generic tag whose value is parsed again as `@var <value>` | no |
+
+Chosen: (c), mirroring `@var-out`: the only one that parses cleanly on the whole range, that PHPStan alone reads as
+"not declared" (the conservative meaning) and that cannot be read as a nullable type.
+
+Ruling text for design-rulings.md (Typing included files):
+
+- **An optional input is declared with `@var-optional`** (2026-11-29, owner: "With explicit syntax, yes. …"; the tag
+  is the coordinator's choice after the investigation above, to be confirmed). `@var-optional Type $name` (or
+  `@phpstan-var-optional`, which wins for the same variable) in the header declares an input the include sites need
+  not define: a site that does not define it is not reported (no `includedVariableUndefined` family); a site that
+  defines it, certainly or possibly, passes a type checked as for a mandatory input (`includedVariableType`). Inside
+  the file the variable is possibly defined with the declared type, whatever the sites pass: an unguarded read is
+  PHPStan's own "Variable $x might not be defined." (`variable.undefined`, kept: not a requirement, not dropped), a
+  guarded read or a default (`$x = $x ?? false;`, `if (!isset($x)) { $x = …; }`) is clean and after it the variable
+  is certainly defined. It may also be an output (`@var-out`), it counts as a declared input for the closed outputs,
+  for `headerVariableAssignType` and for `headerVariableUnused`. A tag without a type and a variable is
+  `headerOutputInvalid` ("PHPDoc tag @var-optional has invalid value ($nothing): it needs a type and a variable.",
+  tip "Declare an optional input of the included file as @var-optional Type $name."), an unknown class or an
+  unresolvable type `class.notFound`/`varTag.unresolvableType`, as for `@var-out`. Not supported for a file outside
+  the analysed paths (its header's `@var-optional` is ignored there).
+- **Limitation** (documented, PHPStan's): a possibly undefined variable at the top level is `mixed`, so inside the file
+  the declared type does not survive the read or the default: after `$x = $x ?? false;` the variable is `mixed`, and the
+  includers then continue with `mixed` (a later site of the same includer gets "Variable $limit of included file
+  init.php expects int, mixed given.", pinned by `Rule\OptionalInputRuleTest`). Question for the owner below.
+
+As built: `SourceFacts::tagged()` reads both tag families (`optionals` in the per-file facts), `HeaderTypes::outputs()`
+resolves them, the walk and the summary add them to the header map (`FileSummary::$optional` names them, the raw tags
+are `$optionalTags`, both in `header:<file>`), `SeedEffects::entryVariables()` enters them possibly defined with the
+declared type (also in the walks, through the temporary summary), the requirement collection skips them,
+`IncludeHeaderRule` skips their undefined checks, `HeaderOutputTagRule` checks their tags. Pins:
+`Rule\OptionalInputRuleTest`, `Rule\OptionalInputInsideTest`, `Rule\HeaderOutputTagRuleTest` (`Fixtures/Optional`).
+No expectation moved.

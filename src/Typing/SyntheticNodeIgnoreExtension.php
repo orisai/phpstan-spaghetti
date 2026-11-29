@@ -6,6 +6,7 @@ use PhpParser\Node;
 use PHPStan\Analyser\Error;
 use PHPStan\Analyser\IgnoreErrorExtension;
 use PHPStan\Analyser\Scope;
+use function in_array;
 
 final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 {
@@ -23,7 +24,11 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 		// PHPStan does not know the header's @phpstan-var-out, the package's own tag.
 		if (
 			$error->getIdentifier() === 'phpDoc.phpstanTag'
-			&& $error->getMessage() === 'Unknown PHPDoc tag: @phpstan-var-out'
+			&& in_array(
+				$error->getMessage(),
+				['Unknown PHPDoc tag: @phpstan-var-out', 'Unknown PHPDoc tag: @phpstan-var-optional'],
+				true,
+			)
 			&& $node->getAttribute(SeedVisitor::HeaderAttribute) === true
 		) {
 			return true;

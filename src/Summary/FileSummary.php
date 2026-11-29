@@ -12,7 +12,7 @@ use function sha1;
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Requires array<string, array{bool, string, int}>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>}
  */
 final class FileSummary
 {
@@ -57,6 +57,12 @@ final class FileSummary
 	/** @var list<string> */
 	public array $requirements;
 
+	/** @var list<string> */
+	public array $optional;
+
+	/** @var array<string, array{string, int, string}> */
+	public array $optionalTags;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -70,6 +76,8 @@ final class FileSummary
 	 * @param array<string, array{string, int, string}> $outputTags
 	 * @param Requires $requires
 	 * @param list<string> $requirements
+	 * @param list<string> $optional
+	 * @param array<string, array{string, int, string}> $optionalTags
 	 */
 	public function __construct(
 		array $entry,
@@ -85,9 +93,13 @@ final class FileSummary
 		array $certainWrites = [],
 		array $outputTags = [],
 		array $requires = [],
-		array $requirements = []
+		array $requirements = [],
+		array $optional = [],
+		array $optionalTags = []
 	)
 	{
+		$this->optional = $optional;
+		$this->optionalTags = $optionalTags;
 		$this->requires = $requires;
 		$this->requirements = $requirements;
 		$this->outputTags = $outputTags;
@@ -124,6 +136,8 @@ final class FileSummary
 			$data['outputTags'],
 			$data['requires'],
 			$data['requirements'],
+			$data['optional'],
+			$data['optionalTags'],
 		);
 	}
 
@@ -141,6 +155,8 @@ final class FileSummary
 			$this->writes,
 			$this->certainWrites,
 			$this->outputTags,
+			$this->optional,
+			$this->optionalTags,
 		]));
 	}
 
@@ -171,6 +187,8 @@ final class FileSummary
 			'outputTags' => $this->outputTags,
 			'requires' => $this->requires,
 			'requirements' => $this->requirements,
+			'optional' => $this->optional,
+			'optionalTags' => $this->optionalTags,
 		];
 	}
 
