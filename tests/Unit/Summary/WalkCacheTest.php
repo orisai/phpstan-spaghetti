@@ -3,6 +3,7 @@
 namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
+use OriPhpstan\Spaghetti\Summary\SummarySalt;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\PHPStanTestCase;
 use function array_values;
@@ -14,6 +15,7 @@ use function mkdir;
 use function realpath;
 use function rmdir;
 use function sha1;
+use function substr;
 use function unlink;
 
 final class WalkCacheTest extends PHPStanTestCase
@@ -97,7 +99,7 @@ final class WalkCacheTest extends PHPStanTestCase
 		$builder = self::getContainer()->getByType(SummaryBuilder::class);
 		$tmpDir = self::getContainer()->getParameter('tmpDir');
 		self::assertIsString($tmpDir);
-		$walks = $tmpDir . '/orisai-spaghetti/walks/' . sha1($this->directory . '/other.php');
+		$walks = self::walkDirectory($tmpDir, $this->directory . '/other.php');
 
 		$store->build($files);
 		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title, 'more'];\n");
@@ -121,7 +123,7 @@ final class WalkCacheTest extends PHPStanTestCase
 		$store = self::getContainer()->getByType(SummaryStore::class);
 		$tmpDir = self::getContainer()->getParameter('tmpDir');
 		self::assertIsString($tmpDir);
-		$walks = $tmpDir . '/orisai-spaghetti/walks/' . sha1($this->directory . '/menu.php');
+		$walks = self::walkDirectory($tmpDir, $this->directory . '/menu.php');
 
 		$store->build($files);
 		$written = glob($walks . '/*.ser');
@@ -133,6 +135,13 @@ final class WalkCacheTest extends PHPStanTestCase
 
 		self::assertSame([], glob($walks . '/*.ser.*'));
 		self::assertNotSame([], glob($walks . '/*.ser'));
+	}
+
+	private static function walkDirectory(string $tmpDir, string $file): string
+	{
+		$salt = self::getContainer()->getByType(SummarySalt::class)->walks();
+
+		return $tmpDir . '/orisai-spaghetti/walks/' . substr($salt, 0, 16) . '/' . sha1($file);
 	}
 
 	public static function getAdditionalConfigFiles(): array

@@ -6,6 +6,9 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use function array_diff;
+use function array_slice;
+use function array_values;
 use function basename;
 use function fclose;
 use function file_get_contents;
@@ -24,6 +27,7 @@ use function proc_close;
 use function proc_open;
 use function realpath;
 use function rmdir;
+use function sha1;
 use function sort;
 use function stream_get_contents;
 use function strlen;
@@ -158,7 +162,7 @@ final class StoreReuseTest extends TestCase
 		$files = [
 			...$this->glob($store . '/summaries-*.ser'),
 			...$this->glob($store . '/facts-*.ser'),
-			...$this->glob($store . '/walks/*/*.ser'),
+			...$this->glob($store . '/walks/*/*/*.ser'),
 		];
 		self::assertCount(2 + 5, $files);
 		foreach ($files as $file) {
@@ -178,6 +182,7 @@ final class StoreReuseTest extends TestCase
 	public function testStoresOfOtherIdentitiesArePruned(): void
 	{
 		$store = $this->directory . '/code-tmp/orisai-spaghetti';
+		$generations = [];
 		for ($identity = 1; $identity <= 6; $identity++) {
 			file_put_contents($this->directory . '/code/src.php', "// $identity\n", FILE_APPEND);
 			if ($identity === 6) {
@@ -185,13 +190,42 @@ final class StoreReuseTest extends TestCase
 				file_put_contents($store . '/facts-0000000000000000.ser.123', 'a:1:{');
 			}
 
+			$before = $this->glob($store . '/walks/*', GLOB_ONLYDIR);
 			$this->build('code', '1', true);
+			$after = $this->glob($store . '/walks/*', GLOB_ONLYDIR);
+			$generations = [...$generations, ...array_values(array_diff($after, $before))];
 			self::assertCount(min($identity, 4), $this->glob($store . '/summaries-*.ser'));
 			self::assertCount(min($identity, 4), $this->glob($store . '/facts-*.ser'));
+			self::assertCount(min($identity, 4), $after);
+			// Five files, a walk each.
+			self::assertCount(5 * min($identity, 4), $this->glob($store . '/walks/*/*/*.ser'));
 		}
 
 		self::assertSame([], $this->glob($store . '/*.ser.*'));
-		self::assertCount(6, $this->glob($this->walkDirectory('code-tmp', 'deep.php') . '/*.ser'));
+		self::assertCount(6, $generations);
+		self::assertDirectoryDoesNotExist($generations[0]);
+		self::assertDirectoryDoesNotExist($generations[1]);
+		$kept = array_slice($generations, 2);
+		sort($kept);
+		self::assertSame($kept, $this->glob($store . '/walks/*', GLOB_ONLYDIR));
+		self::assertCount(
+			4,
+			$this->glob($store . '/walks/*/' . basename($this->walkDirectory('code-tmp', 'deep.php'))),
+		);
+	}
+
+	public function testABuildDropsTheWalksOfTheLayoutWithoutGenerations(): void
+	{
+		$walks = $this->directory . '/layout/orisai-spaghetti/walks';
+		@mkdir($walks . '/' . sha1($this->directory . '/tree/deep.php'), 0777, true);
+		file_put_contents(
+			$walks . '/' . sha1($this->directory . '/tree/deep.php') . '/' . sha1('key') . '.ser',
+			'a:0:{}',
+		);
+		$this->build('layout', '1');
+
+		self::assertCount(1, $this->glob($walks . '/*', GLOB_ONLYDIR));
+		self::assertCount(5, $this->glob($walks . '/*/*/*.ser'));
 	}
 
 	private function requireForking(string $workers): void
@@ -203,7 +237,7 @@ final class StoreReuseTest extends TestCase
 
 	private function walkDirectory(string $name, string $file): string
 	{
-		$directories = glob($this->directory . '/' . $name . '/orisai-spaghetti/walks/*', GLOB_ONLYDIR);
+		$directories = glob($this->directory . '/' . $name . '/orisai-spaghetti/walks/*/*', GLOB_ONLYDIR);
 		$index = unserialize(
 			(string) file_get_contents($this->directory . '/' . $name . '/orisai-spaghetti/walks/index'),
 			['allowed_classes' => false],
@@ -240,9 +274,9 @@ final class StoreReuseTest extends TestCase
 	/**
 	 * @return list<string>
 	 */
-	private function glob(string $pattern): array
+	private function glob(string $pattern, int $flags = 0): array
 	{
-		$files = glob($pattern);
+		$files = glob($pattern, $flags);
 		$files = $files !== false ? $files : [];
 		sort($files);
 

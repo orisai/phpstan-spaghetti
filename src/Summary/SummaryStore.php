@@ -189,8 +189,9 @@ final class SummaryStore
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
 			$builder = $this->container->getByType(SummaryBuilder::class);
-			$cache = new WalkCache($this->walkDirectory);
-			$builder->build($files, $this, $cache, $this->summarySalt->walks());
+			$salt = $this->summarySalt->walks();
+			$cache = new WalkCache($this->walkDirectory, $salt);
+			$builder->build($files, $this, $cache, $salt);
 			$cache->finish($files);
 			$this->facts->persist();
 		} finally {
