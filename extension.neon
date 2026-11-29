@@ -85,7 +85,10 @@ services:
 			- orisai.nette.tracing.includeResolver
 		autowired: false
 
-	- OriPhpstan\Spaghetti\Summary\SummarySalt
+	orisai.spaghetti.summarySalt:
+		class: OriPhpstan\Spaghetti\Summary\SummarySalt
+		arguments:
+			codeRoots: null
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore

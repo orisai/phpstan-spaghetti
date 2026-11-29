@@ -33,9 +33,11 @@ final class CodeSaltTest extends TestCase
 
 		sort($expected, SORT_STRING);
 
+		$roots = new ReflectionMethod(SummarySalt::class, 'packageRoots');
+		$roots->setAccessible(true);
 		$code = new ReflectionMethod(SummarySalt::class, 'code');
 		$code->setAccessible(true);
-		$actual = $code->invoke(null);
+		$actual = $code->invoke(null, $roots->invoke(null));
 
 		self::assertSame($expected, $actual);
 		self::assertContains(

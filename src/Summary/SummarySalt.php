@@ -170,13 +170,21 @@ final class SummarySalt
 
 	private ComposerVendorDirectories $vendorDirectories;
 
+	/** @var list<string> */
+	private array $codeRoots;
+
+	/**
+	 * @param list<string>|null $codeRoots the files and directories of this package's code; null: src/ and extension.neon
+	 */
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
 		InstalledPackages $packages,
-		ComposerVendorDirectories $vendorDirectories
+		ComposerVendorDirectories $vendorDirectories,
+		?array $codeRoots = null
 	)
 	{
+		$this->codeRoots = $codeRoots ?? self::packageRoots();
 		$this->vendorDirectories = $vendorDirectories;
 		$this->container = $container;
 		$this->universe = $universe;
@@ -188,7 +196,7 @@ final class SummarySalt
 		return $this->parse ??= sha1(serialize([
 			'phpstan' => ComposerHelper::getPhpStanVersion(),
 			'phpVersion' => $this->container->getByType(PhpVersion::class)->getVersionId(),
-			'code' => self::code(),
+			'code' => self::code($this->codeRoots),
 			'visitors' => $this->classFiles($this->services(self::ParserTags)),
 			'phpParser' => $this->classFiles([Parser::class]),
 			// The lexer takes `<?` for an open tag only with it.
@@ -445,10 +453,19 @@ final class SummarySalt
 	/**
 	 * @return list<string>
 	 */
-	private static function code(): array
+	private static function packageRoots(): array
+	{
+		return [dirname(__DIR__), dirname(__DIR__, 2) . '/extension.neon'];
+	}
+
+	/**
+	 * @param list<string> $roots
+	 * @return list<string>
+	 */
+	private static function code(array $roots): array
 	{
 		$code = [];
-		foreach ([dirname(__DIR__), dirname(__DIR__, 2) . '/extension.neon'] as $root) {
+		foreach ($roots as $root) {
 			if (is_file($root)) {
 				$code[] = $root . ':' . sha1_file($root);
 

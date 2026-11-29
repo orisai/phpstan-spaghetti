@@ -45,6 +45,7 @@ final class StoreReuseTest extends TestCase
 	{
 		$this->directory = self::Root . '/var/tests/store-reuse-' . getmypid();
 		@mkdir($this->directory . '/tree', 0777, true);
+		@mkdir($this->directory . '/code', 0777, true);
 		$this->directory = (string) realpath($this->directory);
 		foreach (['first', 'second'] as $page) {
 			file_put_contents(
@@ -56,6 +57,12 @@ final class StoreReuseTest extends TestCase
 		file_put_contents($this->directory . '/tree/chain.php', "<?php\ninclude __DIR__ . '/deep.php';\n");
 		file_put_contents($this->directory . '/tree/deep.php', "<?php\n\$y = \$x + 1;\n");
 		file_put_contents($this->directory . '/tree/later.php', "<?php\n\$z = 1;\n");
+		file_put_contents($this->directory . '/code/src.php', "<?php\n");
+		file_put_contents(
+			$this->directory . '/code.neon',
+			"services:\n\torisai.spaghetti.summarySalt:\n\t\targuments:\n\t\t\tcodeRoots:\n\t\t\t\t- "
+			. $this->directory . "/code\n",
+		);
 	}
 
 	protected function tearDown(): void
@@ -125,6 +132,22 @@ final class StoreReuseTest extends TestCase
 		self::assertSame([['x' => ['1', true]], true], $this->summaryOf('killed', 'deep.php'));
 	}
 
+	public function testAnotherCodeIdentityReusesNoStore(): void
+	{
+		$cold = $this->build('code', '1', true);
+		self::assertSame(0, $this->build('code', '1', true)['builds']);
+
+		file_put_contents($this->directory . '/code/src.php', "// changed\n", FILE_APPEND);
+		$rebuilt = $this->build('code', '1', true);
+		self::assertSame(1, $rebuilt['builds']);
+		self::assertSame(0, $rebuilt['statistics']['cacheHits']);
+		self::assertSame($cold['statistics']['walks'], $rebuilt['statistics']['walks']);
+		self::assertSame(5, $rebuilt['statistics']['factMisses']);
+		self::assertSame($cold['summaries'], $rebuilt['summaries']);
+		self::assertCount(2, $this->glob($this->directory . '/code-tmp/orisai-spaghetti/summaries-*.ser'));
+		self::assertCount(2, $this->glob($this->directory . '/code-tmp/orisai-spaghetti/facts-*.ser'));
+	}
+
 	private function requireForking(string $workers): void
 	{
 		if ($workers !== '1' && (!function_exists('pcntl_fork') || !function_exists('posix_kill'))) {
@@ -185,14 +208,15 @@ final class StoreReuseTest extends TestCase
 	 *
 	 * @phpstan-impure
 	 */
-	private function build(string $name, string $workers): array
+	private function build(string $name, string $workers, bool $code = false): array
 	{
 		$process = proc_open(
 			[
 				PHP_BINARY,
 				__DIR__ . '/build-summaries.php',
-				$this->directory . '/' . $name,
+				$this->directory . '/' . ($code ? $name . '-tmp' : $name),
 				$workers,
+				...($code ? ['--include=' . $this->directory . '/code.neon'] : []),
 				$this->directory . '/tree',
 			],
 			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
