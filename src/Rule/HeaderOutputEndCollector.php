@@ -31,7 +31,7 @@ use const PHP_INT_MAX;
  * be defined with the declared type, as PHPStan checks a @param-out parameter where a function returns; what is wrong
  * there, with the part of the type the declaration does not accept, for HeaderOutputEndRule.
  *
- * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null}
+ * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null, string|null}
  *
  * @implements Collector<Stmt, list<Finding>>
  */
@@ -86,6 +86,9 @@ final class HeaderOutputEndCollector implements Collector
 			: sprintf($throws ? 'at the throw on line %d' : 'at the return on line %d', $node->getStartLine());
 		// The end marker stands after the last statement: every write precedes it.
 		$position = $atEnd ? PHP_INT_MAX : $node->getStartFilePos();
+		$thrown = $node instanceof Stmt\Expression && $node->expr instanceof Expr\Throw_
+			? $this->descriptions->describe($scope->getType($node->expr->expr))
+			: null;
 		$errors = [];
 		foreach ($summary->outputs as $name => [$description, $line]) {
 			$tip = sprintf(
@@ -112,6 +115,7 @@ final class HeaderOutputEndCollector implements Collector
 					$description,
 					'',
 					null,
+					$thrown,
 				];
 
 				continue;
@@ -134,6 +138,7 @@ final class HeaderOutputEndCollector implements Collector
 					$description,
 					'',
 					null,
+					$thrown,
 				];
 			}
 
@@ -174,6 +179,7 @@ final class HeaderOutputEndCollector implements Collector
 				$description,
 				$this->descriptions->describe($given),
 				OutputWriters::reaching($scope, $name),
+				$thrown,
 			];
 		}
 

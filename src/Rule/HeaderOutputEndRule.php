@@ -9,6 +9,7 @@ use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
@@ -48,9 +49,9 @@ final class HeaderOutputEndRule implements Rule
 
 		$caught = [];
 		foreach ($node->get(HeaderOutputCaughtCollector::class) as $file => $lists) {
-			foreach ($lists as $positions) {
-				foreach ($positions as $position) {
-					$caught[$file][$position] = true;
+			foreach ($lists as $throws) {
+				foreach ($throws as [$position, $tries]) {
+					$caught[$file][$position] = $tries;
 				}
 			}
 		}
@@ -59,8 +60,8 @@ final class HeaderOutputEndRule implements Rule
 		$reported = [];
 		foreach ($node->get(HeaderOutputEndCollector::class) as $file => $ends) {
 			foreach ($ends as $findings) {
-				foreach ($findings as [$identifier, $message, $tip, $line, $name, $beyond, $position, $stop, $declared, $given, $reaching]) {
-					if (isset($caught[$file][$position])) {
+				foreach ($findings as [$identifier, $message, $tip, $line, $name, $beyond, $position, $stop, $declared, $given, $reaching, $thrown]) {
+					if ($thrown !== null && $this->isCaught($caught[$file][$position] ?? [], $thrown)) {
 						continue;
 					}
 
@@ -105,6 +106,29 @@ final class HeaderOutputEndRule implements Rule
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * Whether the enclosing tries catch what is thrown, as PHPStan decides a catch: a class that accepts the thrown type
+	 * catches it, one that accepts a part of it catches that part, the rest goes on to the next try out.
+	 *
+	 * @param list<list<string>> $tries
+	 */
+	private function isCaught(array $tries, string $thrown): bool
+	{
+		$rest = $this->descriptions->resolve($thrown);
+		foreach ($tries as $classes) {
+			foreach ($classes as $class) {
+				$catch = new ObjectType($class);
+				if ($catch->isSuperTypeOf($rest)->yes()) {
+					return true;
+				}
+
+				$rest = TypeCombinator::remove($rest, $catch);
+			}
+		}
+
+		return $rest instanceof NeverType;
 	}
 
 	/**

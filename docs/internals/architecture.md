@@ -302,7 +302,9 @@ type the declaration does not accept (`RuleLevelHelper::findTypeToCheck()`, as P
 with the part beyond the declared type; `HeaderOutputAssignCollector` collects every top-level write of an output
 (line, position, assigned type, through `HeaderAssignmentCheck::outputWrite()`; an output's assignment is no longer
 checked by itself, `HeaderVariableAssignTypeRule` checks inputs that are not outputs); `HeaderOutputCaughtCollector`
-(on `FileNode`) the `throw` statements a top-level `try` catches, which are not stopping points;
+(on `FileNode`) the `throw` statements inside a top-level `try` with the catch classes of the enclosing tries, which
+`HeaderOutputEndRule` matches against the thrown type the end collector records (a caught one is not a stopping
+point);
 `HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, attributes a wrong type to the writes that reach the
 stopping point and give it (one finding per write line and output) and reports the rest at the stopping point. Which
 writes reach is in PHPStan's scope (`Typing\OutputWriters`): `SeedVisitor` inserts, in a file whose header declares

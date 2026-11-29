@@ -246,9 +246,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   it is not in header and ignore it. This would match a method with a return type, it also declares contract in a
   header"; supersedes in "Declared outputs, as built" the check at the assignment and "A wrong last assignment is
   reported once, at the assignment"). The stopping points are the end of the file, each top-level `return`, and each
-  top-level `throw` statement (also in a top-level branch, loop or `try`) that no top-level `try` with a `catch`
-  encloses (an includer may catch it and continue in the same scope; a `throw` in a `try` block with a `catch`
-  continues in the file, whatever the caught class: the class is not matched, as built). Not stopping points: `exit`/`die`, a call that never returns
+  top-level `throw` statement (also in a top-level branch, loop or `try`) that no top-level `try` catches (an
+  includer may catch it and continue in the same scope; which `try` catches it: below). Not stopping points: `exit`/`die`, a call that never returns
   (`never`: PHPStan ends the path, like `exit`), an exception a call throws (as a method's return type is checked at
   its `return` statements only). At each stopping point the output's type in PHPStan's scope there, with all of
   PHPStan's narrowing (`assert()`, an inline `@var`, conditions, by-reference out types), is compared with the
@@ -279,6 +278,20 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `$total` (`inout_bad.php:7`), `$result` (`bad.php:8`), `$wrong` (`bad.php:13`) at the assignment;
   `Rule\HeaderOutputEndRuleTest` reports `$total` and `$wrong` at their write lines ("… given at the end of the file,
   written here."), `$m`, `$n` stay at the end (unattributable).
+- **A `throw` is caught only by a `catch` that accepts its class** (2026-11-29, coordinator's default, reported
+  2026-11-29; replaces "whatever the caught class" of the stopping points as first built). A top-level `throw`
+  statement inside a top-level `try` is not a stopping point only when a `catch` of an enclosing `try` accepts the
+  thrown class, as PHPStan decides a catch: the thrown expression's type in PHPStan's scope against the catch's
+  classes (a class that accepts the whole type catches it, one that accepts a part catches that part, the rest goes
+  on); what the innermost `try` does not catch goes on to the next enclosing one, and what none catches is a stopping
+  point. A `finally` does not catch; a `throw` in a `catch` or `finally` block is outside its own `try`. `try { throw
+  new LogicException(); } catch (RuntimeException $e) {}` is a stopping point, `throw new UnexpectedValueException()`
+  there is not, `throw new Exception()` under `catch (RuntimeException | LogicException $e)` is (an `Exception` may
+  be neither). As built: `HeaderOutputCaughtCollector` records each such `throw` with the catch classes of its
+  enclosing tries, innermost first (the names PHPStan's name resolution gives), `HeaderOutputEndCollector` the thrown
+  type at the `throw`, and `HeaderOutputEndRule` matches them (`ObjectType::isSuperTypeOf()`,
+  `TypeCombinator::remove()`). Pinned by `Rule\HeaderOutputCaughtRuleTest` (`Fixtures/Caught`); no expectation moved
+  (`Fixtures/Stops` catches the `RuntimeException` it throws).
 - **The writes that reach a stopping point are PHPStan's flow, not the source order** (2026-11-29, coordinator's
   default, reported 2026-11-29; replaces the source-order approximation of the ruling above, under which a write
   before the stopping point in the source counted). A write reaches a stopping point when some path from it gets
