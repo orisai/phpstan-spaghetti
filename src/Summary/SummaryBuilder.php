@@ -11,6 +11,8 @@ use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Typing\IncludeContexts;
+use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
@@ -67,7 +69,7 @@ use function sort;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, requirements: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
@@ -75,6 +77,7 @@ use function sort;
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Declared from FileSummary
  * @phpstan-import-type Result from FileSummary
+ * @phpstan-import-type Requires from FileSummary
  * @phpstan-import-type Recorded from WalkDependencies
  * @phpstan-import-type Foreign from SummaryStore
  */
@@ -178,6 +181,10 @@ final class SummaryBuilder
 
 	private ByReferencePromise $promise;
 
+	private IncludeRuns $runs;
+
+	private IncludeContexts $contexts;
+
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
@@ -193,9 +200,13 @@ final class SummaryBuilder
 		ComposerVendorDirectories $vendorDirectories,
 		WalkDependencies $dependencies,
 		SummarySalt $summarySalt,
-		ByReferencePromise $promise
+		ByReferencePromise $promise,
+		IncludeRuns $runs,
+		IncludeContexts $contexts
 	)
 	{
+		$this->runs = $runs;
+		$this->contexts = $contexts;
 		$this->promise = $promise;
 		$this->dependencies = $dependencies;
 		$this->summarySalt = $summarySalt;
@@ -709,6 +720,8 @@ final class SummaryBuilder
 				self::sortedNames($writes[$file]),
 				self::sortedNames($certainWrites[$file]) ?? [],
 				$this->facts->of($file)['outputs'],
+				$own['result']['requires'],
+				isset($real[$file]) && $own['included'] ? $own['requirements'] : [],
 			));
 		}
 	}
@@ -993,6 +1006,8 @@ final class SummaryBuilder
 		$store->put($file, new FileSummary($entry, $included, [], 'int', [], null, []));
 
 		$resolved = [];
+		$requires = [];
+		$own = [];
 		$typedWrites = [];
 		$typedCertain = [];
 		$certainArguments = $facts['certain']['arguments'];
@@ -1014,6 +1029,10 @@ final class SummaryBuilder
 					$file,
 					$written,
 					$certainArguments,
+					$included,
+					$typedEntry,
+					&$requires,
+					&$own,
 					&$calls,
 					&$pending,
 					&$resolved,
@@ -1032,10 +1051,20 @@ final class SummaryBuilder
 							}
 						}
 
+						if ($included && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
+							$this->passOnRequirements($node, $scope, $typedEntry, $requires);
+						}
+
 						return;
 					}
 
 					if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+						return;
+					}
+
+					if ($included && $node instanceof Expr\Variable && is_string($node->name)) {
+						$this->requireRead($node, $node->name, $scope, $file, $typedEntry, $requires, $own);
+
 						return;
 					}
 
@@ -1143,6 +1172,7 @@ final class SummaryBuilder
 			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
 				TypeCombinator::union(...$returns),
 			),
+			'requires' => $requires,
 		];
 
 		return [
@@ -1155,9 +1185,73 @@ final class SummaryBuilder
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
 			'typedWrites' => self::sortedNames($typedWrites) ?? [],
 			'typedCertain' => self::sortedNames($typedCertain) ?? [],
+			'requirements' => self::sortedNames($own) ?? [],
 			'digest' => sha1(serialize($result)),
 			'dependencies' => $this->dependencies->resolve($found),
 		];
+	}
+
+	/**
+	 * An unguarded read of a variable the context does not certainly define: the included file requires it.
+	 *
+	 * @param TypedVariables $entry
+	 * @param Requires $requires
+	 * @param array<string, true> $own
+	 */
+	private function requireRead(
+		Expr\Variable $node,
+		string $name,
+		Scope $scope,
+		string $file,
+		array $entry,
+		array &$requires,
+		array &$own
+	): void
+	{
+		if (
+			$name === 'this'
+			|| in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
+			|| ($entry[$name][1] ?? false)
+			|| $scope->isInExpressionAssign($node)
+			|| $scope->isUndefinedExpressionAllowed($node)
+			|| in_array($name, $scope->getDefinedVariables(), true)
+		) {
+			return;
+		}
+
+		$certain = !in_array($name, $scope->getMaybeDefinedVariables(), true);
+		$own[$name] = true;
+		$requires[$name] = isset($requires[$name])
+			? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
+			: [$certain, $file, $node->getStartLine()];
+	}
+
+	/**
+	 * What a file included here requires and the context does not certainly define, the including file requires too.
+	 *
+	 * @param TypedVariables $entry
+	 * @param Requires $requires
+	 */
+	private function passOnRequirements(Include_ $include, Scope $scope, array $entry, array &$requires): void
+	{
+		foreach ($this->pathResolver->resolve($include->expr, $scope->getFile(), $scope) ?? [] as $target) {
+			$runs = $this->runs->of($include, $target, $scope);
+			if ($runs === IncludeRuns::NoOp || $runs === IncludeRuns::Unfollowed) {
+				continue;
+			}
+
+			[$targetEntry, $context] = $this->contexts->derive($target, $scope);
+			$result = $this->resolve($target, $targetEntry, $context);
+			foreach ($result !== null ? $result['requires'] : [] as $name => $required) {
+				if ($entry[$name][1] ?? false) {
+					continue;
+				}
+
+				$requires[$name] = isset($requires[$name])
+					? [$requires[$name][0] || $required[0], $requires[$name][1], $requires[$name][2]]
+					: $required;
+			}
+		}
 	}
 
 	private static function isMarker(Node $node, string $method): bool

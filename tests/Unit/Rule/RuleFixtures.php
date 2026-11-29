@@ -19,7 +19,22 @@ final class RuleFixtures
 
 	public const Outputs = __DIR__ . '/Fixtures/Outputs';
 
+	public const Requires = __DIR__ . '/Fixtures/Requires';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
+
+	/**
+	 * @return list<string>
+	 */
+	public static function requiresFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'page_missing', 'page_maybe', 'list', 'page_list', 'page_function', 'row', 'page_gone', 'gone'] as $name) {
+			$files[] = self::Requires . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
 
 	/**
 	 * @return list<string>

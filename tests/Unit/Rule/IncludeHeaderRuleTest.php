@@ -129,6 +129,12 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 				8,
 				sprintf($tip, 2),
 			],
+			// load() includes it in its own scope, which has no $hidden.
+			[
+				'Included file ' . $fixtures . '/hidden.php reads $hidden, which is not defined here.',
+				17,
+				'It is read in ' . $fixtures . '/hidden.php on line 2.',
+			],
 		]);
 	}
 

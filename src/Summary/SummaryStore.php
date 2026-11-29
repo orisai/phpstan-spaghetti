@@ -292,7 +292,7 @@ final class SummaryStore
 			$exit[$name] = [$description, true, false];
 		}
 
-		return ['exit' => $exit, 'includeType' => 'mixed'];
+		return ['exit' => $exit, 'includeType' => 'mixed', 'requires' => []];
 	}
 
 	/**
