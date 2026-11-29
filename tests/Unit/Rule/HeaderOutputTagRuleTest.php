@@ -43,6 +43,24 @@ final class HeaderOutputTagRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnOptionalInputTagIsCheckedAsAnOutputTag(): void
+	{
+		$files = RuleFixtures::optionalFiles();
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'PHPDoc tag @var-optional has invalid value ($nothing): it needs a type and a variable.',
+				2,
+				'Declare an optional input of the included file as @var-optional Type $name.',
+			],
+			[
+				'PHPDoc tag @var-optional for variable $ghost contains unknown class Unknown\Thing.',
+				2,
+				'Learn more at https://phpstan.org/user-guide/discovering-symbols',
+			],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [__DIR__ . '/../../../extension.neon'];

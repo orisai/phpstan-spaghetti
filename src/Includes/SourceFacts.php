@@ -25,6 +25,7 @@ use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PHPStan\PhpDocParser\Parser\TokenIterator;
 use function array_keys;
+use function array_merge;
 use function array_pop;
 use function array_slice;
 use function arsort;
@@ -73,6 +74,7 @@ use const T_INLINE_HTML;
  *     header: array{string, int, array<string, true>}|null,
  *     outputs: array<string, array{string, int, string}>,
  *     invalidOutputs: list<array{string, string, int}>,
+ *     optionals: array<string, array{string, int, string}>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
  */
@@ -286,7 +288,8 @@ final class SourceFacts
 		}
 
 		$header = SeedVisitor::header($nodes);
-		[$outputs, $invalidOutputs] = $this->outputs($header);
+		[$outputs, $invalidOutputs] = $this->tagged($header, ['@var-out', '@phpstan-var-out']);
+		[$optionals, $invalidOptionals] = $this->tagged($header, ['@var-optional', '@phpstan-var-optional']);
 
 		return [
 			'constants' => self::constants($nodes),
@@ -307,7 +310,8 @@ final class SourceFacts
 			'php' => self::hasCode($file),
 			'header' => $header,
 			'outputs' => $outputs,
-			'invalidOutputs' => $invalidOutputs,
+			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals),
+			'optionals' => $optionals,
 		];
 	}
 
@@ -329,13 +333,14 @@ final class SourceFacts
 	}
 
 	/**
-	 * The header's @var-out tags (@phpstan-var-out taking precedence): the declared type of each output by name, with
-	 * the tag's line, and the tags that do not name a type and a variable.
+	 * The header's tags of a name (@var-out, @var-optional; the @phpstan- spelling taking precedence): the declared type
+	 * of each variable by name, with the tag's line, and the tags that do not name a type and a variable.
 	 *
 	 * @param array{string, int, array<string, true>}|null $header
+	 * @param array{string, string} $tagNames
 	 * @return array{array<string, array{string, int, string}>, list<array{string, string, int}>}
 	 */
-	private function outputs(?array $header): array
+	private function tagged(?array $header, array $tagNames): array
 	{
 		if ($header === null) {
 			return [[], []];
@@ -345,7 +350,7 @@ final class SourceFacts
 		$phpDoc = $this->phpDocParser->parse(new TokenIterator($this->phpDocLexer->tokenize($doc)));
 		$outputs = [];
 		$invalid = [];
-		foreach (['@var-out', '@phpstan-var-out'] as $tagName) {
+		foreach ($tagNames as $tagName) {
 			foreach ($phpDoc->getTagsByName($tagName) as $tag) {
 				$value = $tag->value instanceof GenericTagValueNode ? trim($tag->value->value) : '';
 				$startLine = $tag->getAttribute('startLine');
