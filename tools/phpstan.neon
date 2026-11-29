@@ -88,6 +88,13 @@ parameters:
 				- ../tests/Unit/Typing/MarkerTortureTest.php
 				- ../tests/Unit/Typing/SiblingTracingTest.php
 
+		# The sibling test pins phpstan-nette's summaries, which it builds with the tracing core's internal builder.
+		-
+			identifiers:
+				- parameter.internalInterface
+				- staticMethod.internalClass
+			path: ../tests/Unit/Typing/SiblingTracingTest.php
+
 		# Separating a variable's PHPDoc type from its native type needs PHPStan's internal statement handlers.
 		-
 			identifiers:
