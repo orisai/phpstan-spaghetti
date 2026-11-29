@@ -132,7 +132,11 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    cache answers whole (the file's walk and every context it consumed are cached and still valid) is done there, and a
    job that would have to walk stops (`WalkNotCached`) and goes to the workers, no more of them than such jobs; the
    lookup is the one a worker would do, so the result is the same, and the contexts it found stay in the memo the
-   workers inherit. Pinned by `Integration\ParallelBuildTest::testARebuildForksOnlyForTheWalksTheCacheDoesNotHold` (an
+   workers inherit. A job that stopped returns none of the contexts it found, so a context met in the memo brings
+   along every context it reached (each memo entry keeps the contexts it consumed, recursively): before 2026-11-29 a
+   walk meeting such a context counted only it, the files it reached were left unreached and walked as entry points
+   with nothing, and their includers' variables became undefined after an edit of a file included after a cached
+   chain, or after a build killed midway (`Integration\StoreReuseTest`). Pinned by `Integration\ParallelBuildTest::testARebuildForksOnlyForTheWalksTheCacheDoesNotHold` (an
    edited page is walked in the main process, without a fork). Scopes cannot leave a process, so
    a worker walks the contexts its pages reach itself, and shares them through the walk cache: each context's key is
    locked (`flock`) while it is looked up and walked, so a context reached by several workers is walked once, and a
