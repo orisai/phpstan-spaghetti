@@ -406,3 +406,8 @@ include resolver) is built; these bind the rest of its design.
   config to orisai.trace.* as proposed. phpstan-spaghetti should have its own keys under orisai.spaghetti"). Every
   option, service and rule identifier this package defines is `orisai.spaghetti.*` (they already were); what it
   registers for the tracing core uses the core's names, the include resolver the tag `orisai.trace.includeResolver`.
+- **The tracing core is a dependency of its own, phpstan-nette a dev one** (2026-11-29, the cut-over of the core into
+  `orisai/phpstan-trace`): the seam uses only the core (`OriPhpstan\Trace\Support\{BootstrapFilesLoader,
+  PhpstanRuntimeStubs}`, the include resolver contract), so the package requires `orisai/phpstan-trace` and requires
+  `orisai/phpstan-nette` only for the combined tests (`Integration\CombinedExtensionsTest`) and the pin of the sibling's
+  summaries (`Typing\SiblingTracingTest`, through the core).
