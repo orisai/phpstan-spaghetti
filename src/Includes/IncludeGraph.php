@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use function array_keys;
 use function array_merge;
 use function array_pop;
@@ -149,6 +150,16 @@ final class IncludeGraph
 		}
 
 		sort($targets);
+		foreach ($this->sitesByFile as $sites) {
+			foreach ($sites as $site) {
+				if ($site->targets === null || $site->targets === []) {
+					// Whether an include the package cannot follow ran on the path, a flag like a _once target's.
+					$targets[] = OnceFlags::Unresolved;
+
+					break 2;
+				}
+			}
+		}
 
 		return $targets;
 	}

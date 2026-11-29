@@ -54,6 +54,19 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnOutputIsOnlyPossiblyUndefinedAfterAnIncludeThePackageCannotFollow(): void
+	{
+		$files = [__DIR__ . '/Fixtures/Unresolved/page_out.php', __DIR__ . '/Fixtures/Unresolved/out.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'Variable $value declared as output by the file header might not be defined at the end of the file.',
+				5,
+				sprintf(RuleFixtures::OutputTip, 2),
+			],
+		]);
+	}
+
 	/**
 	 * @return list<Collector<Node, mixed>>
 	 */

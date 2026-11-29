@@ -54,3 +54,43 @@ Moved expectations:
 - `Integration\CombinedExtensionsTest`: `app/MenuControl.php:13` included `legacy/widget.php`, which reads `$title`,
   from a method without `$title` (a true positive; the test requires no finding of the package outside `legacy/`):
   the fixture now assigns `$title` before the include.
+
+# 2. Downgrade after an unresolved include
+
+Owner (earlier, 2026-11-28): "Downgrade".
+
+What the scope does after an unresolved include, today and kept: PHPStan's own model of a dynamic include. Its
+`IncludeHandler` calls `afterExtractCall()` after any include, so a variable the scope does not know may exist (maybe,
+`mixed`: PHPStan never calls such a read certainly undefined, "might not be defined"), and the variables it knows keep
+their types (PHPStan does not invalidate them). The package gives an unresolved include no exit, so the including code
+continues exactly with PHPStan's model. The fully sound model ("any variable may be defined or overwritten, with
+`mixed`", also the known ones) was not built: it would make every typed variable after such an include `mixed`,
+silence the type findings after it (the package's and PHPStan's own `argument.type` & co. alike would diverge: PHPStan
+keeps the type for its own rules), and on the fixtures it would change nothing that the downgrade below does not
+already cover. So the scope stays PHPStan's; what the package itself claims as certain is downgraded.
+
+Ruling text for design-rulings.md (Include model), the coordinator's reading of "Downgrade", to be confirmed:
+
+- **After an include the package cannot follow, nothing is certainly undefined** (2026-11-29). An include whose path
+  is not discoverable (`includeNotDiscoverable`) or names no file that exists (`includedFileNotFound`; with `include`,
+  for each path string of the site that names no file, `includedFilePossiblyNotFound`) may define anything: on the
+  paths after it, the package's certain "undefined" findings are reported in their weaker tier:
+  `includedVariableUndefined` → `includedVariablePossiblyUndefined` (header-declared variables and unguarded reads
+  alike; also for a read in an included file whose includer, or the file itself, passed such an include before it), and
+  `headerOutputUndefined` → `headerOutputPossiblyUndefined` in the file containing it. A `require` of a missing file
+  ends the path, so nothing follows it. A target outside the analysed paths without declared outputs is not such an
+  include (ruling of 2026-11-28: reported, its effects are nil). Type findings (`includedVariableType`,
+  `headerOutputType`, `headerVariableAssignType`) keep their tier: the scope keeps the known types after the include,
+  as PHPStan's own rules do. "After it on the path" is a flag of the scope, the type of `Seed::included("\0unresolved")`,
+  carried like a `_once` flag: `false` at the start of an entry point, `true` after such an include, `bool` after a
+  join where only some paths passed one, passed into included files and back with their contexts (so an included
+  file's unresolved include downgrades its includer's later findings). As built, the flag exists only when the include
+  graph has a site without a static target (not discoverable without a scope, or naming no file); a project whose only
+  such case is a path of which some strings name no file (all others found) gets no flag, and those findings stay
+  certain. A finding after a join where only the other path passed the include is downgraded too (the scope merged).
+
+Cost on the fixtures: no expectation of the unit or integration suites moved; the package's own analysis of its tests
+moved one: `tests/Unit/Behaviour/IncludeBehaviourTest.php`, which executes real includes after an unresolved one, now
+gets `includedVariablePossiblyUndefined` where it got `includedVariableUndefined` (`tools/phpstan.neon` ignores the
+weaker identifier there instead). New pins: `Rule\IncludeUnresolvedRuleTest`, `Rule\HeaderOutputEndRuleTest`
+(`Fixtures/Unresolved`).
