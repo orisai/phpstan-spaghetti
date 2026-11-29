@@ -294,14 +294,20 @@ are resolved). A walk replaces each output's entry in the exit with the declared
 filter, so every includer, the build's later walks and PHPStan's analysis alike, continues with it; the outputs and
 the invalid tags are part of the summary (`FileSummary::$outputs`, in `headerDigest()`, so the `header:<file>`
 value and with it the includers change with them; `Integration\HeaderInvalidationTest`). The include resolver adds
-the outputs to what a target writes. In the included file, `HeaderOutputEndCollector` (on every statement, acting on
-a top-level `Return_` and the `end` marker, whose scope is the end of the file) collects what is wrong with an output
-there: undefined, possibly undefined, or a type the declaration does not accept (`RuleLevelHelper::findTypeToCheck()`,
-as PHPStan's `ParameterOutTypeCheck`), with the part beyond the declared type; `HeaderAssignmentCheck` decides a wrong
-assignment for `HeaderVariableAssignTypeRule` (which reports it) and for `HeaderOutputAssignCollector` (which collects
-what it gives beyond the out type); `HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, reports the end findings
-but a wrong type every part of which those assignments explain. Collectors, so the decision sees the whole file and
-the result cache keeps both halves per file; `IncludeDefinedVariableRule` reports the undeclared ones of a
+the outputs to what a target writes. In the included file (since 2026-11-29, the stopping points,
+[design-rulings.md](design-rulings.md#typing-included-files)), `HeaderOutputEndCollector` (on every statement, acting
+on the `end` marker, whose scope is the end of the file, a top-level `Return_` and a top-level `throw` statement)
+collects what is wrong with an output at each stopping point, with its position: undefined, possibly undefined, or a
+type the declaration does not accept (`RuleLevelHelper::findTypeToCheck()`, as PHPStan's `ParameterOutTypeCheck`),
+with the part beyond the declared type; `HeaderOutputAssignCollector` collects every top-level write of an output
+(line, position, assigned type, through `HeaderAssignmentCheck::outputWrite()`; an output's assignment is no longer
+checked by itself, `HeaderVariableAssignTypeRule` checks inputs that are not outputs); `HeaderOutputCaughtCollector`
+(on `FileNode`) the `throw` statements a top-level `try` catches, which are not stopping points;
+`HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, attributes a wrong type to the writes that give it (one
+finding per write line and output) and reports the rest at the stopping point. Collectors, so the decision sees the
+whole file and the result cache keeps all parts per file. `HeaderTagPlacementRule` (on `FileNode`, every file)
+reports a `@var-out` or `@var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`);
+`SyntheticNodeIgnoreExtension` drops PHPStan's `phpDoc.phpstanTag` for the `@phpstan-` spellings everywhere; `IncludeDefinedVariableRule` reports the undeclared ones of a
 file with outputs (`undeclaredIncludeOutput`), new to the includer or overwritten: the summary keeps the file's own
 writes closed over its top-level includes (`FileSummary::$writes`: the write set without call arguments, plus its
 unsets, plus the by-reference arguments PHPStan wrote back in the file's walks, the `VariableAssignNode`s of their
@@ -314,8 +320,38 @@ the function on a `readsArgument` parameter such as `sort()`'s), asked only for 
 the walk pairs the virtual assignment with its call node by the argument's position, PHPStan calling back the call
 after its arguments' assignments. A closure's by-reference binding is in the write set only, never certain, also where the closure is
 invoked at once. A doc comment of `@var-out` tags only is moved to the header statement
-like one with `@var` tags, so the `phpDoc.phpstanTag` error PHPStan gives `@phpstan-var-out` can be dropped there
-(`Integration\OutputTagTest`: no PHPDoc error on a header, PHPStan's on another statement kept, every profile).
+like one with `@var` tags (`Integration\OutputTagTest`: no PHPDoc error on a header, the package's
+`outputTagNotInHeader` on another statement, every profile).
+
+**Optional inputs** (2026-11-29, `@var-optional`). `SourceFacts::tagged()` reads the `@var-optional` and
+`@phpstan-var-optional` tags as it reads `@var-out` (`optionals` in the per-file facts), `HeaderTypes::outputs()`
+resolves them, and the summary adds them to the header map (`FileSummary::$optional`, the raw tags `$optionalTags`,
+both in `header:<file>`). `SeedEffects::entryVariables()` enters them possibly defined with the declared type;
+`IncludeHeaderRule` checks only their type at a site that defines them; the requirement collection skips them.
+
+**Requirements** (2026-11-29, [design-rulings.md](design-rulings.md#typing-included-files)). The walk of every
+included context records, at each top-level `Variable` node PHPStan's node callback gives, the unguarded reads
+(PHPStan's own guards: `Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`) of variables the context
+does not certainly define and the scope does not define (`SummaryBuilder::requireRead()`), and at each top-level
+include site the requirements of the target's context the context does not certainly define (`passOnRequirements()`).
+They are the context result's `requires` (name: certain, file, line of the first read), part of the
+`exit:<file>@<context>` value; the summary keeps the requirements of its entry's walk (`FileSummary::$requirements`,
+part of the `entry:<file>` value). `IncludeHeaderRule` reports them at each site from the site's context
+(`IncludeContexts::after()`), not at a site inside an include-only, reached file at its top level whose entry does not
+certainly define the variable (the gap is reported at that file's includers). `RequirementIgnoreExtension` drops
+PHPStan's `variable.undefined` of such a read inside the included file (by variable name, per file).
+
+**After an unresolved include** (2026-11-29). When the include graph has a site without a static target, the walks
+and PHPStan's analysis carry the flag `Seed::included("\0unresolved")` (`OnceFlags`), `true` after such a site,
+passed into included files and back with the contexts like a `_once` flag; `IncludeHeaderRule` and
+`HeaderOutputEndCollector` report a certain "undefined" finding in its weaker tier where the flag is not `false`.
+
+**Entry scripts** (2026-11-29, `orisai.spaghetti.entryScripts`). `SummaryBuilder::isIncludeOnly()` is the graph's
+include-only set minus the configured files (each pattern made absolute against the working directory of the
+analysis, resolved by `realpath()` when it names a file, matched against the file's path with `fnmatch()` and
+`FNM_PATHNAME`): such a file is walked as a page and still followed at each include site, and its summary's
+`included` is false, so PHPStan analyses it with the entry context. The graph itself (ordering, the `_once`
+single-site rule) is unchanged.
 
 **Files outside the analysed paths** (2026-11-28, the owner's ruling). Every target of the graph's sites that is not
 in the universe gets its per-file facts like any file (`SourceFacts::of()`: whether it has PHP code, `token_get_all()`

@@ -32,11 +32,59 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   stays 32 path strings; a ternary whose condition is known still adds both branches to the include graph; an
   `include_once` with several targets none of which has another include site keeps the targets' certain writes; a
   `match` in a path resolves to all its arms.
+- **A ternary include with a known condition keeps both branches as targets** (2026-11-29, owner: "Keep it analysed,
+  always true report might still be wrong and I'd rather not match a whole file unreachable (and make it entry script
+  by coincidence)"). The coordinator's default of the edges above, confirmed; pinned by
+  `Typing\ConditionalTypeInferenceTest::testBothBranchesOfAKnownConditionStayTargetsInTheGraph` (both `a.php` and
+  `b.php` are the graph's targets of `include $always ? … : …;`, the analysis takes the `a.php` branch).
 - **Entry points** (2026-11-24, confirmed). A file with no include site anywhere is an entry point, accessed
   directly. A file with at least one include site is include-only. Documented limitation for now: "an included file
-  means that it is not accessed directly". A way to declare a file as both is future work.
+  means that it is not accessed directly". A way to declare a file as both is future work (superseded 2026-11-29,
+  below).
+- **Entry scripts are configurable** (2026-11-29, owner: "It would likely not hurt to make entry scripts configurable
+  instead of relying on automatic recognition (conventional spaghetti like wordpress could use that, not Spring)").
+  `orisai.spaghetti.entryScripts` (default `null`: none) lists files analysed as entry scripts, accessed directly with
+  no variables, even where something includes them: paths relative to the working directory of the analysis or
+  absolute, as `bootstrapFiles`, with `*` and `?` of `fnmatch()` (`FNM_PATHNAME`: `*` does not cross a `/`). The
+  option is additive: a file nobody includes stays an entry point by recognition (the coordinator's proposal; a second
+  switch "only the listed files are entry scripts", which would make every file nobody includes and nobody lists
+  include-only with no entry, is not built until needed: coordinator's default, reported 2026-11-29). Such a file is
+  walked as a page (its own entry: nothing, `_once` flags `false`) and is still followed at each include site (its
+  exit there is what it does with that site's variables, its header is checked at the site, its requirements are
+  reported at the site), but PHPStan analyses it with the entry context: `FileSummary::$included` is false, so PHPStan
+  keeps its own `variable.undefined` reports in it and its include sites report the requirements of the files it
+  includes (nothing is passed on). Both the report at an includer's site and PHPStan's report in the entry script for
+  the same read are kept: running directly, the read is undefined; included from that site, too. As built:
+  `SummaryBuilder::isIncludeOnly()` (the graph's include-only minus the configured files) decides the pages, the union
+  entries and the summary's `included`; the graph itself is unchanged (ordering, `_once` single-site rule). Pinned by
+  `Rule\EntryScriptsRuleTest`.
 - **Unresolvable paths** (2026-11-24, confirmed). A path that cannot be resolved is reported as not discoverable; it
   breaks the closed-scope assumption, and the documentation says so.
+- **After an include the package cannot follow, nothing is certainly undefined** (2026-11-29, owner, earlier on
+  2026-11-28: "Downgrade"; the coordinator's reading). An include whose path is not discoverable
+  (`includeNotDiscoverable`) or names no file that exists (`includedFileNotFound`; with `include`, for each path
+  string of the site that names no file, `includedFilePossiblyNotFound`) may define anything: on the paths after it,
+  the package's certain "undefined" findings are reported in their weaker tier: `includedVariableUndefined` →
+  `includedVariablePossiblyUndefined` (header-declared variables and unguarded reads alike; also for a read in an
+  included file whose includer, or the file itself, passed such an include before it), and `headerOutputUndefined` →
+  `headerOutputPossiblyUndefined` in the file containing it. A `require` of a missing file ends the path, so nothing
+  follows it. A target outside the analysed paths without declared outputs is not such an include (ruling of
+  2026-11-28: reported, its effects are nil). Type findings (`includedVariableType`, `headerOutputType`,
+  `headerVariableAssignType`) keep their tier (coordinator's default, reported 2026-11-29): the scope keeps the known
+  types after the include, as PHPStan's own rules do (`$count = 'x'; include $path; include 'header.php';` with `@var
+  int $count` still gives `includedVariableType`). What the scope does after such an include is PHPStan's own model of
+  a dynamic include: its `IncludeHandler` calls `afterExtractCall()`, so a variable the scope does not know may exist
+  (maybe, `mixed`: never certainly undefined), the known ones keep their types; the package gives such an include no
+  exit. The fully sound model ("any variable may be defined or overwritten, with `mixed`", the known ones too) is not
+  built: it would make every typed variable after such an include `mixed` and the package's type findings diverge from
+  PHPStan's own `argument.type` & co., which keep the type. "After it on the path" is a flag of the scope, the type of
+  `Seed::included("\0unresolved")`, carried like a `_once` flag: `false` at the start of an entry point, `true` after
+  such an include, `bool` after a join where only some paths passed one, passed into included files and back with
+  their contexts (so an included file's unresolved include downgrades its includer's later findings). As built, the
+  flag exists only when the include graph has a site without a static target (not discoverable without a scope, or
+  naming no file); a project whose only such case is a path of which some strings name no file gets no flag, and those
+  findings stay certain. A finding after a join where only the other path passed the include is downgraded too (the
+  scope merged). Pinned by `Rule\IncludeUnresolvedRuleTest` and `Rule\HeaderOutputEndRuleTest` (`Fixtures/Unresolved`).
 
 ## Typing included files
 
@@ -73,6 +121,49 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   the variable is used or not - it is a defined contract and it should be fulfilled." `includedVariableType`,
   `includedVariableUndefined` and `includedVariablePossiblyUndefined` are checked for every variable the header
   declares, read or not.
+- **An unguarded read is a requirement, reported at the include site** (2026-11-29, owner: "Alright, build it"). A
+  variable an included file reads without a header declaration, unguarded, on a path where the include site's
+  variables did not certainly define it and the file did not define it first, is the file's requirement: each include
+  site whose scope does not certainly define it is reported, `orisai.spaghetti.includedVariableUndefined` ("Included
+  file row.php reads $item, which is not defined here.") where the read sees it undefined, the weaker
+  `orisai.spaghetti.includedVariablePossiblyUndefined` ("… which might not be defined here.") where the read sees it
+  possibly undefined (the site maybe defines it, or the file defines it before the read on some paths only); the tip
+  names the read ("It is read in row.php on line 14."). The
+  identifiers are the header contract's, whose meaning this is (the site does not provide what the included file
+  needs); a header-declared variable keeps the header's message and tip ("Variable $x of included file h.php is not
+  defined." / "The header of the included file declares it on line N."), so the message says which kind of
+  requirement it is, and a declared variable is never reported twice. "Guarded" is what PHPStan's own
+  `variable.undefined` rule (`DefinedVariableRule`) skips: `isset()`, `empty()`, the left side of `??` and `??=`, an
+  assignment target (`Scope::isInExpressionAssign()`, `Scope::isUndefinedExpressionAllowed()`); the package's read
+  sets are not used for it, since they count a guarded read as a read (it must still receive the value). Only reads at
+  the top level of the included file count (a function, method or closure the file declares has its own scope);
+  `$this` and superglobals are never requirements. Transitive: a file that passes a variable on to a file it includes,
+  without certainly defining it, requires it too (the walk of a context collects the requirements of the contexts it
+  includes), and the include site in such a file is not reported when the including file is itself include-only and
+  reached, the site is at its top level and its entry does not certainly define the variable: the gap is reported at
+  its own includers. Outputs of earlier includes and `@var-out` declarations define the variable (they are in the
+  scope). Bootstrap includes are not exempt: the exemption of bootstrap includes concerns `variableDefinedByInclude`
+  only, as before. As built: the walk of every included context records, at each top-level `Variable` node PHPStan's
+  node callback gives, the unguarded reads of variables the context does not certainly define and the scope does not
+  define (`SummaryBuilder::requireRead()`), and at each top-level include site the requirements of the target's
+  context the context does not certainly define (`passOnRequirements()`). They are the context result's `requires`
+  (name: certain, file, line of the first read; part of the `exit:<file>@<context>` value, so the includers are
+  re-analysed when they change); the summary keeps the own reads of its entry's walk (`requirements`, part of the
+  `entry:<file>` value) for the drop below. `IncludeHeaderRule` reports them at the site from the site's context
+  (`IncludeContexts::after()`). Moved expectations when built: `Rule\IncludeHeaderRuleTest` gained `Included file
+  …/hidden.php reads $hidden, which is not defined here.` at `header.php:17`, the include inside `function load()`,
+  whose local scope has no `$hidden` (true positive); `Integration\CombinedExtensionsTest`'s `app/MenuControl.php:13`
+  included `legacy/widget.php`, which reads `$title`, from a method without `$title` (true positive), so the fixture
+  assigns `$title` before the include.
+- **No double report** (2026-11-29). Inside an included file that is include-only and reached (it has includer
+  contexts: `FileSummary::$included`), PHPStan's own `variable.undefined` on a top-level read of a variable that is a
+  requirement of the walk PHPStan's analysis of the file mirrors (the walk of its entry, the union of its contexts) is
+  dropped (`Rule\RequirementIgnoreExtension`): each includer lacking the variable is reported at its site instead, or,
+  passed on, at its includers'. An include-only file no walk reached (analysed with no includer context), an entry
+  point and an entry script keep PHPStan's report. A read the file makes undefined itself (`unset($x); echo $x;` with
+  every includer passing `$x`) is not a requirement (the context defined it certainly) and keeps PHPStan's report.
+  Known imprecision: the drop is by variable name per file, so where one variable is both a requirement and, on
+  another path, unset by the file itself, PHPStan's report of the latter is dropped too.
 - **A header variable nothing reads is reported on its tag** (2026-11-25, owner: "Keep it per tag, always on.").
   `orisai.spaghetti.headerVariableUnused`, once per tag on the tag's line, in the weaker tier of findings (a tag that
   does nothing, not a bug): the included file, and every file it includes at its top level, transitively, never reads
@@ -106,7 +197,9 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   path back to the includer (each top-level `return`, the end; a path ending in `exit`, `die` or an uncaught throw does
   not return) a declared output must be defined with a subtype of the declared type: `headerOutputUndefined`,
   `headerOutputPossiblyUndefined` (weaker), `headerOutputType`, reported in the included file at the `return` or the
-  last statement. An assignment of an output is checked against the out type at the assignment (`headerOutputType`),
+  last statement (superseded 2026-11-29 for where an output is checked and reported: "A declared output is checked
+  where the file goes back to its includer, with PHPStan's type", below). An assignment of an output is checked
+  against the out type at the assignment (`headerOutputType`),
   as PHPStan's `ParameterOutAssignedTypeRule` checks a `@param-out` parameter. A wrong last assignment is reported
   once, at the assignment (2026-11-28, owner: "Assignment only"; PHPStan reports both): the finding where the file
   returns is dropped when every part of the exit type the declaration does not accept (`TypeCombinator::remove()` of
@@ -122,7 +215,100 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   reported (`undeclaredIncludeOutput`, certain wording), bootstrap include or not; `variableDefinedByInclude` is not
   reported for such a file. A tag on a file nobody includes does nothing. PHPStan reports an unknown `@phpstan-` tag
   (`phpDoc.phpstanTag`, its `InvalidPHPStanDocTagRule`); the package drops that one error for `@phpstan-var-out` on the
-  header statement only.
+  header statement only (superseded 2026-11-29: the tags are header-only, PHPStan's error is dropped everywhere,
+  below).
+- **A declared output is checked where the file goes back to its includer, with PHPStan's type** (2026-11-29, owner:
+  "I'd report the var-out if it does not match what phpstan thinks is there. Keep narrowing on inline var annotations
+  and asserts, phpstan might have its own rules for it and I'd rather not invent another way of narrowing or duplicate
+  any of its checks. mixed might stay as is - it is up to user to enable the mixed checking. And I am thinking it would
+  make sense to make var-out header-only instead of being inline and validate it against the last writes before a
+  stopping point. By stopping point I mean last write to a variable, including conditional and writes in a loop and
+  writes before a throw, return etc. Report at the writing line that it does not match header. Report in var-out when
+  it is not in header and ignore it. This would match a method with a return type, it also declares contract in a
+  header"; supersedes in "Declared outputs, as built" the check at the assignment and "A wrong last assignment is
+  reported once, at the assignment"). The stopping points are the end of the file, each top-level `return`, and each
+  top-level `throw` statement (also in a top-level branch, loop or `try`) that no top-level `try` with a `catch`
+  encloses (an includer may catch it and continue in the same scope; a `throw` in a `try` block with a `catch`
+  continues in the file, whatever the caught class: the class is not matched, as built). Not stopping points: `exit`/`die`, a call that never returns
+  (`never`: PHPStan ends the path, like `exit`), an exception a call throws (as a method's return type is checked at
+  its `return` statements only). At each stopping point the output's type in PHPStan's scope there, with all of
+  PHPStan's narrowing (`assert()`, an inline `@var`, conditions, by-reference out types), is compared with the
+  declared type, `RuleLevelHelper::findTypeToCheck()` as PHPStan's `ParameterOutTypeCheck` does (so `mixed` only with
+  `checkExplicitMixed`/`checkImplicitMixed`: the owner's "mixed might stay as is", pinned at the stopping point with
+  both settings by `Rule\HeaderOutputStopsRuleTest` and `HeaderOutputStopsExplicitMixedRuleTest`, `$id =
+  $_GET['id'];`). An assignment is no longer checked by itself (`headerVariableAssignType` stays for inputs that are
+  not outputs): `$result = 'one'; $result = 1;` with `@var-out int $result` is clean, and `$row =
+  DateTime::createFromFormat(…); assert($row !== false);` with `@var-out DateTime $row` is clean (it was reported at
+  the assignment). As built: `HeaderOutputEndCollector` (end marker, top-level `Return_`, top-level `throw` statement)
+  records each stopping point's findings with its position and PHPStan's type; `HeaderOutputAssignCollector` records
+  every top-level write of an output (line, position, assigned type) through `HeaderAssignmentCheck::outputWrite()`;
+  `HeaderOutputCaughtCollector` (on `FileNode`) the positions of the `throw` statements a top-level `try` catches;
+  `HeaderOutputEndRule` attributes. No new notion of a write: the typed writes (`VariableAssignNode`).
+- **A wrong type is reported at the writes that give it** (2026-11-29, owner, above: "Report at the writing line").
+  For a stopping point whose type the declaration does not accept, the part not accepted (`TypeCombinator::remove()`
+  of the declared type) is attributed to the top-level writes of the output (`VariableAssignNode`s, the package's
+  typed writes: assignments, operator assignments, offset writes, destructuring, `foreach`, `catch`, by-reference
+  arguments PHPStan writes back) that stand before the stopping point in the source and whose assigned type is not
+  accepted and still
+  carries some of that part (`TypeCombinator::intersect()` not `never`, so a part a later narrowing removed does not
+  count): one `headerOutputType` per write line and output, the first stopping point naming it: "Variable $label
+  declared as output by the file header expects string, string|false given at the throw on line 24, written here."
+  When no write explains it (the incoming value never written, a join), it is reported at the stopping point ("…
+  expects string, int given at the end of the file."). Undefined and possibly undefined outputs
+  (`headerOutputUndefined`, `…PossiblyUndefined`) are reported at the stopping point, also at a `throw` ("… is not
+  defined when the file throws."). "Before in the source" is the coordinator's approximation of the owner's reaching
+  writes: a write on a path that cannot reach the stopping point (`if ($c) { $x = null; exit; }` before the end) whose
+  type carries the wrong part is reported too; a write after the stopping point in a loop that reaches it on a later
+  iteration is not. Moved expectations when built: `Rule\HeaderVariableAssignTypeRuleTest` lost
+  `$total` (`inout_bad.php:7`), `$result` (`bad.php:8`), `$wrong` (`bad.php:13`) at the assignment;
+  `Rule\HeaderOutputEndRuleTest` reports `$total` and `$wrong` at their write lines ("… given at the end of the file,
+  written here."), `$m`, `$n` stay at the end (unattributable).
+- **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
+  header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
+  a later statement, inside a function, method or class) is reported on its line and ignored:
+  `orisai.spaghetti.outputTagNotInHeader` / `orisai.spaghetti.optionalTagNotInHeader`, "PHPDoc tag @var-out is only
+  read in the file's header doc block; here it is ignored." (`Rule\HeaderTagPlacementRule`, on `FileNode`, every
+  file, included or not; a tag is a line of the doc starting with it). PHPStan's own `phpDoc.phpstanTag` "Unknown
+  PHPDoc tag: @phpstan-var-out" (and `-var-optional`) is dropped everywhere, so a misplaced tag has one finding, the
+  package's; this also closes the known gap of a header kept on a first `foreach`/`static`/`global` statement, which
+  kept PHPStan's error (`Integration\OutputTagTest`: the package's `outputTagNotInHeader` replaces PHPStan's error on
+  a misplaced `@phpstan-var-out`).
+- **An optional input is declared with `@var-optional`** (2026-11-29, owner: "With explicit syntax, yes. Callbacks
+  have ?: instead of : for optional parameters. We could do something similar that could not be mistaken for something
+  else. Perhaps ?$example ? I don't know whether precedence for this case exists"; the tag is the coordinator's choice
+  after the investigation below, reported 2026-11-29). `@var-optional Type $name` (or `@phpstan-var-optional`, which
+  wins for the same variable) in the header declares an input the include sites need not define: a site that does not
+  define it is not reported (no `includedVariableUndefined` family); a site that defines it, certainly or possibly,
+  passes a type checked as for a mandatory input (`includedVariableType`). Inside the file the variable is possibly
+  defined with the declared type, whatever the sites pass: an unguarded read is PHPStan's own "Variable $x might not be
+  defined." (`variable.undefined`, kept: not a requirement, not dropped), a guarded read or a default (`$x = $x ??
+  false;`, `if (!isset($x)) { $x = …; }`) is clean and after it the variable is certainly defined. It may also be an
+  output (`@var-out`), it counts as a declared input for the closed outputs, for `headerVariableAssignType` and for
+  `headerVariableUnused`. A tag without a type and a variable is `headerOutputInvalid` ("PHPDoc tag @var-optional has
+  invalid value ($nothing): it needs a type and a variable.", tip "Declare an optional input of the included file as
+  @var-optional Type $name."), an unknown class or an unresolvable type `class.notFound`/`varTag.unresolvableType`, as
+  for `@var-out`. Not supported for a file outside the analysed paths (its header's `@var-optional` is ignored there).
+  The syntax investigation (PHPStan 2.3.6 and 2.3.7, the same results on both; a header doc of each candidate on a file
+  read in an `echo` and a `??`, analysed by PHPStan alone at level max):
+
+  | Candidate | PHPStan's own findings | How PHPStan types the variable | Package can read it | Mistaken for nullable |
+  |---|---|---|---|---|
+  | (a) `@var bool ?$name` | `varTag.noVariable` "PHPDoc tag @var does not specify variable name." (the parser reads `bool` with no variable and `?$name` as the description) | not declared: "might not be defined", `mixed` | only by its own text parsing, against PHPStan's reading | yes: `?` before a name reads as `?Type` |
+  | (b) `@var bool $name?` | none | a plain `@var bool $name`: certainly defined, `bool` (`nullCoalesce.variable` "always exists and is not nullable" on `$name ?? …`); the `?` is silently a description | yes, but PHPStan without the package (and any other tool) reads the opposite: a mandatory, certainly defined variable; the package would have to undo PHPStan's own `@var` | less (array-shape `key?:`), but silent |
+  | (c) `@var-optional bool $name` / `@phpstan-var-optional bool $name` | none for `@var-optional` (an unknown generic tag); `phpDoc.phpstanTag` "Unknown PHPDoc tag: @phpstan-var-optional" for the prefixed spelling, which the package drops | not declared ("might not be defined", `mixed`) | yes, exactly as `@var-out`: PHPStan's PHPDoc parser gives a generic tag whose value is parsed again as `@var <value>` | no |
+
+  Chosen: (c), mirroring `@var-out`: the only one that parses cleanly on the whole range, that PHPStan alone reads as
+  "not declared" (the conservative meaning) and that cannot be read as a nullable type. As built:
+  `SourceFacts::tagged()` reads both tag families (`optionals` in the per-file facts), `HeaderTypes::outputs()`
+  resolves them, the walk and the summary add them to the header map (`FileSummary::$optional` names them, the raw tags
+  are `$optionalTags`, both in `header:<file>`), `SeedEffects::entryVariables()` enters them possibly defined with the
+  declared type (also in the walks, through the temporary summary), the requirement collection skips them,
+  `IncludeHeaderRule` skips their undefined checks, `HeaderOutputTagRule` checks their tags. Pinned by
+  `Rule\OptionalInputRuleTest`, `Rule\OptionalInputInsideTest`, `Rule\HeaderOutputTagRuleTest` (`Fixtures/Optional`).
+  Limitation as built (PHPStan's): a possibly undefined variable at the top level is `mixed`, so inside the file the
+  declared type does not survive the read or the default: after `$x = $x ?? false;` the variable is `mixed`, and the
+  includers then continue with `mixed` (a later site of the same includer gets "Variable $limit of included file
+  init.php expects int, mixed given.").
 - **A later include reading a variable counts as a read** (2026-11-28, owner: "Count it."). For
   `variableDefinedByInclude`, a variable an include defines is read after it also when a later include of the same
   body has a target that may read it before writing it (transitively over that target's top-level includes).

@@ -77,8 +77,10 @@ What is not built, in the order it should be built. Each item names what exists 
    types that never arrive. That needs rules of its own (a header type wider than every site's type, a branch for a
    type no site passes), and the same logic applies to Latte templates, functions and methods; the summaries' entries
    (the union of the sites' types) are what such rules would compare against.
-13. **Entry-point declaration.** A way to declare a file as both included and directly accessed (a PHPDoc tag or a
-   configured list).
+13. **Entry-point declaration** (built 2026-11-29: `orisai.spaghetti.entryScripts`, additive,
+   [design-rulings.md](design-rulings.md#include-model)). Open, not built until needed (coordinator's default,
+   reported 2026-11-29): a switch "only the listed files are entry scripts", making every file nobody includes and
+   nobody lists include-only with no entry.
 14. **Extraction of the tracing core.** When the sibling's `src/Tracing` and the generic parts of `src/Support` move to
     their own package, replace the `orisai/phpstan-nette` requirement with it; only `OriPhpstan\Spaghetti\Seam\`
     changes (`AnalysisRuntime` today). `ScopeValueTyper` and `PhpFactsCache` would have to move out of `Latte\Bridge`
@@ -165,9 +167,10 @@ What is not built, in the order it should be built. Each item names what exists 
     ([architecture.md](architecture.md#overview), "What an include defines"); on the reference application 7 findings
     at 4 sites (the round's scratch `sp14/count`). Built on 2026-11-28 too, the declared outputs (`@var-out`, `@phpstan-var-out`;
     [design-rulings.md](design-rulings.md#typing-included-files), "Declared outputs, as built"). Open:
-    - a header kept on a first `foreach`, `static` or `global` statement keeps PHPStan's `phpDoc.phpstanTag` on
-      `@phpstan-var-out`; a header kept on a first assignment it describes (item 8) types that assignment, so an
-      output assigned there gets the `@var` type, not what is assigned;
+    - a header kept on a first assignment it describes (item 8) types that assignment, so an output assigned there
+      gets the `@var` type, not what is assigned (the `phpDoc.phpstanTag` of a header kept on a first `foreach`,
+      `static` or `global` statement is gone since 2026-11-29: the tags are header-only and PHPStan's error is dropped
+      everywhere);
     - adoption: the reference application's bootstrap `template/init.php` would declare 49 outputs (the union of its
       exits over its 4 contexts, the standalone build of the round's scratch `sp15/count.txt`), 15 of them possibly
       undefined at its end: each such output is a `headerOutputPossiblyUndefined` until the file defines it on every
@@ -188,3 +191,13 @@ What is not built, in the order it should be built. Each item names what exists 
     unless the end's is narrower) ([architecture.md](architecture.md#overview)). In the reference application
     `template/footer.php`'s `$addOverlay` and `$overlayInner` and `template/menu.php`'s `$showProjectBar` were in the
     exits of 31, 30 and 5 contexts before (240 include-site rows), in none after.
+21. **Requirements, remaining** (built 2026-11-29, [design-rulings.md](design-rulings.md#typing-included-files)). The
+    drop of PHPStan's `variable.undefined` inside an included file (`Rule\RequirementIgnoreExtension`) is by variable
+    name per file, so where one variable is both a requirement and, on another path, unset by the file itself,
+    PHPStan's report of the latter is dropped too. After an unresolved include the type findings keep their tier
+    (coordinator's default, reported 2026-11-29); dropping them (the include may have assigned the declared type)
+    would need the fully sound model of such an include, not built.
+22. **Reads and writes of variables, one notion** (owner, 2026-11-29: "To make reads and writes of variables consistent
+    and to track local shape references and modifications to them, this should be generalized in the tracing"). The
+    package has seven notions of a read or a write today, inventoried as input for the design study in
+    [variable-effects-inventory.md](variable-effects-inventory.md).

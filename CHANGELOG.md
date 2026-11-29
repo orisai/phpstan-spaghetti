@@ -34,9 +34,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
 - A variable an include defines and the including code reads afterwards reported at a non-bootstrap include
   (`orisai.spaghetti.variableDefinedByInclude`); option `bootstrapFiles`
-- Declared outputs of an included file (`@phpstan-var-out`/`@var-out` in its header): checked where the file returns
-  (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`) and at their
-  assignments, seen by the includer with the declared type, and closed: an undeclared variable the file defines,
+- Unguarded reads of undeclared variables in an included file reported at the include sites that do not define them
+  (`includedVariableUndefined`, `includedVariablePossiblyUndefined`), passed on through files that include further,
+  PHPStan's own `variable.undefined` of such a read in the included file left out
+- Optional inputs of an included file (`@phpstan-var-optional`/`@var-optional` in its header)
+- Certain "not defined" findings after an include that cannot be followed reported in their weaker tier
+- Option `entryScripts`: files analysed as entry points even where something includes them
+- Declared outputs of an included file (`@phpstan-var-out`/`@var-out` in its header): checked where the file goes back
+  to the includer, at each top-level `return`, uncaught `throw` and the end
+  (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`, a wrong type reported
+  at the writes that give it), header-only (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`), seen
+  by the includer with the declared type, and closed: an undeclared variable the file defines,
   overwrites or unsets and the includer reads is reported (`orisai.spaghetti.undeclaredIncludeOutput`,
   `possiblyUndeclaredIncludeOutput` for a conditional write, a by-reference argument the callee does not promise to
   write or a closure's by-reference binding); invalid tags reported (`orisai.spaghetti.headerOutputInvalid`; unknown classes and unresolvable types as for `@var`)

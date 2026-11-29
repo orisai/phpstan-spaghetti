@@ -103,6 +103,18 @@ includes:
   variable, `orisai.spaghetti.includedVariablePossiblyUndefined` where it may not define it. A variable the header does
   not declare is forwarded with the include sites' type. PHPStan checks the header itself (an unknown class in a tag);
   its check of the header against the native types of the forwarded variables (`varTag.nativeType`) is left out.
+- A variable an included file reads unguarded at its top level without declaring it (not in `isset()`, `empty()` or
+  the left side of `??`, not assigned first) is a requirement of the file, reported at each include site that does
+  not define it: "Included file row.php reads $item, which is not defined here." (`includedVariableUndefined`; "…
+  might not be defined here.", `includedVariablePossiblyUndefined`, where the site may not define it), with the line
+  of the read in the tip. A file that passes the variable on to a file it includes requires it too, and the gap is
+  reported at its own includers. PHPStan's own "Variable $item might not be defined." on that read inside the included
+  file is left out, since the include sites are reported instead; in an entry point, an entry script and an included
+  file no analysed file reaches it stays.
+- The header may declare optional inputs: `/** @var-optional bool $requiresLogin */` (or `@phpstan-var-optional`). A
+  site that does not define the variable is not reported; a site that does must pass the declared type. Inside the
+  file the variable might not be defined: read it guarded or give it a default (`$requiresLogin = $requiresLogin ??
+  true;`).
 - The header binds the included file too, as PHPStan checks what a method assigns to a by-reference parameter
   (`parameterByRef.type`): an assignment at the file's top level giving a declared variable a type the header does not
   accept is reported there (`orisai.spaghetti.headerVariableAssignType`: "Variable $count declared by the file header
@@ -113,12 +125,14 @@ includes:
   as in PHPStan's rules; `treatPhpDocTypesAsCertain` does not change it, as it does not change PHPStan's rule. A file
   nobody includes is not checked: its header is a plain `@var`.
 - The header may also declare the file's outputs, after PHPStan's `@param-out`: `/** @phpstan-var-out Foo $foo */` (or
-  `@var-out`). On every path back to the includer (each `return` at the top level and the end of the file; a path
-  ending with `exit` does not return) a declared output must be defined with the declared type
-  (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`: "Variable $title
-  declared as output by the file header expects string, string|null given at the end of the file."), and each
-  assignment of it is checked against that type (`headerOutputType`). An output may be an input too, with another
-  type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
+  `@var-out`). At every point where the file goes back to the includer (each `return` and each uncaught `throw` at the
+  top level, and the end of the file; a path ending with `exit` or a never-returning call does not go back) a
+  declared output must be defined with the declared type, as PHPStan types it there (after `assert()`, an inline
+  `@var` or a condition narrowed it): `orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`,
+  `headerOutputType`. A wrong type is reported at the writes that give it ("Variable $title declared as output by the
+  file header expects string, string|null given at the end of the file, written here."), or where the file goes back
+  when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
+  be an input too, with another type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
   `possiblyUndeclaredIncludeOutput` where the file writes it only on some paths or binds it by reference in a closure,
@@ -128,7 +142,8 @@ includes:
   promises the write (a `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a
   function PHPStan models such as `sort()`), otherwise a by-reference argument "may" overwrite the variable. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`), and its
   type is checked as PHPStan checks a `@var` type (`class.notFound`, `varTag.unresolvableType`); in a file nobody
-  includes the tags do nothing.
+  includes the tags do nothing. `@var-out` and `@var-optional` are read only in the header: anywhere else they are
+  reported and ignored (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`).
 - A header variable neither the file nor any file it includes at its top level, transitively, ever reads is reported
   on its tag (`orisai.spaghetti.headerVariableUnused`): the tag can be removed, and while it is there the include
   sites still have to pass the variable. Reading counts at the top level (also in `isset()`, `empty()`, `??`,
@@ -145,6 +160,9 @@ includes:
   bootstrap include is the first include of the including code (its file's top level, or a function's body) before
   which that code assigns only variables the included file reads (`$requiresLogin = false; require 'init.php';`); the
   option `bootstrapFiles` replaces this criterion with a list of files.
+- After an include the extension cannot follow (a path not discoverable, or naming no file), anything may be defined:
+  the certain "not defined" findings after it are reported in their weaker tier (`includedVariablePossiblyUndefined`,
+  `headerOutputPossiblyUndefined`); type findings stay.
 
 ## Configuration
 
@@ -164,6 +182,10 @@ parameters:
 			# they define and the includer reads is not reported; null: the first include of the including code,
 			# where that code assigned only variables the included file reads before it
 			bootstrapFiles: null
+			# Files analysed as entry scripts (accessed directly, starting with no variables) even where something
+			# includes them, in addition to the files nobody includes (relative to the working directory or absolute,
+			# * and ? as in fnmatch()); null: none
+			entryScripts: null
 ```
 
 ## Assumptions
@@ -173,7 +195,9 @@ The analysis is only as good as these assumptions hold for your code:
 - **Closed scope.** Every include of a file is visible to the analysis. An include whose path cannot be resolved breaks
   this, and is reported.
 - **An included file is never accessed directly.** A file with at least one include site is analysed only with the
-  variables of its include sites; a file nobody includes is an entry point, starting with no variables.
+  variables of its include sites; a file nobody includes is an entry point, starting with no variables. A file that is
+  both, included and accessed directly, is listed in `orisai.spaghetti.entryScripts`: it is analysed as an entry point
+  and still followed at its include sites.
 - **A file with a single include site runs there**, also through `include_once` or `require_once`.
 - **The working directory and the include path are fixed.** The working directory is the including file's directory
   (a script requested directly runs in its own directory) unless `orisai.spaghetti.workingDirectory` names it; the
