@@ -25,6 +25,8 @@ final class RuleFixtures
 
 	public const Stops = __DIR__ . '/Fixtures/Stops';
 
+	public const Reach = __DIR__ . '/Fixtures/Reach';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**
@@ -68,6 +70,14 @@ final class RuleFixtures
 		}
 
 		return $files;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function reachFiles(): array
+	{
+		return [self::Reach . '/page.php', self::Reach . '/reach.php'];
 	}
 
 	/**

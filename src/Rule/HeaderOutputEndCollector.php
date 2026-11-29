@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
+use OriPhpstan\Spaghetti\Typing\OutputWriters;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use PhpParser\Node;
@@ -30,7 +31,7 @@ use const PHP_INT_MAX;
  * be defined with the declared type, as PHPStan checks a @param-out parameter where a function returns; what is wrong
  * there, with the part of the type the declaration does not accept, for HeaderOutputEndRule.
  *
- * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string}
+ * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null}
  *
  * @implements Collector<Stmt, list<Finding>>
  */
@@ -110,6 +111,7 @@ final class HeaderOutputEndCollector implements Collector
 					$stop,
 					$description,
 					'',
+					null,
 				];
 
 				continue;
@@ -131,6 +133,7 @@ final class HeaderOutputEndCollector implements Collector
 					$stop,
 					$description,
 					'',
+					null,
 				];
 			}
 
@@ -170,6 +173,7 @@ final class HeaderOutputEndCollector implements Collector
 				$stop,
 				$description,
 				$this->descriptions->describe($given),
+				OutputWriters::reaching($scope, $name),
 			];
 		}
 

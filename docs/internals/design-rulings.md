@@ -267,21 +267,37 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   For a stopping point whose type the declaration does not accept, the part not accepted (`TypeCombinator::remove()`
   of the declared type) is attributed to the top-level writes of the output (`VariableAssignNode`s, the package's
   typed writes: assignments, operator assignments, offset writes, destructuring, `foreach`, `catch`, by-reference
-  arguments PHPStan writes back) that stand before the stopping point in the source and whose assigned type is not
-  accepted and still
+  arguments PHPStan writes back) that reach the stopping point (below) and whose assigned type is not accepted and
+  still
   carries some of that part (`TypeCombinator::intersect()` not `never`, so a part a later narrowing removed does not
   count): one `headerOutputType` per write line and output, the first stopping point naming it: "Variable $label
   declared as output by the file header expects string, string|false given at the throw on line 24, written here."
   When no write explains it (the incoming value never written, a join), it is reported at the stopping point ("…
   expects string, int given at the end of the file."). Undefined and possibly undefined outputs
   (`headerOutputUndefined`, `…PossiblyUndefined`) are reported at the stopping point, also at a `throw` ("… is not
-  defined when the file throws."). "Before in the source" is the coordinator's approximation of the owner's reaching
-  writes: a write on a path that cannot reach the stopping point (`if ($c) { $x = null; exit; }` before the end) whose
-  type carries the wrong part is reported too; a write after the stopping point in a loop that reaches it on a later
-  iteration is not. Moved expectations when built: `Rule\HeaderVariableAssignTypeRuleTest` lost
+  defined when the file throws."). Moved expectations when built: `Rule\HeaderVariableAssignTypeRuleTest` lost
   `$total` (`inout_bad.php:7`), `$result` (`bad.php:8`), `$wrong` (`bad.php:13`) at the assignment;
   `Rule\HeaderOutputEndRuleTest` reports `$total` and `$wrong` at their write lines ("… given at the end of the file,
   written here."), `$m`, `$n` stay at the end (unattributable).
+- **The writes that reach a stopping point are PHPStan's flow, not the source order** (2026-11-29, coordinator's
+  default, reported 2026-11-29; replaces the source-order approximation of the ruling above, under which a write
+  before the stopping point in the source counted). A write reaches a stopping point when some path from it gets
+  there without another write of the variable: a write whose every path ends in `exit`/`die` or a call that never
+  returns, or that is overwritten on every path before the stopping point, does not reach it and is not reported
+  (`if ($c) { $row = null; exit; } $row = fetch();` with `@var-out Row $row` and `fetch(): ?Row` reports only the line
+  of `$row = fetch();`); a write after the stopping point in the source that reaches it on a later iteration of a loop
+  does (a `return` in a `foreach` body reached with the previous iteration's write). As built (`Typing\OutputWriters`,
+  PHPStan's own machinery): in a file whose header declares outputs, the parse inserts a marker after each top-level
+  write of an output (at the start of a loop's or an `if`'s body for a write in its header, of a `catch` body for its
+  variable), whose effect makes the type of `Seed::writer('<name>')` the write's position (`0` at the file's start);
+  PHPStan's scope at the stopping point then holds the union of the positions of the last writes on its paths, with
+  its handling of `exit`, `never`, loops and `try`. A variable passed to a call (by reference or not: the marker does
+  not resolve the callee) adds its position to the ones before instead of replacing them, so it never hides an earlier
+  write. Where PHPStan generalised the positions (a loop it did not converge on), the source order is used again.
+  Known limits: a write inside an `elseif` or `switch` condition counts only after the statement, not inside its
+  bodies; an include whose target writes the output does not replace the writes before it. Pinned by
+  `Rule\HeaderOutputReachRuleTest` (`Fixtures/Reach`: writes ending in `exit` and in a `never` call, a write
+  overwritten in both branches, a variable passed to `strlen()`, a loop write after a `return`). No expectation moved.
 - **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
   header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
   a later statement, inside a function, method or class) is reported on its line and ignored:

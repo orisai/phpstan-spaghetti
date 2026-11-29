@@ -15,6 +15,7 @@ use PHPStan\Analyser\TypeSpecifier;
 use PHPStan\Analyser\TypeSpecifierContext;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -122,6 +123,27 @@ final class SeedEffects
 		}
 
 		return (new SpecifiedTypes($sure, $sureNot))->setAlwaysOverwriteTypes();
+	}
+
+	/**
+	 * The last write of an output on the path: this one, or for a write that only may happen, this one or those before.
+	 *
+	 * @param array{string, int, bool} $write
+	 */
+	public function wrote(array $write, Scope $scope): SpecifiedTypes
+	{
+		[$name, $position, $overwrites] = $write;
+		$expr = OutputWriters::expression($name);
+		$type = new ConstantIntegerType($position);
+		if (!$overwrites) {
+			$before = $scope->getType($expr);
+			if ($before->isConstantScalarValue()->yes()) {
+				$type = TypeCombinator::union($before, $type);
+			}
+		}
+
+		return $this->typeSpecifier->create($expr, $type, TypeSpecifierContext::createTrue(), $scope)
+			->setAlwaysOverwriteTypes();
 	}
 
 	/**
