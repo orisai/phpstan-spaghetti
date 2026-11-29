@@ -10,8 +10,13 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Match_;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\InterpolatedStringPart;
+use PhpParser\Node\MatchArm;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\InterpolatedString;
@@ -88,6 +93,56 @@ final class IncludePathResolverTest extends TestCase
 		];
 
 		yield 'unknown constant' => [new ConstFetch(new Name('UNKNOWN')), null];
+		yield 'ternary of literal branches' => [
+			new Ternary(
+				new Variable('condition'),
+				new Concat(new Dir(), new String_('/inner.php')),
+				new String_(self::Fixtures . '/target.php'),
+			),
+			[self::Fixtures . '/sub/inner.php', self::Fixtures . '/target.php'],
+		];
+
+		yield 'concatenated ternary' => [
+			new Concat(
+				new Dir(),
+				new Ternary(new Variable('condition'), new String_('/inner.php'), new String_('/../target.php')),
+			),
+			[self::Fixtures . '/sub/inner.php', self::Fixtures . '/target.php'],
+		];
+
+		yield 'ternary of the same file' => [
+			new Ternary(new Variable('condition'), new String_('inner.php'), new String_('./inner.php')),
+			[self::Fixtures . '/sub/inner.php'],
+		];
+
+		yield 'ternary with an unknown branch' => [
+			new Ternary(new Variable('condition'), new String_('inner.php'), new Variable('path')),
+			null,
+		];
+
+		yield 'short ternary of a falsy literal' => [
+			new Ternary(new String_(''), null, new String_('inner.php')),
+			[self::Fixtures . '/sub/inner.php'],
+		];
+
+		yield 'short ternary of a truthy literal' => [
+			new Ternary(new String_('inner.php'), null, new Variable('path')),
+			[self::Fixtures . '/sub/inner.php'],
+		];
+
+		yield 'match of literal arms' => [
+			new Match_(new Variable('which'), [
+				new MatchArm([new Int_(1)], new Concat(new Dir(), new String_('/inner.php'))),
+				new MatchArm([new Int_(2)], new String_('../target.php')),
+				new MatchArm(null, new Throw_(new New_(new Name('Exception')))),
+			]),
+			[self::Fixtures . '/sub/inner.php', self::Fixtures . '/target.php'],
+		];
+
+		yield 'match with an unknown arm' => [
+			new Match_(new Variable('which'), [new MatchArm(null, new Variable('path'))]),
+			null,
+		];
 	}
 
 	/**

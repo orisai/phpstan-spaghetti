@@ -337,6 +337,23 @@ final class IncludeBehaviourTest extends TestCase
 		return ['runs' => $maybeOnceRuns, 'second' => $second];
 	}
 
+	public function testAConditionalIncludeOnceRunsOneTargetAndALaterIncludeOnceOfTheOtherRuns(): void
+	{
+		foreach ([true, false] as $first) {
+			$a = $this->copy('maybe_once.php', 'conditional-a-' . ($first ? 'first' : 'second'));
+			$b = $this->copy('maybe_once.php', 'conditional-b-' . ($first ? 'first' : 'second'));
+			$maybeOnceRuns = 0;
+
+			include_once $first ? $a : $b;
+			$again = include_once $a;
+
+			self::assertSame($first ? true : 1, $again);
+			self::assertSame($first ? 1 : 2, $maybeOnceRuns);
+			unlink($a);
+			unlink($b);
+		}
+	}
+
 	private function copy(string $fixture, string $name): string
 	{
 		$directory = sys_get_temp_dir() . '/orisai-spaghetti-' . getmypid();

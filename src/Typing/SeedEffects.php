@@ -254,9 +254,18 @@ final class SeedEffects
 					continue;
 				}
 
-				$before = OnceFlags::fileOf($name) === null && !$scope->hasVariableType($name)->no()
-					? $scope->getVariableType($name)
-					: $type;
+				$flag = OnceFlags::fileOf($name);
+				if ($flag !== null) {
+					// A target another path of the site includes may not have run here.
+					$merged[$name] = [TypeCombinator::union(
+						$scope->getType(OnceFlags::expression($flag)),
+						$type,
+					), true, false];
+
+					continue;
+				}
+
+				$before = !$scope->hasVariableType($name)->no() ? $scope->getVariableType($name) : $type;
 				$merged[$name] = [TypeCombinator::union($before, $type), false, false];
 			}
 		}

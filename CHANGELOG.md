@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   the script for `require`; paths of which only some name a file reported
   (`orisai.spaghetti.includedFilePossiblyNotFound`)
 - Paths the scope resolves to a few strings order the include graph and give their files entries as literal paths do
+- Conditional include targets (a ternary, `?:` or `match` of literal branches in the path, a variable a branch,
+  `switch`, `?:` or `??` gave a few literal strings): every target included, the header of each checked at the site,
+  the join of their results after it; after such a `_once` include none of its targets counts as certainly included
 - `_once` includes run, maybe run or do nothing depending on whether the path included the file before
 - Cycles of plain includes reported (`orisai.spaghetti.includeCycle`); back edges through `_once` are no-ops
 - A variable an include defines and the including code reads afterwards reported at a non-bootstrap include

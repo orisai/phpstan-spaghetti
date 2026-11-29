@@ -28,6 +28,9 @@ final class IncludeNotDiscoverableRuleTest extends RuleTestCase
 			[self::Message, 13, self::Tip],
 			[self::Message, 14, self::Tip],
 			[self::Message, 16, self::Tip],
+			[self::Message, 20, self::Tip],
+			[self::Message, 22, self::Tip],
+			[self::Message, 24, self::Tip],
 		]);
 	}
 

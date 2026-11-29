@@ -15,7 +15,13 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    and classes and every class constant in the universe, as `lowercased\class::NAME`, `self::`/`static::` of the
    declaring class, folded in the defining file, a few rounds for constants built from constants; only those an
    include path names, directly or through other constants, since the table is part of every walk's key), then the
-   scope's constant strings; a relative path in PHP's order (`./`, `../` from the working directory; any other one
+   scope's constant strings (at most 32: `IncludePathResolver::MaxCandidates`, which also bounds a concatenation's
+   product and a union of branches; above it, or with a member that is not a constant string, `'a.php'|null`, the
+   site is unresolved); the branches of a ternary, a short ternary and a `match` (its `throw` arms left out) when the
+   scope does not type the whole as constant strings (`__DIR__ . '/a.php'` is not one: path constants are not constant
+   strings for PHPStan) or without a scope, as the union of what each branch folds to, a short ternary's condition
+   only through its truthy strings, and with a scope only the branch a condition of a known truth value takes (the
+   per-file facts encode the branches, so such a site is an edge of the first graph round); a relative path in PHP's order (`./`, `../` from the working directory; any other one
    from the include path, the including file's directory, the working directory — `Behaviour\IncludeBehaviourTest`
    pins it). A file with an include
    site is include-only, any other one is an entry point. A site the graph cannot resolve without a scope may still be
@@ -23,7 +29,9 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    walk resolves it to are collected, and when the walks end with new ones the graph is built again with them as the
    site's targets and the walks run again, mostly from the walk cache (at most four graph rounds, `graphRounds` in the
    statistics), so such an edge orders the files, makes its targets include-only and gives them entries as a literal
-   one does (`Typing\ScopeEdgeTypeInferenceTest`). A path of which only some strings name a file reports the others
+   one does (`Typing\ScopeEdgeTypeInferenceTest`). A variable a branch, a `switch`, `?:` or `??` gave a few literal
+   strings is such a site: one round more than the literal branches, which the first round knows
+   (`Typing\ConditionalTypeInferenceTest` counts both). A path of which only some strings name a file reports the others
    (`IncludedFileNotFoundRule`, `includedFilePossiblyNotFound`); `include` then also gives `false` and its effects
    are possibly applied (an empty exit is one of the targets), `require` ends the script on that path. `getOrder()` sorts includers before the files they include.
    Files on a cycle of plain includes (a strongly connected component of the plain edges) are left out and reported
@@ -245,7 +253,10 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    entry point, `true` after any include of the file (plain or `_once`), passed into included files and back like a
    variable (under a name no PHP variable can have). `IncludeRuns` decides at a `_once` site: `true` is a no-op (value
    `true`, no effects), `false` runs, `bool` maybe runs (value `<include type>|true`, every exit variable applied in the
-   `leaveMaybe` branch, so possibly assigned). A file with a single include site runs there.
+   `leaveMaybe` branch, so possibly assigned). A file with a single include site runs there. A site of several
+   targets joins their results (`SeedEffects::mergeTargets()`); a target's flag is `true` after it only where every
+   target sets it, otherwise its type before the site joined with `true` (before 2026-11-29 such a flag was left
+   `false`, so after `include_once $c ? 'a.php' : 'b.php';` a later `include_once 'a.php'` certainly ran).
 4. **Result cache.** The extensions declare value dependencies (`Summary\SummaryValueExtension`): an included file
    depends on `entry:<file>` (its entry), an includer on `exit:<target>@<context>` (the result of the context each
    include site passes) and, through the include-site rule,

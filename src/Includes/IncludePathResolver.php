@@ -7,6 +7,9 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Match_;
+use PhpParser\Node\Expr\Ternary;
+use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\Int_;
@@ -21,6 +24,7 @@ use function count;
 use function dirname;
 use function explode;
 use function implode;
+use function in_array;
 use function is_file;
 use function strpos;
 use function strtolower;
@@ -172,6 +176,14 @@ final class IncludePathResolver
 			return $strings;
 		}
 
+		if ($expr instanceof Ternary || $expr instanceof Match_) {
+			return ($scope !== null ? $this->scopeStrings($expr, $scope) : null) ?? $this->branches(
+				$expr,
+				$file,
+				$scope,
+			);
+		}
+
 		if ($expr instanceof ConstFetch) {
 			$strings = $this->constants->get($expr->name->toString());
 			if ($strings !== null) {
@@ -190,10 +202,14 @@ final class IncludePathResolver
 			}
 		}
 
-		if ($scope === null) {
-			return null;
-		}
+		return $scope !== null ? $this->scopeStrings($expr, $scope) : null;
+	}
 
+	/**
+	 * @return list<string>|null
+	 */
+	private function scopeStrings(Expr $expr, Scope $scope): ?array
+	{
 		$constantStrings = $scope->getType($expr)->getConstantStrings();
 		if ($constantStrings === [] || count($constantStrings) > self::MaxCandidates) {
 			return null;
@@ -205,6 +221,76 @@ final class IncludePathResolver
 		}
 
 		return $strings;
+	}
+
+	/**
+	 * The strings of each branch the expression may take, for branches the scope does not type as constant strings
+	 * (`__DIR__ . '/a.php'`).
+	 *
+	 * @param Ternary|Match_ $expr
+	 * @return list<string>|null
+	 */
+	private function branches(Expr $expr, string $file, ?Scope $scope): ?array
+	{
+		if ($expr instanceof Match_) {
+			$branches = [];
+			foreach ($expr->arms as $arm) {
+				if (!$arm->body instanceof Throw_) {
+					$branches[] = $this->fold($arm->body, $file, $scope);
+				}
+			}
+
+			return self::union($branches);
+		}
+
+		if ($expr->if === null) {
+			$values = $this->fold($expr->cond, $file, $scope);
+			if ($values === null) {
+				return null;
+			}
+
+			$truthy = [];
+			foreach ($values as $value) {
+				if ($value !== '' && $value !== '0') {
+					$truthy[] = $value;
+				}
+			}
+
+			return $truthy === $values ? $values : self::union([$truthy, $this->fold($expr->else, $file, $scope)]);
+		}
+
+		$condition = $scope !== null ? $scope->getType($expr->cond)->toBoolean() : null;
+		if ($condition !== null && $condition->isTrue()->yes()) {
+			return $this->fold($expr->if, $file, $scope);
+		}
+
+		if ($condition !== null && $condition->isFalse()->yes()) {
+			return $this->fold($expr->else, $file, $scope);
+		}
+
+		return self::union([$this->fold($expr->if, $file, $scope), $this->fold($expr->else, $file, $scope)]);
+	}
+
+	/**
+	 * @param list<list<string>|null> $branches
+	 * @return list<string>|null
+	 */
+	private static function union(array $branches): ?array
+	{
+		$union = [];
+		foreach ($branches as $strings) {
+			if ($strings === null) {
+				return null;
+			}
+
+			foreach ($strings as $string) {
+				if (!in_array($string, $union, true)) {
+					$union[] = $string;
+				}
+			}
+		}
+
+		return $union === [] || count($union) > self::MaxCandidates ? null : $union;
 	}
 
 	/**
