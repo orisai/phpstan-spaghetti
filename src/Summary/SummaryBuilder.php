@@ -43,14 +43,18 @@ use function array_unique;
 use function array_values;
 use function assert;
 use function count;
+use function fnmatch;
 use function in_array;
 use function is_string;
 use function ksort;
 use function max;
+use function realpath;
 use function serialize;
 use function sha1;
 use function sha1_file;
 use function sort;
+use function strpos;
+use const FNM_PATHNAME;
 
 /**
  * Walks each file once per context: the variables an include site passes it, restricted to what the file may read.
@@ -186,6 +190,12 @@ final class SummaryBuilder
 
 	private IncludeContexts $contexts;
 
+	/** @var list<string> */
+	private array $entryScripts;
+
+	/**
+	 * @param list<string>|null $entryScripts
+	 */
 	public function __construct(
 		IncludeGraphBuilder $graphBuilder,
 		IncludePathResolver $pathResolver,
@@ -203,9 +213,18 @@ final class SummaryBuilder
 		SummarySalt $summarySalt,
 		ByReferencePromise $promise,
 		IncludeRuns $runs,
-		IncludeContexts $contexts
+		IncludeContexts $contexts,
+		string $currentWorkingDirectory,
+		?array $entryScripts
 	)
 	{
+		$this->entryScripts = [];
+		foreach ($entryScripts ?? [] as $pattern) {
+			$path = strpos($pattern, '/') === 0 ? $pattern : $currentWorkingDirectory . '/' . $pattern;
+			$real = realpath($path);
+			$this->entryScripts[] = $real !== false ? $real : $path;
+		}
+
 		$this->runs = $runs;
 		$this->contexts = $contexts;
 		$this->promise = $promise;
@@ -564,7 +583,7 @@ final class SummaryBuilder
 	{
 		$pages = [];
 		foreach ($order as $file) {
-			if (!$graph->isIncludeOnly($file)) {
+			if (!$this->isIncludeOnly($graph, $file)) {
 				$pages[] = $file;
 			}
 		}
@@ -574,7 +593,7 @@ final class SummaryBuilder
 			fn (string $file): array => $this->job($file, [], false),
 		));
 		foreach ($order as $file) {
-			if (!$graph->isIncludeOnly($file) || isset($real[$file])) {
+			if (!$this->isIncludeOnly($graph, $file) || isset($real[$file])) {
 				continue;
 			}
 
@@ -595,7 +614,7 @@ final class SummaryBuilder
 	{
 		$entries = [];
 		foreach ($order as $file) {
-			if (!$graph->isIncludeOnly($file) || !isset($real[$file])) {
+			if (!$this->isIncludeOnly($graph, $file) || !isset($real[$file])) {
 				$entries[$file] = [];
 
 				continue;
@@ -710,7 +729,7 @@ final class SummaryBuilder
 
 			$store->put($file, new FileSummary(
 				$entries[$file],
-				isset($real[$file]) && $own['included'],
+				isset($real[$file]) && $own['included'] && $this->isIncludeOnly($graph, $file),
 				$own['result']['exit'],
 				$own['result']['includeType'],
 				$header,
@@ -722,7 +741,10 @@ final class SummaryBuilder
 				self::sortedNames($certainWrites[$file]) ?? [],
 				$this->facts->of($file)['outputs'],
 				$own['result']['requires'],
-				isset($real[$file]) && $own['included'] ? $own['requirements'] : [],
+				isset($real[$file]) && $own['included'] && $this->isIncludeOnly(
+					$graph,
+					$file,
+				) ? $own['requirements'] : [],
 				$own['optional'],
 				$this->facts->of($file)['optionals'],
 			));
@@ -1287,6 +1309,22 @@ final class SummaryBuilder
 					: $required;
 			}
 		}
+	}
+
+	// A configured entry script is analysed as accessed directly even where something includes it.
+	private function isIncludeOnly(IncludeGraph $graph, string $file): bool
+	{
+		if (!$graph->isIncludeOnly($file)) {
+			return false;
+		}
+
+		foreach ($this->entryScripts as $pattern) {
+			if ($pattern === $file || fnmatch($pattern, $file, FNM_PATHNAME)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	private static function isMarker(Node $node, string $method): bool

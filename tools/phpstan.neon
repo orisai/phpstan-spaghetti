@@ -125,6 +125,7 @@ parameters:
 			paths:
 				- ../tests/Unit/Rule/IncludeRequirementIgnoreTest.php
 				- ../tests/Unit/Rule/OptionalInputInsideTest.php
+				- ../tests/Unit/Rule/EntryScriptsRuleTest.php
 
 		# The test names the PHPStan version it checked.
 		-
