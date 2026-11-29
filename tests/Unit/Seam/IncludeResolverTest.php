@@ -2,10 +2,10 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Seam;
 
-use OriPhpstan\Nette\Tracing\Includes\IncludeResolver as TracingIncludeResolver;
-use OriPhpstan\Nette\Tracing\Includes\IncludeSite;
 use OriPhpstan\Spaghetti\Seam\IncludeResolver;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Trace\Includes\IncludeResolver as TracingIncludeResolver;
+use OriPhpstan\Trace\Includes\IncludeSite;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;

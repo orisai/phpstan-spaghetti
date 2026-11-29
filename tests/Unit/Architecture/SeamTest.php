@@ -15,7 +15,7 @@ use function substr;
 final class SeamTest extends TestCase
 {
 
-	public function testOnlyTheSeamNamespaceUsesPhpstanNette(): void
+	public function testOnlyTheSeamNamespaceUsesPhpstanNetteAndTheTracingCore(): void
 	{
 		$source = __DIR__ . '/../../../src/';
 		$offenders = [];
@@ -32,7 +32,11 @@ final class SeamTest extends TestCase
 				continue;
 			}
 
-			if (strpos((string) file_get_contents($file->getPathname()), 'OriPhpstan\\Nette\\') !== false) {
+			$content = (string) file_get_contents($file->getPathname());
+			if (
+				strpos($content, 'OriPhpstan\\Nette\\') !== false
+				|| strpos($content, 'OriPhpstan\\Trace\\') !== false
+			) {
 				$offenders[] = $relative;
 			}
 		}

@@ -2,11 +2,11 @@
 
 namespace OriPhpstan\Spaghetti\Seam;
 
-use OriPhpstan\Nette\Tracing\Includes\IncludeAnswer;
-use OriPhpstan\Nette\Tracing\Includes\IncludeResolver as TracingIncludeResolver;
-use OriPhpstan\Nette\Tracing\Includes\IncludeSite;
 use OriPhpstan\Spaghetti\Summary\SummarySalt;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Trace\Includes\IncludeAnswer;
+use OriPhpstan\Trace\Includes\IncludeResolver as TracingIncludeResolver;
+use OriPhpstan\Trace\Includes\IncludeSite;
 use function serialize;
 use function sha1;
 
