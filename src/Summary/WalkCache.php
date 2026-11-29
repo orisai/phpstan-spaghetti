@@ -156,6 +156,27 @@ final class WalkCache
 			@mkdir($this->directory, 0777, true);
 		}
 
+		// Builds of other processes sharing the directory read and rewrite the index too.
+		$lock = @fopen($this->root . '/finish.lock', 'c');
+		if ($lock !== false) {
+			flock($lock, LOCK_EX);
+		}
+
+		try {
+			$this->clean($files);
+		} finally {
+			if ($lock !== false) {
+				flock($lock, LOCK_UN);
+				fclose($lock);
+			}
+		}
+	}
+
+	/**
+	 * @param list<string> $files
+	 */
+	private function clean(array $files): void
+	{
 		$kept = $this->keptGenerations();
 		$entries = glob($this->root . '/*', GLOB_ONLYDIR);
 		foreach ($entries !== false ? $entries : [] as $entry) {
