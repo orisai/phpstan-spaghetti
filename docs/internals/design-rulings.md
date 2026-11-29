@@ -402,3 +402,7 @@ include resolver) is built; these bind the rest of its design.
   SQL query builders: "our tracing feeding a query resolver", not replacing one) are expected to overlap with the walks
   done here, so a new seam must not assume a walk has a single consumer
   ([architecture.md](architecture.md#the-seam-to-orisaiphpstan-nette)).
+- **Own keys under `orisai.spaghetti`, the core's under `orisai.trace`** (2026-11-29, owner: "rename the tracing keys in
+  config to orisai.trace.* as proposed. phpstan-spaghetti should have its own keys under orisai.spaghetti"). Every
+  option, service and rule identifier this package defines is `orisai.spaghetti.*` (they already were); what it
+  registers for the tracing core uses the core's names, the include resolver the tag `orisai.trace.includeResolver`.

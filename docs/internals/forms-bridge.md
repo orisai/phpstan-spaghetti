@@ -167,7 +167,7 @@ interface IncludeResolver
   `FormsValueExtension`, re-analyses the readers.
 
 The default implementation answers null, `[]` and a constant: today's behaviour. The resolver is found by a DI tag
-(`orisai.nette.tracing.includeResolver`), so the sibling needs no service of this package.
+(`orisai.trace.includeResolver`), so the sibling needs no service of this package.
 
 Where it hooks in:
 

@@ -550,7 +550,7 @@ trace, not on this package's summaries.
 
 **The include resolver** (2026-11-28, built against the sibling's `5725c957`, unchanged up to `b9cd62ce`).
 `Seam\IncludeResolver` implements the sibling's `Tracing\Includes\IncludeResolver`, registered in `extension.neon`
-under its tag `orisai.nette.tracing.includeResolver` (the package requires the sibling, so its interface always
+under its tag `orisai.trace.includeResolver` (the package requires the sibling, so its interface always
 exists; without the sibling's extension loaded nothing asks it). The sibling identifies a site by its file and the byte
 offset of the include expression (`getStartFilePos()`); the per-file facts record that offset with each site
 (`IncludeSite::$position`). The answer is `Includes\IncludeReach`, built from each round's graph in
