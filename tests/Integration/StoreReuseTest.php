@@ -1,0 +1,214 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Integration;
+
+use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+use function basename;
+use function fclose;
+use function file_get_contents;
+use function file_put_contents;
+use function function_exists;
+use function getmypid;
+use function glob;
+use function is_array;
+use function is_dir;
+use function is_resource;
+use function is_string;
+use function json_decode;
+use function mkdir;
+use function proc_close;
+use function proc_open;
+use function realpath;
+use function rmdir;
+use function sort;
+use function stream_get_contents;
+use function unlink;
+use function unserialize;
+use const FILE_APPEND;
+use const GLOB_ONLYDIR;
+use const PHP_BINARY;
+
+/**
+ * @phpstan-type Build array{summaries: string, files: int, builds: int, statistics: array{walks: int, contexts: int, cacheHits: int, factMisses: int, forks: int}}
+ */
+final class StoreReuseTest extends TestCase
+{
+
+	private const Root = __DIR__ . '/../..';
+
+	private string $directory;
+
+	protected function setUp(): void
+	{
+		$this->directory = self::Root . '/var/tests/store-reuse-' . getmypid();
+		@mkdir($this->directory . '/tree', 0777, true);
+		$this->directory = (string) realpath($this->directory);
+		foreach (['first', 'second'] as $page) {
+			file_put_contents(
+				$this->directory . "/tree/$page.php",
+				"<?php\n\$x = 1;\ninclude __DIR__ . '/chain.php';\ninclude __DIR__ . '/later.php';\necho \$y;\n",
+			);
+		}
+
+		file_put_contents($this->directory . '/tree/chain.php', "<?php\ninclude __DIR__ . '/deep.php';\n");
+		file_put_contents($this->directory . '/tree/deep.php', "<?php\n\$y = \$x + 1;\n");
+		file_put_contents($this->directory . '/tree/later.php', "<?php\n\$z = 1;\n");
+	}
+
+	protected function tearDown(): void
+	{
+		if (!isset($this->directory) || !is_dir($this->directory)) {
+			return;
+		}
+
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator($this->directory, RecursiveDirectoryIterator::SKIP_DOTS),
+			RecursiveIteratorIterator::CHILD_FIRST,
+		);
+		foreach ($iterator as $file) {
+			if ($file instanceof SplFileInfo) {
+				$file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+			}
+		}
+
+		rmdir($this->directory);
+	}
+
+	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function provideWorkers(): iterable
+	{
+		yield 'one process' => ['1'];
+		yield 'workers' => ['4'];
+	}
+
+	/**
+	 * @dataProvider provideWorkers
+	 */
+	public function testAnEditAfterACachedChainKeepsTheChainReached(string $workers): void
+	{
+		$this->requireForking($workers);
+		$this->build('warm', $workers);
+		file_put_contents($this->directory . '/tree/later.php', "\$z = 2;\n", FILE_APPEND);
+		$rebuilt = $this->build('warm', $workers);
+
+		self::assertSame(1, $rebuilt['builds']);
+		self::assertSame(1, $rebuilt['statistics']['walks']);
+		self::assertSame($this->build('cold', '1')['summaries'], $rebuilt['summaries']);
+		self::assertSame([['x' => ['1', true]], true], $this->summaryOf('warm', 'deep.php'));
+	}
+
+	/**
+	 * @dataProvider provideWorkers
+	 */
+	public function testTheWalksOfAKilledBuildGiveTheColdSummaries(string $workers): void
+	{
+		$this->requireForking($workers);
+		$this->build('killed', $workers);
+		$store = $this->directory . '/killed/orisai-spaghetti';
+		foreach ($this->glob($store . '/summaries-*.ser') as $file) {
+			unlink($file);
+		}
+
+		$later = $this->walkDirectory('killed', 'later.php');
+		foreach ($this->glob($later . '/*.ser') as $file) {
+			unlink($file);
+		}
+
+		$rebuilt = $this->build('killed', $workers);
+		self::assertSame(1, $rebuilt['statistics']['walks']);
+		self::assertSame($this->build('cold', '1')['summaries'], $rebuilt['summaries']);
+		self::assertSame([['x' => ['1', true]], true], $this->summaryOf('killed', 'deep.php'));
+	}
+
+	private function requireForking(string $workers): void
+	{
+		if ($workers !== '1' && (!function_exists('pcntl_fork') || !function_exists('posix_kill'))) {
+			self::markTestSkipped('Forking needs the pcntl and posix extensions.');
+		}
+	}
+
+	private function walkDirectory(string $name, string $file): string
+	{
+		$directories = glob($this->directory . '/' . $name . '/orisai-spaghetti/walks/*', GLOB_ONLYDIR);
+		$index = unserialize(
+			(string) file_get_contents($this->directory . '/' . $name . '/orisai-spaghetti/walks/index'),
+			['allowed_classes' => false],
+		);
+		self::assertIsArray($index);
+		foreach ($directories !== false ? $directories : [] as $directory) {
+			$path = $index[basename($directory)] ?? null;
+			if (is_string($path) && basename($path) === $file) {
+				return $directory;
+			}
+		}
+
+		self::fail('No walks of ' . $file);
+	}
+
+	/**
+	 * @return array{mixed, mixed}
+	 */
+	private function summaryOf(string $name, string $file): array
+	{
+		$stores = $this->glob($this->directory . '/' . $name . '/orisai-spaghetti/summaries-*.ser');
+		self::assertCount(1, $stores);
+		$data = unserialize((string) file_get_contents($stores[0]), ['allowed_classes' => false]);
+		self::assertTrue(is_array($data) && is_array($data['summaries'] ?? null));
+		foreach ($data['summaries'] as $path => $summary) {
+			if (basename((string) $path) === $file && is_array($summary)) {
+				return [$summary['entry'] ?? null, $summary['included'] ?? null];
+			}
+		}
+
+		self::fail('No summary of ' . $file);
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function glob(string $pattern): array
+	{
+		$files = glob($pattern);
+		$files = $files !== false ? $files : [];
+		sort($files);
+
+		return $files;
+	}
+
+	/**
+	 * @return Build
+	 *
+	 * @phpstan-impure
+	 */
+	private function build(string $name, string $workers): array
+	{
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				__DIR__ . '/build-summaries.php',
+				$this->directory . '/' . $name,
+				$workers,
+				$this->directory . '/tree',
+			],
+			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+			$pipes,
+		);
+		self::assertTrue(is_resource($process));
+		$output = (string) stream_get_contents($pipes[1]);
+		$errorOutput = (string) stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		self::assertSame(0, proc_close($process), $output . $errorOutput);
+
+		/** @phpstan-var Build $result */
+		$result = (array) json_decode($output, true);
+
+		return $result;
+	}
+
+}

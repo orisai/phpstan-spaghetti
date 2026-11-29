@@ -69,7 +69,8 @@ use function sort;
  * }
  * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
- * @phpstan-type Job array{contexts: list<array{string, string, Context}>, walks: array<string, int>, hits: int}
+ * @phpstan-type Reached list<array{string, string}>
+ * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Declared from FileSummary
@@ -140,7 +141,10 @@ final class SummaryBuilder
 	/** @var array<string, array<string, Context>> */
 	private array $memo = [];
 
-	/** @var array<string, array{string, string, Context}> */
+	/** @var array<string, array<string, Reached>> */
+	private array $reaches = [];
+
+	/** @var array<string, array{string, string, Context, Reached}> */
 	private array $touched = [];
 
 	/** @var list<array<string, array{string, Variables, string, string}>> */
@@ -296,6 +300,7 @@ final class SummaryBuilder
 			'workerPeak' => $this->runner->getWorkerPeak(),
 		];
 		$this->memo = [];
+		$this->reaches = [];
 		$this->touched = [];
 		$this->sources->release();
 	}
@@ -397,6 +402,7 @@ final class SummaryBuilder
 		}
 
 		$this->memo = [];
+		$this->reaches = [];
 		$this->touched = [];
 
 		return $order;
@@ -748,8 +754,9 @@ final class SummaryBuilder
 	{
 		$reached = [];
 		foreach ($jobs as $job) {
-			foreach ($job['contexts'] as [$file, $context, $walked]) {
+			foreach ($job['contexts'] as [$file, $context, $walked, $reaches]) {
 				$this->memo[$file][$context] ??= $walked;
+				$this->reaches[$file][$context] ??= $reaches;
 				$reached[$file][$context] = true;
 			}
 
@@ -798,7 +805,7 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * @return list<array{string, string, Context}>
+	 * @return list<array{string, string, Context, Reached}>
 	 */
 	private function takeTouched(): array
 	{
@@ -841,15 +848,19 @@ final class SummaryBuilder
 
 			$this->walking[$file] = true;
 			try {
-				$walked = $this->lookUpOrWalk($file, $entry, $included);
+				[$walked, $reaches] = $this->lookUpOrWalk($file, $entry, $included);
 			} finally {
 				unset($this->walking[$file]);
 			}
 
 			$this->memo[$file][$context] = $walked;
+			$this->reaches[$file][$context] = $reaches;
+		} else {
+			// A context found before, in a job whose contexts may not have been taken (a lookup that stopped at a walk).
+			$this->touchReached($file, $context);
 		}
 
-		$this->touched[$file . "\0" . $context] = [$file, $context, $walked];
+		$this->touched[$file . "\0" . $context] = [$file, $context, $walked, $this->reaches[$file][$context] ?? []];
 		$last = count($this->consuming) - 1;
 		if ($last >= 0) {
 			$this->consuming[$last][$file . "\0" . $context] = [$file, $entry, $context, $walked['digest']];
@@ -858,9 +869,23 @@ final class SummaryBuilder
 		return $walked;
 	}
 
+	private function touchReached(string $file, string $context): void
+	{
+		foreach ($this->reaches[$file][$context] ?? [] as [$target, $targetContext]) {
+			$key = $target . "\0" . $targetContext;
+			$walked = $this->memo[$target][$targetContext] ?? null;
+			if (isset($this->touched[$key]) || $walked === null) {
+				continue;
+			}
+
+			$this->touched[$key] = [$target, $targetContext, $walked, $this->reaches[$target][$targetContext] ?? []];
+			$this->touchReached($target, $targetContext);
+		}
+	}
+
 	/**
 	 * @param Variables $entry
-	 * @return Context
+	 * @return array{Context, Reached}
 	 */
 	private function lookUpOrWalk(string $file, array $entry, bool $included): array
 	{
@@ -877,7 +902,7 @@ final class SummaryBuilder
 					$this->hits++;
 					$cache->touch($file, $key);
 
-					return $cached['walk'];
+					return [$cached['walk'], self::reached($cached['consumed'])];
 				}
 			}
 
@@ -894,10 +919,24 @@ final class SummaryBuilder
 
 			$cache->put($file, $key, $consumed, $walked);
 
-			return $walked;
+			return [$walked, self::reached($consumed)];
 		} finally {
 			$cache->unlock($lock);
 		}
+	}
+
+	/**
+	 * @param Consumed $consumed
+	 * @return Reached
+	 */
+	private static function reached(array $consumed): array
+	{
+		$reached = [];
+		foreach ($consumed as [$target, , $context]) {
+			$reached[] = [$target, $context];
+		}
+
+		return $reached;
 	}
 
 	/**
