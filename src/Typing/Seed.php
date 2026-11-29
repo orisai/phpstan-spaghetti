@@ -20,7 +20,11 @@ final class Seed
 
 	public const End = 'end';
 
+	public const Wrote = 'wrote';
+
 	public const Included = 'included';
+
+	public const Writer = 'writer';
 
 	/**
 	 * @phpstan-pure
@@ -28,6 +32,14 @@ final class Seed
 	public static function included(string $file): bool
 	{
 		return $file !== '';
+	}
+
+	/**
+	 * @phpstan-pure
+	 */
+	public static function writer(string $name): int
+	{
+		return $name === '' ? 0 : 1;
 	}
 
 }

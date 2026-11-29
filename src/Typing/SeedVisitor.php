@@ -202,6 +202,12 @@ final class SeedVisitor extends NodeVisitorAbstract
 			}
 
 			if (!$this->isDeclaration($stmt)) {
+				$header = self::header($stmts);
+				$outputs = $header !== null ? OutputWriters::declaredIn($header[0]) : [];
+				if ($outputs !== []) {
+					$stmts = OutputWriters::mark($stmts, $outputs);
+				}
+
 				$line = $stmts[$first]->getStartLine();
 				$last = $stmts[count($stmts) - 1];
 				$stmts[] = $this->call(Seed::End, $last->getEndLine(), $last->getEndTokenPos() + 1, null);
@@ -215,6 +221,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 				$seeds = [
 					$this->call(Seed::Enter, $line, $anchor, null),
 					$this->call(Seed::EnterMaybe, $line, $anchor, null),
+					...OutputWriters::entry($outputs, $line, $anchor),
 				];
 				if ($header !== null) {
 					$seeds = [$header, ...$seeds];

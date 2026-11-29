@@ -13,6 +13,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_values;
+use function in_array;
 use function sprintf;
 
 /**
@@ -58,13 +59,13 @@ final class HeaderOutputEndRule implements Rule
 		$reported = [];
 		foreach ($node->get(HeaderOutputEndCollector::class) as $file => $ends) {
 			foreach ($ends as $findings) {
-				foreach ($findings as [$identifier, $message, $tip, $line, $name, $beyond, $position, $stop, $declared, $given]) {
+				foreach ($findings as [$identifier, $message, $tip, $line, $name, $beyond, $position, $stop, $declared, $given, $reaching]) {
 					if (isset($caught[$file][$position])) {
 						continue;
 					}
 
 					$writeLines = $beyond !== null
-						? $this->offendingWrites($writes[$file][$name] ?? [], $position, $declared, $beyond)
+						? $this->offendingWrites($writes[$file][$name] ?? [], $position, $reaching, $declared, $beyond)
 						: [];
 					if ($writeLines === []) {
 						$errors[] = RuleErrorBuilder::message($message)
@@ -107,19 +108,27 @@ final class HeaderOutputEndRule implements Rule
 	}
 
 	/**
-	 * The writes before the stopping point whose assigned type still carries what the declaration does not accept.
+	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
+	 * without the reaching writes (a loop PHPStan generalised them in), the writes before it in the source.
 	 *
 	 * @param list<array{int, int, Type}> $writes
+	 * @param list<int>|null $reaching
 	 * @return list<int>
 	 */
-	private function offendingWrites(array $writes, int $position, string $declared, string $beyond): array
+	private function offendingWrites(
+		array $writes,
+		int $position,
+		?array $reaching,
+		string $declared,
+		string $beyond
+	): array
 	{
 		$declaredType = $this->descriptions->resolve($declared);
 		$beyondType = $this->descriptions->resolve($beyond);
 		$lines = [];
 		foreach ($writes as [$line, $writePosition, $assigned]) {
 			if (
-				$writePosition >= $position
+				($reaching !== null ? !in_array($writePosition, $reaching, true) : $writePosition >= $position)
 				|| $declaredType->isSuperTypeOf($assigned)->yes()
 				|| TypeCombinator::intersect($assigned, $beyondType) instanceof NeverType
 			) {

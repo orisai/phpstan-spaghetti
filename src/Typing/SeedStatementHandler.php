@@ -13,6 +13,7 @@ use PHPStan\Analyser\StatementContext;
 use PHPStan\Analyser\StmtHandler;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
+use function is_array;
 use function is_string;
 
 /**
@@ -46,6 +47,19 @@ final class SeedStatementHandler implements StmtHandler
 		StatementContext $context
 	): InternalStatementResult
 	{
+		$write = $stmt->getAttribute(OutputWriters::Attribute);
+		if ($stmt->seed === Seed::Wrote && is_array($write)) {
+			/** @var array{string, int, bool} $write */
+			return new InternalStatementResult(
+				$scope->applySpecifiedTypes($this->effects->wrote($write, $scope)),
+				false,
+				false,
+				[],
+				[],
+				[],
+			);
+		}
+
 		$include = $stmt->getAttribute(SeedVisitor::IncludeAttribute);
 		$specified = $this->effects->specify(
 			$stmt->seed,

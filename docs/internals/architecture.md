@@ -303,8 +303,12 @@ with the part beyond the declared type; `HeaderOutputAssignCollector` collects e
 (line, position, assigned type, through `HeaderAssignmentCheck::outputWrite()`; an output's assignment is no longer
 checked by itself, `HeaderVariableAssignTypeRule` checks inputs that are not outputs); `HeaderOutputCaughtCollector`
 (on `FileNode`) the `throw` statements a top-level `try` catches, which are not stopping points;
-`HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, attributes a wrong type to the writes that give it (one
-finding per write line and output) and reports the rest at the stopping point. Collectors, so the decision sees the
+`HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, attributes a wrong type to the writes that reach the
+stopping point and give it (one finding per write line and output) and reports the rest at the stopping point. Which
+writes reach is in PHPStan's scope (`Typing\OutputWriters`): `SeedVisitor` inserts, in a file whose header declares
+outputs, a `Seed::Wrote` marker after each top-level write of an output, whose effect (`SeedEffects::wrote()`) sets
+the type of `Seed::writer('<name>')` to the write's position, so the collector reads the positions of the last writes
+on the paths reaching each stopping point from the scope there. Collectors, so the decision sees the
 whole file and the result cache keeps all parts per file. `HeaderTagPlacementRule` (on `FileNode`, every file)
 reports a `@var-out` or `@var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`);
 `SyntheticNodeIgnoreExtension` drops PHPStan's `phpDoc.phpstanTag` for the `@phpstan-` spellings everywhere; `IncludeDefinedVariableRule` reports the undeclared ones of a
