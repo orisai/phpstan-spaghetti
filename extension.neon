@@ -82,7 +82,7 @@ services:
 			workingDirectory: %orisai.spaghetti.workingDirectory%
 			includePath: %orisai.spaghetti.includePath%
 		tags:
-			- orisai.nette.tracing.includeResolver
+			- orisai.trace.includeResolver
 		autowired: false
 
 	orisai.spaghetti.summarySalt:

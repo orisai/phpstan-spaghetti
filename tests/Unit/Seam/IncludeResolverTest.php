@@ -33,7 +33,7 @@ final class IncludeResolverTest extends PHPStanTestCase
 			self::Fixtures . '/parts/by_name.php',
 			self::Fixtures . '/parts/this.php',
 		]);
-		$resolvers = self::getContainer()->getServicesByTag('orisai.nette.tracing.includeResolver');
+		$resolvers = self::getContainer()->getServicesByTag('orisai.trace.includeResolver');
 		self::assertCount(1, $resolvers);
 		$resolver = $resolvers[0];
 		assert($resolver instanceof IncludeResolver);
@@ -83,7 +83,7 @@ final class IncludeResolverTest extends PHPStanTestCase
 
 	public function testTheFingerprintIsConstantForARun(): void
 	{
-		$resolvers = self::getContainer()->getServicesByTag('orisai.nette.tracing.includeResolver');
+		$resolvers = self::getContainer()->getServicesByTag('orisai.trace.includeResolver');
 		$resolver = $resolvers[0];
 		assert($resolver instanceof IncludeResolver);
 
