@@ -334,6 +334,9 @@ like one with `@var` tags (`Integration\OutputTagTest`: no PHPDoc error on a hea
 resolves them, and the summary adds them to the header map (`FileSummary::$optional`, the raw tags `$optionalTags`,
 both in `header:<file>`). `SeedEffects::entryVariables()` enters them possibly defined with the declared type;
 `IncludeHeaderRule` checks only their type at a site that defines them; the requirement collection skips them.
+`Typing\OptionalDefaults` inserts a `Seed::Defaulted` marker after a top-level default of one (`$x = $x ?? D;`,
+`$x ??= D;`, `if (!isset($x)) { $x = D; }`), whose effect (`SeedEffects::defaulted()`) replaces the `mixed` PHPStan
+gives the variable there with the declared type without `null` joined with the type of `D`.
 
 **Requirements** (2026-11-29, [design-rulings.md](design-rulings.md#typing-included-files)). The walk of every
 included context records, at each top-level `Variable` node PHPStan's node callback gives, the unguarded reads

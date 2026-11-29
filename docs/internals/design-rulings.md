@@ -174,6 +174,12 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `Rule\IncludeRequirementIgnoreTest` (`Fixtures/Requires`: `self.php` defining `$project` on some paths, included
   with and without a maybe-defining site, keeps PHPStan's one finding and reports no site; `need.php` reading
   `$_GET['x'] ?? $needed` before its own `$needed = 1;` is a requirement at both its sites). No expectation moved.
+  On the reference application (the standalone build): the requirement findings went from 106 to 8. The 93 sites of
+  the bootstrap's selected-site variable collapse to PHPStan's one in-file finding, and 5 more reads in four parts
+  are the file's own for the same reason (each defined by the file in a branch or a loop before the read). The 8 left
+  are reads of variables the file never defines, which the includer defines on some paths only: two in the largest
+  page (defined only with a query parameter) and six in another page (defined only under a flag, or for one country's
+  records).
 - **No double report** (2026-11-29). Inside an included file that is include-only and reached (it has includer
   contexts: `FileSummary::$included`), PHPStan's own `variable.undefined` on a top-level read of a variable that is a
   requirement of the walk PHPStan's analysis of the file mirrors (the walk of its entry, the union of its contexts) is
