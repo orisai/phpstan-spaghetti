@@ -1118,7 +1118,16 @@ final class SummaryBuilder
 						&& is_string($node->name)
 						&& !isset($optional[$node->name])
 					) {
-						$this->requireRead($node, $node->name, $scope, $file, $typedEntry, $requires, $own);
+						$this->requireRead(
+							$node,
+							$node->name,
+							$scope,
+							$file,
+							$typedEntry,
+							$typedWrites,
+							$requires,
+							$own,
+						);
 
 						return;
 					}
@@ -1248,9 +1257,11 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * An unguarded read of a variable the context does not certainly define: the included file requires it.
+	 * An unguarded read of a variable the context does not certainly define and the file did not define before on
+	 * any path: the included file requires it.
 	 *
 	 * @param TypedVariables $entry
+	 * @param array<string, true> $written
 	 * @param Requires $requires
 	 * @param array<string, true> $own
 	 */
@@ -1260,6 +1271,7 @@ final class SummaryBuilder
 		Scope $scope,
 		string $file,
 		array $entry,
+		array $written,
 		array &$requires,
 		array &$own
 	): void
@@ -1275,8 +1287,14 @@ final class SummaryBuilder
 			return;
 		}
 
-		$certain = !in_array($name, $scope->getMaybeDefinedVariables(), true)
-			&& !OnceFlags::mayHaveRunUnresolved($scope, $this->onceTargets);
+		$maybe = in_array($name, $scope->getMaybeDefinedVariables(), true);
+		$unresolved = OnceFlags::mayHaveRunUnresolved($scope, $this->onceTargets);
+		// Defined by the file itself on some paths: its own possibly undefined read, PHPStan's to report.
+		if ($maybe && (isset($written[$name]) || (!isset($entry[$name]) && !$unresolved))) {
+			return;
+		}
+
+		$certain = !$maybe && !$unresolved;
 		$own[$name] = true;
 		$requires[$name] = isset($requires[$name])
 			? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]

@@ -25,6 +25,7 @@ final class IncludeRequirementIgnoreTest extends RuleTestCase
 		$this->analyse($files, [
 			['Variable $undefinedInPage might not be defined.', 4],
 			['Variable $gone might not be defined.', 3],
+			['Variable $project might not be defined.', 6],
 		]);
 	}
 

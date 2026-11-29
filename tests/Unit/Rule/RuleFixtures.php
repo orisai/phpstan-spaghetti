@@ -33,7 +33,24 @@ final class RuleFixtures
 	public static function requiresFiles(): array
 	{
 		$files = [];
-		foreach (['page', 'page_missing', 'page_maybe', 'list', 'page_list', 'page_function', 'row', 'page_gone', 'gone'] as $name) {
+		$names = [
+			'page',
+			'page_missing',
+			'page_maybe',
+			'list',
+			'page_list',
+			'page_function',
+			'row',
+			'page_gone',
+			'gone',
+			'self',
+			'page_self',
+			'page_self_maybe',
+			'need',
+			'page_need',
+			'page_need_maybe',
+		];
+		foreach ($names as $name) {
 			$files[] = self::Requires . '/' . $name . '.php';
 		}
 
