@@ -33,6 +33,7 @@ untracked composer.lock
 tool 'php -v'
 tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
 tool 'php tools/installed.php vendor orisai/phpstan-nette'
+tool 'php tools/installed.php vendor orisai/phpstan-trace'
 
 for profile in default php74 lowest php74-lowest; do
 	if [ "$profile" = default ]; then
@@ -42,6 +43,7 @@ for profile in default php74 lowest php74-lowest; do
 		tool 'php -v'
 		tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
 		tool 'php tools/installed.php vendor orisai/phpstan-nette'
+		tool 'php tools/installed.php vendor orisai/phpstan-trace'
 	else
 		php=$(php tools/profile.php "$profile" --php)
 		gate "tests-$profile" "make tests PROFILE=$profile"
@@ -53,6 +55,7 @@ for profile in default php74 lowest php74-lowest; do
 		tool "$php -v"
 		tool "cd vendor-$profile && $php phpstan/phpstan/phpstan.phar --version"
 		tool "php tools/installed.php vendor-$profile orisai/phpstan-nette"
+		tool "php tools/installed.php vendor-$profile orisai/phpstan-trace"
 	fi
 	inputs src tests extension.neon tools/phpunit.xml tools/profile.php tools/installed.php composer.json Makefile
 done

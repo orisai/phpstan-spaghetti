@@ -26,31 +26,21 @@ Install the extension into the same Composer project as PHPStan itself, so that 
 the extension's classes when it builds its container:
 
 ```sh
-composer require --dev orisai/phpstan-spaghetti:1.x-dev orisai/phpstan-nette:1.x-dev phpstan/extension-installer
+composer require --dev orisai/phpstan-spaghetti:1.x-dev orisai/phpstan-trace:1.x-dev phpstan/extension-installer
 ```
 
-Neither package has a release yet: the extension requires orisai/phpstan-nette `1.x-dev`, which Composer installs only
-when your project allows it, by requiring it at `1.x-dev` too (above) or with `"minimum-stability": "dev"` and
-`"prefer-stable": true`.
+Neither package has a release yet: the extension requires the tracing core orisai/phpstan-trace `1.x-dev`, which
+Composer installs only when your project allows it, by requiring it at `1.x-dev` too (above) or with
+`"minimum-stability": "dev"` and `"prefer-stable": true`. With a Nette application, orisai/phpstan-nette works alongside
+it (the forms of an included file).
 
-[phpstan/extension-installer](https://github.com/phpstan/extension-installer) includes the extension's configuration.
-The extension depends on orisai/phpstan-nette for now, which the installer would include too; without a Nette
-application, leave it out:
-
-```json
-{
-	"extra": {
-		"phpstan/extension-installer": {
-			"ignore": ["orisai/phpstan-nette"]
-		}
-	}
-}
-```
-
-Without the installer, include the configuration yourself:
+[phpstan/extension-installer](https://github.com/phpstan/extension-installer) includes the configuration of the
+extension and of the core. Without the installer, include both yourself (the extension does not include the core:
+PHPStan rejects a file included twice, and every extension built on the core needs it):
 
 ```neon
 includes:
+	- vendor/orisai/phpstan-trace/extension.neon
 	- vendor/orisai/phpstan-spaghetti/extension.neon
 ```
 

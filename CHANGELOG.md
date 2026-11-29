@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 
 - Support for PHP 7.4 – 8.6 and PHPStan 2.3.6+
+- Built on the tracing core orisai/phpstan-trace (required); orisai/phpstan-nette is optional
 - Include paths of literal strings, `__DIR__`, `__FILE__`, `dirname()`, `define()`/`const` and class constants resolved to
   files in PHP's order (include path, including file's directory, working directory; options `workingDirectory` and
   `includePath`); unresolvable paths reported (`orisai.spaghetti.includeNotDiscoverable`)
