@@ -1,0 +1,54 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
+
+use OriPhpstan\Spaghetti\Rule\IncludeHeaderRule;
+use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use PHPStan\Rules\Rule;
+use PHPStan\Testing\RuleTestCase;
+use function strlen;
+use function strpos;
+use function substr;
+
+/**
+ * @extends RuleTestCase<IncludeHeaderRule>
+ */
+final class IncludeRequirementRuleTest extends RuleTestCase
+{
+
+	protected function getRule(): Rule
+	{
+		return self::getContainer()->getByType(IncludeHeaderRule::class);
+	}
+
+	public function testAnUnguardedReadOfAnIncludedFileIsReportedAtTheSitesNotDefiningTheVariable(): void
+	{
+		$files = RuleFixtures::requiresFiles();
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$fixtures = self::relative(RuleFixtures::Requires);
+		$row = $fixtures . '/row.php';
+		$list = $fixtures . '/list.php';
+		$this->analyse($files, [
+			['Included file ' . $list . ' reads $item, which is not defined here.', 2, 'It is read in ' . $row . ' on line 14.'],
+			['Included file ' . $row . ' reads $item, which might not be defined here.', 7, 'It is read in ' . $row . ' on line 14.'],
+			['Included file ' . $row . ' reads $item, which is not defined here.', 3, 'It is read in ' . $row . ' on line 14.'],
+			['Included file ' . $row . ' reads $item, which is not defined here.', 5, 'It is read in ' . $row . ' on line 14.'],
+		]);
+	}
+
+	private static function relative(string $path): string
+	{
+		$workingDirectory = self::getContainer()->getParameter('currentWorkingDirectory');
+		self::assertIsString($workingDirectory);
+
+		return strpos($path, $workingDirectory . '/') === 0
+			? substr($path, strlen($workingDirectory) + 1)
+			: $path;
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return [__DIR__ . '/../../../extension.neon'];
+	}
+
+}

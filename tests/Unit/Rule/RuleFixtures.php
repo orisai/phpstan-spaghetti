@@ -19,7 +19,52 @@ final class RuleFixtures
 
 	public const Outputs = __DIR__ . '/Fixtures/Outputs';
 
+	public const Requires = __DIR__ . '/Fixtures/Requires';
+
+	public const Optional = __DIR__ . '/Fixtures/Optional';
+
+	public const Stops = __DIR__ . '/Fixtures/Stops';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
+
+	/**
+	 * @return list<string>
+	 */
+	public static function requiresFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'page_missing', 'page_maybe', 'list', 'page_list', 'page_function', 'row', 'page_gone', 'gone'] as $name) {
+			$files[] = self::Requires . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function optionalFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'page_wrong', 'page_maybe', 'init', 'unguarded', 'invalid', 'unknown'] as $name) {
+			$files[] = self::Optional . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function stopsFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'stops', 'misplaced'] as $name) {
+			$files[] = self::Stops . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
 
 	/**
 	 * @return list<string>

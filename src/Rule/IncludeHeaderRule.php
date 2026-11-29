@@ -6,7 +6,9 @@ use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\DependencyTracker;
@@ -37,6 +39,8 @@ final class IncludeHeaderRule implements Rule
 
 	private IncludeRuns $runs;
 
+	private IncludeContexts $contexts;
+
 	private string $currentWorkingDirectory;
 
 	public function __construct(
@@ -44,9 +48,11 @@ final class IncludeHeaderRule implements Rule
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
+		IncludeContexts $contexts,
 		string $currentWorkingDirectory
 	)
 	{
+		$this->contexts = $contexts;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 		$this->pathResolver = $pathResolver;
@@ -71,8 +77,10 @@ final class IncludeHeaderRule implements Rule
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$errors = [];
+		$unresolved = OnceFlags::mayHaveRunUnresolved($scope, $this->store->getOnceTargets());
 		foreach ($targets as $target) {
-			if ($this->runs->of($node, $target, $scope) === IncludeRuns::NoOp) {
+			$runs = $this->runs->of($node, $target, $scope);
+			if ($runs === IncludeRuns::NoOp) {
 				continue;
 			}
 
@@ -82,15 +90,26 @@ final class IncludeHeaderRule implements Rule
 				continue;
 			}
 
+			if ($runs !== IncludeRuns::Unfollowed) {
+				foreach ($this->requirementErrors($node, $target, $contract[0], $scope, $unresolved) as $error) {
+					$errors[] = $error;
+				}
+			}
+
 			foreach ($contract[0] as $name => [$description, $line]) {
 				$certainty = self::certainty($scope, $name);
+				$optional = in_array($name, $contract[2], true);
+				if ($optional && $certainty->no()) {
+					continue;
+				}
+
 				if ($certainty->no()) {
-					$errors[] = $this->undefinedError($name, false, $target, $line);
+					$errors[] = $this->undefinedError($name, $unresolved, $target, $line);
 
 					continue;
 				}
 
-				if ($certainty->maybe()) {
+				if ($certainty->maybe() && !$optional) {
 					$errors[] = $this->undefinedError($name, true, $target, $line);
 				}
 
@@ -116,6 +135,61 @@ final class IncludeHeaderRule implements Rule
 					->tip(sprintf('The header of the included file declares it on line %d.', $line))
 					->build();
 			}
+		}
+
+		return $errors;
+	}
+
+	/**
+	 * What the included file reads unguarded and this site does not certainly define, unless the including file passes
+	 * it on from its own includers, which are reported instead.
+	 *
+	 * @param array<string, mixed> $declared
+	 * @param Scope&DependencyTracker $scope
+	 * @return list<IdentifierRuleError>
+	 */
+	private function requirementErrors(
+		Include_ $node,
+		string $target,
+		array $declared,
+		Scope $scope,
+		bool $unresolved
+	): array
+	{
+		$result = $this->contexts->after($node, $target, $scope);
+		if ($result === null || $result['requires'] === []) {
+			return [];
+		}
+
+		$includer = $scope->getFunction() === null && !$scope->isInAnonymousFunction()
+			? $this->store->get($scope->getFile())
+			: null;
+		if ($includer !== null && !$includer->included) {
+			$includer = null;
+		}
+
+		$errors = [];
+		foreach ($result['requires'] as $name => [$certain, $file, $line]) {
+			$certain = $certain && !$unresolved;
+			if (
+				isset($declared[$name])
+				|| self::certainty($scope, $name)->yes()
+				|| ($includer !== null && !($includer->entry[$name][1] ?? false))
+			) {
+				continue;
+			}
+
+			$errors[] = RuleErrorBuilder::message(sprintf(
+				'Included file %s reads $%s, which %s here.',
+				$this->relative($target),
+				$name,
+				$certain ? 'is not defined' : 'might not be defined',
+			))
+				->identifier(
+					$certain ? 'orisai.spaghetti.includedVariableUndefined' : 'orisai.spaghetti.includedVariablePossiblyUndefined',
+				)
+				->tip(sprintf('It is read in %s on line %d.', $this->relative($file), $line))
+				->build();
 		}
 
 		return $errors;

@@ -292,13 +292,13 @@ final class SummaryStore
 			$exit[$name] = [$description, true, false];
 		}
 
-		return ['exit' => $exit, 'includeType' => 'mixed'];
+		return ['exit' => $exit, 'includeType' => 'mixed', 'requires' => []];
 	}
 
 	/**
-	 * The header (inputs and outputs) of an included file, analysed or not.
+	 * The header (inputs, outputs and the optional inputs' names) of an included file, analysed or not.
 	 *
-	 * @return array{Declared, Declared}|null
+	 * @return array{Declared, Declared, list<string>}|null
 	 */
 	public function contractOf(string $file): ?array
 	{
@@ -309,12 +309,12 @@ final class SummaryStore
 				$header[$name] = [$description, $line];
 			}
 
-			return [$header, $summary->outputs];
+			return [$header, $summary->outputs, $summary->optional];
 		}
 
 		$foreign = $this->foreign($file);
 
-		return $foreign !== null ? [$foreign['header'], $foreign['outputs']] : null;
+		return $foreign !== null ? [$foreign['header'], $foreign['outputs'], []] : null;
 	}
 
 	public function putIncludeReach(IncludeReach $includeReach): void

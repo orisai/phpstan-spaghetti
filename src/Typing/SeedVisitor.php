@@ -244,7 +244,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			if (
 				!$comment instanceof Doc
 				|| preg_match_all(
-					'~@(?:phpstan-|psalm-)?var(?:-out)?\s([^\n]*)~',
+					'~@(?:phpstan-|psalm-)?var(?:-out|-optional)?\s([^\n]*)~',
 					$comment->getText(),
 					$tags,
 				) === 0

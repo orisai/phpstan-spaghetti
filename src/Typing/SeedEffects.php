@@ -151,6 +151,11 @@ final class SeedEffects
 			$variables[$name] = [$this->descriptions->resolve($description), $certain, false];
 		}
 
+		// An optional input is possibly defined, with the declared type, whatever the include sites pass.
+		foreach ($summary->optional as $name) {
+			$variables[$name] = [$this->descriptions->resolve($summary->header[$name][0]), false, false];
+		}
+
 		return $variables;
 	}
 
@@ -161,12 +166,21 @@ final class SeedEffects
 	private function exitVariables(Include_ $include, Scope $scope): array
 	{
 		$targets = $this->pathResolver->resolve($include->expr, $scope->getFile(), $scope);
-		if ($targets === null || $targets === []) {
+		$onceTargets = $this->store->getOnceTargets();
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
+		// An include the package cannot follow may define or overwrite anything; later findings are not certain.
+		$unresolved = in_array(OnceFlags::Unresolved, $onceTargets, true)
+			? [OnceFlags::variableName(OnceFlags::Unresolved) => [new ConstantBooleanType(true), true, false]]
+			: [];
+		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
+		if ($targets === null || ($targets === [] && !$require)) {
+			return $unresolved;
+		}
+
+		if ($targets === []) {
 			return [];
 		}
 
-		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
-		$onceTargets = $this->store->getOnceTargets();
 		$perTarget = [];
 		foreach ($targets as $target) {
 			$runs = $this->runs->of($include, $target, $scope);
@@ -211,11 +225,10 @@ final class SeedEffects
 		// An include of a path naming a file that does not exist changes nothing there.
 		if (
 			$perTarget !== []
-			&& $include->type !== Include_::TYPE_REQUIRE
-			&& $include->type !== Include_::TYPE_REQUIRE_ONCE
+			&& !$require
 			&& $this->pathResolver->missing($include->expr, $scope->getFile(), $scope) !== []
 		) {
-			$perTarget[] = [];
+			$perTarget[] = $unresolved;
 		}
 
 		return $this->mergeTargets($perTarget, $scope);

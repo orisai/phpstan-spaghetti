@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 
+use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
@@ -42,6 +43,21 @@ final class ConditionalTypeInferenceTest extends TypeInferenceTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build(self::files(['literal', 'once', ...self::Parts]));
 
 		self::assertSame(1, self::getContainer()->getByType(SummaryBuilder::class)->getStatistics()['graphRounds']);
+	}
+
+	public function testBothBranchesOfAKnownConditionStayTargetsInTheGraph(): void
+	{
+		$file = self::Fixtures . '/literal.php';
+		$targets = null;
+		foreach (self::getContainer()->getByType(IncludeGraphBuilder::class)->build([$file])->getSitesIn(
+			$file,
+		) as $site) {
+			if ($site->line === 35) {
+				$targets = $site->targets;
+			}
+		}
+
+		self::assertSame([self::Fixtures . '/parts/a.php', self::Fixtures . '/parts/b.php'], $targets);
 	}
 
 	public function testAVariableTargetTakesOneMoreGraphRound(): void
