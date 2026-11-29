@@ -16,14 +16,17 @@ use function flock;
 use function fopen;
 use function getmypid;
 use function glob;
+use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
+use function is_string;
 use function mkdir;
 use function rename;
 use function rmdir;
 use function serialize;
 use function sha1;
+use function substr;
 use function time;
 use function touch;
 use function uniqid;
@@ -37,7 +40,8 @@ use const LOCK_UN;
 /**
  * The walks of earlier builds and of the other workers of this one: a file per file and walk key, written whole
  * (rename), each key under a lock while it is looked up and walked, so that a context is walked once however many
- * workers reach it.
+ * workers reach it. A directory per walk salt (a generation): a walk of another salt can never be reused, so only the
+ * generations of the last few configurations are kept.
  *
  * @phpstan-type Entry array{consumed: list<array{string, Variables, string, string}>, walk: Context}
  * @phpstan-import-type Variables from FileSummary
@@ -50,13 +54,21 @@ final class WalkCache
 
 	private const UnusedKeysPerFile = 64;
 
+	private const KeptGenerations = 4;
+
+	private string $root;
+
+	private string $generation;
+
 	private string $directory;
 
 	private int $started;
 
-	public function __construct(string $directory)
+	public function __construct(string $root, string $salt)
 	{
-		$this->directory = $directory;
+		$this->root = $root;
+		$this->generation = substr($salt, 0, 16);
+		$this->directory = $root . '/' . $this->generation;
 		$this->started = time();
 	}
 
@@ -133,7 +145,8 @@ final class WalkCache
 	}
 
 	/**
-	 * Deletes the walks of files that no longer exist and the oldest walks no build used lately, and the locks.
+	 * Deletes the generations of all but the last few walk salts, the walks of files that no longer exist and the
+	 * oldest walks no build used lately, and the locks.
 	 *
 	 * @param list<string> $files
 	 */
@@ -143,7 +156,15 @@ final class WalkCache
 			@mkdir($this->directory, 0777, true);
 		}
 
-		$indexPath = $this->directory . '/index';
+		$kept = $this->keptGenerations();
+		$entries = glob($this->root . '/*', GLOB_ONLYDIR);
+		foreach ($entries !== false ? $entries : [] as $entry) {
+			if (!in_array(basename($entry), $kept, true)) {
+				self::remove($entry);
+			}
+		}
+
+		$indexPath = $this->root . '/index';
 		$contents = is_file($indexPath) ? @file_get_contents($indexPath) : false;
 		$index = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : [];
 		/** @var array<string, string> $index */
@@ -152,8 +173,13 @@ final class WalkCache
 			$index[sha1($file)] = $file;
 		}
 
-		$directories = glob($this->directory . '/*', GLOB_ONLYDIR);
-		foreach ($directories !== false ? $directories : [] as $directory) {
+		$directories = [];
+		foreach ($kept as $generation) {
+			$inGeneration = glob($this->root . '/' . $generation . '/*', GLOB_ONLYDIR);
+			$directories = [...$directories, ...($inGeneration !== false ? $inGeneration : [])];
+		}
+
+		foreach ($directories as $directory) {
 			$file = $index[basename($directory)] ?? null;
 			// The locks, and the temporary files of the workers that died writing a walk.
 			$leftovers = glob($directory . '/*.{lock,ser.*}', GLOB_BRACE);
@@ -180,7 +206,12 @@ final class WalkCache
 
 			if ($file !== null && !is_file($file)) {
 				@rmdir($directory);
-				unset($index[basename($directory)]);
+			}
+		}
+
+		foreach ($index as $hash => $file) {
+			if (!is_file($file)) {
+				unset($index[$hash]);
 			}
 		}
 
@@ -188,6 +219,45 @@ final class WalkCache
 		if (@file_put_contents($temporary, serialize($index)) !== false) {
 			@rename($temporary, $indexPath);
 		}
+	}
+
+	/**
+	 * The generations of the last walk salts, this build's first, as the order of their last builds keeps them.
+	 *
+	 * @return list<string>
+	 */
+	private function keptGenerations(): array
+	{
+		$path = $this->root . '/generations';
+		$contents = is_file($path) ? @file_get_contents($path) : false;
+		$generations = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : [];
+		$kept = [$this->generation];
+		foreach (is_array($generations) ? $generations : [] as $generation) {
+			if (is_string($generation) && !in_array($generation, $kept, true) && count($kept) < self::KeptGenerations) {
+				$kept[] = $generation;
+			}
+		}
+
+		$temporary = $path . '.' . getmypid();
+		if (@file_put_contents($temporary, serialize($kept)) !== false) {
+			@rename($temporary, $path);
+		}
+
+		return $kept;
+	}
+
+	private static function remove(string $path): void
+	{
+		$entries = glob($path . '/{,.}[!.]*', GLOB_BRACE);
+		foreach ($entries !== false ? $entries : [] as $entry) {
+			if (is_dir($entry)) {
+				self::remove($entry);
+			} else {
+				@unlink($entry);
+			}
+		}
+
+		@rmdir($path);
 	}
 
 	private function directoryOf(string $file): string

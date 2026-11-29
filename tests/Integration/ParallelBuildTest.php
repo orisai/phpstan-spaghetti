@@ -143,7 +143,7 @@ final class ParallelBuildTest extends TestCase
 			$failing['errorOutput'],
 		);
 		self::assertSame([], glob($this->directory . '/failing/orisai-spaghetti/workers/*'));
-		self::assertSame([], glob($this->directory . '/failing/orisai-spaghetti/walks/*/*.ser.*'));
+		self::assertSame([], glob($this->directory . '/failing/orisai-spaghetti/walks/*/*/*.ser.*'));
 	}
 
 	/**

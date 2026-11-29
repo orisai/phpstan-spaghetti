@@ -184,7 +184,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    tree and the reference application are those of the build before the cache.
 
    **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries; a run whose salt, universe digest
-   and recorded dependencies match builds nothing. Otherwise every context is looked up in `walks/`
+   and recorded dependencies match builds nothing. Otherwise every context is looked up in `walks/<walk salt>/`
    (`Summary\WalkCache`: a file per walked file and key, written whole by rename, up to four variants per key); a
    variant is reused when every context it consumed gives the same result now, checked recursively (the same lookup),
    and nothing it reflected changed, so an edit walks the edited file's contexts, the contexts whose consumed results
@@ -193,7 +193,14 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    After a build the main process deletes the locks, the walks of files that no longer exist and all but the 64
    newest walks of a file no build used lately. Of the summaries and of the facts it keeps the current file and the
    three last written others (another configuration or version of this package switched back to finds its own), and
-   deletes the temporaries of processes killed writing one. Every store file is written to a temporary and renamed,
+   deletes the temporaries of processes killed writing one. The walks alike, per generation: a walk key holds the walk
+   salt, so a walk of another salt can never be reused, and the walks of each salt are a directory of their own; a
+   build keeps its own and the three salts built last before it (`walks/generations`, in the order of their last
+   builds) and deletes every other generation whole (since 2026-11-29; before, every salt's walks stayed, up to 64
+   unused keys per file and salt, so each change of this package's code or of a type-affecting configuration added a
+   full set). Every kept summaries file's walks are among them: a salt built after the oldest kept summaries file was
+   written wrote one of the kept files. Five configurations built at once may delete each other's generation in the
+   middle of a build: that build's walks are then not cached, its summaries are unchanged. Every store file is written to a temporary and renamed,
    a temporary that could not be written whole is deleted, and a file that does not unserialize (a truncated one)
    reads as empty (`Integration\StoreReuseTest`).
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
@@ -369,7 +376,7 @@ configuration and its package's version rebuild, a warm build then giving what a
 | `summaries-<salt>.ser`, the salt besides the walk salt | the internal functions, classes and constants the running PHP defines among the names the universe's files mention | a symbol PHPStan's stubs lack is reflected from the running PHP (`Integration\SummarySaltTest`) |
 | summaries, validity | the digest of the universe's contents | facts, graph, walked files |
 | | the dependencies of the walks (the union of the next row) | declarations outside the universe (scanned directories, packages) |
-| `walks/<file>/<key>.ser`, the key | the walk salt; the internal symbols among the names the walked files (the include graph's files) mention; the graph's digest (no-op, unfollowed and cycle sites, `_once` targets, the constant table); the file, its content, its read and demand sets and the read sets of the files it includes; the context and whether the file is included | the walk |
+| `walks/<walk salt>/<file>/<key>.ser`, the key | the walk salt; the internal symbols among the names the walked files (the include graph's files) mention; the graph's digest (no-op, unfollowed and cycle sites, `_once` targets, the constant table); the file, its content, its read and demand sets and the read sets of the files it includes; the context and whether the file is included | the walk |
 | walks, a variant's validity | the contexts it consumed give the same results | the exits it applied |
 | | its dependencies: the files declaring what PHPStan reflected while walking it, with their hashes, and the installed packages those belong to, with their versions (PHPStan's own `NodeScopeResolver::processFileNodes()` dependencies resolved by its `DependencyResolver`, as its result cache tracks an analysed file; a package installed from a path repository is tracked by its files) | the types of a class, function or constant the file uses; before 2026-11-25 an edit of such a class outside the walked file reused the stale walk |
 
