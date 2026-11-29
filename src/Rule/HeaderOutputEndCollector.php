@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use PhpParser\Node;
@@ -84,7 +85,10 @@ final class HeaderOutputEndCollector implements Collector
 			);
 			if (in_array($name, $scope->getDefinedVariables(), true)) {
 				$certain = true;
-			} elseif (in_array($name, $scope->getMaybeDefinedVariables(), true)) {
+			} elseif (
+				in_array($name, $scope->getMaybeDefinedVariables(), true)
+				|| OnceFlags::mayHaveRunUnresolved($scope, $this->store->getOnceTargets())
+			) {
 				$certain = false;
 			} else {
 				$errors[] = [

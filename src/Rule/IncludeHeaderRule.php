@@ -8,6 +8,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\DependencyTracker;
@@ -76,6 +77,7 @@ final class IncludeHeaderRule implements Rule
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$errors = [];
+		$unresolved = OnceFlags::mayHaveRunUnresolved($scope, $this->store->getOnceTargets());
 		foreach ($targets as $target) {
 			$runs = $this->runs->of($node, $target, $scope);
 			if ($runs === IncludeRuns::NoOp) {
@@ -89,7 +91,7 @@ final class IncludeHeaderRule implements Rule
 			}
 
 			if ($runs !== IncludeRuns::Unfollowed) {
-				foreach ($this->requirementErrors($node, $target, $contract[0], $scope) as $error) {
+				foreach ($this->requirementErrors($node, $target, $contract[0], $scope, $unresolved) as $error) {
 					$errors[] = $error;
 				}
 			}
@@ -97,7 +99,7 @@ final class IncludeHeaderRule implements Rule
 			foreach ($contract[0] as $name => [$description, $line]) {
 				$certainty = self::certainty($scope, $name);
 				if ($certainty->no()) {
-					$errors[] = $this->undefinedError($name, false, $target, $line);
+					$errors[] = $this->undefinedError($name, $unresolved, $target, $line);
 
 					continue;
 				}
@@ -141,7 +143,13 @@ final class IncludeHeaderRule implements Rule
 	 * @param Scope&DependencyTracker $scope
 	 * @return list<IdentifierRuleError>
 	 */
-	private function requirementErrors(Include_ $node, string $target, array $declared, Scope $scope): array
+	private function requirementErrors(
+		Include_ $node,
+		string $target,
+		array $declared,
+		Scope $scope,
+		bool $unresolved
+	): array
 	{
 		$result = $this->contexts->after($node, $target, $scope);
 		if ($result === null || $result['requires'] === []) {
@@ -157,6 +165,7 @@ final class IncludeHeaderRule implements Rule
 
 		$errors = [];
 		foreach ($result['requires'] as $name => [$certain, $file, $line]) {
+			$certain = $certain && !$unresolved;
 			if (
 				isset($declared[$name])
 				|| self::certainty($scope, $name)->yes()

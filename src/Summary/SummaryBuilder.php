@@ -1219,7 +1219,8 @@ final class SummaryBuilder
 			return;
 		}
 
-		$certain = !in_array($name, $scope->getMaybeDefinedVariables(), true);
+		$certain = !in_array($name, $scope->getMaybeDefinedVariables(), true)
+			&& !OnceFlags::mayHaveRunUnresolved($scope, $this->onceTargets);
 		$own[$name] = true;
 		$requires[$name] = isset($requires[$name])
 			? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
