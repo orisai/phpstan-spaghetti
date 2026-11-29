@@ -137,7 +137,7 @@ and one includer's form lacks is reported at that includer's include site, not i
 
 ### What it needs from the sibling
 
-A neutral interface in its tracing core, for example `OriPhpstan\Nette\Tracing\Compose\IncludeResolver`:
+A neutral interface in its tracing core, for example `OriPhpstan\Trace\Compose\IncludeResolver`:
 
 ```php
 interface IncludeResolver

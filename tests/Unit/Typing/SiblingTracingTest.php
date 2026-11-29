@@ -2,10 +2,10 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 
-use OriPhpstan\Nette\Tracing\Ir\Leaf;
-use OriPhpstan\Nette\Tracing\Ir\Node as IrNode;
-use OriPhpstan\Nette\Tracing\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
+use OriPhpstan\Trace\Ir\Leaf;
+use OriPhpstan\Trace\Ir\Node as IrNode;
+use OriPhpstan\Trace\Summary\SummaryBuilder;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeFinder;

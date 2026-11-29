@@ -531,7 +531,7 @@ from the same summaries.
 
 ## The seam to orisai/phpstan-nette
 
-Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` (`Architecture\SeamTest`). It holds `IncludeResolver`
+Only `OriPhpstan\Spaghetti\Seam\` names `OriPhpstan\Nette\` or the tracing core `OriPhpstan\Trace\` (`Architecture\SeamTest`). It holds `IncludeResolver`
 (below) and `AnalysisRuntime`, which the summary build calls first: in the main process the
 build runs from the result-cache
 hook, before PHPStan loads its runtime stubs for PHP < 8 (`ReflectionAttribute` & co., which BetterReflection's
