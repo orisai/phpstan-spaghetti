@@ -312,3 +312,66 @@ README.md, Configuration, after `bootstrapFiles`:
 As built: `SummaryBuilder::isIncludeOnly()` (the graph's include-only minus the configured files) decides the pages,
 the union entries and the summary's `included`; the graph itself is unchanged (ordering, `_once` single-site rule).
 Pinned by `Rule\EntryScriptsRuleTest`. No expectation moved.
+
+# Counts on the reference application
+
+The standalone build of the earlier rounds (`content/`, `template/`, `index.php`, `maintenance.php`, `scanDirectories`
+`app/`, `libs/` and the vendor packages, `phpVersion: 70400`, level 8, 6 workers) of `../spring-slot3` at `143fe7672`
+(read-only), then `IncludeHeaderRule`, `HeaderVariableAssignTypeRule`, `IncludeDefinedVariableRule` and the output
+collectors and rule run in-process through PHPStan's `FileAnalyser` over the universe (scratch `sp19/count/count.php`;
+`count-base.php` the same over `8bc5816`, the base of the branch). Not PHPStan's analysis of the application with
+its own configuration.
+
+| Identifier | Base | Branch |
+|---|---|---|
+| `includedVariableUndefined` (header) | 305 | 305 |
+| `includedVariablePossiblyUndefined` (header) | 4 | 4 |
+| `includedVariablePossiblyUndefined` (unguarded read, item 1) | — | 106 |
+| `includedVariableUndefined` (unguarded read, item 1) | — | 0 |
+| `includedVariableType` | 68 | 68 |
+| `variableDefinedByInclude` | 9 | 9 |
+| `headerOutput*`, `headerVariableAssignType` | 0 | 0 |
+
+- Item 1: 106 sites, all in the possible tier. By target: `template/init.php` 93 (every include of it: `$project_id`,
+  read at line 279 `$tmp_project_id = $_GET["project_to_login"] ?? $project_id;` where init.php itself defined it on
+  some paths only), `content/overview/overview_subitem_forms.php` 4, `overview_subitem_reservations.php` 3,
+  `content/index_settings.php` 2, `content/form_update.php` 2, `content/form_reporting.php` 1,
+  `content/new_publishing.php` 1. By variable: `$project_id` 93, `$show` 2, `$date_difference_disabled` 2, then one
+  each (`$total_points`, `$date_difference_radio`, `$description`, `$subtraction_array`, `$lockInputValue`,
+  `$audio_disabled`, `$skEmploymentType`).
+- Item 2: 0 downgraded: the standalone universe has no site the package cannot follow (the unresolved flag is not
+  tracked there at all).
+- Item 3: `$requiresLoggedInUser` gives 0 of the 89 bootstrap sites already: init.php reads it guarded
+  (`if (!isset($requiresLoggedInUser)) { $requiresLoggedInUser = true; }`, line 179), so it is no requirement; as
+  `@var-optional bool $requiresLoggedInUser` it stays 0 by construction (an optional input is never a requirement nor
+  checked for definedness at a site) and the 89 sites that set it get their type checked.
+- Item 5: the standalone setup reports no `headerOutput*` finding at `template/init.php`, neither on the base nor on
+  the branch (so the one `headerOutputType` of `$projectInfo = $sqlFluent->fetch();` + `assert($projectInfo !==
+  null)` and the 12 `headerOutputPossiblyUndefined` of the application's own run are not reproduced here: the
+  standalone configuration types them differently). By construction the `$projectInfo` one is gone (the assignment is
+  no longer checked; at the stopping points the asserted type is accepted); the 12 possibly undefined stay where
+  they were (end and returns), plus any at a top-level `throw`.
+
+# Questions for the owner
+
+1. Item 1, a variable the included file itself defines on some paths: `template/init.php` defines `$project_id` only
+   when a project is selected and later reads `$_GET["project_to_login"] ?? $project_id` unguarded. As built (your
+   "requirement only on the paths that read it first"), all 93 include sites get "Included file template/init.php
+   reads $project_id, which might not be defined here.", and PHPStan's own one finding in init.php is dropped. Keep
+   that, or report such a read (no includer defines the variable, the file defines it on some paths) once in the file
+   as PHPStan does, and only a read the file never defines before at the sites?
+2. Item 2: type findings after an unresolved include keep their tier (PHPStan keeps the known types after a dynamic
+   include, `$count = 'x'; include $path; include 'header.php';` with `@var int $count` still gives
+   `includedVariableType`). Should those be dropped (the include may have assigned an `int`)?
+3. Item 3: with PHPStan's top-level rule a possibly undefined variable is `mixed`, so after `$limit = $limit ?? 10;` an
+   optional `@var-optional int $limit` is `mixed` in the file and the includers continue with `mixed` (a later site
+   of the same includer: "Variable $limit of included file init.php expects int, mixed given."). Should the package
+   give the includers the declared type of an optional input the file defaults (as for an output), i.e. treat a
+   defaulted optional input as an output of the declared type?
+4. Item 4: build the second switch ("only the listed files are entry scripts; every other file is include-only")?
+5. Item 5, which writes are offending: the writes before the stopping point in source order whose type carries the
+   rejected part. `if ($c) { $row = null; exit; } $row = fetch(); /* end */` with `@var-out Row $row` and `fetch():
+   ?Row` reports both write lines, though `$row = null` cannot reach the end. Is the source-order approximation
+   acceptable, or should the package compute reaching writes (its own top-level flow analysis)?
+6. Item 5, a `throw` in a `try` with a `catch` is never a stopping point, whatever the caught class (`try { throw new
+   LogicException(); } catch (RuntimeException $e) {}` escapes to the includer but is not checked). Match the classes?
