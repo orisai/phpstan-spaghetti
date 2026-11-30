@@ -74,7 +74,7 @@ use const FNM_PATHNAME;
  *     forks: int,
  *     workerPeak: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, requirements: list<string>, optional: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, lineTypes: array<string, array<int, string>>, requirements: list<string>, optional: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
@@ -133,6 +133,9 @@ final class SummaryBuilder
 
 	/** @var array<string, array<string, true>|null> */
 	private array $demands = [];
+
+	/** @var array<string, array<string, true>> per file the names whose writes are typed per line */
+	private array $lineNames = [];
 
 	/** @var array<string, array<string, true>|null> */
 	private array $values = [];
@@ -390,6 +393,7 @@ final class SummaryBuilder
 
 		$this->ownWrites = self::closeOverIncludes($graph, $order, $own);
 		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
+		$this->lineNames = $this->lineNames($graph, $order);
 		$names = [];
 		foreach ($order as $file) {
 			foreach ($this->facts->of($file)['names'] as $name) {
@@ -427,6 +431,7 @@ final class SummaryBuilder
 				$this->reads[$file],
 				$this->demands[$file],
 				$this->writes[$file],
+				self::sortedNames($this->lineNames[$file] ?? []),
 				$targetReads,
 				$foreignTargets,
 			]));
@@ -754,6 +759,75 @@ final class SummaryBuilder
 	}
 
 	/**
+	 * The names each file may write for an includer that declares them as outputs, directly or through the files
+	 * including it at their top level: the walks keep the types such a name is assigned on each line.
+	 *
+	 * @param list<string> $order
+	 * @return array<string, array<string, true>>
+	 */
+	private function lineNames(IncludeGraph $graph, array $order): array
+	{
+		$needed = [];
+		do {
+			$changed = false;
+			foreach ($order as $file) {
+				$names = $this->facts->of($file)['outputs'] + ($needed[$file] ?? []);
+				if ($names === []) {
+					continue;
+				}
+
+				foreach ($graph->getSitesIn($file) as $site) {
+					if ($site->inFunction) {
+						continue;
+					}
+
+					foreach ($site->targets ?? [] as $target) {
+						foreach ($names as $name => $_) {
+							if (!isset($needed[$target][$name])) {
+								$needed[$target][$name] = true;
+								$changed = true;
+							}
+						}
+					}
+				}
+			}
+		} while ($changed);
+
+		return $needed;
+	}
+
+	/**
+	 * @param array<string, array<int, list<Type>>> $lineTypes
+	 * @return array<string, array<int, string>>
+	 */
+	private function describedLines(array $lineTypes): array
+	{
+		$described = [];
+		ksort($lineTypes);
+		foreach ($lineTypes as $name => $lines) {
+			ksort($lines);
+			foreach ($lines as $line => $types) {
+				$described[$name][$line] = $this->descriptions->describe(TypeCombinator::union(...$types));
+			}
+		}
+
+		return $described;
+	}
+
+	// The type a file's walks assign a name on a line, in every context; null where no walk saw a typed write there.
+	private function lineType(string $file, string $name, int $line): ?string
+	{
+		$types = [];
+		foreach ($this->memo[$file] ?? [] as $walked) {
+			if (isset($walked['lineTypes'][$name][$line])) {
+				$types[] = $this->descriptions->resolve($walked['lineTypes'][$name][$line]);
+			}
+		}
+
+		return $types === [] ? null : $this->descriptions->describe(TypeCombinator::union(...$types));
+	}
+
+	/**
 	 * Where each file last writes, at its top level, the outputs its includers declare (transitively, for a file
 	 * included by such a file at its top level): per name the lines of the writes that may be the last on a path back
 	 * to the includer, each with the files an include there runs that may write it (none for the file's own write).
@@ -761,7 +835,7 @@ final class SummaryBuilder
 	 * @param list<string> $order
 	 * @param array<string, array<string, true>|null> $writes
 	 * @param array<string, array<string, true>> $certainWrites
-	 * @return array<string, array<string, list<array{int, list<string>}>>>
+	 * @return array<string, array<string, list<array{int, list<string>, string|null}>>>
 	 */
 	private function writeLines(IncludeGraph $graph, array $order, array $writes, array $certainWrites): array
 	{
@@ -810,7 +884,7 @@ final class SummaryBuilder
 				foreach ($events as [$line, $written, $replaces]) {
 					if ($written === $name) {
 						$at = $replaces ? [] : $at;
-						$at[$line] = [];
+						$at[$line] = null;
 					} elseif ($written === null && isset($sites[$line])) {
 						$targets = [];
 						$every = $replaces && !$sites[$line]->isOnce();
@@ -832,7 +906,9 @@ final class SummaryBuilder
 				}
 
 				foreach ($at as $line => $targets) {
-					$lines[$file][$name][] = [$line, $targets];
+					$lines[$file][$name][] = $targets === null
+						? [$line, [], $this->lineType($file, $name, $line)]
+						: [$line, $targets, null];
 				}
 			}
 		}
@@ -1148,6 +1224,8 @@ final class SummaryBuilder
 		$own = [];
 		$typedWrites = [];
 		$typedCertain = [];
+		$lineNames = $this->lineNames[$file] ?? [];
+		$lineTypes = [];
 		$certainArguments = $facts['certain']['arguments'];
 		$calls = [];
 		$pending = [];
@@ -1167,6 +1245,7 @@ final class SummaryBuilder
 					$file,
 					$written,
 					$certainArguments,
+					$lineNames,
 					$included,
 					$typedEntry,
 					$optional,
@@ -1177,6 +1256,7 @@ final class SummaryBuilder
 					&$resolved,
 					&$typedWrites,
 					&$typedCertain,
+					&$lineTypes,
 					&$ends,
 					&$returns,
 					&$reachesEnd,
@@ -1247,6 +1327,12 @@ final class SummaryBuilder
 						$variable = $node->getVariable();
 						if (is_string($variable->name)) {
 							$typedWrites[$variable->name] = true;
+							if (isset($lineNames[$variable->name])) {
+								$lineTypes[$variable->name][$variable->getStartLine()][] = $scope->getType(
+									$node->getAssignedExpr(),
+								);
+							}
+
 							$position = $variable->getStartFilePos();
 							if (isset($calls[$position])) {
 								if ($this->promise->promised($calls[$position][0], $calls[$position][1], $position)) {
@@ -1339,6 +1425,7 @@ final class SummaryBuilder
 			'resolved' => array_map(static fn (array $targets): array => array_keys($targets), $resolved),
 			'typedWrites' => self::sortedNames($typedWrites) ?? [],
 			'typedCertain' => self::sortedNames($typedCertain) ?? [],
+			'lineTypes' => $this->describedLines($lineTypes),
 			'requirements' => self::sortedNames($own) ?? [],
 			'digest' => sha1(serialize($result)),
 			'dependencies' => $this->dependencies->resolve($found),

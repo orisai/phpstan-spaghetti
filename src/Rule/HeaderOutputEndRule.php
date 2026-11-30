@@ -8,13 +8,17 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
+use function count;
+use function implode;
 use function in_array;
+use function is_array;
 use function sprintf;
 use function usort;
 
@@ -22,10 +26,14 @@ use function usort;
  * What HeaderOutputEndCollector found where an included file goes back to its includer (the end, a return, a throw no
  * top-level try catches): a wrong type at the writes that give it, otherwise at that point.
  *
+ * @phpstan-type Places list<array{string, int, list<string>, string|null}>
+ *
  * @implements Rule<CollectedDataNode>
  */
 final class HeaderOutputEndRule implements Rule
 {
+
+	private const Listed = 3;
 
 	private TypeDescriptions $descriptions;
 
@@ -113,7 +121,7 @@ final class HeaderOutputEndRule implements Rule
 						} elseif ($targets === '') {
 							$by = 'written here';
 						} else {
-							$by = 'written by ' . $targets;
+							$by = 'written by ' . $this->writtenBy($targets);
 						}
 
 						$errors[] = RuleErrorBuilder::message(sprintf(
@@ -164,10 +172,10 @@ final class HeaderOutputEndRule implements Rule
 	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
 	 * without the reaching writes (a loop PHPStan generalised them in), the writes before it in the source.
 	 *
-	 * @param list<array{int, int, Type, string|null}> $writes
+	 * @param list<array{int, int, Type, Places|''|null}> $writes
 	 * @param list<int>|null $reaching
-	 * @return array<int, string|null> the lines, each with where an include there writes ('' for the write itself, null
-	 *     for an include the package cannot follow)
+	 * @return array<int, Places|''|null> the lines, each with where an include there writes ('' for the write itself,
+	 *     null for an include the package cannot follow)
 	 */
 	private function offendingWrites(
 		array $writes,
@@ -190,11 +198,86 @@ final class HeaderOutputEndRule implements Rule
 			}
 
 			if (!array_key_exists($line, $lines)) {
-				$lines[$line] = $targets;
+				$lines[$line] = is_array($targets) ? $this->explaining($targets, $declaredType, $beyondType) : $targets;
 			}
 		}
 
 		return $lines;
+	}
+
+	/**
+	 * The lines of the targets whose assigned type carries what the declaration does not accept; the lines whose type is
+	 * not decided only when no decided line explains it, all of them when none does.
+	 *
+	 * @param Places $places
+	 * @return Places
+	 */
+	private function explaining(array $places, Type $declared, Type $beyond): array
+	{
+		$decided = [];
+		$undecided = [];
+		foreach ($places as $place) {
+			$type = $place[3] !== null ? $this->descriptions->resolve($place[3]) : null;
+			if ($type === null || $type->isSuperTypeOf(new MixedType())->yes()) {
+				$undecided[] = $place;
+			} elseif (
+				!$declared->isSuperTypeOf($type)->yes()
+				&& !TypeCombinator::intersect($type, $beyond) instanceof NeverType
+			) {
+				$decided[] = $place;
+			}
+		}
+
+		if ($decided !== []) {
+			return $decided;
+		}
+
+		return $undecided !== [] ? $undecided : $places;
+	}
+
+	/**
+	 * "included file fill.php on line 2", each target with its lines, at most three in all.
+	 *
+	 * @param Places $places
+	 */
+	private function writtenBy(array $places): string
+	{
+		$files = [];
+		$groups = [];
+		$listed = 0;
+		$more = 0;
+		foreach ($places as [$file, $line, $included]) {
+			$files[$file] = true;
+			if ($listed === self::Listed) {
+				$more++;
+
+				continue;
+			}
+
+			$listed++;
+			$groups[$file] ??= [];
+			if ($line === 0) {
+				continue;
+			}
+
+			$groups[$file][] = $included === []
+				? (string) $line
+				: sprintf('%d (an include of %s)', $line, implode(', ', $included));
+		}
+
+		$parts = [];
+		foreach ($groups as $file => $lines) {
+			$parts[] = $lines === []
+				? $file
+				: sprintf('%s on %s %s', $file, count($lines) === 1 ? 'line' : 'lines', implode(', ', $lines));
+		}
+
+		return sprintf(
+			'included %s %s%s',
+			count($files) === 1 ? 'file' : 'files',
+			implode(', ', $parts),
+			$more > 0 ? sprintf(' and %d more', $more) : '',
+		);
 	}
 
 }

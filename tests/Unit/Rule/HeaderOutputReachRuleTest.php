@@ -121,6 +121,18 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 				7,
 				sprintf(RuleFixtures::OutputTip, 3),
 			],
+			// Only the line whose write carries the null.
+			[
+				sprintf(
+					$expects,
+					'part',
+					'int|null',
+					$atEnd,
+					'written by included file ' . $dir . '/partly.php on line 4',
+				),
+				7,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
 			[
 				sprintf(
 					$expects,
@@ -144,6 +156,18 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'int|string',
 					$atEnd,
 					'written by included file ' . $dir . '/many.php on lines 3, 7, 11 and 1 more',
+				),
+				9,
+				sprintf(RuleFixtures::OutputTip, 4),
+			],
+			// The unset() on line 4 assigns no type: the decided lines explain the mismatch.
+			[
+				sprintf(
+					$expects,
+					'dropped',
+					'string|null',
+					$atEnd,
+					'written by included file ' . $dir . '/dropped.php on lines 2, 5',
 				),
 				9,
 				sprintf(RuleFixtures::OutputTip, 4),
