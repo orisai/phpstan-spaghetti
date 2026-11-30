@@ -227,9 +227,16 @@ The analysis is only as good as these assumptions hold for your code:
 
 ## Known limitations
 
+Those that come from PHPStan itself are written up, with a reproduction and the change that would lift each, in
+[docs/internals/phpstan-upstream.md](docs/internals/phpstan-upstream.md), to be raised with PHPStan's developers.
+
 - A variable which is possibly undefined at the top level of a script is `mixed` in PHPStan, whatever its type at the
   include sites, and stays `mixed` (without `null`) after `isset()` or `??`. PHPStan treats any variable defined in
-  only some branches at the top level this way.
+  only some branches at the top level this way. An optional input gets its declared type back after its default.
+- `isset($x) || $x = 1;` (and `or`, `!isset($x) && …`) leaves `$x` possibly undefined in PHPStan; for an optional
+  input the package recognises it as a default.
+- `@phpstan-var-out` and `@phpstan-var-optional` are unknown tags to PHPStan; the package drops PHPStan's report of
+  them.
 - The effects of an include used inside an expression (`if ((include 'x.php') === false)`) are not applied, only its
   value; an include statement and an include assigned to a variable (`$config = include 'config.php';`) apply them.
 - A reference the included file creates (`$a = &$b;`) gives both variables their types, but does not link them after

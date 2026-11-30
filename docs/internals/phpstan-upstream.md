@@ -1,0 +1,287 @@
+Maintainer documentation; the user-facing guide is ../../README.md.
+
+# Limitations to raise with PHPStan
+
+What this package works around in PHPStan, each written to be handed to a PHPStan developer as it is: a reproduction
+with PHPStan alone (no extension, no configuration but the level), what PHPStan infers and what one would want, why
+it matters, the smallest change that would lift it, and what the package does meanwhile. Verified on PHPStan 2.3.7
+(the newest of the dependency profiles, `vendor/`) at level max; the source locations name that version's files.
+Nothing here is submitted yet (owner, 2026-11-30: "Document it as a known limitation so we can later pass it up to
+phpstan devs."). The internal symbols the package relies on are listed one by one in
+[phpstan-internals.md](phpstan-internals.md); the last entry here groups what public API would replace them.
+
+## A maybe-defined variable at the top level reads as `mixed`
+
+```php
+<?php // top-level.php, analysed alone at level max
+
+if (rand(0, 1) === 1) {
+	$a = 1;
+}
+
+\PHPStan\dumpType($a ?? null);  // mixed       (wanted: 1|null)
+if (isset($a)) {
+	\PHPStan\dumpType($a);      // mixed~null  (wanted: 1)
+}
+
+function inFunction(): void
+{
+	if (rand(0, 1) === 1) {
+		$a = 1;
+	}
+
+	\PHPStan\dumpType($a ?? null);  // 1|null
+	if (isset($a)) {
+		\PHPStan\dumpType($a);      // 1
+	}
+}
+
+$values = [];
+extract($values);
+$b = rand(0, 1) === 1 ? 'b' : null;
+if (rand(0, 1) === 1) {
+	unset($b);
+}
+
+\PHPStan\dumpType($b ?? 'none');  // mixed~null (wanted: 'b'|'none')
+```
+
+**What happens.** `MutatingScope::getVariableType()` (`src/Analyser/MutatingScope.php`) returns the stored type only
+for a certainly defined variable; for a maybe-defined one it returns `new MixedType()` whenever
+`canAnyVariableExist()` holds, which is `$this->function === null && !$this->isInAnonymousFunction() ||
+$this->afterExtractCall`: the top level of every file, and anything after `extract()` (or an include, which calls
+`afterExtractCall()`). The scope does hold the type assigned on the paths that define the variable (`1` above), but no
+public method reads it back, and every read goes through `getVariableType()`: `ExprHandler\VariableHandler`'s type
+callback calls `$readScope->getVariableType($expr->name)` directly, so no `ExpressionTypeResolverExtension` is asked,
+and since 2.3.6 `isset()`, `??` and comparisons narrow from that same state, so a resolver that types the read cannot
+type the narrowed one either. A type-specifying extension or a statement handler can store any type for the variable;
+the read still says `mixed` while its certainty is maybe.
+
+**Why PHPStan does it.** At a file's top level a variable this file never assigned may come from an includer, so
+`mixed` is the sound answer for a variable with no holder. For a variable with a holder it discards what the file
+itself says: on the paths where it is defined it has the stored type.
+
+**Why it matters.** Every script, template or configuration file with a variable defined in some branches loses its
+type at the first guarded read: `isset($a)`, `$a ?? D`, `empty($a)` give `mixed`, so the rest of the file is analysed
+with `mixed` (no `argument.type`, no method checks on it) unless `checkImplicitMixed` reports every use. Legacy code
+and plain-PHP templates are full of this shape. For this package, an optional input of an included file
+(`/** @var-optional int $limit */`, possibly defined with the declared type) reads as `mixed` before its default.
+
+**Smallest change that would lift it.** One of:
+
+1. A per-file "closed top level" for extensions: an extension (or a parameter) states that a file's top level starts
+   with exactly the variables the scope has (as a function's body does); `canAnyVariableExist()` is then false there
+   until an `extract()` or include sets `afterExtractCall`. `getVariableType()` already returns the holder's type in
+   that case. Surface: a method on an extension interface, e.g. `TopLevelScopeExtension::isClosed(string $file):
+   bool`, read when the file's top-level scope is created (`ScopeContext`/`ScopeFactory`).
+2. Honour a stored holder: in the maybe branch, return the holder's type when `$this->expressionTypes['$name']`
+   exists and was set by a type-specifying extension or a statement handler (not by PHPStan's own merge), e.g. a flag
+   on `ExpressionTypeHolder`. Narrower, but needs the holder to remember its origin.
+3. An extension asked for the type of a maybe-defined variable at the top level (`TopLevelVariableTypeExtension::
+   getType(string $name, Scope $scope): ?Type`), consulted in `getVariableType()` before returning `mixed`, so the
+   narrowing paths that read the same method see it too.
+
+Option 1 is the smallest and keeps PHPStan's default; it is also what a host project with a closed set of entry
+scripts would set for all its scripts.
+
+**Meanwhile.** Inside an included file a possibly defined variable stays `mixed` (README, "Known limitations"). An
+optional input gets its type back after its default: `Typing\OptionalDefaults` puts a marker after each top-level
+statement naming it, and where PHPStan's scope says the statement left it certainly defined (then
+`getVariableType()` returns the holder), the marker sets the declared type joined with the default's
+([design-rulings.md](design-rulings.md#typing-included-files), "Every common shape of a default counts").
+
+## An `||` or `&&` expression statement does not define its right side's variable
+
+```php
+<?php // or-statement.php
+
+function orStatement(): void
+{
+	if (rand(0, 1) === 1) {
+		$x = 1;
+	}
+
+	isset($x) || $x = 2;
+	\PHPStan\dumpType($x);  // 1|2, and "Variable $x might not be defined." (wanted: no error)
+}
+
+function ifStatement(): void
+{
+	if (rand(0, 1) === 1) {
+		$x = 1;
+	}
+
+	if (!isset($x)) {
+		$x = 2;
+	}
+
+	\PHPStan\dumpType($x);  // 1|2, no error
+}
+```
+
+**What happens.** For `A || B` as an expression, the scope after it is the merge of the scope after `A` and the scope
+after `B`; the `if` uses the truthy and falsey scopes of its condition. After `A` alone, `isset($x)` has not narrowed
+anything, so `$x` keeps its maybe certainty although on that path `isset($x)` was true. The same for `A or B`, `!A &&
+B`, `A and B`.
+
+**Why it matters.** `isset($x) || $x = D;` and `$cond && $x = D;` are a common idiom in older code for defaults; each
+gives a false "might not be defined" on every later read.
+
+**Smallest change.** In the `BooleanOr`/`LogicalOr` (and `BooleanAnd`/`LogicalAnd`) handler, merge the left
+operand's truthy scope (falsey for `&&`) with the scope after the right operand, as `if` does, when the result is not
+used (an expression statement), or always (the left result scope only matters when the right side does not run).
+
+**Meanwhile.** For an optional input the package recognises the three shapes by their syntax and makes the variable
+certainly defined there (`OptionalDefaults::guardedAssignment()`); elsewhere PHPStan's report stays.
+
+## An include gives its includer nothing of what the file does
+
+```php
+<?php // include.php
+$a = 1;
+include __DIR__ . '/sets-a.php';     // sets-a.php: $a = 'changed'; $fromFile = 2;
+\PHPStan\dumpType($a);               // 1        (wanted: 'changed')
+\PHPStan\dumpType($fromFile ?? null); // mixed    (wanted: 2)
+```
+
+**What happens.** `ExprHandler\IncludeHandler` evaluates the path and then calls `afterExtractCall()` on the scope:
+known variables keep their types, any other name may exist with `mixed` (inside functions too). Nothing analyses the
+included file in the including scope, and the included file is analysed on its own with no variables.
+
+**Why it matters.** Script-style PHP (templates, `require 'config.php'`, bootstrap files) is analysed as if includes
+did nothing: wrong types after an include, and in the included file every variable from the includer is undefined.
+
+**Smallest change.** An extension point asked at an `Include_` PHPStan can resolve to files, returning the scope after
+it (and the include's value), with `null` keeping today's behaviour; the design note
+[phpstan-hook-proposal.md](phpstan-hook-proposal.md) describes it and the entry direction (analysing an include-only
+file with the union of its includers' scopes). Registering an own `phpstan.exprHandler` for `Include_` does not work:
+handlers are matched by node class in registration order and the core `IncludeHandler` is asked first (tried on
+2.3.7: never called).
+
+**Meanwhile.** The package's up-front build walks every file in its includers' scopes (`Summary\SummaryBuilder`) and
+inserts marker statements after each include whose statement handler applies the included file's exit
+([architecture.md](architecture.md#overview)).
+
+## `__DIR__` and `__FILE__` are not constant strings
+
+```php
+\PHPStan\dumpType(__DIR__ . '/sets-a.php');  // literal-string&lowercase-string&non-falsy-string
+                                             // (wanted: '/path/to/sets-a.php')
+```
+
+**What happens.** Path constants are constant strings only with `usePathConstantsAsConstantString` (off by default, so
+that results do not depend on where the project lives). An extension resolving include paths through
+`Scope::getType()` therefore cannot resolve the usual `include __DIR__ . '/x.php';`.
+
+**Smallest change.** None needed in the type system: a public helper resolving an include path expression to its
+possible files, as `RequireFileExistsRule` does internally (it folds `__DIR__`, `__FILE__` and `dirname()` itself),
+would let every extension share it.
+
+**Meanwhile.** `Includes\IncludePathResolver` folds `__DIR__`, `__FILE__`, `dirname()` and constants itself and asks the
+scope only for the other parts.
+
+## Unknown `@phpstan-` tags of an extension are reported
+
+```php
+<?php // tags.php
+/**
+ * @phpstan-var-out int $count
+ * @phpstan-var-optional int $limit
+ */
+$count = 1;
+// Unknown PHPDoc tag: @phpstan-var-out        (phpDoc.phpstanTag)
+// Unknown PHPDoc tag: @phpstan-var-optional   (phpDoc.phpstanTag)
+```
+
+**What happens.** `InvalidPHPStanDocTagRule` reports every `@phpstan-` tag not in its own list; an extension cannot add
+tags it reads.
+
+**Smallest change.** A parameter listing additional known tags (`additionalPhpDocTags`, or a service tag an extension
+registers its tag names with), read by `InvalidPHPStanDocTagRule`.
+
+**Meanwhile.** `Typing\SyntheticNodeIgnoreExtension` drops `phpDoc.phpstanTag` for the two tags everywhere; a misplaced
+tag gets the package's own finding (`outputTagNotInHeader`, `optionalTagNotInHeader`).
+
+## A by-reference write-back does not say whether the callee promised it
+
+```php
+<?php // byref.php
+/** @param array<int> $into */
+function maybeFill(array &$into): void { if (rand(0, 1) === 1) { $into[] = 1; } }
+
+/** @param-out list<int> $into */
+function fill(?array &$into): void { $into = [1]; }
+
+$rows = [];
+maybeFill($rows);  // VariableAssignNode for $rows, array<int>: the declared type written back
+fill($other);      // VariableAssignNode for $other, list<int>: the @param-out type
+```
+
+**What happens.** After a call, `ArgumentsHandler` writes each by-reference argument back through
+`AssignHandler::processVirtualAssign()` with the parameter's out type: a parameter-out extension's type, else
+`@param-out`, else the declared type of a user-land parameter, else `mixed`. The rule-visible result is one
+`PHPStan\Node\VariableAssignNode` per argument, the same for all four sources; it does not say which one it was, nor
+which call it belongs to. The node itself is not covered by the backward compatibility promise.
+
+**Why it matters.** "Does this call certainly write the variable?" (a promised out type) and "may it?" (the parameter
+is only passed by reference) are different facts for any rule about writes; today a rule has to resolve the callee
+again and ask the extensions itself.
+
+**Smallest change.** Make `VariableAssignNode` `@api` and give the virtual one the call and the source of its type
+(`isPromised(): bool`, or the `ParameterReflection` and whether an out type or an extension supplied it).
+
+**Meanwhile.** `Summary\ByReferencePromise` resolves the callee again for each such write in a certain position and
+asks the parameter-out extensions of the call's kind (`is*Supported()`), pairing the virtual node with its call by the
+argument's position ([design-rulings.md](design-rulings.md#typing-included-files), "A by-reference argument is a certain
+write only where the callee promises it").
+
+## A statement-level effect with a PHPDoc type separate from the native type needs internal API
+
+**What happens.** A `StaticMethodTypeSpecifyingExtension` (public) can give a variable a type, but its
+`SpecifiedTypes` with `setAlwaysOverwriteTypes()` set the native type too, so PHPStan then believes PHP itself
+guarantees the type. Reproduction (the package's first design, before 2026-11-24): a marker call whose extension
+specifies the type an includer passes makes the variable's native type that type, and PHPStan's checks of inline
+`@var` tags against native types report correct tags; on a large application that was hundreds of false
+`varTag.nativeType`/`varTag.type` findings ([architecture.md](architecture.md#the-spike-how-site-types-reach-phpstan)).
+Only `MutatingScope::assignVariable(string,
+Type $type, Type $nativeType, TrinaryLogic)` keeps them apart, reachable from an internal `StmtHandler`
+(`phpstan.stmtHandler`) returning an internal `InternalStatementResult`.
+
+**Smallest change.** A flag on `SpecifiedTypes` (or `TypeSpecifier::create()`) to specify the PHPDoc type only, leaving
+the native type as it is.
+
+**Meanwhile.** `Typing\SeedStatementHandler` handles the marker statements (a PHP-Parser class no core handler claims,
+`Stmt\TraitUseAdaptation\Alias`), and the consequences of markers in the AST are handled one by one
+([architecture.md](architecture.md#what-sees-the-inserted-statements)).
+
+## No public hook runs once in the main process before the workers
+
+**What happens.** The package computes every file's entry and exits before any file is analysed; the only hook PHPStan
+runs once in the main process, before the files go to the workers, is the deprecated `ResultCacheMetaExtension`.
+
+**Smallest change.** An `@api` "before analysis" extension in the main process (with the analysed files), whose result
+the workers can read.
+
+**Meanwhile.** `Summary\SummaryResultCacheMeta` builds the summaries in `getHash()`; a worker that finds none builds
+them itself (correct, slower).
+
+## Other internal API
+
+Listed with the fallback for each in [phpstan-internals.md](phpstan-internals.md) and checked by
+`Unit\PhpstanApi\ApiFreshnessTest` on the oldest and the newest supported PHPStan. What public API would replace each:
+
+- the files and packages a walk reflected (`NodeScopeResolver::processFileNodes()`, `DependencyResolver::
+  resolveFileDependencies()`, `ResolvedDependencies`): a public "dependencies of this analysis" result of
+  `processNodes()`, as the result cache records for an analysed file;
+- a nested `NodeScopeResolver::processNodes()` started inside a running one (an included file walked in the middle of
+  its includer's walk): a documented guarantee that it is re-entrant;
+- the rich parser with the extension's node visitors (service `currentPhpVersionRichParser`, tag
+  `phpstan.parser.richParserNodeVisitor`): an `@api` parser service and visitor tag;
+- the analysed files with `excludePaths` applied (service `fileFinderAnalyse`, `FileFinderResult`): an `@api` list of
+  the analysed files;
+- the worker count of the parallel analysis (`CpuCoreCounter`, `parallel.maximumNumberOfProcesses` as the scheduler
+  caps it): an `@api` resolved value;
+- reading a configuration file as PHPStan does (`NeonAdapter::load()`) and PHPStan's version
+  (`Internal\ComposerHelper::getPhpStanVersion()`), for the package's cache salts: `@api` accessors;
+- whether a core rule is registered (`UnreachableStatementRule`, to mirror `deadCode.unreachable` past the markers):
+  not needed with a statement hook that does not put nodes into the AST.
