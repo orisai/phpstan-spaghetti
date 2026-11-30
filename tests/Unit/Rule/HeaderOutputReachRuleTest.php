@@ -106,18 +106,45 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	{
 		$files = RuleFixtures::includeReachFiles();
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$fill = RuleFixtures::IncludeReach . '/fill.php';
-		$byInclude = RuleFixtures::OutputTip . ' The line of the write is in the included %s.';
+		$dir = RuleFixtures::IncludeReach;
 		$expects = 'Variable $%s declared as output by the file header expects int, %s given %s, %s.';
 		$atEnd = 'at the end of the file';
 		$this->analyse($files, [
 			[
-				sprintf($expects, 'row', 'int|null', $atEnd, 'written by included file ' . $fill),
+				sprintf(
+					$expects,
+					'deep',
+					'null',
+					$atEnd,
+					sprintf('written by included file %s/outer.php on line 2 (an include of %s/inner.php)', $dir, $dir),
+				),
+				7,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
+			[
+				sprintf(
+					$expects,
+					'row',
+					'int|null',
+					$atEnd,
+					'written by included file ' . $dir . '/fill.php on line 2',
+				),
 				8,
-				sprintf($byInclude, 3, 'file'),
+				sprintf(RuleFixtures::OutputTip, 3),
 			],
 			[
 				sprintf($expects, 'maybe', 'string|null', $atEnd, 'written here'),
+				9,
+				sprintf(RuleFixtures::OutputTip, 4),
+			],
+			[
+				sprintf(
+					$expects,
+					'many',
+					'int|string',
+					$atEnd,
+					'written by included file ' . $dir . '/many.php on lines 3, 7, 11 and 1 more',
+				),
 				9,
 				sprintf(RuleFixtures::OutputTip, 4),
 			],
@@ -132,10 +159,10 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'maybe',
 					'string|null',
 					$atEnd,
-					'written by included file ' . RuleFixtures::IncludeReach . '/maybe.php',
+					'written by included file ' . $dir . '/maybe.php on line 3',
 				),
 				10,
-				sprintf($byInclude, 4, 'file'),
+				sprintf(RuleFixtures::OutputTip, 4),
 			],
 			[
 				sprintf(
@@ -143,15 +170,21 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'either',
 					'string|false',
 					$atEnd,
-					'written by included files ' . $fill . ', ' . RuleFixtures::IncludeReach . '/either.php',
+					sprintf('written by included files %s/fill.php on line 3, %s/either.php on line 2', $dir, $dir),
 				),
 				12,
-				sprintf($byInclude, 5, 'files'),
+				sprintf(RuleFixtures::OutputTip, 5),
 			],
 			[
-				sprintf($expects, 'row', 'int|null', $atEnd, 'written by included file ' . $fill),
+				sprintf(
+					$expects,
+					'row',
+					'int|null',
+					$atEnd,
+					'written by included file ' . $dir . '/fill.php on line 2',
+				),
 				12,
-				sprintf($byInclude, 3, 'file'),
+				sprintf(RuleFixtures::OutputTip, 3),
 			],
 			[
 				sprintf($expects, 'switched', 'string', 'at the return on line 18', 'written here'),

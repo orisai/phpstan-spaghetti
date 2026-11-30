@@ -705,6 +705,7 @@ final class SummaryBuilder
 	private function assemble(IncludeGraph $graph, array $order, array $entries, array $real): void
 	{
 		[$writes, $certainWrites] = $this->writtenByFiles($graph, $order);
+		$writeLines = $this->writeLines($graph, $order, $writes, $certainWrites);
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
 		foreach ($order as $file) {
@@ -747,8 +748,96 @@ final class SummaryBuilder
 				) ? $own['requirements'] : [],
 				$own['optional'],
 				$this->facts->of($file)['optionals'],
+				$writeLines[$file] ?? [],
 			));
 		}
+	}
+
+	/**
+	 * Where each file last writes, at its top level, the outputs its includers declare (transitively, for a file
+	 * included by such a file at its top level): per name the lines of the writes that may be the last on a path back
+	 * to the includer, each with the files an include there runs that may write it (none for the file's own write).
+	 *
+	 * @param list<string> $order
+	 * @param array<string, array<string, true>|null> $writes
+	 * @param array<string, array<string, true>> $certainWrites
+	 * @return array<string, array<string, list<array{int, list<string>}>>>
+	 */
+	private function writeLines(IncludeGraph $graph, array $order, array $writes, array $certainWrites): array
+	{
+		$needed = [];
+		do {
+			$changed = false;
+			foreach ($order as $file) {
+				$names = $this->facts->of($file)['outputs'] + ($needed[$file] ?? []);
+				if ($names === []) {
+					continue;
+				}
+
+				foreach ($graph->getSitesIn($file) as $site) {
+					if ($site->inFunction) {
+						continue;
+					}
+
+					foreach ($site->targets ?? [] as $target) {
+						foreach ($names as $name => $_) {
+							if (
+								!isset($needed[$target][$name])
+								&& array_key_exists($target, $writes)
+								&& ($writes[$target] === null || isset($writes[$target][$name]))
+							) {
+								$needed[$target][$name] = true;
+								$changed = true;
+							}
+						}
+					}
+				}
+			}
+		} while ($changed);
+
+		$lines = [];
+		foreach ($needed as $file => $names) {
+			$sites = [];
+			foreach ($graph->getSitesIn($file) as $site) {
+				if (!$site->inFunction && $site->targets !== null && $site->targets !== []) {
+					$sites[$site->line] ??= $site;
+				}
+			}
+
+			$events = $this->facts->of($file)['writeLines'];
+			foreach ($names as $name => $_) {
+				$at = [];
+				foreach ($events as [$line, $written, $replaces]) {
+					if ($written === $name) {
+						$at = $replaces ? [] : $at;
+						$at[$line] = [];
+					} elseif ($written === null && isset($sites[$line])) {
+						$targets = [];
+						$every = $replaces && !$sites[$line]->isOnce();
+						foreach ($sites[$line]->targets ?? [] as $target) {
+							$every = $every && isset($certainWrites[$target][$name]);
+							if (
+								array_key_exists($target, $writes)
+								&& ($writes[$target] === null || isset($writes[$target][$name]))
+							) {
+								$targets[] = $target;
+							}
+						}
+
+						if ($targets !== []) {
+							$at = $every ? [] : $at;
+							$at[$line] = $targets;
+						}
+					}
+				}
+
+				foreach ($at as $line => $targets) {
+					$lines[$file][$name][] = [$line, $targets];
+				}
+			}
+		}
+
+		return $lines;
 	}
 
 	/**
