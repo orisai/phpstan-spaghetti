@@ -311,9 +311,9 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   file's top level. PHP 8.0 syntax; the package's sources stay PHP 7.4 (they only name PHP-Parser's `Expr\Throw_`,
   which PHP-Parser 5 gives for a throw statement too), PHPStan's parser reads the fixture on PHP 7.4 as well (the
   fixture scans of `Typing\MarkerTortureTest` and `Typing\ContextTypeInferenceTest` pass there), and the rule test is
-  skipped below PHP 8.0. As built: `Rule\HeaderOutputThrowCollector` (on `Expr\Throw_`, the statement form included)
-  hands each throw to `HeaderOutputEndCollector`, which no longer looks at the statement form itself;
-  `HeaderOutputEndRule` takes the stopping points of both in the order of the file (a write is reported with the first
+  skipped below PHP 8.0. As built: `HeaderOutputEndCollector` takes each `Expr\Throw_` (the statement form included;
+  until 2026-11-30 through a `Rule\HeaderOutputThrowCollector` of its own), not the statement form itself;
+  `HeaderOutputEndRule` takes the stopping points in the order of the file (a write is reported with the first
   one it reaches); `HeaderOutputCaughtCollector` finds the throws of each top-level statement outside its nested
   statements, functions and classes. The known limit as first built (a write in the same statement before the throw
   expression, `($row = f()) || throw …`, counted only after the statement) is closed (2026-11-30, below). Pinned by `Rule\HeaderOutputCaughtRuleTest::testAThrowExpressionAtTheTopLevelIsAStoppingPoint`

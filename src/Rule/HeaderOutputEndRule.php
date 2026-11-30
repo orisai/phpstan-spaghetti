@@ -81,8 +81,8 @@ final class HeaderOutputEndRule implements Rule
 		$errors = [];
 		$reported = [];
 		$stops = [];
-		foreach ([HeaderOutputEndCollector::class, HeaderOutputThrowCollector::class] as $collector) {
-			foreach ($node->get($collector) as $file => $ends) {
+		foreach ($node->get(HeaderOutputEndCollector::class) as $file => $lists) {
+			foreach ($lists as $ends) {
 				foreach ($ends as $findings) {
 					$stops[$file][] = $findings;
 				}
