@@ -1,0 +1,3 @@
+parameters:
+	typeAliases:
+		Json: 'null|bool|int|float|string|array<Json>'

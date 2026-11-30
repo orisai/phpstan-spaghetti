@@ -15,6 +15,7 @@ use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
 use Throwable;
 use function array_key_exists;
+use function strlen;
 
 /**
  * Types as PHPStan's precise description, with fully qualified class names, read back in the global namespace.
@@ -26,6 +27,9 @@ final class TypeDescriptions
 
 	/** @var array<string, Type|null> */
 	private array $resolved = [];
+
+	/** @var array<string, bool> */
+	private array $grows = [];
 
 	public function __construct(TypeStringResolver $resolver)
 	{
@@ -56,11 +60,28 @@ final class TypeDescriptions
 			return $traverse($type);
 		});
 
-		// What does not read back as the same type or a wider one degrades to a wider one, never to another type.
+		// What does not read back as the same type or a wider one degrades to a wider one, never to another type. A
+		// recursive type describes as its body, so what reads back describes one level deeper (or, anonymous, does not
+		// read back): its PHPDoc form (__recursive<…>) does not grow.
 		foreach ([$type, $type->generalize(GeneralizePrecision::lessSpecific())] as $candidate) {
 			$description = $candidate->describe(VerbosityLevel::precise());
 			$resolved = $this->read($description);
-			if ($resolved !== null && $resolved->isSuperTypeOf($type)->yes()) {
+			$sound = $resolved !== null && $resolved->isSuperTypeOf($type)->yes();
+			if ($sound && !$this->grows($description, $resolved)) {
+				return $description;
+			}
+
+			$printed = (string) $candidate->toPhpDocNode();
+			$read = $this->read($printed);
+			if (
+				$read !== null
+				&& $read->isSuperTypeOf($type)->yes()
+				&& (string) $read->toPhpDocNode() === $printed
+			) {
+				return $printed;
+			}
+
+			if ($sound) {
 				return $description;
 			}
 		}
@@ -86,6 +107,14 @@ final class TypeDescriptions
 		}
 
 		return $this->resolved[$description];
+	}
+
+	// Whether what the description reads back as describes longer: a recursive type unfolded one level more.
+	private function grows(string $description, Type $resolved): bool
+	{
+		return $this->grows[$description] ??= strlen(
+			$resolved->describe(VerbosityLevel::precise()),
+		) > strlen($description);
 	}
 
 }
