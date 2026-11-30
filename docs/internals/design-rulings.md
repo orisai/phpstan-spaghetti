@@ -437,6 +437,20 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   names the lines (`fill.php on line 2` at `out.php:8` and `:12`, `maybe.php on line 3` at `:10`, `fill.php on line
   3, either.php on line 2` at `:12`) and lost the tip's sentence; `Fixtures/IncludeReach` gained `deep.php`
   (`outer.php` including `inner.php`, and `many.php` writing in four branches).
+- **One finding for a write and an include the package cannot follow** (2026-11-30, coordinator's default reported
+  to the owner, not yet ruled; narrows "An include the package cannot follow is a possible write of every declared
+  output" above, where both were reported). In `$row = null; include $path;`
+  with `@var-out int $row` only the write giving the type is reported, and the include is named in the finding's
+  tip: "Variable $row declared as output by the file header expects int, null given at the end of the file, written
+  here." with the tips "The header declares it on line 4; …" and "Includes the package cannot follow on lines 8, 10
+  may also have written it." (one include: "An include the package cannot follow on line 8 may also have written
+  it."). When no write of the file explains the type and only such includes do, one finding stays, at the first of
+  them ("… possibly written by an include the package cannot follow.", the others in its tip). As built:
+  `HeaderOutputEndRule` sets the includes the package cannot follow apart from the offending writes of a stopping
+  point. Moved expectations (`Rule\HeaderOutputReachRuleTest::testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput`):
+  the findings at `gone.php:4`, `out.php:8` and `:10` are gone, `gone.php:3` and `out.php:7` name them in their tip;
+  new `Fixtures/UnresolvedReach/only.php` (an output given its type only on entry, two includes of `$path`: one
+  finding at line 7, line 8 in its tip).
 - **Only the lines whose write carries the offending type are named** (2026-11-30, coordinator's default reported to
   the owner, not yet ruled). For `fill.php` = `$part = 1; if ($c) { $part = null; }` included by a file declaring
   `@var-out int $part`: "… expects int, int|null given at the end of the file, written by included file partly.php on

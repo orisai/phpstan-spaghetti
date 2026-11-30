@@ -84,21 +84,38 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	public function testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput(): void
 	{
 		$dir = RuleFixtures::UnresolvedReach;
-		$files = [$dir . '/page.php', $dir . '/out.php', $dir . '/gone.php', $dir . '/outside_page.php'];
+		$files = [
+			$dir . '/page.php',
+			$dir . '/out.php',
+			$dir . '/gone.php',
+			$dir . '/outside_page.php',
+			$dir . '/only.php',
+		];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$expects = 'Variable $%s declared as output by the file header expects int, %s given at the end of the file, %s.';
 		$here = 'written here';
 		$unresolved = 'possibly written by an include the package cannot follow';
+		$also = "• %s\n• An include the package cannot follow on line %d may also have written it.";
 		$this->analyse($files, [
-			// Not found: the include may define anything.
-			[sprintf($expects, 'gone', 'string', $here), 3, sprintf(RuleFixtures::OutputTip, 2)],
-			[sprintf($expects, 'gone', 'string', $unresolved), 4, sprintf(RuleFixtures::OutputTip, 2)],
+			// Not found: the include may define anything, named in the tip of the write giving the type.
+			[sprintf($expects, 'gone', 'string', $here), 3, sprintf($also, sprintf(RuleFixtures::OutputTip, 2), 4)],
 			// Outside the analysed paths, without outputs: what it does is ignored, no write.
 			[sprintf($expects, 'other', 'string', $here), 3, sprintf(RuleFixtures::OutputTip, 2)],
+			// No write of the file gives the type: one finding at the first include.
+			[sprintf($expects, 'only', 'string', $unresolved), 7, sprintf(
+				$also,
+				sprintf(RuleFixtures::OutputTip, 5),
+				8,
+			)],
 			// Not discoverable: added to the writes before, $kept's type is right.
-			[sprintf($expects, 'row', 'null', $here), 7, sprintf(RuleFixtures::OutputTip, 4)],
-			[sprintf($expects, 'row', 'null', $unresolved), 8, sprintf(RuleFixtures::OutputTip, 4)],
-			[sprintf($expects, 'row', 'null', $unresolved), 10, sprintf(RuleFixtures::OutputTip, 4)],
+			[
+				sprintf($expects, 'row', 'null', $here),
+				7,
+				sprintf(
+					"• %s\n• Includes the package cannot follow on lines 8, 10 may also have written it.",
+					sprintf(RuleFixtures::OutputTip, 4),
+				),
+			],
 		]);
 	}
 
