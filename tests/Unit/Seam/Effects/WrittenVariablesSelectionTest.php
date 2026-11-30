@@ -81,6 +81,15 @@ final class WrittenVariablesSelectionTest extends TestCase
 		self::assertSame($expected, $names);
 	}
 
+	public function testParseStrOfOneArgumentWritesEveryVariableOnlyBelowPhp8(): void
+	{
+		$nodes = (new ParserFactory())->createForNewestSupportedVersion()->parse('<?php parse_str($s);');
+		self::assertNotNull($nodes);
+
+		self::assertNull(FileVariables::of($nodes, 70_400)->written()->mayWrite());
+		self::assertSame(['s' => true], FileVariables::of($nodes, 80_000)->written()->mayWrite());
+	}
+
 	public function testAnArgumentMayBeWrittenButIsNoWrite(): void
 	{
 		$visitor = self::visit("\$a = 1;\npreg_match('~a~', 'a', \$b);\nf(\$c, \$a);");

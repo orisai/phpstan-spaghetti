@@ -237,8 +237,21 @@ and the requirements read the same sets). The 7 qualified cases of `SelectionEdg
 `testTheSelectionsCorrectWhatTheVisitorsAnsweredWrong` (they differ from the visitors); the differential corpus has no
 such call but the new fixture, which it skips (`SelectionComparison::Corrected`): 0 differences over the rest. The
 reference application's summaries are unchanged (`1eb24c344b71bd7401d65987c4ab363a`). Not corrected this round (the
-legacy visitors and the differential test stay for them): `call_user_func('extract', …)` and `assert('<code>')`/one-argument
-`parse_str()` per analysed PHP version, `compact('a', 'b', 'a')`'s order, and the rows above.
+legacy visitors and the differential test stay for them): `call_user_func('extract', …)` per analysed PHP version,
+`compact('a', 'b', 'a')`'s order, and the rows above.
+
+**Corrected** (2026-11-30): `parse_str()`/`mb_parse_str()` of one argument and `assert()` of code reach the variables
+by name only where the core's name-less effect at the call is not NEVER (`Selection::reachesTheScope()`): below PHP
+8.0 (or with no version) as before, from 8.0 nothing (an `ArgumentCountError`; a string is a value); `parse_str()` of
+no argument and `parse_str(...)` (a first-class callable, it calls nothing) reach nothing at any version. User-visible
+on a project analysed for PHP 8.0 or later: a file whose only scope access was `parse_str($query)` reads `$query` only,
+so another header variable it never reads is reported by `headerVariableUnused` (`HeaderReads/parsed.php`, the
+expectation by `PHP_VERSION_ID`, PHPStan's default `phpVersion`), and its write set is its arguments (the
+closed-outputs check and the include resolver see it). Pinned per version by `ReadVariablesSelectionTest::
+testTheScopeFunctionsOfAnAnalysedPhpVersionReadAsPhpDoes` and `WrittenVariablesSelectionTest::
+testParseStrOfOneArgumentWritesEveryVariableOnlyBelowPhp8`; the two arity cases moved to the corrected set of
+`SelectionEdgeCaseTest`. The differential corpus is parsed without a version: unchanged, 0 differences. The reference
+application is analysed for PHP 7.4: its summaries are unchanged.
 
 | Construct | `writtenAsPerFileFacts` (W-syn) | First | `readAsPerFileFacts` (R-values) | `assignedAsHeaderPlacement` | PHP |
 |---|---|---|---|---|---|
@@ -256,8 +269,8 @@ legacy visitors and the differential test stay for them): `call_user_func('extra
 | `Foo\extract()`, `Foo\compact('a')` (**corrected 2026-11-30**: as PHP) | was everything (located by `calls()`); now its arguments only | — | was everything (`a` for compact); now its arguments | — | another function: no scope access |
 | `call_user_func('assert', $x)`, `call_user_func('compact', 'a')` | — | — | everything | — | compiled as a direct call: `assert($x)` (no code: nothing), `compact('a')` reads `a` |
 | `call_user_func('extract', $a)` on PHP ≥ 7.1 in a namespace (`call_user_func` unqualified) | `a` an argument only | — | everything | — | a dynamic call: a warning (7.1–7.4) or an `Error` (8.0+), no scope access; the core: never-tier |
-| `assert('$x = 2')` analysed for PHP ≥ 8.0 | — | — | everything | — | a string is a value: nothing (the core: never-tier); below 8.0 reads and may write everything |
-| `parse_str($s)` analysed for PHP ≥ 8.0 | everything | — | everything | — | `ArgumentCountError`: nothing |
+| `assert('$x = 2')` analysed for PHP ≥ 8.0 (**corrected 2026-11-30**) | — | — | was everything; now nothing | — | a string is a value: nothing (the core: never-tier); below 8.0 reads and may write everything |
+| `parse_str($s)` analysed for PHP ≥ 8.0 (**corrected 2026-11-30**) | was everything; now `s` (an argument) | — | was everything; now `s` | — | `ArgumentCountError`: nothing |
 | `compact('a', 'b', 'a')` | — | — | `a`, `b` in the old stack order (last literal first) | — | reads `a`, `b` (the core: in source order) |
 | `@var int $a` in a doc comment | — | — | a mention (R-names) | — | nothing (PHPStan's type assertion) |
 | a closure or arrow function inside a destructuring target | every variable it mentions is written | — | — | every variable it mentions | its own scope |
