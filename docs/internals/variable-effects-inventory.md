@@ -103,7 +103,8 @@ for whoever asks next.
 no throw writes computed at parse time. The writes that reach a stopping point are the core's:
 
 - **Facts.** `SeedVisitor` attaches a `Seam\Effects\FileFlow` to the enter marker of every script: the top-level
-  statements as seeded (the end marker included, so the end is a node of the body), the declared outputs, the analysed
+  statements as seeded (the end marker left out since 2026-11-30's step 5 round: the end is the core's `END` stopping
+  point; the marker stays in the tree only because PHPStan's scope there is the scope at the end), the declared outputs, the analysed
   PHP version; the core's `VariableEffects` of a `{main}` function around them are computed on first use.
 - **Feeding.** `HeaderOutputEndCollector` (now on every node) registers the flow of the file being analysed where the
   header declares outputs (`Seam\Effects\OutputFlows`, per container, the last file only) and feeds the scope tier
@@ -115,8 +116,9 @@ no throw writes computed at parse time. The writes that reach a stopping point a
   no write). Per query, a by-reference argument the scope tier answers as may-write POSSIBLE with a CERTAIN read (a
   `readsArgument` parameter: PHPStan's own model writes it back without an out type, `sort()`, `end()`) is stated
   CERTAIN: the package's ruling, kept over the core's proposal (its open question 2).
-- **Query.** At the end marker, a top-level `return`, a `throw` statement or expression:
-  `reachingWrites($stop, $name, $assumptions, throughs: true)`, each write mapped to the position the collectors record
+- **Query.** At a top-level `return`, a `throw` statement or expression: `reachingWrites($stop, $name, $assumptions,
+  throughs: true)` (before the node, where PHPStan's scope the types are read from is); at the end marker
+  `reachingWritesAtStop()` of the flow's `END` stopping point (no node of the body needed); each write mapped to the position the collectors record
   (a variable's start, an include's start, the argument variable of an assumed call; 0 for the undefined entry) and
   whether it binds (`BIND`, `EXPOSED`). The rule adds a reaching binding without a typed write as a write of type
   `mixed` ("…, bound here.").

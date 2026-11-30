@@ -252,7 +252,9 @@ final class HeaderOutputEndCollector implements Collector
 				continue;
 			}
 
-			$reaching = $flow !== null ? $flow->reaching($node, $name) : null;
+			$reaching = $flow !== null
+				? ($atEnd ? $flow->reachingAtEnd($name) : $flow->reaching($node, $name))
+				: null;
 			$positions = null;
 			$bindings = [];
 			if ($reaching !== null) {

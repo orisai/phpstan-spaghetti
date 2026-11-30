@@ -15,6 +15,7 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PHPStan\Php\PhpVersion;
+use function array_slice;
 use function array_splice;
 use function array_values;
 use function count;
@@ -240,7 +241,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 				array_splice($stmts, $first, 0, $seeds);
 				$enter->setAttribute(
 					FileFlow::Attribute,
-					new FileFlow(array_values($stmts), $outputs, $this->phpVersion->getVersionId()),
+					new FileFlow(array_values(array_slice($stmts, 0, -1)), $outputs, $this->phpVersion->getVersionId()),
 				);
 
 				return $stmts;

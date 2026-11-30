@@ -4,6 +4,8 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use OriPhpstan\Trace\Facts\ArgumentScope;
 use OriPhpstan\Trace\Facts\Assumptions;
+use OriPhpstan\Trace\Facts\ReachingWrites;
+use OriPhpstan\Trace\Facts\StoppingPoint;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
@@ -33,6 +35,9 @@ final class FileFlow
 	private ?VariableEffects $effects = null;
 
 	private Assumptions $includes;
+
+	/** @var array<int, Variable> */
+	private array $arguments = [];
 
 	/**
 	 * @param list<Stmt> $stmts
@@ -90,14 +95,35 @@ final class FileFlow
 	 */
 	public function reaching(Node $at, string $name): ?array
 	{
-		$scope = $this->effects()->scope();
-		$flow = $scope->flow();
+		$flow = $this->effects()->scope()->flow();
 		if (!$flow->knows($at)) {
 			return null;
 		}
 
+		return $this->positions($flow->reachingWrites($at, $name, $this->assumptions($name), true));
+	}
+
+	/**
+	 * The same where the file's top level ends after its last statement.
+	 *
+	 * @return list<array{int, int, bool}> position, line, binding
+	 */
+	public function reachingAtEnd(string $name): array
+	{
+		$flow = $this->effects()->scope()->flow();
+		foreach ($flow->stoppingPoints() as $stop) {
+			if ($stop->getKind() === StoppingPoint::END) {
+				return $this->positions($flow->reachingWritesAtStop($stop, $name, $this->assumptions($name), true));
+			}
+		}
+
+		return [];
+	}
+
+	private function assumptions(string $name): Assumptions
+	{
+		$scope = $this->effects()->scope();
 		$assumptions = $this->includes;
-		$arguments = [];
 		foreach ($this->effects()->calls() as $call) {
 			$known = $scope->callAt($call->getNode());
 			if ($known === null) {
@@ -114,17 +140,25 @@ final class FileFlow
 					&& $arg->value->name === $name
 				) {
 					$assumptions = $assumptions->with($call->getNode(), $name, Tier::CERTAIN);
-					$arguments[spl_object_id($call->getNode())] = $arg->value;
+					$this->arguments[spl_object_id($call->getNode())] = $arg->value;
 				}
 			}
 		}
 
+		return $assumptions;
+	}
+
+	/**
+	 * @return list<array{int, int, bool}>
+	 */
+	private function positions(ReachingWrites $writes): array
+	{
 		$reaching = [];
-		foreach ($flow->reachingWrites($at, $name, $assumptions, true)->getWrites() as $write) {
+		foreach ($writes->getWrites() as $write) {
 			$effect = $write->getEffect();
 			$assumed = $write->getAssumedAt();
 			if ($assumed !== null) {
-				$node = $arguments[spl_object_id($assumed)] ?? $assumed;
+				$node = $this->arguments[spl_object_id($assumed)] ?? $assumed;
 				$reaching[] = [$node->getStartFilePos(), $node->getStartLine(), false];
 			} elseif ($effect === null) {
 				$reaching[] = [0, 0, false];
@@ -179,6 +213,7 @@ final class FileFlow
 		$this->outputs = [];
 		$this->phpVersionId = null;
 		$this->includes = Assumptions::none();
+		$this->arguments = [];
 	}
 
 }

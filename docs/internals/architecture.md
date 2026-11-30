@@ -387,7 +387,8 @@ reference or promised by an out type, a call that never returns ending its path)
 states what the include writes of each output (`SeedEffects::includeWrites()`: written by every target on every path
 → CERTAIN, it replaces what reached; possibly, or an include the package cannot follow → POSSIBLE, it adds; not written
 → NEVER). At a stopping point (the end marker, a top-level `return`, a `throw` statement or expression) the reaching
-writes are `reachingWrites($stop, $name, $assumptions, throughs: true)` of the scope tier's flow: the writes before a
+writes are `reachingWrites($stop, $name, $assumptions, throughs: true)` of the scope tier's flow (at the end
+marker, which is not a statement of the core's body, `reachingWritesAtStop()` of the flow's `END` stopping point): the writes before a
 `throw` inside its statement in PHP's order, an `unset()` ending a write, `??=` a possible write, a binding (`=&`,
 `static`, `global`) a write of its own, a write through an offset besides the write it modifies, and a by-reference
 argument PHPStan's model writes back without an out type (`sort()`) stated as certain (the package's ruling, below).
