@@ -67,7 +67,7 @@ final class WalkCache
 
 	private const BuiltMarker = 'built';
 
-	private const TemporaryLifetime = 3600;
+	private const TemporaryLifetime = 3_600;
 
 	private string $root;
 
