@@ -1697,7 +1697,10 @@ final class SummaryBuilder
 			if (
 				!isset($entry[$name])
 				|| $entry[$name][1] !== $certain
-				|| $this->descriptions->describe($entry[$name][0]) !== $this->descriptions->describe($type)
+				|| (
+					!$entry[$name][0]->equals($type)
+					&& $this->descriptions->describe($entry[$name][0]) !== $this->descriptions->describe($type)
+				)
 			) {
 				$names[$name] = true;
 			}

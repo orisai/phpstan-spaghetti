@@ -682,6 +682,29 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   both the analysis and the fixer process files in include order (an including file before the files it includes);
   otherwise fixing one file breaks another and many passes are needed.
 
+- **Descriptions stay stable for recursive types, which are not adopted** (2026-11-30, owner, the study's item for
+  this package, `orisai/phpstan-trace` `docs/internals/recursive-types-study.md`; PHPStan's recursive types,
+  phpstan-src#7257, unreleased). Correct on today's PHPStan too: (i) a recursive alias describes as its body, so the
+  description read back describes one level deeper on each include hop: `TypeDescriptions::describe()` keeps the
+  precise description unless its reading describes longer (or it does not read back), and then takes the type's
+  printed PHPDoc node (`__recursive<…>`) when that reads back as a supertype and prints the same again (behind the
+  existing guard: never another type); the exit's comparison of a variable with its entry (`SummaryBuilder::exit`)
+  asks `equals()` first. On today's PHPStan no description changes (the PHPDoc path fires in the suite only for
+  `mixed~null` and `mixed~int`, giving the same `mixed` as before; `(float|int)` reads back shorter and stays);
+  (ii) an anonymous recursive type (`*RECURSION*` in its description) or a class-local alias in an included file's
+  types degrades to `mixed` at the include boundary unless its PHPDoc form reads back as a supertype (with nested
+  binders or mutual aliases it may read back wider, or not at all: `mixed`), sound and documented; (iii) the package
+  has no hand-written descent over value or offset types (`getIterableValueType()`, `getOffsetValueType()`,
+  `getValueTypes()`, `getConstantArrays()` and the like appear nowhere in `src/`); its type walks are
+  `TypeTraverser::map()` in `TypeDescriptions::describe()` and `HeaderOutputTagRule::isUnresolvable()`, which stop at a
+  recursive reference, and `IncludePathResolver` asks `getConstantStrings()` once; (iv)
+  `Summary\RecursiveAliasTest` (`Fixtures/Recursive`: a global `typeAliases` `Json` through a page's `@var`, a header
+  `@var` and `@var-out` of `a.php`, `b.php` forwarding, `c.php`'s header) asserts the build finishes, the description
+  reads back as itself, is the same in the three files and each has one context; skipped unless
+  `class_exists('PHPStan\Type\RecursiveType')` (on 2.3.7 the alias is a circular definition, PHPStan's
+  `ShouldNotHappenException` from `FileTypeMapper`). Not run against the pull request here: no PHPStan with it is
+  installed.
+
 ## Traced facts across includes
 
 The owner's answers of 2026-11-28 to the open questions of [forms-bridge.md](forms-bridge.md). Its first step (the
