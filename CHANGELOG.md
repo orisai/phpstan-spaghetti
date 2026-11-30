@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Declared outputs of an included file (`@phpstan-var-out`/`@var-out` in its header): checked where the file goes back
   to the includer, at each top-level `return`, uncaught `throw` and the end
   (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`, a wrong type reported
-  at the writes that give it), header-only (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`), seen
+  at the writes that may be the last before that point and give it, a reference binding among them), header-only (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`), seen
   by the includer with the declared type, and closed: an undeclared variable the file defines,
   overwrites or unsets and the includer reads is reported (`orisai.spaghetti.undeclaredIncludeOutput`,
   `possiblyUndeclaredIncludeOutput` for a conditional write, a by-reference argument the callee does not promise to
@@ -70,4 +70,5 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - The per-file read and write sets are selections over orisai/phpstan-trace's variable effects (steps 2 and 3 of its
   general semantics migration), for the analysed PHP version, with no syntax walk of the package's own; they answer as
-  the package's own syntax visitors did
+  the package's own syntax visitors did; the writes that reach a declared output's stopping points are the core's
+  control flow of the top level, fed by the analysis (no marker statements)

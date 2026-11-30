@@ -230,9 +230,11 @@ again and ask the extensions itself.
 **Smallest change.** Make `VariableAssignNode` `@api` and give the virtual one the call and the source of its type
 (`isPromised(): bool`, or the `ParameterReflection` and whether an out type or an extension supplied it).
 
-**Meanwhile.** `Summary\ByReferencePromise` resolves the callee again for each such write in a certain position and
-asks the parameter-out extensions of the call's kind (`is*Supported()`), pairing the virtual node with its call by the
-argument's position ([design-rulings.md](design-rulings.md#typing-included-files), "A by-reference argument is a certain
+**Meanwhile.** The tracing core's scope feed (`ScopeFeed`, fed by the package's walk; `Summary\ByReferencePromise`
+until 2026-11-30) resolves the callee again, once per call, and asks the parameter-out extensions of the call's kind
+(`is*Supported()`); the package still pairs the virtual node with its call by the argument's position (the virtual
+node is what says PHPStan wrote the argument back, and its assigned type is what a finding blames), so this reliance
+on `VariableAssignNode` stays ([design-rulings.md](design-rulings.md#typing-included-files), "A by-reference argument is a certain
 write only where the callee promises it").
 
 ## A statement-level effect with a PHPDoc type separate from the native type needs internal API

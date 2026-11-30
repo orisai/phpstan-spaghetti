@@ -161,6 +161,39 @@ final class HeaderInvalidationTest extends TestCase
 		self::assertSame($undeclared, $this->messages($options), 'undeclared again');
 	}
 
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testEditingWhatAnIncludedFileWritesChangesTheIncludersAttribution(array $options): void
+	{
+		file_put_contents($this->directory . '/src/page.php', "<?php\ninclude __DIR__ . '/row.php';\n");
+		file_put_contents(
+			$this->directory . '/src/row.php',
+			"<?php\n/** @var-out int \$row */\n\$row = rand(0, 1) === 1 ? 1 : null;\ninclude __DIR__ . '/part.php';\n",
+		);
+		$possibly = [
+			'row.php:3 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'
+			. ' int|null given at the end of the file, written here.',
+			'row.php:4 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'
+			. ' int|null given at the end of the file, written by included file src/part.php on line 3.',
+		];
+		$certainly = [
+			'row.php:4 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'
+			. ' null given at the end of the file, written by included file src/part.php on line 2.',
+		];
+		file_put_contents($this->directory . '/src/part.php', "<?php\nif (rand(0, 1) === 1) {\n\t\$row = 2;\n}\n");
+		self::assertSame($possibly, $this->messages($options), 'cold');
+		self::assertSame($possibly, $this->messages($options), 'warm');
+
+		file_put_contents($this->directory . '/src/part.php', "<?php\n\$row = null;\n");
+		self::assertSame($certainly, $this->messages($options), 'the include writes it on every path');
+
+		file_put_contents($this->directory . '/src/part.php', "<?php\nif (rand(0, 1) === 1) {\n\t\$row = 2;\n}\n");
+		self::assertSame($possibly, $this->messages($options), 'possibly again');
+	}
+
 	private function writeOutputs(string $doc): void
 	{
 		file_put_contents($this->directory . '/src/out.php', "<?php\n" . $doc . "\n\$n = 1;\n\$extra = 2;\n");

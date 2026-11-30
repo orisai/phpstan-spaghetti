@@ -38,6 +38,8 @@ final class HeaderOutputEndRule implements Rule
 
 	private const Listed = 3;
 
+	private const Bound = '&';
+
 	private TypeDescriptions $descriptions;
 
 	public function __construct(TypeDescriptions $descriptions)
@@ -91,13 +93,23 @@ final class HeaderOutputEndRule implements Rule
 			// In the order of the file: a write is reported with the first stopping point it reaches.
 			usort($ends, static fn (array $a, array $b): int => $a[0][6] <=> $b[0][6]);
 			foreach ($ends as $findings) {
-				foreach ($findings as [$identifier, $message, $tip, $line, $name, $beyond, $position, $stop, $declared, $given, $reaching, $thrown]) {
+				foreach ($findings as $finding) {
+					[
+						$identifier, $message, $tip, $line, $name, $beyond, $position,
+						$stop, $declared, $given, $reaching, $thrown, $bindings,
+					] = $finding;
 					if ($thrown !== null && $this->isCaught($caught[$file][$position] ?? [], $thrown)) {
 						continue;
 					}
 
 					$writeLines = $beyond !== null
-						? $this->offendingWrites($writes[$file][$name] ?? [], $position, $reaching, $declared, $beyond)
+						? $this->offendingWrites(
+							self::withBindings($writes[$file][$name] ?? [], $bindings),
+							$position,
+							$reaching,
+							$declared,
+							$beyond,
+						)
 						: [];
 					if ($writeLines === []) {
 						$errors[] = RuleErrorBuilder::message($message)
@@ -136,6 +148,8 @@ final class HeaderOutputEndRule implements Rule
 							$by = 'possibly written by an include the package cannot follow';
 						} elseif ($targets === '') {
 							$by = 'written here';
+						} elseif ($targets === self::Bound) {
+							$by = 'bound here';
 						} else {
 							$by = 'written by ' . $this->writtenBy($targets);
 						}
@@ -161,6 +175,31 @@ final class HeaderOutputEndRule implements Rule
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * A binding that reaches the stopping point (`=&`, `static`, `global`) is a write with no type of its own: whatever is
+	 * written through what it binds may be the value.
+	 *
+	 * @param list<array{int, int, Type, Places|''|'&'|null}> $writes
+	 * @param list<array{int, int}> $bindings
+	 * @return list<array{int, int, Type, Places|''|'&'|null}>
+	 */
+	private static function withBindings(array $writes, array $bindings): array
+	{
+		$typed = [];
+		foreach ($writes as [, $position]) {
+			$typed[$position] = true;
+		}
+
+		foreach ($bindings as [$line, $position]) {
+			if (!isset($typed[$position])) {
+				$writes[] = [$line, $position, new MixedType(), self::Bound];
+				$typed[$position] = true;
+			}
+		}
+
+		return $writes;
 	}
 
 	/**
@@ -201,12 +240,13 @@ final class HeaderOutputEndRule implements Rule
 
 	/**
 	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
-	 * without the reaching writes (a loop PHPStan generalised them in), the writes before it in the source.
+	 * without the reaching writes (a stopping point the top level's flow does not know), the writes before it in the
+	 * source.
 	 *
-	 * @param list<array{int, int, Type, Places|''|null}> $writes
+	 * @param list<array{int, int, Type, Places|''|'&'|null}> $writes
 	 * @param list<int>|null $reaching
-	 * @return array<int, Places|''|null> the lines, each with where an include there writes ('' for the write itself,
-	 *     null for an include the package cannot follow)
+	 * @return array<int, Places|''|'&'|null> the lines, each with where an include there writes ('' for the write itself,
+	 *     '&' for a binding, null for an include the package cannot follow)
 	 */
 	private function offendingWrites(
 		array $writes,

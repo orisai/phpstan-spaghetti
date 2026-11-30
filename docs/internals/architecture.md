@@ -378,17 +378,22 @@ checked by itself, `HeaderVariableAssignTypeRule` checks inputs that are not out
 point);
 `HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, attributes a wrong type to the writes that reach the
 stopping point and give it (one finding per write line and output) and reports the rest at the stopping point. Which
-writes reach is in PHPStan's scope (`Typing\OutputWriters`): `SeedVisitor` inserts, in a file whose header declares
-outputs, a `Seed::Wrote` marker after each top-level write of an output, whose effect (`SeedEffects::wrote()`) sets
-the type of `Seed::writer('<name>')` to the write's position, so the collector reads the positions of the last writes
-on the paths reaching each stopping point from the scope there. The markers stand between statements, so at a `throw`
-expression the scope's writers are those from before its statement; the parse therefore gives each `throw` expression
-the writes of its statement's own expression (or, in a compound statement, of the conditions it is in) that PHP makes
-before it on its path, in evaluation order (`OutputWriters::writes()` up to the node: both operands of `&&`, `||`,
-`and`, `or`, `??` in order, the right one conditional; the taken branch of a ternary; a `match`'s subject, the
-conditions of the arms before, the taken arm), each overwriting the earlier positions where it is made on every path
-there, else added (`OutputWriters::reaching()` with the node); the same order makes a statement's conditional write
-(`$c || $row = 1;`) add its position instead of replacing. An include's finding names the lines of the writes in
+writes reach is the tracing core's control flow of the file's top level (`Seam\Effects\FileFlow`, migration step 3,
+2026-11-30): `SeedVisitor` attaches one to the enter marker of every script (the top-level statements as seeded,
+the analysed PHP version; the core's effects are computed on first use), `HeaderOutputEndCollector` (on every node)
+registers it for the file being analysed (`Seam\Effects\OutputFlows`) where the header declares outputs, feeds the
+core's scope tier with each top-level call and its scope (`ScopeFeed`: the callee, each argument by value, by
+reference or promised by an out type, a call that never returns ending its path), and at each include's leave marker
+states what the include writes of each output (`SeedEffects::includeWrites()`: written by every target on every path
+→ CERTAIN, it replaces what reached; possibly, or an include the package cannot follow → POSSIBLE, it adds; not written
+→ NEVER). At a stopping point (the end marker, a top-level `return`, a `throw` statement or expression) the reaching
+writes are `reachingWrites($stop, $name, $assumptions, throughs: true)` of the scope tier's flow: the writes before a
+`throw` inside its statement in PHP's order, an `unset()` ending a write, `??=` a possible write, a binding (`=&`,
+`static`, `global`) a write of its own, a write through an offset besides the write it modifies, and a by-reference
+argument PHPStan's model writes back without an out type (`sort()`) stated as certain (the package's ruling, below).
+Whether the point is reached, the output's definedness and its type there stay PHPStan's; the rule blames the reaching
+writes whose assigned type carries the offending part (`VariableAssignNode`s, an include's exit type), and a reaching
+binding as a write of no type of its own ("bound here"). An include's finding names the lines of the writes in
 its targets from `FileSummary::$writeLines` (the last top-level writes of each name an includer declares as output,
 reduced by `SummaryBuilder::writeLines()` from the facts' `writeLines` events). Collectors, so the decision sees the
 whole file and the result cache keeps all parts per file. `HeaderTagPlacementRule` (on `FileNode`, every file)
@@ -400,9 +405,11 @@ unsets, plus the by-reference arguments PHPStan wrote back in the file's walks, 
 virtual assignments) and the certain ones (`$certainWrites`: from the per-file facts' certain region, the
 top-level assignments, destructurings, `unset()` and `global`, and direct arguments of statement-level calls written
 by reference where the callee promises the write, before the first statement that may return, closed over the include
-statements of that region `SummaryBuilder::writtenByFiles()`). Whether a callee promises it is
-`Summary\ByReferencePromise` (an out type, a parameter-out extension claiming the parameter, or PHPStan's own effect of
-the function on a `readsArgument` parameter such as `sort()`'s), asked only for such an argument PHPStan wrote back;
+statements of that region `SummaryBuilder::writtenByFiles()`). Whether a callee promises it is the core's scope tier,
+fed by the walk with the call (`OutputFlows::promised()` on a fresh `FileFlow` per walk, so one context's answers are
+not joined with another's): an out type, a parameter-out extension claiming the parameter (a certain write), or
+PHPStan's own model of a by-reference parameter that reads the variable (`readsArgument`, `sort()`; a possible write
+with a certain read, `FileFlow::promises()`), asked only for such an argument PHPStan wrote back;
 the walk pairs the virtual assignment with its call node by the argument's position, PHPStan calling back the call
 after its arguments' assignments. A closure's by-reference binding is in the write set only, never certain, also where the closure is
 invoked at once. A doc comment of `@var-out` tags only is moved to the header statement

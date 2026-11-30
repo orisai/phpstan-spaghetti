@@ -16,7 +16,6 @@ use PHPStan\Analyser\TypeSpecifier;
 use PHPStan\Analyser\TypeSpecifierContext;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Type\Constant\ConstantBooleanType;
-use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -191,27 +190,6 @@ final class SeedEffects
 	}
 
 	/**
-	 * The last write of an output on the path: this one, or for a write that only may happen, this one or those before.
-	 *
-	 * @param array{string, int, bool} $write
-	 */
-	public function wrote(array $write, Scope $scope): SpecifiedTypes
-	{
-		[$name, $position, $overwrites] = $write;
-		$expr = OutputWriters::expression($name);
-		$type = new ConstantIntegerType($position);
-		if (!$overwrites) {
-			$before = $scope->getType($expr);
-			if ($before->isConstantScalarValue()->yes()) {
-				$type = TypeCombinator::union($before, $type);
-			}
-		}
-
-		return $this->typeSpecifier->create($expr, $type, TypeSpecifierContext::createTrue(), $scope)
-			->setAlwaysOverwriteTypes();
-	}
-
-	/**
 	 * What an include writes of a file's outputs: per name whether every target writes it on every path back to the
 	 * includer, the type the targets leave it with, and the targets that may write it (null: an include the package
 	 * cannot follow, which may write each of them with anything).
@@ -299,28 +277,6 @@ final class SeedEffects
 		}
 
 		return $writes;
-	}
-
-	/**
-	 * The include as the last write of the outputs its targets write: in place of the writes before for what every
-	 * target certainly writes, besides them for what one may write.
-	 *
-	 * @param list<string> $names
-	 * @param Scope&DependencyTracker $scope
-	 */
-	public function wroteByInclude(Include_ $include, array $names, Scope $scope): ?SpecifiedTypes
-	{
-		$sure = [];
-		foreach ($this->includeWrites($include, $names, $scope) as $name => [$certain]) {
-			foreach ($this->wrote(
-				[$name, $include->getStartFilePos(), $certain],
-				$scope,
-			)->getSureTypes() as $key => $type) {
-				$sure[$key] = $type;
-			}
-		}
-
-		return $sure !== [] ? (new SpecifiedTypes($sure, []))->setAlwaysOverwriteTypes() : null;
 	}
 
 	/**
