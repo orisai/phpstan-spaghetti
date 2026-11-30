@@ -2,21 +2,39 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use PhpParser\Node;
+use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
+use PhpParser\NodeVisitorAbstract;
 use function count;
+use function in_array;
 use function is_string;
 use function preg_match_all;
+use function strtolower;
 
 /**
- * A top-level default of an optional input (`$x = $x ?? D;`, `$x ??= D;`, `if (!isset($x)) { $x = D; }`) is followed
- * by a marker giving the variable its declared type with the default's: PHPStan reads a possibly undefined variable at
- * the top level as mixed, so the default alone would leave it mixed.
+ * After each top-level statement that names an optional input, a marker: where PHPStan's scope says the statement left
+ * the input certainly defined for the first time and, reading it as mixed (a possibly undefined variable at the top
+ * level), cannot say with what, the marker gives it the declared type the statement kept (without null, or without
+ * the falsy values where the statement tests it with empty(), ! or ?:) joined with the defaults it assigned. So every
+ * shape of default PHPStan's scope understands counts, and the statement's syntax gives only the defaults.
+ *
+ * @phpstan-type Defaults array<string, array{list<Expr>, bool, bool}>
  */
 final class OptionalDefaults
 {
 
 	public const Attribute = 'orisai.spaghetti.defaulted';
+
+	public static function expression(string $name): Expr
+	{
+		return new Expr\StaticCall(new FullyQualified(Seed::class), Seed::Optional, [new Arg(new String_($name))]);
+	}
 
 	/**
 	 * @return array<string, true>
@@ -42,8 +60,16 @@ final class OptionalDefaults
 		$marked = [];
 		foreach ($stmts as $stmt) {
 			$marked[] = $stmt;
-			$default = self::defaultOf($stmt, $names);
-			if ($default === null) {
+			if (
+				$stmt instanceof SeedStatement
+				|| $stmt instanceof Stmt\ClassLike
+				|| $stmt instanceof Stmt\Function_
+			) {
+				continue;
+			}
+
+			$defaults = self::defaultsOf($stmt, $names);
+			if ($defaults === []) {
 				continue;
 			}
 
@@ -54,7 +80,7 @@ final class OptionalDefaults
 				'startTokenPos' => $anchor,
 				'endTokenPos' => $anchor - 1,
 				SeedVisitor::SyntheticAttribute => true,
-				self::Attribute => $default,
+				self::Attribute => $defaults,
 			]);
 		}
 
@@ -62,64 +88,221 @@ final class OptionalDefaults
 	}
 
 	/**
+	 * The optional inputs a statement names, each with the values it may assign and whether it tests for a falsy value;
+	 * not those it writes in another way (by reference, an operator, a destructuring, a loop) or that an include or a
+	 * function writing by name may change.
+	 *
 	 * @param array<string, true> $names
-	 * @return array{string, Expr}|null
+	 * @return Defaults
 	 */
-	private static function defaultOf(Stmt $stmt, array $names): ?array
+	private static function defaultsOf(Stmt $stmt, array $names): array
 	{
-		if ($stmt instanceof Stmt\Expression) {
-			$expr = $stmt->expr;
-			if ($expr instanceof Expr\AssignOp\Coalesce) {
-				$name = self::name($expr->var, $names);
+		$visitor = new class ($names) extends NodeVisitorAbstract {
 
-				return $name !== null ? [$name, $expr->expr] : null;
+			/** @var array<string, true> */
+			private array $names;
+
+			/** @var array<string, array{list<Expr>, bool}> */
+			public array $defaults = [];
+
+			/** @var array<string, true> */
+			public array $unknown = [];
+
+			public bool $byName = false;
+
+			/**
+			 * @param array<string, true> $names
+			 */
+			public function __construct(array $names)
+			{
+				$this->names = $names;
 			}
 
-			if ($expr instanceof Expr\Assign && $expr->expr instanceof Expr\BinaryOp\Coalesce) {
-				$name = self::name($expr->var, $names);
+			public function enterNode(Node $node): ?int
+			{
+				if (
+					$node instanceof Expr\Closure
+					|| $node instanceof Expr\ArrowFunction
+					|| $node instanceof Stmt\ClassLike
+					|| $node instanceof Stmt\Function_
+				) {
+					return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+				}
 
-				return $name !== null && $name === self::name($expr->expr->left, $names)
-					? [$name, $expr->expr->right]
+				if (
+					$node instanceof Expr\Include_
+					|| ($node instanceof Expr\Variable && !is_string($node->name))
+					|| (
+						$node instanceof Expr\FuncCall
+						&& $node->name instanceof Node\Name
+						&& in_array(strtolower($node->name->toString()), ['extract', 'parse_str', 'mb_parse_str'], true)
+					)
+				) {
+					$this->byName = true;
+				}
+
+				$name = $this->name($node);
+				if ($name !== null) {
+					$this->defaults[$name] ??= [[], false];
+				}
+
+				if (
+					$node instanceof Expr\Assign
+					&& (
+						$node->var instanceof Expr\List_
+						|| $node->var instanceof Expr\Array_
+					)
+				) {
+					foreach ($node->var->items as $item) {
+						if ($item !== null) {
+							$this->unknownTarget($item->value);
+						}
+					}
+				} elseif ($node instanceof Expr\Assign) {
+					$assigned = $this->name($node->var);
+					if ($assigned !== null) {
+						$this->defaults[$assigned] ??= [[], false];
+						$this->defaults[$assigned][0][] = $this->defaultOf($node->expr, $assigned);
+					}
+				} elseif ($node instanceof Expr\AssignOp\Coalesce) {
+					$assigned = $this->name($node->var);
+					if ($assigned !== null) {
+						$this->defaults[$assigned] ??= [[], false];
+						$this->defaults[$assigned][0][] = $node->expr;
+					}
+				} elseif (
+					$node instanceof Expr\AssignOp
+					|| $node instanceof Expr\AssignRef
+					|| $node instanceof Expr\PreInc
+					|| $node instanceof Expr\PostInc
+					|| $node instanceof Expr\PreDec
+					|| $node instanceof Expr\PostDec
+				) {
+					$this->unknownTarget($node->var);
+				} elseif ($node instanceof Stmt\Foreach_) {
+					$this->unknownTarget($node->valueVar);
+					if ($node->keyVar !== null) {
+						$this->unknownTarget($node->keyVar);
+					}
+				} elseif ($node instanceof Stmt\Catch_ && $node->var !== null) {
+					$this->unknownTarget($node->var);
+				} elseif (
+					$node instanceof Stmt\Global_
+					|| $node instanceof Stmt\Static_
+					|| $node instanceof Stmt\Unset_
+				) {
+					foreach ($node->vars as $var) {
+						$this->unknownTarget($var instanceof Stmt\StaticVar ? $var->var : $var);
+					}
+				} elseif ($node instanceof Expr\Empty_ || $node instanceof Expr\BooleanNot) {
+					$tested = $this->name($node->expr);
+					if ($tested !== null) {
+						$this->defaults[$tested] = [$this->defaults[$tested][0] ?? [], true];
+					}
+				} elseif ($node instanceof Expr\Ternary && $node->if === null) {
+					$tested = $this->name($node->cond);
+					if ($tested !== null) {
+						$this->defaults[$tested] = [$this->defaults[$tested][0] ?? [], true];
+					}
+				}
+
+				return null;
+			}
+
+			private function defaultOf(Expr $expr, string $name): Expr
+			{
+				if ($expr instanceof Expr\BinaryOp\Coalesce && $this->name($expr->left) === $name) {
+					return $expr->right;
+				}
+
+				if ($expr instanceof Expr\Ternary) {
+					$if = $expr->if ?? $expr->cond;
+					if ($this->name($if) === $name) {
+						return $expr->else;
+					}
+
+					if ($this->name($expr->else) === $name && $expr->if !== null) {
+						return $expr->if;
+					}
+				}
+
+				return $expr;
+			}
+
+			private function unknownTarget(Expr $var): void
+			{
+				while ($var instanceof Expr\ArrayDimFetch || $var instanceof Expr\PropertyFetch) {
+					$var = $var->var;
+				}
+
+				$name = $this->name($var);
+				if ($name !== null) {
+					$this->unknown[$name] = true;
+				}
+			}
+
+			private function name(?Node $node): ?string
+			{
+				return $node instanceof Expr\Variable && is_string($node->name) && isset($this->names[$node->name])
+					? $node->name
 					: null;
 			}
 
-			return null;
+		};
+		(new NodeTraverser($visitor))->traverse([$stmt]);
+		if ($visitor->byName) {
+			return [];
 		}
 
-		if (
-			!$stmt instanceof Stmt\If_
-			|| $stmt->elseifs !== []
-			|| $stmt->else !== null
-			|| count($stmt->stmts) !== 1
-			|| !$stmt->cond instanceof Expr\BooleanNot
-			|| !$stmt->cond->expr instanceof Expr\Isset_
-			|| count($stmt->cond->expr->vars) !== 1
-		) {
-			return null;
+		$guarded = self::guardedAssignment($stmt, $names);
+		$defaults = [];
+		foreach ($visitor->defaults as $name => [$values, $falsy]) {
+			if (!isset($visitor->unknown[$name])) {
+				$defaults[$name] = [$values, $falsy, $name === $guarded];
+			}
 		}
 
-		$name = self::name($stmt->cond->expr->vars[0], $names);
-		$assign = $stmt->stmts[0];
-		if (
-			$name === null
-			|| !$assign instanceof Stmt\Expression
-			|| !$assign->expr instanceof Expr\Assign
-			|| self::name($assign->expr->var, $names) !== $name
-		) {
-			return null;
-		}
-
-		return [$name, $assign->expr->expr];
+		return $defaults;
 	}
 
 	/**
+	 * `isset($x) || $x = D;`, `isset($x) or $x = D;`, `!isset($x) && $x = D;`: PHPStan merges the scope after an
+	 * expression statement's left operand, not its truthy one, so the variable stays possibly defined there.
+	 *
 	 * @param array<string, true> $names
 	 */
-	private static function name(Expr $expr, array $names): ?string
+	private static function guardedAssignment(Stmt $stmt, array $names): ?string
 	{
-		return $expr instanceof Expr\Variable && is_string($expr->name) && isset($names[$expr->name])
-			? $expr->name
-			: null;
+		if (!$stmt instanceof Stmt\Expression) {
+			return null;
+		}
+
+		$expr = $stmt->expr;
+		if ($expr instanceof Expr\BinaryOp\BooleanOr || $expr instanceof Expr\BinaryOp\LogicalOr) {
+			$test = $expr->left;
+		} elseif (
+			($expr instanceof Expr\BinaryOp\BooleanAnd || $expr instanceof Expr\BinaryOp\LogicalAnd)
+			&& $expr->left instanceof Expr\BooleanNot
+		) {
+			$test = $expr->left->expr;
+		} else {
+			return null;
+		}
+
+		if (
+			!$test instanceof Expr\Isset_
+			|| count($test->vars) !== 1
+			|| !$expr->right instanceof Expr\Assign
+			|| !$test->vars[0] instanceof Expr\Variable
+			|| !$expr->right->var instanceof Expr\Variable
+			|| !is_string($test->vars[0]->name)
+			|| $test->vars[0]->name !== $expr->right->var->name
+			|| !isset($names[$test->vars[0]->name])
+		) {
+			return null;
+		}
+
+		return $test->vars[0]->name;
 	}
 
 }

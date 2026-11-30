@@ -28,6 +28,8 @@ final class Seed
 
 	public const Writer = 'writer';
 
+	public const Optional = 'optional';
+
 	/**
 	 * @phpstan-pure
 	 */
@@ -42,6 +44,14 @@ final class Seed
 	public static function writer(string $name): int
 	{
 		return $name === '' ? 0 : 1;
+	}
+
+	/**
+	 * @phpstan-pure
+	 */
+	public static function optional(string $name): bool
+	{
+		return $name !== '';
 	}
 
 }

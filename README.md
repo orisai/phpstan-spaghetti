@@ -114,9 +114,26 @@ includes:
   file's own "might not be defined", reported by PHPStan in the file, not at the include sites.
 - The header may declare optional inputs: `/** @var-optional bool $requiresLogin */` (or `@phpstan-var-optional`). A
   site that does not define the variable is not reported; a site that does must pass the declared type. Inside the
-  file the variable might not be defined: read it guarded or give it a default (`$requiresLogin = $requiresLogin ??
-  true;`, `$requiresLogin ??= true;` or `if (!isset($requiresLogin)) { $requiresLogin = true; }`); after such a default
-  at the top level it has the declared type joined with the default's, in the file and for the includers.
+  file the variable might not be defined: read it guarded or give it a default. After a default at the top level the
+  variable is certainly defined with the declared type joined with the default's, in the file and for the includers;
+  before it, read guarded, it is `mixed` (a PHPStan limitation, below). With `@var-optional int $x`:
+
+  | Default at the file's top level | `$x` afterwards |
+  |---|---|
+  | `$x = $x ?? 'd';`, `$x ??= 'd';` | `'d'\|int` |
+  | `if (!isset($x)) { $x = 'd'; }`, the same without braces, `if (isset($x) === false) { … }` | `'d'\|int` |
+  | `if (isset($x)) { … } else { $x = 'd'; }` | `'d'\|int` |
+  | `isset($x) \|\| $x = 'd';`, `isset($x) or $x = 'd';`, `!isset($x) && $x = 'd';` | `'d'\|int` |
+  | `$x = isset($x) ? $x : 'd';` | `'d'\|int` |
+  | `isset($x) \|\| exit;` | `int` |
+  | `if (empty($x)) { $x = 'd'; }`, `$x = $x ?: 'd';` (falsy values are replaced too) | `'d'\|int<min, -1>\|int<1, max>` |
+  | `if (!isset($x, $y)) { $x = 'd'; $y = 'e'; }` | `'d'\|int`, `'e'\|int` (each only where the body assigns it) |
+  | `if (!array_key_exists('x', get_defined_vars())) { $x = 'd'; }` | `mixed`, possibly undefined (PHPStan does not read it) |
+  | after `extract($defaults + get_defined_vars())` | `mixed`, possibly undefined (variables by name are not followed) |
+
+  Any other statement after which PHPStan's scope has the variable certainly defined counts the same way, the values it
+  assigns being the defaults; a statement that writes it in another way (by reference, with an operator, in a loop or
+  a destructuring) or that may write variables by name (an include, `extract()`, `$$name`) leaves PHPStan's type.
 - The header binds the included file too, as PHPStan checks what a method assigns to a by-reference parameter
   (`parameterByRef.type`): an assignment at the file's top level giving a declared variable a type the header does not
   accept is reported there (`orisai.spaghetti.headerVariableAssignType`: "Variable $count declared by the file header
