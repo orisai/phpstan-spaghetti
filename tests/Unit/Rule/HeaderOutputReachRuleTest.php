@@ -127,13 +127,47 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		$expects = 'Variable $%s declared as output by the file header expects int, %s given %s, %s.';
 		$atEnd = 'at the end of the file';
 		$this->analyse($files, [
+			// Followed three includes deep, then said to go deeper.
+			[
+				sprintf(
+					$expects,
+					'hops',
+					'null',
+					$atEnd,
+					sprintf(
+						'written by included file %1$s/hop4.php on line 2 … and deeper, through %1$s/hop3.php on line 2, '
+						. 'through %1$s/hop2.php on line 2, through %1$s/hop1.php on line 2',
+						$dir,
+					),
+				),
+				4,
+				sprintf(RuleFixtures::OutputTip, 2),
+			],
+			// The include of loop1.php back from loop2.php ends the descent; its line, of no decided type, is not named.
+			[
+				sprintf(
+					$expects,
+					'loop',
+					'int|null',
+					$atEnd,
+					sprintf(
+						'written by included file %1$s/loop2.php on line 4, through %1$s/loop1.php on line 2',
+						$dir,
+					),
+				),
+				4,
+				sprintf(RuleFixtures::OutputTip, 2),
+			],
 			[
 				sprintf(
 					$expects,
 					'deep',
 					'null',
 					$atEnd,
-					sprintf('written by included file %s/outer.php on line 2 (an include of %s/inner.php)', $dir, $dir),
+					sprintf(
+						'written by included file %1$s/inner.php on line 2, through %1$s/outer.php on line 2',
+						$dir,
+					),
 				),
 				7,
 				sprintf(RuleFixtures::OutputTip, 3),

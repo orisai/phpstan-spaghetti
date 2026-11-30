@@ -16,10 +16,12 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
 use function array_shift;
+use function array_slice;
 use function count;
 use function implode;
 use function in_array;
 use function is_array;
+use function serialize;
 use function sprintf;
 use function usort;
 
@@ -27,7 +29,7 @@ use function usort;
  * What HeaderOutputEndCollector found where an included file goes back to its includer (the end, a return, a throw no
  * top-level try catches): a wrong type at the writes that give it, otherwise at that point.
  *
- * @phpstan-type Places list<array{string, int, list<string>, string|null}>
+ * @phpstan-type Places list<array{list<array{string, int}>, bool, string|null}>
  *
  * @implements Rule<CollectedDataNode>
  */
@@ -246,7 +248,7 @@ final class HeaderOutputEndRule implements Rule
 		$decided = [];
 		$undecided = [];
 		foreach ($places as $place) {
-			$type = $place[3] !== null ? $this->descriptions->resolve($place[3]) : null;
+			$type = $place[2] !== null ? $this->descriptions->resolve($place[2]) : null;
 			if ($type === null || $type->isSuperTypeOf(new MixedType())->yes()) {
 				$undecided[] = $place;
 			} elseif (
@@ -265,7 +267,8 @@ final class HeaderOutputEndRule implements Rule
 	}
 
 	/**
-	 * "included file fill.php on line 2", each target with its lines, at most three in all.
+	 * "included file inner.php on line 2, through outer.php on line 2": the files with their lines, at most three in all,
+	 * each with the include lines that run it from the includer's target.
 	 *
 	 * @param Places $places
 	 */
@@ -275,7 +278,8 @@ final class HeaderOutputEndRule implements Rule
 		$groups = [];
 		$listed = 0;
 		$more = 0;
-		foreach ($places as [$file, $line, $included]) {
+		foreach ($places as [$chain, $deeper]) {
+			[$file, $line] = $chain[0];
 			$files[$file] = true;
 			if ($listed === self::Listed) {
 				$more++;
@@ -284,21 +288,28 @@ final class HeaderOutputEndRule implements Rule
 			}
 
 			$listed++;
-			$groups[$file] ??= [];
-			if ($line === 0) {
-				continue;
+			$through = array_slice($chain, 1);
+			$key = serialize([$file, $deeper, $through]);
+			$groups[$key] ??= [$file, $deeper, $through, []];
+			if ($line !== 0) {
+				$groups[$key][3][] = $line;
 			}
-
-			$groups[$file][] = $included === []
-				? (string) $line
-				: sprintf('%d (an include of %s)', $line, implode(', ', $included));
 		}
 
 		$parts = [];
-		foreach ($groups as $file => $lines) {
-			$parts[] = $lines === []
+		foreach ($groups as [$file, $deeper, $through, $lines]) {
+			$part = $lines === []
 				? $file
 				: sprintf('%s on %s %s', $file, count($lines) === 1 ? 'line' : 'lines', implode(', ', $lines));
+			if ($deeper) {
+				$part .= ' … and deeper';
+			}
+
+			foreach ($through as [$includer, $line]) {
+				$part .= sprintf(', through %s on line %d', $includer, $line);
+			}
+
+			$parts[] = $part;
 		}
 
 		return sprintf(
