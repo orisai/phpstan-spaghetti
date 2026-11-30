@@ -117,7 +117,7 @@ final class Selection
 				self::readOps($arrowEffects, $parameters, $index, $ops, $read);
 			}
 
-			foreach ($residue->reads as [$position, , $name, $kind]) {
+			foreach ($residue->reads as [$position, $name, $kind]) {
 				$ops[] = [$index, $position, $kind === Residue::Names ? 0 : 1, count($ops), $name, $kind];
 			}
 
@@ -283,7 +283,7 @@ final class Selection
 			}
 		}
 
-		foreach ($residue->writes as [$position, , $name, $line]) {
+		foreach ($residue->writes as [$position, $name, $line]) {
 			$ops[] = [$index, $position, 2, count($ops), self::NamesOp, $name, $line];
 		}
 
