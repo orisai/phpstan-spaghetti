@@ -6,27 +6,26 @@ use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
-use PhpParser\NodeTraverser;
 use ReflectionClass;
 use function count;
 use function dirname;
 use function spl_object_id;
 
-// The read and write sets of a file's top level: the tracing core's variable effects of the top level, computed once,
-// and the residue of its statements, each read once.
+// The read and write sets of a file's top level: the tracing core's variable effects of the top level, computed once
+// for the analysed PHP version, and its doc tags and declarations by the statement they are in.
 final class FileVariables
 {
 
 	private VariableEffects $effects;
 
-	/** @var list<array{Stmt|null, Residue}> */
+	/** @var list<FilePart> */
 	private array $parts;
 
 	/** @var array<int, int> */
 	private array $indexes;
 
 	/**
-	 * @param list<array{Stmt|null, Residue}> $parts
+	 * @param list<FilePart> $parts
 	 * @param array<int, int> $indexes
 	 */
 	private function __construct(VariableEffects $effects, array $parts, array $indexes)
@@ -38,8 +37,9 @@ final class FileVariables
 
 	/**
 	 * @param array<Node> $nodes
+	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format)
 	 */
-	public static function of(array $nodes): self
+	public static function of(array $nodes, ?int $phpVersionId = null): self
 	{
 		$stmts = [];
 		foreach ($nodes as $node) {
@@ -52,26 +52,48 @@ final class FileVariables
 		$indexes = [];
 		foreach ($stmts as $stmt) {
 			if ($stmt instanceof Stmt\Namespace_) {
-				$residue = new Residue();
-				$residue->enterNamespace($stmt);
-				$parts[] = [null, $residue];
+				$parts[] = new FilePart(null, $stmt);
 				foreach ($stmt->stmts as $inner) {
 					$indexes[spl_object_id($inner)] = count($parts);
-					$parts[] = [$inner, self::residue($inner)];
+					$parts[] = new FilePart($inner, $inner);
 				}
 
 				continue;
 			}
 
 			$indexes[spl_object_id($stmt)] = count($parts);
-			$parts[] = [$stmt, self::residue($stmt)];
+			$parts[] = new FilePart($stmt, $stmt);
 		}
 
-		return new self(
-			VariableEffects::of(new Stmt\Function_(new Identifier('{main}'), ['stmts' => $stmts])),
-			$parts,
-			$indexes,
+		$located = [];
+		$byNode = [];
+		foreach ($parts as $part) {
+			$byNode[spl_object_id($part->node)] = $part;
+			if ($part->node->getStartFilePos() >= 0) {
+				$located[] = $part;
+			}
+		}
+
+		$effects = VariableEffects::of(
+			new Stmt\Function_(new Identifier('{main}'), ['stmts' => $stmts]),
+			$phpVersionId,
 		);
+		foreach ($effects->annotations() as $annotation) {
+			$node = $annotation->getPoint()->getNode();
+			$part = $byNode[spl_object_id($node)] ?? self::partAt($located, $node);
+			if ($part !== null) {
+				$part->annotations[] = $annotation;
+			}
+		}
+
+		foreach ($effects->declarations() as $declaration) {
+			$part = self::partAt($located, $declaration->getNode());
+			if ($part !== null) {
+				$part->declarations[] = $declaration;
+			}
+		}
+
+		return new self($effects, $parts, $indexes);
 	}
 
 	// The directory of the tracing core's code the selections read, which salts what is stored from them.
@@ -98,12 +120,32 @@ final class FileVariables
 		return Selection::readAsPerFileFacts($this->effects, $this->parts);
 	}
 
-	private static function residue(Stmt $stmt): Residue
+	/**
+	 * The innermost part a node is in, of the parts in source order (not the statements this package adds).
+	 *
+	 * @param list<FilePart> $parts
+	 */
+	private static function partAt(array $parts, Node $node): ?FilePart
 	{
-		$residue = new Residue();
-		(new NodeTraverser($residue))->traverse([$stmt]);
+		$position = $node->getStartFilePos();
+		$low = 0;
+		$high = count($parts) - 1;
+		while ($low <= $high) {
+			$middle = (int) (($low + $high) / 2);
+			if ($parts[$middle]->node->getStartFilePos() <= $position) {
+				$low = $middle + 1;
+			} else {
+				$high = $middle - 1;
+			}
+		}
 
-		return $residue;
+		for ($index = $high; $index >= 0; $index--) {
+			if ($node->getEndFilePos() <= $parts[$index]->node->getEndFilePos()) {
+				return $parts[$index];
+			}
+		}
+
+		return null;
 	}
 
 }

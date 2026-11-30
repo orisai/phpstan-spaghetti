@@ -4,9 +4,9 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects;
 
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
-use OriPhpstan\Spaghetti\Seam\Effects\Residue;
 use OriPhpstan\Spaghetti\Seam\Effects\Selection;
 use OriPhpstan\Spaghetti\Seam\Effects\WrittenVariables;
+use OriPhpstan\Trace\Facts\VariableEffectsBuilder;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt;
@@ -102,11 +102,11 @@ final class SelectionComparison
 			$oldAssigned[] = LegacyFacts::assignedNames($stmt);
 		}
 
-		$visits = Residue::visits();
+		$visits = VariableEffectsBuilder::visits();
 		$variables = FileVariables::of($nodes);
 		$newWritten = $variables->written();
 		$newRead = $variables->read();
-		$result->after += Residue::visits() - $visits + self::effectsVisits($nodes);
+		$result->after += VariableEffectsBuilder::visits() - $visits;
 		$result->bodies += 1 + self::arrowFunctions($nodes);
 
 		self::same($file, 'written', self::oldWritten($oldWritten), self::newWritten($newWritten), $result);
@@ -243,17 +243,6 @@ final class SelectionComparison
 		}
 
 		return $stmts;
-	}
-
-	/**
-	 * The nodes the effects pass of the top level walks: its own, an arrow function's body as its own pass, no
-	 * declaration's or closure's body.
-	 *
-	 * @param array<Node> $nodes
-	 */
-	private static function effectsVisits(array $nodes): int
-	{
-		return self::nodeCount($nodes, [Stmt\Function_::class, Stmt\ClassLike::class, Expr\Closure::class]);
 	}
 
 	/**

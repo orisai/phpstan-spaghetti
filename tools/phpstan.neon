@@ -97,6 +97,11 @@ parameters:
 				- staticMethod.internalClass
 			path: ../tests/Unit/Typing/SiblingTracingTest.php
 
+		# The selections' differential test counts the syntax visits of the tracing core's effects pass.
+		-
+			identifier: staticMethod.internalClass
+			path: ../tests/Unit/Seam/Effects/SelectionComparison.php
+
 		# Separating a variable's PHPDoc type from its native type needs PHPStan's internal statement handlers.
 		-
 			identifiers:

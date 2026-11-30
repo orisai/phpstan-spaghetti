@@ -189,12 +189,15 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    statement's written variables and includes (`writeLines`) are named selections over orisai/phpstan-trace's
    `Facts\VariableEffects` of the file's top level (`Seam\Effects\Selection::writtenAsPerFileFacts()`,
    `readAsPerFileFacts()`; the header's placement `assignedAsHeaderPlacement()`), computed by
-   `Seam\Effects\FileVariables` from one effects pass and one residue traversal per statement (`Seam\Effects\Residue`:
-   doc tags, functions' `global`/`$GLOBALS`, scope functions the core does not model, destructuring targets, arrow
-   functions). They reproduce the visitors they replaced answer for answer, order included (the visitors stay in the
-   tests for `Unit\Seam\Effects\SelectionDifferentialTest` until step 3b); the certain region, the stopping points
-   and the output writers' markers are steps 3 and 4. What each selection answers, the residue's cases and the step-3b
-   worklist are in [variable-effects-inventory.md](variable-effects-inventory.md).
+   `Seam\Effects\FileVariables` for the analysed PHP version from the core's effects alone: the top level's pass, its
+   doc tags (`annotations()`) and declarations (`declarations()`: the arrow functions read as the top level, the other
+   bodies' `global`/`$GLOBALS` through the effects' places); no code of the package walks syntax for them. They
+   reproduce the visitors they replaced answer for answer, order included (the visitors stay in the tests for
+   `Unit\Seam\Effects\SelectionDifferentialTest` until step 3b), but where the core locates nothing (a qualified
+   scope function's call without a variable argument, a doc tag on an argument): there the old wrong answer is not
+   given. The certain region, the stopping points and the output writers' markers are steps 3 and 4. What each
+   selection answers, what the core does not locate, the step-3 plan for the output writers and the step-3b worklist
+   are in [variable-effects-inventory.md](variable-effects-inventory.md).
 
    **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries; a run whose salt, universe digest
    and recorded dependencies match builds nothing. Otherwise every context is looked up in `walks/<walk salt>/`

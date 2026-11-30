@@ -19,6 +19,7 @@ use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
+use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Ast\PhpDoc\GenericTagValueNode;
 use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
@@ -89,6 +90,8 @@ final class SourceFacts
 
 	private PhpDocParser $phpDocParser;
 
+	private PhpVersion $phpVersion;
+
 	private string $directory;
 
 	private ?string $salt = null;
@@ -107,12 +110,14 @@ final class SourceFacts
 		SourceFiles $sources,
 		Lexer $phpDocLexer,
 		PhpDocParser $phpDocParser,
+		PhpVersion $phpVersion,
 		string $cacheDirectory
 	)
 	{
 		$this->sources = $sources;
 		$this->phpDocLexer = $phpDocLexer;
 		$this->phpDocParser = $phpDocParser;
+		$this->phpVersion = $phpVersion;
 		$this->directory = $cacheDirectory . '/orisai-spaghetti';
 	}
 
@@ -267,7 +272,7 @@ final class SourceFacts
 	private function extract(string $file): array
 	{
 		$nodes = $this->sources->parse($file);
-		$variables = FileVariables::of($nodes);
+		$variables = FileVariables::of($nodes, $this->phpVersion->getVersionId());
 		$reads = $variables->read();
 		$writes = $variables->written();
 
