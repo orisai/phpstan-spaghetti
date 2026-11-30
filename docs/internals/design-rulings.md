@@ -687,9 +687,18 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   an argument in that position, one callee resolution (a function look-up, `Scope::getMethodReflection()` of the
   receiver's type, or a class and its constructor), a variant selection only for a callee with several variants, and
   one `is*Supported()` call per registered parameter-out extension of the call's kind when the parameter has no out
-  type. PHPStan's virtual assignment node does not say where the type came from, and PHPStan calls back the call node
-  after the virtual assignments of its arguments (2.3), so the walk pairs them by the argument's position whichever
-  comes first. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`. Two of these choices are
+  type. PHPStan's virtual assignment node does not say where the type came from; since 2026-11-30 the walk hands
+  the call and the virtual assignment to the tracing core's feed, whose `ArgumentScope::isWrittenBack()` says PHPStan
+  wrote the argument back, and asks once the walk is done (`FileFlow::promises()`: written back, and an out type or a
+  `readsArgument` parameter). Pinned on PHPStan 2.3 by `Unit\Seam\WriteBackTest`: written back and certain for
+  `sort()`, `rsort()`, `usort()`, `uasort()`, `uksort()`, `asort()`, `arsort()`, `ksort()`, `krsort()`, `natsort()`,
+  `natcasesort()`, `array_push()`/`array_unshift()` with a value to add, `array_pop()`, `array_shift()`, `shuffle()`,
+  `array_splice()`, `array_walk()` with a closure taking its first parameter by reference; not written back and
+  possible for `array_push()` with no value, `array_walk()` with a callback taking the value by value, `end()`,
+  `reset()`, `settype()` (until 2026-11-30 a `readsArgument` parameter counted as written back, so these three were
+  certain in the attribution of a declared output: `$pointed = ['a']; end($pointed);` named no write at the end, now line
+  5, `Rule\HeaderOutputReachRuleTest`); `preg_match()`'s `$matches` (an out type) certain, `getimagesize()`'s
+  `$image_info` and a user-land parameter without `@param-out` written back and possible. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`. Two of these choices are
   the coordinator's defaults, reported to the owner on 2026-11-29 without objection (not owner rulings): `sort()` and
   PHPStan's other modelled by-reference functions stay certain writes, and an internal function's by-reference
   parameter without an out type stays a possible write, with no hand-kept list of internal functions that always

@@ -14,6 +14,7 @@ use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
+use function is_string;
 use function spl_object_id;
 
 // The control flow of a file's top level as the tracing core gives it, for one parse of the file: its variable effects
@@ -176,13 +177,49 @@ final class FileFlow
 		return $reaching;
 	}
 
-	// Whether the callee promises the by-reference write of the argument: an out type, `@param-out`, a parameter-out
-	// extension (a certain write of the scope tier), or PHPStan's own model of a by-reference parameter that reads the
-	// variable and writes it back (`sort()`, `array_push()`: the parameter does not create the variable).
+	/**
+	 * The variables passed directly at the positions (their starts) whose by-reference write the callee promises.
+	 *
+	 * @param array<int, mixed> $positions
+	 * @return array<string, true>
+	 */
+	public function promised(array $positions): array
+	{
+		$scope = $this->effects()->scope();
+		$names = [];
+		foreach ($this->effects()->calls() as $call) {
+			$known = $scope->callAt($call->getNode());
+			if ($known === null) {
+				continue;
+			}
+
+			foreach ($call->getArguments() as $index => $arg) {
+				$argument = $known->getArgument($index);
+				if (
+					$argument !== null
+					&& $arg->value instanceof Variable
+					&& is_string($arg->value->name)
+					&& isset($positions[$arg->value->getStartFilePos()])
+					&& self::promises($argument)
+				) {
+					$names[$arg->value->name] = true;
+				}
+			}
+		}
+
+		return $names;
+	}
+
+	// Whether the callee promises the by-reference write of the argument PHPStan wrote back: an out type, `@param-out`, a
+	// parameter-out extension (a certain write of the scope tier), or PHPStan's own model of a by-reference parameter
+	// that reads the variable (`sort()`, `array_push()`; not `end()`, `settype()`, which PHPStan does not write back).
 	public static function promises(ArgumentScope $argument): bool
 	{
-		return $argument->getWrite() === Tier::CERTAIN
-			|| ($argument->getWrite() === Tier::POSSIBLE && $argument->getRead() === Tier::CERTAIN);
+		return $argument->isWrittenBack()
+			&& (
+				$argument->getWrite() === Tier::CERTAIN
+				|| $argument->getPassing() === ArgumentScope::READS_ARGUMENT
+			);
 	}
 
 	public static function tier(bool $written, bool $certain): int

@@ -409,10 +409,9 @@ by reference where the callee promises the write, before the first statement tha
 statements of that region `SummaryBuilder::writtenByFiles()`). Whether a callee promises it is the core's scope tier,
 fed by the walk with the call (`OutputFlows::promised()` on a fresh `FileFlow` per walk, so one context's answers are
 not joined with another's): an out type, a parameter-out extension claiming the parameter (a certain write), or
-PHPStan's own model of a by-reference parameter that reads the variable (`readsArgument`, `sort()`; a possible write
-with a certain read, `FileFlow::promises()`), asked only for such an argument PHPStan wrote back;
-the walk pairs the virtual assignment with its call node by the argument's position, PHPStan calling back the call
-after its arguments' assignments. A closure's by-reference binding is in the write set only, never certain, also where the closure is
+PHPStan's own model of a by-reference parameter that reads the variable (`readsArgument`, `sort()`;
+`FileFlow::promises()`), only for an argument PHPStan wrote back (the core's `ArgumentScope::isWrittenBack()`, fed the
+virtual assignment, so `end()` is not), asked once the walk is done. A closure's by-reference binding is in the write set only, never certain, also where the closure is
 invoked at once. A doc comment of `@var-out` tags only is moved to the header statement
 like one with `@var` tags (`Integration\OutputTagTest`: no PHPDoc error on a header, the package's
 `outputTagNotInHeader` on another statement, every profile).

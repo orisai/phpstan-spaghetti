@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use OriPhpstan\Trace\Facts\ScopeFeed;
+use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\Container;
@@ -35,35 +36,14 @@ final class OutputFlows
 		return $this->file === $file ? $this->flow : null;
 	}
 
-	// A call of the top level, once: its callee, whether it returns, what it does to each argument.
-	public function feed(FileFlow $flow, CallLike $call, Scope $scope): void
+	// A node of the top level: a call once (its callee, whether it returns, what it does to each argument), PHPStan's
+	// write-back of a by-reference argument.
+	public function feed(FileFlow $flow, Node $node, Scope $scope): void
 	{
 		$effects = $flow->effects();
-		if ($effects->scope()->callAt($call) === null) {
-			$this->feed->feed($call, $scope, $effects);
+		if (!$node instanceof CallLike || $effects->scope()->callAt($node) === null) {
+			$this->feed->feed($node, $scope, $effects);
 		}
-	}
-
-	// Whether the callee promises the by-reference write of the argument at the position (its value's start).
-	public function promised(FileFlow $flow, CallLike $call, Scope $scope, int $position): bool
-	{
-		$this->feed($flow, $call, $scope);
-		$scope = $flow->effects()->scope();
-		$known = $scope->callAt($call);
-		$site = $scope->callOf($call);
-		if ($known === null || $site === null) {
-			return false;
-		}
-
-		foreach ($site->getArguments() as $index => $arg) {
-			if ($arg->value->getStartFilePos() === $position) {
-				$argument = $known->getArgument($index);
-
-				return $argument !== null && FileFlow::promises($argument);
-			}
-		}
-
-		return false;
 	}
 
 }
