@@ -192,7 +192,7 @@ final class SummaryStore
 			$salt = $this->summarySalt->walks();
 			$cache = new WalkCache($this->walkDirectory, $salt);
 			$builder->build($files, $this, $cache, $salt);
-			$cache->finish($files);
+			$cache->finish();
 			$this->facts->persist();
 		} finally {
 			$this->building = false;

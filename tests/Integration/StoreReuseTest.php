@@ -238,13 +238,8 @@ final class StoreReuseTest extends TestCase
 	private function walkDirectory(string $name, string $file): string
 	{
 		$directories = glob($this->directory . '/' . $name . '/orisai-spaghetti/walks/*/*', GLOB_ONLYDIR);
-		$index = unserialize(
-			(string) file_get_contents($this->directory . '/' . $name . '/orisai-spaghetti/walks/index'),
-			['allowed_classes' => false],
-		);
-		self::assertIsArray($index);
 		foreach ($directories !== false ? $directories : [] as $directory) {
-			$path = $index[basename($directory)] ?? null;
+			$path = @file_get_contents($directory . '/file');
 			if (is_string($path) && basename($path) === $file) {
 				return $directory;
 			}

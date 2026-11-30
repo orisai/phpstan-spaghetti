@@ -633,6 +633,27 @@ include resolver) is built; these bind the rest of its design.
   passes there (the file walked once per such context, restricted to what it may read) and continues. The exit at a
   site is exactly what PHP does with that site's variables; the entry PHPStan analyses an include-only file with stays
   the union over its sites.
+- **The walk cache shares no mutable file between builds** (2026-11-30, owner: "Is lock used so they don't write the
+  same data or are the data they write unrelated? Lock solves conflicts, but I'd check whether the entries should and
+  be shared. If they can't, they should likely get their own separate directories."). The answer: the writers of the
+  shared `index` were never the workers of one analysis (they only lock, read and write walk files of their keys; the
+  cleanup runs once, in the main process, after the build) but separate analyses sharing one tmpDir: the test suite's
+  paratest workers (every `PHPStanTestCase` container uses `sys_get_temp_dir()/phpstan-tests`, so all of them build
+  into one walk cache, each over its own files), two configurations of one project, or PHPStan's own analysis workers
+  building as a fallback when they find no valid summaries file. The index held one entry per walked file, its path
+  under the hash naming its directory, over all generations: an entry is a function of its key, so the entries of
+  different writers never conflict, they are about different files (or the same file with the same value); the race
+  was one shared read-modify-write file. So nothing is shared now: each walked file's directory names its file and
+  each generation names the time its last build started, the directory listing is the index, the cleanup is idempotent
+  deletions with no lock, and nothing is locked on the hot path but the per-key walk lock (as before). The cleanup's
+  counted cost per build, with D walked-file directories in the kept generations, W walk files, I index entries (every
+  file ever walked, all generations) and G kept generations: before 2 file reads, 3 + W + 2D + I stats, 1 + G + 2D
+  globs, 2 writes and 2 renames, a lock; after (G − 1) + D reads (the small name files), 1 + W + D stats, 2 + G + 2D
+  globs, 1 write and 1 rename at the build's start, no lock; on the 5-file fixture of `Integration\StoreReuseTest`
+  (one generation) 2 → 5 reads, 23 → 11 stats, 12 → 13 globs; the first walk of a file in a generation writes its
+  name file once (a write and a rename). Pinned by `Unit\Summary\WalkCacheTest` (builds interleaved in a fixed
+  order, the walks of a deleted file whose only writer was killed before its cleanup are deleted by another build;
+  six forked builds of two generations behind a barrier lose no walk and keep no stale one, twice).
 - **Not followed, documented** (2026-11-25). Owner: "Document these limitations": an include reached through a
   called function is not followed from the caller; a wrapper that takes a path and `extract()`s variables (a
   `render($phpFile, $vars)` helper) is not followed and is reported as not discoverable.

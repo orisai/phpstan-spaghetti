@@ -195,11 +195,23 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    three last written others (another configuration or version of this package switched back to finds its own), and
    deletes the temporaries of processes killed writing one. The walks alike, per generation: a walk key holds the walk
    salt, so a walk of another salt can never be reused, and the walks of each salt are a directory of their own; a
-   build keeps its own and the three salts built last before it (`walks/generations`, in the order of their last
-   builds) and deletes every other generation whole (since 2026-11-29; before, every salt's walks stayed, up to 64
-   unused keys per file and salt, so each change of this package's code or of a type-affecting configuration added a
-   full set). Every kept summaries file's walks are among them: a salt built after the oldest kept summaries file was
-   written wrote one of the kept files. Five configurations built at once may delete each other's generation in the
+   build keeps its own and the three generations built last before it and deletes every other generation whole (since
+   2026-11-29; before, every salt's walks stayed, up to 64 unused keys per file and salt, so each change of this
+   package's code or of a type-affecting configuration added a full set). Every kept summaries file's walks are among
+   them: a salt built after the oldest kept summaries file was written wrote one of the kept files. No file of the walk
+   cache is shared between builds (since 2026-11-30): a walked file's directory names its file (`<sha1>/file`, written
+   by rename when the first walk of the file in that generation locks a key), and a generation holds the time its last
+   build started (`<generation>/built`, written by rename when the build starts), so the directories are the index and
+   pruning is a set of idempotent deletions that builds sharing the directory may run at once, with no lock. A
+   directory without its name, or a generation without its time, is one another build is creating: it is left alone
+   while it is newer than the build's start, deleted after (a process killed between the two writes). Before, a shared
+   `index` (every walked file's hash and path, over all generations) and a shared `generations` list were read and
+   rewritten by each build's cleanup, under a lock since 2026-11-29; the lock kept concurrent cleanups from dropping
+   each other's index entries, but a build of a new generation could still lose its whole generation to another
+   build's cleanup while it was walking (not yet in the list), and the walks of a file a killed build had walked and
+   that was then deleted stayed forever (never in the index). Six forked builds of two generations in one directory
+   lost 9 of their 18 walked files that way (`Unit\Summary\WalkCacheTest::testParallelBuildsInOneDirectoryLoseNoWalkAndKeepNoStaleOne`,
+   run against the earlier class). Five configurations built at once may still delete each other's generation in the
    middle of a build: that build's walks are then not cached, its summaries are unchanged. Every store file is written to a temporary and renamed,
    a temporary that could not be written whole is deleted, and a file that does not unserialize (a truncated one)
    reads as empty (`Integration\StoreReuseTest`).

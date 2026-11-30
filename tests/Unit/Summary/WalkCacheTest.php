@@ -5,21 +5,42 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummarySalt;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Spaghetti\Summary\WalkCache;
 use PHPStan\Testing\PHPStanTestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use function array_values;
+use function count;
 use function file_put_contents;
+use function function_exists;
 use function getmypid;
 use function glob;
 use function is_dir;
 use function mkdir;
+use function pcntl_fork;
+use function pcntl_waitpid;
+use function posix_kill;
+use function range;
 use function realpath;
 use function rmdir;
 use function sha1;
+use function sort;
+use function str_repeat;
 use function substr;
+use function touch;
 use function unlink;
+use function usleep;
+use const GLOB_ONLYDIR;
+use const SIGKILL;
 
+/**
+ * @phpstan-import-type Context from SummaryBuilder
+ */
 final class WalkCacheTest extends PHPStanTestCase
 {
+
+	private const Builds = 6;
 
 	private string $directory;
 
@@ -47,9 +68,14 @@ final class WalkCacheTest extends PHPStanTestCase
 
 	protected function tearDown(): void
 	{
-		$files = glob($this->directory . '/*');
-		foreach ($files !== false ? $files : [] as $file) {
-			unlink($file);
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator($this->directory, RecursiveDirectoryIterator::SKIP_DOTS),
+			RecursiveIteratorIterator::CHILD_FIRST,
+		);
+		foreach ($iterator as $file) {
+			if ($file instanceof SplFileInfo) {
+				$file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+			}
 		}
 
 		rmdir($this->directory);
@@ -135,6 +161,199 @@ final class WalkCacheTest extends PHPStanTestCase
 
 		self::assertSame([], glob($walks . '/*.ser.*'));
 		self::assertNotSame([], glob($walks . '/*.ser'));
+	}
+
+	public function testAnyBuildDeletesTheWalksOfADeletedFileWhoeverWroteThem(): void
+	{
+		$root = $this->directory . '/walks';
+		$salt = str_repeat('a', 40);
+		$files = [];
+		foreach (range(1, 4) as $i) {
+			$files[$i] = $this->directory . "/f$i.php";
+			touch($files[$i]);
+		}
+
+		$first = new WalkCache($root, $salt);
+		$second = new WalkCache($root, $salt);
+		self::put($first, $files[1]);
+		self::put($second, $files[2]);
+		$second->finish();
+		self::put($first, $files[3]);
+		$first->finish();
+		self::put($second, $files[4]);
+		self::assertSame(self::directories($root, $salt, [1, 2, 3, 4]), self::listed($root));
+
+		// The second build is killed before it finishes: no build ever names the fourth file again.
+		unlink($files[2]);
+		unlink($files[3]);
+		unlink($files[4]);
+		(new WalkCache($root, $salt))->finish();
+		self::assertSame(self::directories($root, $salt, [1]), self::listed($root));
+	}
+
+	public function testParallelBuildsInOneDirectoryLoseNoWalkAndKeepNoStaleOne(): void
+	{
+		if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
+			self::markTestSkipped('Forking needs the pcntl and posix extensions.');
+		}
+
+		$root = $this->directory . '/walks';
+		$directory = $this->directory;
+		foreach (range(0, self::Builds - 1) as $build) {
+			foreach (range(0, 2) as $i) {
+				touch(self::buildFile($directory, $build, $i));
+			}
+		}
+
+		$this->inParallel('first', static function (int $build) use ($root, $directory): void {
+			$cache = new WalkCache($root, self::buildSalt($build));
+			foreach (range(0, 2) as $i) {
+				self::put($cache, self::buildFile($directory, $build, $i));
+			}
+
+			$cache->finish();
+		});
+		self::assertSame(self::buildDirectories($root, $directory, [0, 1, 2]), self::listed($root));
+
+		foreach (range(0, self::Builds - 1) as $build) {
+			unlink(self::buildFile($directory, $build, 0));
+		}
+
+		$this->inParallel('second', static function (int $build) use ($root, $directory): void {
+			$cache = new WalkCache($root, self::buildSalt($build));
+			self::put($cache, self::buildFile($directory, $build, 1));
+			$cache->finish();
+		});
+		self::assertSame(self::buildDirectories($root, $directory, [1, 2]), self::listed($root));
+	}
+
+	private static function buildSalt(int $build): string
+	{
+		return str_repeat($build % 2 === 0 ? 'a' : 'b', 40);
+	}
+
+	private static function buildFile(string $directory, int $build, int $i): string
+	{
+		return $directory . "/b{$build}f$i.php";
+	}
+
+	/**
+	 * @param list<int> $numbers
+	 * @return list<string>
+	 */
+	private static function buildDirectories(string $root, string $directory, array $numbers): array
+	{
+		$directories = [];
+		foreach (range(0, self::Builds - 1) as $build) {
+			foreach ($numbers as $i) {
+				$directories[] = $root . '/' . substr(self::buildSalt($build), 0, 16) . '/'
+					. sha1(self::buildFile($directory, $build, $i));
+			}
+		}
+
+		sort($directories);
+
+		return $directories;
+	}
+
+	/**
+	 * @param callable(int): void $build
+	 */
+	private function inParallel(string $round, callable $build): void
+	{
+		$barrier = $this->directory . '/barrier-' . $round;
+		mkdir($barrier);
+		$children = [];
+		foreach (range(0, self::Builds - 1) as $i) {
+			$pid = pcntl_fork();
+			self::assertNotSame(-1, $pid);
+			if ($pid === 0) {
+				touch($barrier . '/' . $i);
+				while (count((array) glob($barrier . '/[0-9]*')) < self::Builds) {
+					usleep(100);
+				}
+
+				try {
+					$build($i);
+					touch($barrier . '/done-' . $i);
+				} finally {
+					// Ends the copy of the test process without its shutdown functions and destructors.
+					posix_kill((int) getmypid(), SIGKILL);
+				}
+			}
+
+			$children[] = $pid;
+		}
+
+		foreach ($children as $pid) {
+			pcntl_waitpid($pid, $status);
+		}
+
+		foreach (range(0, self::Builds - 1) as $i) {
+			self::assertFileExists($barrier . '/done-' . $i);
+		}
+	}
+
+	private static function put(WalkCache $cache, string $file): void
+	{
+		$key = sha1('key');
+		$lock = $cache->lock($file, $key);
+		$cache->put($file, $key, [], self::walk());
+		$cache->unlock($lock);
+	}
+
+	/**
+	 * @return Context
+	 */
+	private static function walk(): array
+	{
+		return [
+			'entry' => [],
+			'included' => false,
+			'result' => ['exit' => [], 'includeType' => 'int', 'requires' => []],
+			'header' => [],
+			'outputs' => [],
+			'invalidOutputs' => [],
+			'resolved' => [],
+			'digest' => '',
+			'dependencies' => ['files' => [], 'packages' => []],
+			'typedWrites' => [],
+			'typedCertain' => [],
+			'requirements' => [],
+			'optional' => [],
+		];
+	}
+
+	/**
+	 * @param list<int> $numbers
+	 * @return list<string>
+	 */
+	private function directories(string $root, string $salt, array $numbers): array
+	{
+		$directories = [];
+		foreach ($numbers as $number) {
+			$directories[] = $root . '/' . substr($salt, 0, 16) . '/' . sha1($this->directory . "/f$number.php");
+		}
+
+		sort($directories);
+
+		return $directories;
+	}
+
+	/**
+	 * @return list<string> the walked files' directories, each asserted to hold its walk
+	 */
+	private static function listed(string $root): array
+	{
+		$directories = glob($root . '/*/*', GLOB_ONLYDIR);
+		self::assertNotFalse($directories);
+		foreach ($directories as $directory) {
+			self::assertFileExists($directory . '/' . sha1('key') . '.ser');
+		}
+
+		sort($directories);
+
+		return $directories;
 	}
 
 	private static function walkDirectory(string $tmpDir, string $file): string
