@@ -36,7 +36,7 @@ final class Residue extends NodeVisitorAbstract
 
 	private static int $visits = 0;
 
-	/** @var list<array{array{int, int}, int, string, int}> place, order, name, Names and/or Values */
+	/** @var list<array{array{int, int}, string, int}> place, name, Names and/or Values */
 	public array $reads = [];
 
 	public bool $readAll = false;
@@ -46,7 +46,7 @@ final class Residue extends NodeVisitorAbstract
 	/** @var list<array{Node, Expr\List_}> */
 	public array $lists = [];
 
-	/** @var list<array{array{int, int}, int, string|null, int}> place, order, name (null: every variable), line */
+	/** @var list<array{array{int, int}, string|null, int}> place, name (null: every variable), line */
 	public array $writes = [];
 
 	public bool $writeAll = false;
@@ -72,8 +72,6 @@ final class Residue extends NodeVisitorAbstract
 
 	/** @var array<int, true> */
 	private array $written = [];
-
-	private int $order = 0;
 
 	public static function visits(): int
 	{
@@ -191,7 +189,7 @@ final class Residue extends NodeVisitorAbstract
 				) > 0
 			) {
 				foreach ($matches[1] as $name) {
-					$this->reads[] = [self::at($node), $this->order++, $name, self::Names];
+					$this->reads[] = [self::at($node), $name, self::Names];
 				}
 			}
 		}
@@ -247,7 +245,6 @@ final class Residue extends NodeVisitorAbstract
 			foreach ((new NodeFinder())->findInstanceOf([$root], Expr\Variable::class) as $variable) {
 				$this->writes[] = [
 					self::at($call),
-					$this->order++,
 					is_string($variable->name) ? $variable->name : null,
 					$variable->getStartLine(),
 				];
@@ -267,7 +264,7 @@ final class Residue extends NodeVisitorAbstract
 			}
 
 			foreach ($names as $name) {
-				$this->reads[] = [self::at($call), $this->order++, $name, self::Names | self::Values];
+				$this->reads[] = [self::at($call), $name, self::Names | self::Values];
 			}
 
 			return;
@@ -304,7 +301,7 @@ final class Residue extends NodeVisitorAbstract
 		if ($node instanceof Stmt\Global_) {
 			foreach ($node->vars as $variable) {
 				if ($variable instanceof Expr\Variable && is_string($variable->name)) {
-					$this->reads[] = [self::at($variable), $this->order++, $variable->name, self::Values];
+					$this->reads[] = [self::at($variable), $variable->name, self::Values];
 				} else {
 					$this->valuesAll = true;
 				}
@@ -324,7 +321,7 @@ final class Residue extends NodeVisitorAbstract
 			if ($key !== null) {
 				$this->written[spl_object_id($node->var)] = true;
 				if (!isset($this->written[spl_object_id($node)])) {
-					$this->reads[] = [self::at($node), $this->order++, $key, self::Values];
+					$this->reads[] = [self::at($node), $key, self::Values];
 				}
 			}
 
