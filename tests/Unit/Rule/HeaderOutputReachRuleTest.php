@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\HeaderOutputAssignCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
+use OriPhpstan\Spaghetti\Rule\HeaderOutputIncludeCollector;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PhpParser\Node;
 use PHPStan\Collectors\Collector;
@@ -52,6 +53,65 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite(): void
+	{
+		$files = RuleFixtures::includeReachFiles();
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$fill = RuleFixtures::IncludeReach . '/fill.php';
+		$byInclude = RuleFixtures::OutputTip . ' The line of the write is in the included %s.';
+		$expects = 'Variable $%s declared as output by the file header expects int, %s given %s, %s.';
+		$atEnd = 'at the end of the file';
+		$this->analyse($files, [
+			[
+				sprintf($expects, 'row', 'int|null', $atEnd, 'written by included file ' . $fill),
+				8,
+				sprintf($byInclude, 3, 'file'),
+			],
+			[
+				sprintf($expects, 'maybe', 'string|null', $atEnd, 'written here'),
+				9,
+				sprintf(RuleFixtures::OutputTip, 4),
+			],
+			[
+				sprintf($expects, 'cond', 'string', 'at the return on line 11', 'written here'),
+				10,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
+			[
+				sprintf(
+					$expects,
+					'maybe',
+					'string|null',
+					$atEnd,
+					'written by included file ' . RuleFixtures::IncludeReach . '/maybe.php',
+				),
+				10,
+				sprintf($byInclude, 4, 'file'),
+			],
+			[
+				sprintf(
+					$expects,
+					'either',
+					'string|false',
+					$atEnd,
+					'written by included files ' . $fill . ', ' . RuleFixtures::IncludeReach . '/either.php',
+				),
+				12,
+				sprintf($byInclude, 5, 'files'),
+			],
+			[
+				sprintf($expects, 'row', 'int|null', $atEnd, 'written by included file ' . $fill),
+				12,
+				sprintf($byInclude, 3, 'file'),
+			],
+			[
+				sprintf($expects, 'switched', 'string', 'at the return on line 18', 'written here'),
+				14,
+				sprintf(RuleFixtures::OutputTip, 4),
+			],
+		]);
+	}
+
 	/**
 	 * @return list<Collector<Node, mixed>>
 	 */
@@ -60,6 +120,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		return [
 			self::getContainer()->getByType(HeaderOutputEndCollector::class),
 			self::getContainer()->getByType(HeaderOutputAssignCollector::class),
+			self::getContainer()->getByType(HeaderOutputIncludeCollector::class),
 			self::getContainer()->getByType(HeaderOutputCaughtCollector::class),
 		];
 	}

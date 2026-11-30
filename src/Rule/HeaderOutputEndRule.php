@@ -13,7 +13,8 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
-use function array_values;
+use function count;
+use function implode;
 use function in_array;
 use function sprintf;
 
@@ -43,7 +44,15 @@ final class HeaderOutputEndRule implements Rule
 		$writes = [];
 		foreach ($node->get(HeaderOutputAssignCollector::class) as $file => $assignments) {
 			foreach ($assignments as [$name, $line, $position, $description]) {
-				$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description)];
+				$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description), []];
+			}
+		}
+
+		foreach ($node->get(HeaderOutputIncludeCollector::class) as $file => $lists) {
+			foreach ($lists as $includes) {
+				foreach ($includes as [$name, $line, $position, $description, $targets]) {
+					$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description), $targets];
+				}
 			}
 		}
 
@@ -82,21 +91,27 @@ final class HeaderOutputEndRule implements Rule
 					$declaredType = $this->descriptions->resolve($declared);
 					$givenType = $this->descriptions->resolve($given);
 					$verbosity = VerbosityLevel::getRecommendedLevelByType($declaredType, $givenType);
-					foreach ($writeLines as $writeLine) {
+					foreach ($writeLines as $writeLine => $targets) {
 						if (isset($reported[$file][$name][$writeLine])) {
 							continue;
 						}
 
 						$reported[$file][$name][$writeLine] = true;
+						$files = count($targets) === 1 ? 'file' : 'files';
 						$errors[] = RuleErrorBuilder::message(sprintf(
-							'Variable $%s declared as output by the file header expects %s, %s given %s, written here.',
+							'Variable $%s declared as output by the file header expects %s, %s given %s, %s.',
 							$name,
 							$declaredType->describe($verbosity),
 							$givenType->describe($verbosity),
 							$stop,
+							$targets === []
+								? 'written here'
+								: sprintf('written by included %s %s', $files, implode(', ', $targets)),
 						))
 							->identifier($identifier)
-							->tip($tip)
+							->tip($targets === []
+								? $tip
+								: sprintf('%s The line of the write is in the included %s.', $tip, $files))
 							->file($file)
 							->line($writeLine)
 							->build();
@@ -135,9 +150,9 @@ final class HeaderOutputEndRule implements Rule
 	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
 	 * without the reaching writes (a loop PHPStan generalised them in), the writes before it in the source.
 	 *
-	 * @param list<array{int, int, Type}> $writes
+	 * @param list<array{int, int, Type, list<string>}> $writes
 	 * @param list<int>|null $reaching
-	 * @return list<int>
+	 * @return array<int, list<string>> the lines, each with the included files that write there
 	 */
 	private function offendingWrites(
 		array $writes,
@@ -150,7 +165,7 @@ final class HeaderOutputEndRule implements Rule
 		$declaredType = $this->descriptions->resolve($declared);
 		$beyondType = $this->descriptions->resolve($beyond);
 		$lines = [];
-		foreach ($writes as [$line, $writePosition, $assigned]) {
+		foreach ($writes as [$line, $writePosition, $assigned, $targets]) {
 			if (
 				($reaching !== null ? !in_array($writePosition, $reaching, true) : $writePosition >= $position)
 				|| $declaredType->isSuperTypeOf($assigned)->yes()
@@ -159,10 +174,10 @@ final class HeaderOutputEndRule implements Rule
 				continue;
 			}
 
-			$lines[$line] = $line;
+			$lines[$line] = [...$lines[$line] ?? [], ...$targets];
 		}
 
-		return array_values($lines);
+		return $lines;
 	}
 
 }

@@ -220,6 +220,13 @@ services:
 			- phpstan.collector
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputIncludeCollector
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
+		tags:
+			- phpstan.collector
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector
 		tags:
 			- phpstan.collector

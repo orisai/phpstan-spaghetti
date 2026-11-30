@@ -317,10 +317,36 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   its handling of `exit`, `never`, loops and `try`. A variable passed to a call (by reference or not: the marker does
   not resolve the callee) adds its position to the ones before instead of replacing them, so it never hides an earlier
   write. Where PHPStan generalised the positions (a loop it did not converge on), the source order is used again.
-  Known limits: a write inside an `elseif` or `switch` condition counts only after the statement, not inside its
-  bodies; an include whose target writes the output does not replace the writes before it. Pinned by
+  Known limits as first built (both closed on 2026-11-30, below): a write inside an `elseif` or `switch` condition
+  counted only after the statement, not inside its bodies; an include whose target writes the output did not replace
+  the writes before it. Pinned by
   `Rule\HeaderOutputReachRuleTest` (`Fixtures/Reach`: writes ending in `exit` and in a `never` call, a write
   overwritten in both branches, a variable passed to `strlen()`, a loop write after a `return`). No expectation moved.
+- **An include that writes an output is the last write** (2026-11-30, owner: "Fix that"; closes the two known limits
+  above). `$row = null; include 'fill.php';` where `fill.php` assigns `$row`: a wrong type at a stopping point was
+  attributed to `$row = null`. Now the include site is a write of every output its targets (may) write: certainly
+  written by every target on every path back to the includer (the target's `certainWrites` or a declared `@var-out`
+  of it, a target that certainly runs there, every target of the site, no path string naming a missing file) it
+  replaces the writes before; possibly written (some target may write it: in its write set, or it writes by name) it
+  is added to them, so both the earlier write and the include reach. The message at the site names the targets, the
+  tip says the line is in them: "Variable $row declared as output by the file header expects int, int|null given at
+  the end of the file, written by included file fill.php." ("… written by included files fill.php, either.php." for a
+  conditional target), tip "… The line of the write is in the included file." The type attributed to the site is the
+  join of the targets' exits for the variable. An include the package cannot follow is not such a write (as before:
+  it gives no exit). Also a write in a condition now counts inside the bodies it leads to: an `if` condition's at the
+  start of the `elseif` and `else` bodies too, an `elseif` condition's at the start of its own body and of the later
+  ones, a `switch` subject's before the statement (it is evaluated before any case, and a marker at a case's start
+  would hide a write of the case falling through into it). As built: the same marker mechanism as before
+  (`Typing\OutputWriters`): the parse tags each include statement of a file declaring outputs with the output names,
+  and the effect of its leave marker (`SeedEffects::wroteByInclude()`, with the scope before the include's effects,
+  so a `_once` flag still says whether the target runs there) sets `Seed::writer('<name>')` to the include's position,
+  replacing or adding; `Rule\HeaderOutputIncludeCollector` records the site's writes (line, position, the exits' type,
+  the targets) for `HeaderOutputEndRule`. Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
+  (`Fixtures/IncludeReach`). Moved, by construction of the new fixture (no existing expectation moved): before, the
+  `$row` finding was at `$row = null;` (`out.php:7`), the `$cond` one at the `return` of `cond.php:11` (the `elseif`
+  condition's write did not reach it) and the `$switched` one at the `return` on line 18; now they are at the include
+  (`out.php:8`, and `:12` for the conditional include of `fill.php`), at the `elseif` (`:10`) and at the `switch`
+  (`:14`).
 - **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
   header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
   a later statement, inside a function, method or class) is reported on its line and ignored:

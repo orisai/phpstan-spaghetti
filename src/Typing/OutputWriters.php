@@ -12,7 +12,9 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PHPStan\Analyser\Scope;
+use function array_keys;
 use function array_map;
+use function array_pop;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -22,12 +24,14 @@ use function preg_match_all;
  * Which top-level writes of a declared output reach a point: the position of the last write on each path is the type
  * of Seed::writer('<name>'), set by markers after the writes (0: the value the file started with), so PHPStan's own
  * flow (exit, never, loops, try) decides what reaches. A write that only may happen (a by-reference argument) adds
- * its position to the ones before.
+ * its position to the ones before. An include statement is a write of what its targets write, by the leave marker.
  */
 final class OutputWriters
 {
 
 	public const Attribute = 'orisai.spaghetti.writer';
+
+	public const IncludeAttribute = 'orisai.spaghetti.writerInclude';
 
 	public const Entry = 0;
 
@@ -83,16 +87,16 @@ final class OutputWriters
 
 			$writes = [];
 			if ($stmt instanceof Stmt\If_) {
-				$atStart = self::writes($stmt->cond, $names);
-				$writes = $atStart;
-				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $atStart);
+				// Each branch runs after the conditions before it.
+				$writes = self::writes($stmt->cond, $names);
+				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $writes);
 				foreach ($stmt->elseifs as $elseIf) {
 					$writes = [...$writes, ...self::writes($elseIf->cond, $names)];
-					$elseIf->stmts = self::mark($elseIf->stmts, $names);
+					$elseIf->stmts = self::start(self::mark($elseIf->stmts, $names), $writes);
 				}
 
 				if ($stmt->else !== null) {
-					$stmt->else->stmts = self::mark($stmt->else->stmts, $names);
+					$stmt->else->stmts = self::start(self::mark($stmt->else->stmts, $names), $writes);
 				}
 			} elseif ($stmt instanceof Stmt\While_) {
 				$atStart = self::writes($stmt->cond, $names);
@@ -115,10 +119,15 @@ final class OutputWriters
 				$writes = $atStart;
 				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $atStart);
 			} elseif ($stmt instanceof Stmt\Switch_) {
-				$writes = self::writes($stmt->cond, $names);
 				foreach ($stmt->cases as $case) {
 					$case->stmts = self::mark($case->stmts, $names);
 				}
+
+				// The subject is evaluated before any case; a case falls through into the next.
+				array_pop($marked);
+				$marked = [...$marked, ...self::start([$stmt], self::writes($stmt->cond, $names))];
+
+				continue;
 			} elseif ($stmt instanceof Stmt\TryCatch) {
 				$stmt->stmts = self::mark($stmt->stmts, $names);
 				foreach ($stmt->catches as $catch) {
@@ -132,6 +141,11 @@ final class OutputWriters
 			} elseif ($stmt instanceof Stmt\Block || $stmt instanceof Stmt\Declare_) {
 				$stmt->stmts = self::mark($stmt->stmts ?? [], $names);
 			} else {
+				$include = self::includeOf($stmt);
+				if ($include !== null) {
+					$include->setAttribute(self::IncludeAttribute, array_keys($names));
+				}
+
 				foreach (self::writes($stmt, $names) as $write) {
 					$marked[] = self::marker($write, $stmt->getEndLine(), $stmt->getEndTokenPos() + 1);
 				}
@@ -146,6 +160,20 @@ final class OutputWriters
 		}
 
 		return $marked;
+	}
+
+	/**
+	 * An include statement, after which SeedVisitor puts the leave markers.
+	 */
+	private static function includeOf(Stmt $stmt): ?Expr\Include_
+	{
+		if (!$stmt instanceof Stmt\Expression) {
+			return null;
+		}
+
+		$expr = $stmt->expr instanceof Expr\Assign ? $stmt->expr->expr : $stmt->expr;
+
+		return $expr instanceof Expr\Include_ ? $expr : null;
 	}
 
 	/**
