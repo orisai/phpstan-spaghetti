@@ -19,17 +19,18 @@ final class OutputFlowsTest extends RuleTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/Flow';
 
+	/** @var list<string> */
+	private array $names = [];
+
 	protected function getRule(): Rule
 	{
-		return new ReachingProbeRule(
-			self::getContainer()->getByType(OutputFlows::class),
-			['sorted', 'matched', 'info', 'promised', 'unpromised', 'ended'],
-		);
+		return new ReachingProbeRule(self::getContainer()->getByType(OutputFlows::class), $this->names);
 	}
 
 	public function testAByReferenceWriteReplacesWhereTheCalleePromisesItAndAddsOtherwise(): void
 	{
 		require_once self::Fixtures . '/functions.php';
+		$this->names = ['sorted', 'matched', 'info', 'promised', 'unpromised', 'ended'];
 		$files = [self::Fixtures . '/byReference.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
@@ -43,6 +44,21 @@ final class OutputFlowsTest extends RuleTestCase
 			['$unpromised: 18, 19', 25],
 			// A call that never returns ends its path: the write before it does not reach the end.
 			['$ended: 20', 25],
+		]);
+	}
+
+	public function testTheConditionsAndLoopsTheWalkDecidesRemoveTheirDeadWays(): void
+	{
+		$this->names = ['total', 'known', 'dead'];
+		$files = [self::Fixtures . '/decided.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			// The loop over [1, 2] runs: the write before it never reaches the end.
+			['$total: 8', 21],
+			// is_string() of a PHPDoc string is decided by PHPDoc types only, taken as certain as the project takes them.
+			['$known: 13', 21],
+			// The arm of if (false) never runs.
+			['$dead: 16', 21],
 		]);
 	}
 

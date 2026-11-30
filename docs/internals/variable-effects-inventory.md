@@ -110,7 +110,8 @@ no throw writes computed at parse time. The writes that reach a stopping point a
   header declares outputs (`Seam\Effects\OutputFlows`, per container, the last file only) and feeds the scope tier
   with each top-level call and its scope (`ScopeFeed::feed()`, the core's autowired `orisai.trace.scopeFeed` injected into `OutputFlows`; once per call): by-value
   arguments write nothing, a promised by-reference argument is a CERTAIN write, a call that never returns ends its path.
-  Conditions are not fed (the core does not use them yet, step 5).
+  Since the core's step 5 every node of the top level is fed (conditions at their expression nodes, loops, PHPStan's
+  write-backs): dead ways are removed at the scope tier, `flow($treatPhpDocTypesAsCertain)` with the project's setting.
 - **Assumptions.** At each include's leave marker, per output: `SeedEffects::includeWrites()` certain → CERTAIN
   (replaces), possible or an include the package cannot follow → POSSIBLE (adds), not written → NEVER (the include is
   no write). Per query, a by-reference argument the scope tier answers as may-write POSSIBLE that PHPStan wrote back
@@ -144,7 +145,7 @@ throw-expression fixture is 8.0+); user-visible differences: the three flipped p
 | a property write on an undefined variable (old wrong) | 1 | `ReachingWrites/property.php` | the entry | the write through | no (definedness is PHPStan's) |
 | a `match`'s first arm condition always runs (old imprecise) | 2 | `ThrowWrites/writes.php` `$m` at the throw on line 24 and the end | `$m = 0` (line 11) reaches | only line 19's | no (`0` does not carry `false`) |
 | a by-value argument is no write (tier) | 2 | `Reach/reach.php`: `echo strlen($passed);` | the argument added | nothing | no (no `VariableAssignNode`) |
-| a loop PHPStan knows runs (tier: dead paths are step 5) | 2 | `Overwrites/loop.php`: `$total = 0; foreach ([1, 2] as …) { $total += … }` | the loop's write only | `$total = 0` too | no (`0` is an `int`) |
+| a loop PHPStan knows runs (tier: dead paths are step 5; exact since step 5, the loop's write only) | 2 | `Overwrites/loop.php`: `$total = 0; foreach ([1, 2] as …) { $total += … }` | the loop's write only | `$total = 0` too | no (`0` is an `int`) |
 
 Not met in the fixtures: a by-reference argument into a place (`preg_match($p, $s, $_GET['m'])`), a promised
 by-reference write replacing the write before (`preg_match()` after `$m = …`: PHPStan's type replaces too, so the old

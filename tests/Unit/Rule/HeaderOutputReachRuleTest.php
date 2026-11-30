@@ -72,10 +72,12 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 			[sprintf($expects, 'b', 'int', 'int|false', 17), 16, sprintf(RuleFixtures::OutputTip, 6)],
 			[sprintf($expects, 'm', 'int', 'false', 19), 19, sprintf(RuleFixtures::OutputTip, 7)],
 			[sprintf($expects, 't', 'int', 'false', 24), 24, sprintf(RuleFixtures::OutputTip, 8)],
-			// A write on one side of || is added to the writes before it.
+			// The left side of || on line 26 is always false (line 16's strpos() made $input a non-falsy string, PHPStan
+			// reports the comparison): its right side always runs, line 25's 'early' never reaches the end. PHPStan's
+			// scope still gives int|string there: reported at the end, no write gives the string.
 			[
-				'Variable $c declared as output by the file header expects int, int|string given at the end of the file, written here.',
-				25,
+				'Variable $c declared as output by the file header expects int, int|string given at the end of the file.',
+				26,
 				sprintf(RuleFixtures::OutputTip, 9),
 			],
 		]);

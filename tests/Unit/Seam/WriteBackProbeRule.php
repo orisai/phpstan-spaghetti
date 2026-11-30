@@ -64,7 +64,7 @@ final class WriteBackProbeRule implements Rule
 					FileFlow::promises($argument) ? 'promised' : 'not promised',
 					implode(', ', array_map(
 						static fn (array $write): int => $write[1],
-						$flow->reaching($node, $arg->value->name) ?? [],
+						$flow->reaching($node, $arg->value->name, $this->flows->treatsPhpDocTypesAsCertain()) ?? [],
 					)),
 				))->identifier('probe.writeBack')->line($call->getNode()->getStartLine())->build();
 			}

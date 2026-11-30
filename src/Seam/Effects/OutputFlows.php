@@ -14,13 +14,22 @@ final class OutputFlows
 
 	private ScopeFeed $feed;
 
+	private bool $treatPhpDocTypesAsCertain;
+
 	private ?string $file = null;
 
 	private ?FileFlow $flow = null;
 
-	public function __construct(ScopeFeed $feed)
+	public function __construct(ScopeFeed $feed, bool $treatPhpDocTypesAsCertain)
 	{
 		$this->feed = $feed;
+		$this->treatPhpDocTypesAsCertain = $treatPhpDocTypesAsCertain;
+	}
+
+	// The project's treatPhpDocTypesAsCertain: the package's dead branches agree with what PHPStan reports of the file.
+	public function treatsPhpDocTypesAsCertain(): bool
+	{
+		return $this->treatPhpDocTypesAsCertain;
 	}
 
 	public function enter(string $file, FileFlow $flow): void
@@ -34,8 +43,8 @@ final class OutputFlows
 		return $this->file === $file ? $this->flow : null;
 	}
 
-	// A node of the top level: a call once (its callee, whether it returns, what it does to each argument), PHPStan's
-	// write-back of a by-reference argument.
+	// A node of the top level: a call once (its callee, whether it returns, what it does to each argument), a condition's
+	// value, whether a loop runs, PHPStan's write-back of a by-reference argument.
 	public function feed(FileFlow $flow, Node $node, Scope $scope): void
 	{
 		$effects = $flow->effects();

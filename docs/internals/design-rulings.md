@@ -442,6 +442,19 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   the offending part); user-visible: the three flipped pins only. Pinned by `Seam\OutputFlowsTest` (`sort`,
   `preg_match`, `getimagesize`, a user function with and without `@param-out`, a `never` call) and
   `Integration\HeaderInvalidationTest::testEditingWhatAnIncludedFileWritesChangesTheIncludersAttribution`.
+  **Dead branches and loops that run** (2026-11-30, the core's step 5; coordinator's default for the PHPDoc question,
+  reported to the owner, not an owner ruling): the collector hands the core every node of the top level, so a condition
+  PHPStan decides removes the dead way and a loop PHPStan knows runs loses its zero-iteration way (`$total = 0; foreach
+  ([1, 2] as $v) { $total += $v; }` reaches the loop's write only: the tier difference above is exact). A decision only
+  PHPDoc types make (`is_string($s)` of a header's `@var string $s`, PHPStan's "Because the type is coming from a
+  PHPDoc" tip) removes its dead way only when the project sets `treatPhpDocTypesAsCertain` (PHPStan's default `true`):
+  the attribution agrees with what PHPStan reports of the same file (`OutputFlows` takes the parameter,
+  `ScopeFacts::flow($treatPhpDocTypesAsCertain)`). Pinned by `Seam\OutputFlowsTest` and `Seam\OutputFlowsNativeTypesTest`
+  (`Fixtures/Flow/decided.php` under both settings). Moved expectation: `ThrowWrites/writes.php`'s `$input === '' ||
+  $c = 1` on line 26: line 16's `strpos()` made `$input` a non-falsy string (PHPDoc types; PHPStan reports "Strict
+  comparison … will always evaluate to false" there), so the right side always runs and line 25's `$c = 'early'` no
+  longer reaches the end; PHPStan's scope still gives `int|string` (its `||` keeps the dead side's scope), so the finding
+  stays, at the end, with no write named (was line 25, "written here").
 - **The include-site finding names the line in the included file** (2026-11-30, owner: "Alright"; replaces the tip
   "The line of the write is in the included file"). "Variable $row declared as output by the file header expects int,
   int|null given at the end of the file, written by included file fill.php on line 2." Several targets or lines name

@@ -92,7 +92,8 @@ final class FileFlow
 
 	/**
 	 * The writes of an output that may be the last before the node runs, with the package's knowledge: what the scope
-	 * tier was fed, the includes as assumed, a by-reference argument PHPStan's own model writes back without an out type
+	 * tier was fed (a decision only PHPDoc types make removes its dead edges only when they are taken as certain, as
+	 * PHPStan's own constant-condition rules take them), the includes as assumed, a by-reference argument PHPStan's own model writes back without an out type
 	 * (`sort()`) as a certain write; a write through an offset or property besides the write it modifies. Each as its
 	 * position (the variable's, an include's; 0: the value the file started with) and whether it binds the variable
 	 * (`=&`, `static`, `global`, a closure's `use (&$x)`: no assigned type of its own); null when the node is not of the
@@ -100,9 +101,9 @@ final class FileFlow
 	 *
 	 * @return list<array{int, int, bool}>|null position, line, binding
 	 */
-	public function reaching(Node $at, string $name): ?array
+	public function reaching(Node $at, string $name, bool $phpDocTypesAsCertain): ?array
 	{
-		$flow = $this->effects()->scope()->flow();
+		$flow = $this->effects()->scope()->flow($phpDocTypesAsCertain);
 		if (!$flow->knows($at)) {
 			return null;
 		}
@@ -115,9 +116,9 @@ final class FileFlow
 	 *
 	 * @return list<array{int, int, bool}> position, line, binding
 	 */
-	public function reachingAtEnd(string $name): array
+	public function reachingAtEnd(string $name, bool $phpDocTypesAsCertain): array
 	{
-		$flow = $this->effects()->scope()->flow();
+		$flow = $this->effects()->scope()->flow($phpDocTypesAsCertain);
 		foreach ($flow->stoppingPoints() as $stop) {
 			if ($stop->getKind() === StoppingPoint::END) {
 				return $this->positions($flow->reachingWritesAtStop($stop, $name, $this->assumptions($name), true));
