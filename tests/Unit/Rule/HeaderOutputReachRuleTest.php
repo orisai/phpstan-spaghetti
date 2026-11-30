@@ -81,6 +81,74 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnsetIsNotYetAReachingWriteSoTheWriteItEndedIsStillBlamed(): void
+	{
+		// Corrected (step 3): only line 7; unset() on line 6 ends the write on line 5.
+		$this->analyse(self::reachingWrites('unset'), [
+			[self::endType('gone', 'string', 'float', 'written here'), 5, sprintf(RuleFixtures::OutputTip, 3)],
+			[self::endType('gone', 'string', 'float', 'written here'), 7, sprintf(RuleFixtures::OutputTip, 3)],
+		]);
+	}
+
+	public function testCoalesceAssignmentIsNotYetAPossibleWriteSoTheWriteItKeepsIsNotBlamed(): void
+	{
+		// Corrected (step 3): blamed on line 5, whose 1 the `??=` on line 6 keeps; line 6 assigns only 'none'.
+		$this->analyse(self::reachingWrites('coalesce'), [
+			[
+				'Variable $title declared as output by the file header expects string, int|string given at the end of the file.',
+				6,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
+		]);
+	}
+
+	public function testReferenceStaticAndGlobalBindingsAreNotYetReachingWritesSoNothingIsBlamed(): void
+	{
+		// Corrected (step 3): the binding on line 8 is the last write of $bound (written through $alias on line 9);
+		// static and global leave $kept and $shared mixed, which this level accepts: no finding.
+		$this->analyse(self::reachingWrites('bindings'), [
+			[
+				'Variable $bound declared as output by the file header expects string, int given at the end of the file.',
+				13,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
+		]);
+	}
+
+	public function testAPropertyWriteOnAnUndefinedVariableIsNotYetAReachingWrite(): void
+	{
+		// Unchanged by step 3: whether the output is defined stays PHPStan's answer.
+		$this->analyse(self::reachingWrites('property'), [
+			[
+				'Variable $object declared as output by the file header is not defined at the end of the file.',
+				5,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
+		]);
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function reachingWrites(string $name): array
+	{
+		$files = [RuleFixtures::ReachingWrites . '/page_' . $name . '.php', RuleFixtures::ReachingWrites . '/' . $name . '.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+
+		return $files;
+	}
+
+	private static function endType(string $name, string $declared, string $given, string $by): string
+	{
+		return sprintf(
+			'Variable $%s declared as output by the file header expects %s, %s given at the end of the file, %s.',
+			$name,
+			$declared,
+			$given,
+			$by,
+		);
+	}
+
 	public function testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput(): void
 	{
 		$dir = RuleFixtures::UnresolvedReach;

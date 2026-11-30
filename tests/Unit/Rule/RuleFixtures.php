@@ -37,6 +37,8 @@ final class RuleFixtures
 
 	public const UnresolvedReach = __DIR__ . '/Fixtures/UnresolvedReach';
 
+	public const ReachingWrites = __DIR__ . '/Fixtures/ReachingWrites';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**
