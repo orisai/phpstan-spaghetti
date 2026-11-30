@@ -342,11 +342,13 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   so a `_once` flag still says whether the target runs there) sets `Seed::writer('<name>')` to the include's position,
   replacing or adding; `Rule\HeaderOutputIncludeCollector` records the site's writes (line, position, the exits' type,
   the targets) for `HeaderOutputEndRule`. Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
-  (`Fixtures/IncludeReach`). Moved, by construction of the new fixture (no existing expectation moved): before, the
-  `$row` finding was at `$row = null;` (`out.php:7`), the `$cond` one at the `return` of `cond.php:11` (the `elseif`
-  condition's write did not reach it) and the `$switched` one at the `return` on line 18; now they are at the include
-  (`out.php:8`, and `:12` for the conditional include of `fill.php`), at the `elseif` (`:10`) and at the `switch`
-  (`:14`).
+  (`Fixtures/IncludeReach`). No existing expectation moved; on the new fixture, run against the code before: `$row`
+  was reported at `$row = null;` (`out.php:7`), `$either` unattributed at the end (`:12`, "… at the end of the
+  file."), `$cond` and `$switched` unattributed at their `return` statements (`cond.php:11`, `:18`, "… when the file
+  returns.": the condition's write did not reach them), `$maybe` at `$maybe = null;` (`out.php:9`) only; now `$row` is
+  at the includes (`out.php:8`, and `:12` for the conditional include of `fill.php`), `$either` at the include
+  (`:12`), `$maybe` at `:9` and at the include of `maybe.php` (`:10`), `$cond` at the `elseif` (`cond.php:10`),
+  `$switched` at the `switch` (`:14`).
 - **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
   header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
   a later statement, inside a function, method or class) is reported on its line and ignored:
