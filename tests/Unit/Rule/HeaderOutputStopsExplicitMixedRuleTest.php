@@ -49,6 +49,21 @@ final class HeaderOutputStopsExplicitMixedRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAByReferenceArgumentWithoutAnOutTypeDefinesTheVariable(): void
+	{
+		// PHPStan defines $info after the call (its write-back of mixed, implicit: not reported), and $maybe only where the
+		// call runs; the core agrees (the call's write reaches, no undefined value).
+		$files = [RuleFixtures::CreatedByReference . '/page.php', RuleFixtures::CreatedByReference . '/created.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'Variable $maybe declared as output by the file header might not be defined at the end of the file.',
+				9,
+				sprintf(RuleFixtures::OutputTip, 4),
+			],
+		]);
+	}
+
 	/**
 	 * @return list<Collector<Node, mixed>>
 	 */

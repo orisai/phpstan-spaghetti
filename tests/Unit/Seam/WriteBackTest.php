@@ -58,8 +58,11 @@ final class WriteBackTest extends RuleTestCase
 			['settype($settype): readsArgument, write possible, not written back, not promised; reaching 52, 53', 53],
 			['preg_match($matched): createsVariable, write certain, written back, promised; reaching 55', 55],
 			['getimagesize($info): createsVariable, write possible, written back, not promised; reaching 56, 57', 57],
-			['spaghettiFlowPromise($promised): createsVariable, write certain, written back, promised; reaching 59', 59],
-			['spaghettiFlowNoPromise($unpromised): createsVariable, write possible, written back, not promised; reaching 60, 61', 61],
+			// A by-reference parameter without an out type defines the variable: no undefined value reaches after it.
+			['getimagesize($fresh): createsVariable, write possible, written back, not promised; reaching 58', 58],
+			['getimagesize($sometimes): createsVariable, write possible, written back, not promised; reaching 0, 60', 60],
+			['spaghettiFlowPromise($promised): createsVariable, write certain, written back, promised; reaching 64', 64],
+			['spaghettiFlowNoPromise($unpromised): createsVariable, write possible, written back, not promised; reaching 65, 66', 66],
 		]);
 	}
 

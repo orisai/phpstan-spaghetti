@@ -41,6 +41,8 @@ final class RuleFixtures
 
 	public const DeadStops = __DIR__ . '/Fixtures/DeadStops';
 
+	public const CreatedByReference = __DIR__ . '/Fixtures/CreatedByReference';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**
