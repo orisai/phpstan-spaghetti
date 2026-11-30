@@ -465,6 +465,14 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   7's `??` made `$input` non-null, natively too): its "written here" on line 23 is gone. Pinned by
   `HeaderOutputCaughtRuleTest` and `HeaderOutputCaughtNativeTypesRuleTest` (`Fixtures/DeadStops`: nothing under
   PHPDoc-certain types, the finding at line 6 without).
+  **A by-reference argument without an out type defines the variable** (2026-11-30, the core's step 5 default): after
+  `getimagesize('x.png', $info);` no undefined value reaches (`Seam\WriteBackTest`: `$fresh` reaches the call only, a
+  call in a branch `0, 60`). Every user-visible consequence checked: definedness at a stopping point stays PHPStan's
+  scope (`headerOutputUndefined`/`headerOutputPossiblyUndefined`), which defines the variable after such a call too, so
+  wording and tiers agree (`CreatedByReference/created.php`: `$info` defined, no finding, PHPStan's write-back is an
+  implicit `mixed`; `$maybe` in a branch "might not be defined"; both with and without `checkExplicitMixed`); the
+  reaching set's undefined entry named no write before, so no message changes; the summaries' certain writes and the
+  closed-outputs check do not read it (`getimagesize()` stays a possible write, "may be overwritten").
 - **The include-site finding names the line in the included file** (2026-11-30, owner: "Alright"; replaces the tip
   "The line of the write is in the included file"). "Variable $row declared as output by the file header expects int,
   int|null given at the end of the file, written by included file fill.php on line 2." Several targets or lines name

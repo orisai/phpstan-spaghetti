@@ -55,6 +55,11 @@ $matched = 1;
 preg_match('~a~', 'a', $matched);
 $info = 1;
 getimagesize('x.png', $info);
+getimagesize('y.png', $fresh);
+if (rand(0, 1) === 1) {
+	getimagesize('z.png', $sometimes);
+}
+
 $promised = 1;
 spaghettiFlowPromise($promised);
 $unpromised = 1;
