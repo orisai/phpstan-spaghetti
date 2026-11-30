@@ -12,7 +12,7 @@ use function dirname;
 use function spl_object_id;
 
 // The read and write sets of a file's top level: the tracing core's variable effects of the top level, computed once
-// for the analysed PHP version, and its doc tags and declarations by the statement they are in.
+// for the analysed PHP version, and its doc tags, calls and declarations by the statement they are in.
 final class FileVariables
 {
 
@@ -83,6 +83,13 @@ final class FileVariables
 			$part = $byNode[spl_object_id($node)] ?? self::partAt($located, $node);
 			if ($part !== null) {
 				$part->annotations[] = $annotation;
+			}
+		}
+
+		foreach ($effects->calls() as $call) {
+			$part = self::partAt($located, $call->getNode());
+			if ($part !== null) {
+				$part->calls[] = $call;
 			}
 		}
 

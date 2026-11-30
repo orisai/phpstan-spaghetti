@@ -2,11 +2,10 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects;
 
+use PhpParser\ParserFactory;
+use PhpParser\PhpVersion;
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
-use function array_map;
-use function strpos;
-use function substr;
 
 // Constructs the corpus of the differential test lacks, where the selections still answer as the visitors they replaced.
 final class SelectionEdgeCaseTest extends PHPStanTestCase
@@ -135,28 +134,18 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'compact of a repeated name' => ["compact('a', 'b', 'a');"];
 		yield 'a qualified scope function with an argument' => ["Foo\\compact('a', \$x);\nBar\\parse_str(\$s);"];
 		yield 'scope functions in an arrow function' => ["fn () => compact('a') + \$GLOBALS['x'];"];
-	}
-
-	/**
-	 * Constructs the tracing core's effects do not locate, where the selections cannot give the old answer: a call with
-	 * no effect at it (of a qualified scope function's name, of `call_user_func()` of a scope function the core models
-	 * as doing nothing there), a doc tag on a node the core's pass does not walk itself, a property hook's body.
-	 *
-	 * @return iterable<string, array{string, list<string>}>
-	 */
-	public static function provideCodeTheCoreDoesNotLocate(): iterable
-	{
-		yield 'a qualified extract without an argument' => ['Foo\extract();', ['written', 'read', 'written by the statement on line 2']];
-		yield 'a qualified parse_str of a literal' => ["Foo\\parse_str('a');", ['written', 'read', 'written by the statement on line 2']];
-		yield 'a qualified compact of a literal' => ["Foo\\compact('a');", ['read']];
-		yield 'a qualified extract of a call' => ['Foo\extract(f($a));', ['written', 'read', 'written by the statement on line 2']];
-		yield 'call_user_func of compact' => ["call_user_func('compact');", ['read']];
-		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);", ['read']];
-		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);", ['read']];
-		yield 'a doc tag on an argument' => ['f(/** @var int $a */ $x);', ['read']];
-		yield 'a doc tag on a match arm' => ['$y = match (1) { /** @var int $b */ 1 => 2 };', ['read']];
-		yield 'a doc tag on an arrow function\'s parameter' => ['fn (/** @var int $c */ $p) => 1;', ['read']];
-		yield 'a doc tag on an array item' => ["\$x = [\n/** @var int \$d */\n1];", ['read']];
+		yield 'a qualified extract without an argument' => ['Foo\extract();'];
+		yield 'a qualified parse_str of a literal' => ["Foo\\parse_str('a');"];
+		yield 'a qualified compact of a literal' => ["Foo\\compact('a');"];
+		yield 'a qualified extract of a call' => ['Foo\extract(f($a));'];
+		yield 'qualified scope functions in an arrow function' => ["fn () => Foo\\compact('b') + Foo\\extract();"];
+		yield 'call_user_func of compact' => ["call_user_func('compact');"];
+		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);"];
+		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);"];
+		yield 'a doc tag on an argument' => ['f(/** @var int $a */ $x);'];
+		yield 'a doc tag on a match arm' => ['$y = match (1) { /** @var int $b */ 1 => 2 };'];
+		yield 'a doc tag on an arrow function\'s parameter' => ['fn (/** @var int $c */ $p) => 1;'];
+		yield 'a doc tag on an array item' => ["\$x = [\n/** @var int \$d */\n1];"];
 	}
 
 	/**
@@ -172,25 +161,17 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		self::assertSame([], $result->differences);
 	}
 
-	/**
-	 * @param list<string> $differing
-	 *
-	 * @dataProvider provideCodeTheCoreDoesNotLocate
-	 */
-	public function testTheSelectionsCannotYetAnswerWhatTheEffectsDoNotLocate(string $code, array $differing): void
+	public function testPropertyHooksAreReadAsTheVisitorsReadThem(): void
 	{
 		$result = new ComparisonResult();
-		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
-		self::assertInstanceOf(Parser::class, $parser);
-		SelectionComparison::compareNodes('code', $parser->parseString("<?php\n" . $code), $result);
-
-		self::assertSame(
-			$differing,
-			array_map(
-				static fn (string $difference): string => substr($difference, 6, (int) strpos($difference, "\n") - 6),
-				$result->differences,
-			),
+		$nodes = (new ParserFactory())->createForVersion(PhpVersion::fromComponents(8, 4))->parse(
+			"<?php\nclass H { public int \$p { get { global \$g; return \$GLOBALS['h']; } set => \$GLOBALS['i'] = \$value; } }\n"
+			. "class P { public function __construct(public int \$q { set { \$this->q = \$GLOBALS['j']; } }) {} }",
 		);
+		self::assertNotNull($nodes);
+		SelectionComparison::compareNodes('code', $nodes, $result);
+
+		self::assertSame([], $result->differences);
 	}
 
 	/**
