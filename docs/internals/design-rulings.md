@@ -170,7 +170,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   paths, or what an include of it defined, can have defined it); a read the scope sees undefined is a requirement
   (nothing on its path defined it). Approximation: where the site maybe defines the variable, a write before the read
   in the walk's order counts even when it is on a branch that does not lead to the read (`if ($c) { $x = 1; } else {
-  echo $x; }`: the file's own report, not a requirement). Pinned by `Rule\IncludeRequirementRuleTest` and
+  echo $x; }`: the file's own report, not a requirement); kept as built (2026-11-30, owner: "Leave it"). Pinned by `Rule\IncludeRequirementRuleTest` and
   `Rule\IncludeRequirementIgnoreTest` (`Fixtures/Requires`: `self.php` defining `$project` on some paths, included
   with and without a maybe-defining site, keeps PHPStan's one finding and reports no site; `need.php` reading
   `$_GET['x'] ?? $needed` before its own `$needed = 1;` is a requirement at both its sites). No expectation moved.
@@ -596,6 +596,16 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   a workaround. If not possible, document limitation and accept it." PHPStan types every possibly undefined variable at
   the top level of a file as `mixed` (and so does narrowing it); no workaround keeps narrowing working, so this is a
   documented limitation of PHPStan.
+- **PHPStan's limitations are written up to be raised upstream** (2026-11-30, owner, on the top-level `mixed` of an
+  optional input before its default: "Document it as a known limitation so we can later pass it up to phpstan devs.
+  We have already discussed it once and apparently both forgot."). [phpstan-upstream.md](phpstan-upstream.md) holds,
+  each as a self-contained report (a reproduction with PHPStan alone, what it infers and what one would want, why it
+  matters, the smallest change, what the package does meanwhile): a maybe-defined variable at the top level reads as
+  `mixed`; an `||`/`&&` expression statement does not define its right side's variable; an include gives its includer
+  nothing; `__DIR__`/`__FILE__` are not constant strings; unknown `@phpstan-` tags of an extension are reported; a
+  by-reference write-back does not say whether the callee promised it; a PHPDoc-only type for a variable needs
+  internal API; no public hook runs once before the workers; and what public API would replace the rest of the
+  internal symbols ([phpstan-internals.md](phpstan-internals.md)). The README's known limitations point there.
 - **Fallback when forwarding is not feasible** (2026-11-24). If forwarding undeclared variables into PHPStan's own
   analysis is not feasible, the owner accepts: the header is required for every variable the file reads, missing and
   too narrow declarations are reported, and a fixer generates and updates the header from the include sites. Then
