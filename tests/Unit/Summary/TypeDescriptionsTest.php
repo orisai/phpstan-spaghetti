@@ -11,6 +11,7 @@ use PHPStan\Testing\TypeInferenceTestCase;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function strpos;
 
 final class TypeDescriptionsTest extends TypeInferenceTestCase
@@ -62,7 +63,7 @@ final class TypeDescriptionsTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

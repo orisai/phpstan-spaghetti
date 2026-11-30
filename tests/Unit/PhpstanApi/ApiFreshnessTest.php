@@ -46,6 +46,7 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionType;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use Tests\OriPhpstan\Spaghetti\Integration\SyntheticTree;
 use function array_map;
 use function array_slice;
@@ -433,7 +434,7 @@ final class ApiFreshnessTest extends PHPStanTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

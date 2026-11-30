@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\IncludeDefinedVariableRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function file_put_contents;
 use function getmypid;
 use function is_file;
@@ -51,7 +52,7 @@ final class IncludeDefinedVariableBootstrapFilesRuleTest extends RuleTestCase
 			rename($temporary, $configuration);
 		}
 
-		return [__DIR__ . '/../../../extension.neon', $configuration];
+		return Extension::configs($configuration);
 	}
 
 }

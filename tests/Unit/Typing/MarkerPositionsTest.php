@@ -11,6 +11,7 @@ use PhpParser\Parser as PhpParser;
 use PhpParser\PrettyPrinter\Standard;
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function file_get_contents;
 use function is_array;
 use function property_exists;
@@ -81,7 +82,7 @@ final class MarkerPositionsTest extends PHPStanTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

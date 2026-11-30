@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function copy;
 use function file_put_contents;
 use function getmypid;
@@ -116,7 +117,7 @@ final class IncludedFileNotAnalysedRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 	/**

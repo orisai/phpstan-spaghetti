@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\IncludeHeaderRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function strlen;
 use function strpos;
 use function substr;
@@ -47,7 +48,7 @@ final class OptionalInputRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

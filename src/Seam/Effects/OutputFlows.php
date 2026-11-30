@@ -6,8 +6,6 @@ use OriPhpstan\Trace\Facts\ScopeFeed;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PHPStan\Analyser\Scope;
-use PHPStan\DependencyInjection\Container;
-use PHPStan\Reflection\ReflectionProvider;
 
 // The flows of the files a PHPStan walk is in: the file being analysed (its parse's FileFlow, from the enter marker),
 // and the tracing core's scope feed, which answers a call's by-reference arguments and whether it returns.
@@ -20,9 +18,9 @@ final class OutputFlows
 
 	private ?FileFlow $flow = null;
 
-	public function __construct(ReflectionProvider $reflectionProvider, Container $container)
+	public function __construct(ScopeFeed $feed)
 	{
-		$this->feed = new ScopeFeed($reflectionProvider, $container);
+		$this->feed = $feed;
 	}
 
 	public function enter(string $file, FileFlow $flow): void

@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\Variables\DefinedVariableRule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function file_put_contents;
 use function sha1;
 use function sys_get_temp_dir;
@@ -45,7 +46,7 @@ final class EntryScriptsRuleTest extends RuleTestCase
 			"parameters:\n\torisai:\n\t\tspaghetti:\n\t\t\tentryScripts:\n\t\t\t\t- " . self::Fixtures . "/both.php\n",
 		);
 
-		return [__DIR__ . '/../../../extension.neon', $config];
+		return Extension::configs($config);
 	}
 
 }

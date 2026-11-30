@@ -382,7 +382,9 @@ writes reach is the tracing core's control flow of the file's top level (`Seam\E
 2026-11-30): `SeedVisitor` attaches one to the enter marker of every script (the top-level statements as seeded,
 the analysed PHP version; the core's effects are computed on first use), `HeaderOutputEndCollector` (on every node)
 registers it for the file being analysed (`Seam\Effects\OutputFlows`) where the header declares outputs, feeds the
-core's scope tier with each top-level call and its scope (`ScopeFeed`: the callee, each argument by value, by
+core's scope tier with each top-level call and its scope (`ScopeFeed`, the core's autowired `orisai.trace.scopeFeed`
+injected; the tests' containers load the core's `extension.neon` beside the package's, `Tests\…\Extension::configs()`, as
+PHPStan's extension installer does in an analysis: the callee, each argument by value, by
 reference or promised by an out type, a call that never returns ending its path), and at each include's leave marker
 states what the include writes of each output (`SeedEffects::includeWrites()`: written by every target on every path
 → CERTAIN, it replaces what reached; possibly, or an include the package cannot follow → POSSIBLE, it adds; not written

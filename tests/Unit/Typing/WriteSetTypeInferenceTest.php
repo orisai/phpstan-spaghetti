@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_keys;
 use function assert;
 use function sort;
@@ -78,7 +79,7 @@ final class WriteSetTypeInferenceTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 	private static function build(): SummaryStore

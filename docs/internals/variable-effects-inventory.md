@@ -108,7 +108,7 @@ no throw writes computed at parse time. The writes that reach a stopping point a
   PHP version; the core's `VariableEffects` of a `{main}` function around them are computed on first use.
 - **Feeding.** `HeaderOutputEndCollector` (now on every node) registers the flow of the file being analysed where the
   header declares outputs (`Seam\Effects\OutputFlows`, per container, the last file only) and feeds the scope tier
-  with each top-level call and its scope (`ScopeFeed::feed()`, constructed by `OutputFlows`; once per call): by-value
+  with each top-level call and its scope (`ScopeFeed::feed()`, the core's autowired `orisai.trace.scopeFeed` injected into `OutputFlows`; once per call): by-value
   arguments write nothing, a promised by-reference argument is a CERTAIN write, a call that never returns ends its path.
   Conditions are not fed (the core does not use them yet, step 5).
 - **Assumptions.** At each include's leave marker, per output: `SeedEffects::includeWrites()` certain → CERTAIN

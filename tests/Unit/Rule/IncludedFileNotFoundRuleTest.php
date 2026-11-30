@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
 use OriPhpstan\Spaghetti\Rule\IncludedFileNotFoundRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 /**
  * @extends RuleTestCase<IncludedFileNotFoundRule>
@@ -32,7 +33,7 @@ final class IncludedFileNotFoundRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

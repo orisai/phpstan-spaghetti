@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_map;
 
 /**
@@ -47,7 +48,7 @@ final class MarkerFixTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

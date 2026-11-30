@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function class_exists;
 
 final class RecursiveAliasTest extends PHPStanTestCase
@@ -42,7 +43,7 @@ final class RecursiveAliasTest extends PHPStanTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon', self::Fixtures . '/recursive.neon'];
+		return Extension::configs(self::Fixtures . '/recursive.neon');
 	}
 
 }
