@@ -159,7 +159,7 @@ final class WalkCacheTest extends PHPStanTestCase
 		file_put_contents($written[0] . '.12345.6789abc', 'a:1:{i:0;a:2:{s:8:"cons');
 		file_put_contents($written[0] . '.12346.6789abd', 'a:1:{i:0;a:2:{s:8:"cons');
 		// Another process's write in progress until it is an hour old.
-		touch($written[0] . '.12345.6789abc', time() - 3601);
+		touch($written[0] . '.12345.6789abc', time() - 3_601);
 		file_put_contents($this->directory . '/menu.php', "<?php\n\$menu = [\$title, 'again'];\n");
 		$store->build($files);
 
