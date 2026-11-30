@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\HeaderVariableUnusedRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 /**
  * @extends RuleTestCase<HeaderVariableUnusedRule>
@@ -56,7 +57,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

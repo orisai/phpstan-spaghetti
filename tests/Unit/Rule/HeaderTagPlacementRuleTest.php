@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\HeaderTagPlacementRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function sprintf;
 
 /**
@@ -33,7 +34,7 @@ final class HeaderTagPlacementRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

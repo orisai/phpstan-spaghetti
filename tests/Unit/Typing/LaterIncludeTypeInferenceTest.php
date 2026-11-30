@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function is_file;
 
 // A variable one included file defines and a later include of the same includer reads, the includer never naming it.
@@ -45,7 +46,7 @@ final class LaterIncludeTypeInferenceTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

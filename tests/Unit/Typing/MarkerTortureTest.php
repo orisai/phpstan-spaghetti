@@ -14,6 +14,7 @@ use PHPStan\Node\Printer\Printer;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function json_decode;
 use function json_encode;
 use function serialize;
@@ -89,7 +90,7 @@ final class MarkerTortureTest extends PHPStanTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

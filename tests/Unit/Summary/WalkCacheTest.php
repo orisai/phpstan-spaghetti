@@ -10,6 +10,7 @@ use PHPStan\Testing\PHPStanTestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_values;
 use function count;
 use function file_put_contents;
@@ -370,7 +371,7 @@ final class WalkCacheTest extends PHPStanTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 final class NotAnalysedTypeInferenceTest extends TypeInferenceTestCase
 {
@@ -36,7 +37,7 @@ final class NotAnalysedTypeInferenceTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

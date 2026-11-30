@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
 use OriPhpstan\Spaghetti\Rule\IncludeNotDiscoverableRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 /**
  * @extends RuleTestCase<IncludeNotDiscoverableRule>
@@ -36,7 +37,7 @@ final class IncludeNotDiscoverableRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

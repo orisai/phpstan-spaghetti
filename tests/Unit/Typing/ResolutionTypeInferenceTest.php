@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_map;
 
 final class ResolutionTypeInferenceTest extends TypeInferenceTestCase
@@ -57,7 +58,7 @@ final class ResolutionTypeInferenceTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

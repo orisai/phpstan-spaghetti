@@ -12,6 +12,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryResultCacheMeta;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\WalkRunner;
 use PHPStan\DependencyInjection\ContainerFactory;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 require __DIR__ . '/../bootstrap.php';
 
@@ -64,7 +65,8 @@ if ($packages !== []) {
 $config = $tmpDir . '/build.neon';
 file_put_contents(
 	$config,
-	"includes:\n\t- " . __DIR__ . "/../../extension.neon\n"
+	"includes:\n"
+	. implode('', array_map(static fn (string $include): string => "\t- $include\n", Extension::configs()))
 	. implode('', array_map(static fn (string $include): string => "\t- $include\n", $includes))
 	. "\nparameters:\n\tlevel: max\n\tpaths:\n"
 	. implode('', array_map(static fn (string $path): string => "\t\t- $path\n", $paths))

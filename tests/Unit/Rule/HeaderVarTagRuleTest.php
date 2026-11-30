@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\PhpDoc\VarTagChangedExpressionTypeRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_map;
 
 /**
@@ -35,7 +36,7 @@ final class HeaderVarTagRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon', __DIR__ . '/varTag.neon'];
+		return Extension::configs(__DIR__ . '/varTag.neon');
 	}
 
 }

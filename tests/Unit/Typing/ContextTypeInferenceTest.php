@@ -8,6 +8,7 @@ use PHPStan\Testing\TypeInferenceTestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_keys;
 use function array_map;
 use function basename;
@@ -114,7 +115,7 @@ final class ContextTypeInferenceTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

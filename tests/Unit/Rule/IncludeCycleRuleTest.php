@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Rule\IncludeCycleRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 /**
  * @extends RuleTestCase<IncludeCycleRule>
@@ -36,7 +37,7 @@ final class IncludeCycleRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

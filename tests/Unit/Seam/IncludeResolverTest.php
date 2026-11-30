@@ -10,6 +10,7 @@ use PhpParser\Node\Expr\Include_;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_map;
 use function assert;
 use function file_get_contents;
@@ -93,7 +94,7 @@ final class IncludeResolverTest extends PHPStanTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 	/**

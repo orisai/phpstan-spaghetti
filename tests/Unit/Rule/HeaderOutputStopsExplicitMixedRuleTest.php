@@ -13,6 +13,7 @@ use PhpParser\Node;
 use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function sprintf;
 
 /**
@@ -65,7 +66,7 @@ final class HeaderOutputStopsExplicitMixedRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon', __DIR__ . '/checkExplicitMixed.neon'];
+		return Extension::configs(__DIR__ . '/checkExplicitMixed.neon');
 	}
 
 }

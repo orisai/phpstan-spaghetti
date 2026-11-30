@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_map;
 
 final class ConditionalTypeInferenceTest extends TypeInferenceTestCase
@@ -78,7 +79,7 @@ final class ConditionalTypeInferenceTest extends TypeInferenceTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }

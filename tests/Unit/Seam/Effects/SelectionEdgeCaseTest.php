@@ -6,6 +6,7 @@ use PhpParser\ParserFactory;
 use PhpParser\PhpVersion;
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Extension;
 
 // Constructs the corpus of the differential test lacks, where the selections still answer as the visitors they replaced.
 final class SelectionEdgeCaseTest extends PHPStanTestCase
@@ -179,7 +180,7 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	 */
 	public static function getAdditionalConfigFiles(): array
 	{
-		return [__DIR__ . '/../../../../extension.neon'];
+		return Extension::configs();
 	}
 
 }
