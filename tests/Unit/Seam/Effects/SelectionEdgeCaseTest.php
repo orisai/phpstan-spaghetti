@@ -34,7 +34,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'destructuring assigned again' => ['$x = [$a] = $y;'];
 		yield 'an argument of an array literal' => ['f([$a, $b][0]); g([$c][0]->p);'];
 		yield 'extract of an array literal' => ['extract([$a][0]);'];
-		yield 'a qualified extract' => ['Bar\extract($a);'];
 		yield 'a namespaced file' => ["namespace N;\nextract(\$a);\ncompact('a');"];
 		yield 'parse_str arities' => ['parse_str(); parse_str(...$a, $b); parse_str(...); mb_parse_str(\'a\', $c);'];
 		yield '$GLOBALS written' => [
@@ -133,13 +132,7 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 
 		yield 'call_user_func in a namespace' => ["namespace N;\n\\call_user_func('extract', \$a);\ncall_user_func('extract', \$b);"];
 		yield 'compact of a repeated name' => ["compact('a', 'b', 'a');"];
-		yield 'a qualified scope function with an argument' => ["Foo\\compact('a', \$x);\nBar\\parse_str(\$s);"];
 		yield 'scope functions in an arrow function' => ["fn () => compact('a') + \$GLOBALS['x'];"];
-		yield 'a qualified extract without an argument' => ['Foo\extract();'];
-		yield 'a qualified parse_str of a literal' => ["Foo\\parse_str('a');"];
-		yield 'a qualified compact of a literal' => ["Foo\\compact('a');"];
-		yield 'a qualified extract of a call' => ['Foo\extract(f($a));'];
-		yield 'qualified scope functions in an arrow function' => ["fn () => Foo\\compact('b') + Foo\\extract();"];
 		yield 'call_user_func of compact' => ["call_user_func('compact');"];
 		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);"];
 		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);"];
@@ -147,6 +140,20 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'a doc tag on a match arm' => ['$y = match (1) { /** @var int $b */ 1 => 2 };'];
 		yield 'a doc tag on an arrow function\'s parameter' => ['fn (/** @var int $c */ $p) => 1;'];
 		yield 'a doc tag on an array item' => ["\$x = [\n/** @var int \$d */\n1];"];
+	}
+
+	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function provideCorrected(): iterable
+	{
+		yield 'a qualified extract' => ['Bar\extract($a);'];
+		yield 'a qualified scope function with an argument' => ["Foo\\compact('a', \$x);\nBar\\parse_str(\$s);"];
+		yield 'a qualified extract without an argument' => ['Foo\extract();'];
+		yield 'a qualified parse_str of a literal' => ["Foo\\parse_str('a');"];
+		yield 'a qualified compact of a literal' => ["Foo\\compact('a');"];
+		yield 'a qualified extract of a call' => ['Foo\extract(f($a));'];
+		yield 'qualified scope functions in an arrow function' => ["fn () => Foo\\compact('b') + Foo\\extract();"];
 	}
 
 	/**
@@ -160,6 +167,22 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		SelectionComparison::compareNodes('code', $parser->parseString("<?php\n" . $code), $result);
 
 		self::assertSame([], $result->differences);
+	}
+
+	/**
+	 * A qualified `Foo\extract()`, `Foo\compact()`, `Foo\parse_str()` is a user function: no access to the variables
+	 * (the visitors judged it by the last segment of its name).
+	 *
+	 * @dataProvider provideCorrected
+	 */
+	public function testTheSelectionsCorrectWhatTheVisitorsAnsweredWrong(string $code): void
+	{
+		$result = new ComparisonResult();
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		self::assertInstanceOf(Parser::class, $parser);
+		SelectionComparison::compareNodes('code', $parser->parseString("<?php\n" . $code), $result);
+
+		self::assertNotSame([], $result->differences);
 	}
 
 	public function testPropertyHooksAreReadAsTheVisitorsReadThem(): void

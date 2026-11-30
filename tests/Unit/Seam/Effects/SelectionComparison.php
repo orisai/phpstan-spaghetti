@@ -23,17 +23,23 @@ use Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects\Legacy\ReadVariablesVisitor;
 use Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects\Legacy\WrittenVariablesVisitor;
 use function dirname;
 use function getenv;
+use function in_array;
 use function is_array;
 use function is_string;
 use function realpath;
 use function sort;
 use function sprintf;
+use function strlen;
+use function substr;
 use function var_export;
 
 // Runs the per-file read and write sets as selections over the tracing core's variable effects beside the visitors they
 // replaced and lists every difference, with the counts of what was compared and of the syntax visits on both sides.
 final class SelectionComparison
 {
+
+	// The fixtures of the constructs the selections correct (step 3b), where the visitors' answer was wrong.
+	private const Corrected = ['tests/Unit/Rule/Fixtures/HeaderReads/qualified.php'];
 
 	/**
 	 * @return list<string>
@@ -48,7 +54,11 @@ final class SelectionComparison
 				new RecursiveDirectoryIterator($root . '/' . $directory, RecursiveDirectoryIterator::SKIP_DOTS),
 			);
 			foreach ($iterator as $file) {
-				if ($file instanceof SplFileInfo && $file->getExtension() === 'php') {
+				if (
+					$file instanceof SplFileInfo
+					&& $file->getExtension() === 'php'
+					&& !in_array(substr($file->getPathname(), strlen($root) + 1), self::Corrected, true)
+				) {
 					$files[] = (string) realpath($file->getPathname());
 				}
 			}

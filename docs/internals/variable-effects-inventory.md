@@ -49,7 +49,7 @@ target, a call's arguments, a `foreach`'s key and value) to tell the old constru
 | `@var` tags at the top level | `VariableEffects::annotations()` of the top level and of its arrow functions, each by the statement it is in |
 | `global $x`, `$GLOBALS['x']` in a function, method or closure | `declarations()`, every body's effects (`Declaration::effects()`, computed for `read()` only), the nested declarations of each: an effect on `$GLOBALS` reads the global its place's first step names with a literal string key (`VariableEffect::getPlace()`), unless it is the direct target of `=` (`$GLOBALS['x'] = …`), and every global otherwise (`$GLOBALS[$k]`, `$GLOBALS[1]`, `$GLOBALS->p`, `$GLOBALS` itself); `global $x` (`EXPOSED`, reason `global`) reads `x`, `global $$x` every global. An arrow function's capture of `$GLOBALS` is not counted (it is the body's own effect). |
 | `assert('code')`, `call_user_func('extract', …)`, `call_user_func_array('compact', …)` | the call is located by the effects the core gives it at every version (reasons `assert` and `callUserFunc`, at the tier the PHP version gives, `never` included), then judged as the old read set did; the version does not change the old answer |
-| a qualified `Foo\extract()`, `Foo\compact('a')` (quirk, kept until 3b) | located by `VariableEffects::calls()` (since the core's `4677fc0` such a look-alike has no effect at all), then judged by the last name segment as before |
+| a qualified `Foo\extract()`, `Foo\compact('a')` (quirk until 2026-11-30, corrected in 3b) | located by `VariableEffects::calls()` (since the core's `4677fc0` such a look-alike has no effect at all), judged by the whole resolved name since 3b: a user function, no access to the variables |
 | destructuring targets | located by the effects with reason `list`, a rootless target (`[$o->m()->p] = $x`) by its `STORE`; the variables a target mentions are those of the statement's effects inside it and, of a closure, arrow function or anonymous class inside it (quirk, kept until 3b), every variable of the declared body's effects |
 | an argument whose place is an array literal, `f([$a][0])` (quirk, kept until 3b) | the call's `STORE` (reason `byReference`) whose place's base is the literal; the variables inside it as for a target |
 | the arrow functions at the top level | `declarations()`, the parameters of the arrow functions around passed down |
@@ -225,7 +225,20 @@ Where they disagree today:
 
 ## The disagreement worklist for step 3b
 
-Each selection keeps its old answer; what PHP does is in the core's section 1a.
+Each selection keeps its old answer unless marked corrected; what PHP does is in the core's section 1a.
+
+**Corrected** (2026-11-30, the owner's "the core models what PHP does"): a qualified `Foo\extract()`,
+`Foo\compact()`, `Foo\parse_str()` is a user function (`Selection::isWritingCall()`, `callReads()` judge the whole
+resolved name: `extract`, `\extract` and an unqualified call in a namespace, PHP's runtime fallback, stay scope
+functions). User-visible: a header variable such a file only names in `Foo\compact('compacted')` or hides behind
+`Bar\extract([])` is reported by `headerVariableUnused` (`HeaderReads/qualified.php`); the file's write set no longer
+says "anything" (so the closed-outputs check and the include resolver see its real writes; `variableDefinedByInclude`
+and the requirements read the same sets). The 7 qualified cases of `SelectionEdgeCaseTest` moved to
+`testTheSelectionsCorrectWhatTheVisitorsAnsweredWrong` (they differ from the visitors); the differential corpus has no
+such call but the new fixture, which it skips (`SelectionComparison::Corrected`): 0 differences over the rest. The
+reference application's summaries are unchanged (`1eb24c344b71bd7401d65987c4ab363a`). Not corrected this round (the
+legacy visitors and the differential test stay for them): `call_user_func('extract', …)` and `assert('<code>')`/one-argument
+`parse_str()` per analysed PHP version, `compact('a', 'b', 'a')`'s order, and the rows above.
 
 | Construct | `writtenAsPerFileFacts` (W-syn) | First | `readAsPerFileFacts` (R-values) | `assignedAsHeaderPlacement` | PHP |
 |---|---|---|---|---|---|
@@ -240,7 +253,7 @@ Each selection keeps its old answer; what PHP does is in the core's section 1a.
 | `function () use (&$b) {}` | writes `$b` | no mention | `$b` read | — | bind for the closure's lifetime, not read |
 | `isset($a)`, `$a ?? 1` | — | read | read | — | guarded read: no value needed |
 | `call_user_func('extract', $row)` (A16) | may write `$row` only | — | everything | — | writes anything |
-| `Foo\extract()`, `Foo\compact('a')` | everything (located by `calls()`) | — | everything (`a` for compact) | — | another function: no scope access |
+| `Foo\extract()`, `Foo\compact('a')` (**corrected 2026-11-30**: as PHP) | was everything (located by `calls()`); now its arguments only | — | was everything (`a` for compact); now its arguments | — | another function: no scope access |
 | `call_user_func('assert', $x)`, `call_user_func('compact', 'a')` | — | — | everything | — | compiled as a direct call: `assert($x)` (no code: nothing), `compact('a')` reads `a` |
 | `call_user_func('extract', $a)` on PHP ≥ 7.1 in a namespace (`call_user_func` unqualified) | `a` an argument only | — | everything | — | a dynamic call: a warning (7.1–7.4) or an `Error` (8.0+), no scope access; the core: never-tier |
 | `assert('$x = 2')` analysed for PHP ≥ 8.0 | — | — | everything | — | a string is a value: nothing (the core: never-tier); below 8.0 reads and may write everything |

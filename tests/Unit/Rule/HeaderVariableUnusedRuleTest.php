@@ -16,7 +16,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/HeaderReads';
 
-	private const Files = ['page', 'header', 'part', 'hidden', 'by_name'];
+	private const Files = ['page', 'header', 'part', 'hidden', 'by_name', 'qualified'];
 
 	private const Tip = 'The tag can be removed; while it declares the variable, every include site still has to pass it.';
 
@@ -39,6 +39,10 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			['Variable $written declared by the file header is never read by the file or the files it includes.', 5, $tip],
 			['Variable $unset declared by the file header is never read by the file or the files it includes.', 7, $tip],
 			['Variable $absent declared by the file header is never read by the file or the files it includes.', 8, $tip],
+			// Foo\compact() and Bar\extract() are user functions, no access to the file's variables (until 2026-11-30
+			// judged by the last segment of the name: compact() read $compacted, extract() read everything).
+			['Variable $compacted declared by the file header is never read by the file or the files it includes.', 3, $tip],
+			['Variable $extracted declared by the file header is never read by the file or the files it includes.', 4, $tip],
 		]);
 	}
 

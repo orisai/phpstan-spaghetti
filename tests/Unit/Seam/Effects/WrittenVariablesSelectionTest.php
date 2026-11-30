@@ -51,6 +51,10 @@ final class WrittenVariablesSelectionTest extends TestCase
 		yield 'variable variable' => ['$$a = 1;', null];
 		yield 'reading a variable variable' => ['echo $$a;', []];
 		yield 'extract' => ['extract([]);', null];
+		yield 'a fully qualified extract' => ['\\extract([]);', null];
+		yield 'extract in a namespace' => ["namespace N;\nextract([]);", null];
+		yield 'a qualified extract' => ['Foo\\extract($a);', ['a']];
+		yield 'a qualified parse_str' => ["Foo\\parse_str('a=1');", []];
 		yield 'parse_str of one argument' => ["parse_str('a=1');", null];
 		yield 'parse_str of two arguments' => ["parse_str('a=1', \$a);", ['a']];
 		yield 'eval' => ["eval('');", null];
