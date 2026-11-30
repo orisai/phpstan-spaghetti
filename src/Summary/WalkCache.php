@@ -29,6 +29,7 @@ use function serialize;
 use function sha1;
 use function sprintf;
 use function strlen;
+use function strpos;
 use function substr;
 use function time;
 use function touch;
@@ -45,8 +46,9 @@ use const LOCK_UN;
  * (rename), each key under a lock while it is looked up and walked, so that a context is walked once however many
  * workers reach it. A directory per walk salt (a generation): a walk of another salt can never be reused, so only the
  * generations of the last few configurations are kept. No file is shared between builds: each walked file's directory
- * names its file, each generation holds the time of its last build, so the directories are the index and pruning reads
- * them without a lock.
+ * names its file and each generation holds the time of its last build, both created whole (a directory renamed into
+ * place with its name file), so the directories are the index and pruning reads them without a lock. A temporary is
+ * another process's write in progress until it is an hour old.
  *
  * @phpstan-type Entry array{consumed: list<array{string, Variables, string, string}>, walk: Context}
  * @phpstan-import-type Variables from FileSummary
@@ -65,6 +67,8 @@ final class WalkCache
 
 	private const BuiltMarker = 'built';
 
+	private const TemporaryLifetime = 3600;
+
 	private string $root;
 
 	private string $generation;
@@ -79,11 +83,14 @@ final class WalkCache
 		$this->generation = substr($salt, 0, 16);
 		$this->directory = $root . '/' . $this->generation;
 		$this->started = time();
-		if (!is_dir($this->directory)) {
-			@mkdir($this->directory, 0777, true);
+		if (!is_dir($root)) {
+			@mkdir($root, 0777, true);
 		}
 
-		self::write($this->directory . '/' . self::BuiltMarker, sprintf('%.6F', microtime(true)));
+		$built = sprintf('%.6F', microtime(true));
+		if (!self::create($this->directory, self::BuiltMarker, $built)) {
+			self::write($this->directory . '/' . self::BuiltMarker, $built);
+		}
 	}
 
 	/**
@@ -92,8 +99,8 @@ final class WalkCache
 	public function lock(string $file, string $key)
 	{
 		$directory = $this->directoryOf($file);
-		if (!is_file($directory . '/' . self::FileMarker)) {
-			@mkdir($directory, 0777, true);
+		if (!is_file($directory . '/' . self::FileMarker) && !self::create($directory, self::FileMarker, $file)) {
+			// Created by another process meanwhile, or by one killed before it named the file.
 			self::write($directory . '/' . self::FileMarker, $file);
 		}
 
@@ -157,8 +164,8 @@ final class WalkCache
 
 	/**
 	 * Deletes the generations of all but the last few walk salts, the walks of files that no longer exist and the
-	 * oldest walks no build used lately, and the locks. Each step is idempotent, so builds sharing the directory may
-	 * run it at once.
+	 * oldest walks no build used lately, the locks and the temporaries of processes that died writing one. Each step is
+	 * idempotent, so builds sharing the directory may run it at once.
 	 */
 	public function finish(): void
 	{
@@ -170,20 +177,27 @@ final class WalkCache
 		}
 
 		foreach ($directories as $directory) {
-			$file = @file_get_contents($directory . '/' . self::FileMarker);
-			if ($file === false || $file === '' || !is_file($file)) {
-				// A file that no longer exists, or a directory a process killed before naming it left.
-				if ($file !== false || (int) @filemtime($directory) < $this->started) {
-					self::remove($directory);
-				}
+			if (self::isTemporary($directory)) {
+				self::removeAbandoned($directory);
 
 				continue;
 			}
 
-			// The locks, and the temporary files of the processes that died writing one.
-			$leftovers = glob($directory . '/*.{lock,ser.*,' . self::FileMarker . '.*}', GLOB_BRACE);
-			foreach ($leftovers !== false ? $leftovers : [] as $leftover) {
-				@unlink($leftover);
+			$file = @file_get_contents($directory . '/' . self::FileMarker);
+			if ($file === false || $file === '' || !is_file($file)) {
+				self::remove($directory);
+
+				continue;
+			}
+
+			$locks = glob($directory . '/*.lock');
+			foreach ($locks !== false ? $locks : [] as $lock) {
+				@unlink($lock);
+			}
+
+			$temporaries = glob($directory . '/*.{ser,' . self::FileMarker . '}.*', GLOB_BRACE);
+			foreach ($temporaries !== false ? $temporaries : [] as $temporary) {
+				self::removeAbandoned($temporary);
 			}
 
 			$unused = [];
@@ -218,18 +232,15 @@ final class WalkCache
 				continue;
 			}
 
-			if (strlen($name) !== 16) {
-				self::remove($entry);
+			if (self::isTemporary($entry)) {
+				self::removeAbandoned($entry);
 
 				continue;
 			}
 
-			// A generation another build is creating has no time yet.
-			$time = @file_get_contents($entry . '/' . self::BuiltMarker);
+			$time = strlen($name) === 16 ? @file_get_contents($entry . '/' . self::BuiltMarker) : false;
 			if ($time === false || !is_numeric($time)) {
-				if ((int) @filemtime($entry) < $this->started) {
-					self::remove($entry);
-				}
+				self::remove($entry);
 
 				continue;
 			}
@@ -247,12 +258,35 @@ final class WalkCache
 			}
 		}
 
-		$leftovers = glob($this->directory . '/' . self::BuiltMarker . '.*');
-		foreach ($leftovers !== false ? $leftovers : [] as $leftover) {
-			@unlink($leftover);
+		$temporaries = glob($this->directory . '/' . self::BuiltMarker . '.*');
+		foreach ($temporaries !== false ? $temporaries : [] as $temporary) {
+			self::removeAbandoned($temporary);
 		}
 
 		return $kept;
+	}
+
+	/**
+	 * Creates the directory with its name file whole: a directory renamed into place, never seen without the file.
+	 */
+	private static function create(string $directory, string $marker, string $contents): bool
+	{
+		if (is_dir($directory)) {
+			return false;
+		}
+
+		$temporary = $directory . '.' . getmypid() . '.' . uniqid();
+		if (
+			!@mkdir($temporary)
+			|| @file_put_contents($temporary . '/' . $marker, $contents) === false
+			|| !@rename($temporary, $directory)
+		) {
+			self::remove($temporary);
+
+			return false;
+		}
+
+		return true;
 	}
 
 	private static function write(string $path, string $contents): void
@@ -260,6 +294,18 @@ final class WalkCache
 		$temporary = $path . '.' . getmypid() . '.' . uniqid();
 		if (@file_put_contents($temporary, $contents) === false || !@rename($temporary, $path)) {
 			@unlink($temporary);
+		}
+	}
+
+	private static function isTemporary(string $path): bool
+	{
+		return strpos(basename($path), '.') !== false;
+	}
+
+	private static function removeAbandoned(string $path): void
+	{
+		if ((int) @filemtime($path) < time() - self::TemporaryLifetime) {
+			self::remove($path);
 		}
 	}
 

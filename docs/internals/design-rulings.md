@@ -722,8 +722,9 @@ include resolver) is built; these bind the rest of its design.
   under the hash naming its directory, over all generations: an entry is a function of its key, so the entries of
   different writers never conflict, they are about different files (or the same file with the same value); the race
   was one shared read-modify-write file. So nothing is shared now: each walked file's directory names its file and
-  each generation names the time its last build started, the directory listing is the index, the cleanup is idempotent
-  deletions with no lock, and nothing is locked on the hot path but the per-key walk lock (as before). The cleanup's
+  each generation names the time its last build started (each created whole, renamed into place with that file), the
+  directory listing is the index, the cleanup is idempotent deletions with no lock (another process's temporary is
+  left alone for an hour), and nothing is locked on the hot path but the per-key walk lock (as before). The cleanup's
   counted cost per build, with D walked-file directories in the kept generations, W walk files, I index entries (every
   file ever walked, all generations) and G kept generations: before 2 file reads, 3 + W + 2D + I stats, 1 + G + 2D
   globs, 2 writes and 2 renames, a lock; after (G − 1) + D reads (the small name files), 1 + W + D stats, 2 + G + 2D
