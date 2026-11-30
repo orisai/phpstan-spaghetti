@@ -104,7 +104,31 @@ final class RuleFixtures
 	public static function includeReachFiles(): array
 	{
 		$files = [];
-		foreach (['page', 'out', 'fill', 'maybe', 'either', 'cond', 'deep', 'outer', 'inner', 'many', 'part', 'partly', 'dropped'] as $name) {
+		$names = [
+			'page',
+			'out',
+			'fill',
+			'maybe',
+			'either',
+			'cond',
+			'deep',
+			'outer',
+			'inner',
+			'many',
+			'part',
+			'partly',
+			'dropped',
+			'hops',
+			'hop1',
+			'hop2',
+			'hop3',
+			'hop4',
+			'hop5',
+			'looped',
+			'loop1',
+			'loop2',
+		];
+		foreach ($names as $name) {
 			$files[] = self::IncludeReach . '/' . $name . '.php';
 		}
 

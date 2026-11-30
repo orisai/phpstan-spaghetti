@@ -17,7 +17,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use function array_keys;
-use function array_map;
+use function count;
 use function strlen;
 use function strpos;
 use function substr;
@@ -27,10 +27,12 @@ use function substr;
  * position of the include, the type the targets leave and where they write it (null for an include the package cannot
  * follow, which may write every output).
  *
- * @implements Collector<Stmt, list<array{string, int, int, string, list<array{string, int, list<string>, string|null}>|null}>>
+ * @implements Collector<Stmt, list<array{string, int, int, string, list<array{list<array{string, int}>, bool, string|null}>|null}>>
  */
 final class HeaderOutputIncludeCollector implements Collector
 {
+
+	private const Hops = 3;
 
 	private SummaryStore $store;
 
@@ -60,7 +62,7 @@ final class HeaderOutputIncludeCollector implements Collector
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<array{string, int, int, string, list<array{string, int, list<string>, string|null}>|null}>|null
+	 * @return list<array{string, int, int, string, list<array{list<array{string, int}>, bool, string|null}>|null}>|null
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
@@ -96,7 +98,7 @@ final class HeaderOutputIncludeCollector implements Collector
 				$include->getStartLine(),
 				$include->getStartFilePos(),
 				$this->descriptions->describe($type),
-				$targets !== null ? $this->places($name, $targets) : null,
+				$targets !== null ? $this->places($name, $targets, $scope) : null,
 			];
 		}
 
@@ -104,35 +106,73 @@ final class HeaderOutputIncludeCollector implements Collector
 	}
 
 	/**
-	 * Where the targets write the variable: each line a target keeps of its last writes, with the files an include there
-	 * runs and the type the line assigns (null: not decided); a target that keeps no line (a by-reference argument, a
-	 * write by name) without one (0).
+	 * Where the targets write the variable: each line a target keeps of its last writes, followed into the files an
+	 * include there runs, at most three includes deep (then marked as going deeper, as is an include back into a file
+	 * already followed), with the include lines it went through (the nearest first) and the type the line assigns
+	 * (null: not decided); a target that keeps no line (a by-reference argument, a write by name) without one (0).
 	 *
 	 * @param list<string> $targets
-	 * @return list<array{string, int, list<string>, string|null}>
+	 * @param Scope&DependencyTracker $scope
+	 * @return list<array{list<array{string, int}>, bool, string|null}>
 	 */
-	private function places(string $name, array $targets): array
+	private function places(string $name, array $targets, Scope $scope): array
 	{
 		$places = [];
 		foreach ($targets as $target) {
-			$known = $this->store->get($target)->writeLines[$name] ?? [];
-			if ($known === []) {
-				$places[] = [$this->relative($target), 0, [], null];
+			$this->descend($name, $target, [], [], $scope, $places);
+		}
+
+		return $places;
+	}
+
+	/**
+	 * @param list<array{string, int}> $through
+	 * @param array<string, true> $followed
+	 * @param Scope&DependencyTracker $scope
+	 * @param list<array{list<array{string, int}>, bool, string|null}> $places
+	 */
+	private function descend(
+		string $name,
+		string $file,
+		array $through,
+		array $followed,
+		Scope $scope,
+		array &$places
+	): void
+	{
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
+		$known = $this->store->get($file)->writeLines[$name] ?? [];
+		$relative = $this->relative($file);
+		if ($known === []) {
+			$places[] = [[[$relative, 0], ...$through], false, null];
+
+			return;
+		}
+
+		$followed[$file] = true;
+		foreach ($known as [$line, $included, $type]) {
+			$here = [[$relative, $line], ...$through];
+			if ($included === []) {
+				$places[] = [$here, false, $type];
 
 				continue;
 			}
 
-			foreach ($known as [$line, $included, $type]) {
-				$places[] = [
-					$this->relative($target),
-					$line,
-					array_map(fn (string $file): string => $this->relative($file), $included),
-					$type,
-				];
+			$deeper = count($through) === self::Hops;
+			foreach ($included as $inner) {
+				$deeper = $deeper || isset($followed[$inner]);
+			}
+
+			if ($deeper) {
+				$places[] = [$here, true, null];
+
+				continue;
+			}
+
+			foreach ($included as $inner) {
+				$this->descend($name, $inner, $here, $followed, $scope, $places);
 			}
 		}
-
-		return $places;
 	}
 
 	private function relative(string $file): string

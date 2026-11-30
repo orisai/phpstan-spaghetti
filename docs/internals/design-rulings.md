@@ -417,7 +417,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   2.", "… written by included file many.php on lines 3, 7, 11 and 1 more."); a target whose write has no line kept (a
   by-reference argument, a write by name) is named without one; a write by a file the target includes names the
   include's line in the target and where it goes ("… written by included file outer.php on line 2 (an include of
-  inner.php)."). The tip is the header's alone. What a line is (coordinator's reading): the top-level writes of the
+  inner.php).", superseded on 2026-11-30 below: the real line). The tip is the header's alone. What a line is (coordinator's reading): the top-level writes of the
   variable that may be the last one on a path back to the includer, in the order of the statements: a statement that
   assigns, unsets or declares global the variable directly, before any statement that may return, replaces the lines
   before (as an include statement there whose every target certainly writes it, not `_once`); any other write (in a
@@ -437,6 +437,21 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   names the lines (`fill.php on line 2` at `out.php:8` and `:12`, `maybe.php on line 3` at `:10`, `fill.php on line
   3, either.php on line 2` at `:12`) and lost the tip's sentence; `Fixtures/IncludeReach` gained `deep.php`
   (`outer.php` including `inner.php`, and `many.php` writing in four branches).
+- **A write through an include is named at its real line** (2026-11-30, coordinator's default reported to the owner,
+  not yet ruled; replaces "(an include of inner.php)" above). "… written by included file inner.php on line 2,
+  through outer.php on line 2." The includes are followed from the site's target at most three deep, the nearest
+  include last ("hop4.php on line 2 … and deeper, through hop3.php on line 2, through hop2.php on line 2, through
+  hop1.php on line 2." for a write a fourth include further down); an include back into a file already followed ends
+  the descent the same way, so a cycle terminates. Lines of one file reached through the same includes share a
+  mention ("inner.php on lines 2, 5, through outer.php on line 2"); the limit of three named lines and "and N more"
+  counts the real lines. A line marked as going deeper has no decided type, so with the ruling below it is named only
+  when no decided line explains the type. As built: `HeaderOutputIncludeCollector` descends through the targets'
+  `FileSummary::$writeLines` (tracking each file's header value, so an edit of a file further down re-analyses the
+  includer), `HeaderOutputEndRule` renders. Moved expectations
+  (`Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`): `deep.php:7` now "written by
+  included file inner.php on line 2, through outer.php on line 2"; new on `Fixtures/IncludeReach`: `hops.php`
+  (`hop1.php` … `hop5.php`, cut after three includes) and `looped.php` (`loop1.php` and `loop2.php` including each
+  other with `include_once`: the include back is not named, `loop2.php` line 4 is).
 - **One finding for a write and an include the package cannot follow** (2026-11-30, coordinator's default reported
   to the owner, not yet ruled; narrows "An include the package cannot follow is a possible write of every declared
   output" above, where both were reported). In `$row = null; include $path;`
