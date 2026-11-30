@@ -213,11 +213,12 @@ final class SeedEffects
 
 	/**
 	 * What an include writes of a file's outputs: per name whether every target writes it on every path back to the
-	 * includer, the type the targets leave it with, and the targets that may write it.
+	 * includer, the type the targets leave it with, and the targets that may write it (null: an include the package
+	 * cannot follow, which may write each of them with anything).
 	 *
 	 * @param list<string> $names
 	 * @param Scope&DependencyTracker $scope
-	 * @return array<string, array{bool, Type|null, list<string>}>
+	 * @return array<string, array{bool, Type|null, list<string>|null}>
 	 */
 	public function includeWrites(Include_ $include, array $names, Scope $scope): array
 	{
@@ -227,12 +228,25 @@ final class SeedEffects
 
 		$file = $scope->getFile();
 		$targets = $this->pathResolver->resolve($include->expr, $file, $scope);
-		if ($targets === null || $targets === []) {
-			return [];
-		}
-
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
+		if ($targets === null || $targets === []) {
+			// Where the include sets the flag of an include the package cannot follow (exitVariables()).
+			if (
+				($targets === [] && $require)
+				|| !in_array(OnceFlags::Unresolved, $this->store->getOnceTargets(), true)
+			) {
+				return [];
+			}
+
+			$writes = [];
+			foreach ($names as $name) {
+				$writes[$name] = [false, new MixedType(), null];
+			}
+
+			return $writes;
+		}
+
 		$everyPath = $require || $this->pathResolver->missing($include->expr, $file, $scope) === [];
 		$perTarget = [];
 		foreach ($targets as $target) {

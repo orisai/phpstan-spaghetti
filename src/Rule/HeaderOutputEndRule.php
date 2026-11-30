@@ -109,19 +109,25 @@ final class HeaderOutputEndRule implements Rule
 						}
 
 						$reported[$file][$name][$writeLine] = true;
-						$files = count($targets) === 1 ? 'file' : 'files';
+						$files = $targets !== null && count($targets) === 1 ? 'file' : 'files';
+						if ($targets === null) {
+							$by = 'possibly written by an include the package cannot follow';
+						} elseif ($targets === []) {
+							$by = 'written here';
+						} else {
+							$by = sprintf('written by included %s %s', $files, implode(', ', $targets));
+						}
+
 						$errors[] = RuleErrorBuilder::message(sprintf(
 							'Variable $%s declared as output by the file header expects %s, %s given %s, %s.',
 							$name,
 							$declaredType->describe($verbosity),
 							$givenType->describe($verbosity),
 							$stop,
-							$targets === []
-								? 'written here'
-								: sprintf('written by included %s %s', $files, implode(', ', $targets)),
+							$by,
 						))
 							->identifier($identifier)
-							->tip($targets === []
+							->tip($targets === null || $targets === []
 								? $tip
 								: sprintf('%s The line of the write is in the included %s.', $tip, $files))
 							->file($file)
@@ -162,9 +168,10 @@ final class HeaderOutputEndRule implements Rule
 	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
 	 * without the reaching writes (a loop PHPStan generalised them in), the writes before it in the source.
 	 *
-	 * @param list<array{int, int, Type, list<string>}> $writes
+	 * @param list<array{int, int, Type, list<string>|null}> $writes
 	 * @param list<int>|null $reaching
-	 * @return array<int, list<string>> the lines, each with the included files that write there
+	 * @return array<int, list<string>|null> the lines, each with the included files that write there (null: an include
+	 *     the package cannot follow)
 	 */
 	private function offendingWrites(
 		array $writes,
@@ -186,7 +193,7 @@ final class HeaderOutputEndRule implements Rule
 				continue;
 			}
 
-			$lines[$line] = [...$lines[$line] ?? [], ...$targets];
+			$lines[$line] = $targets !== null ? [...$lines[$line] ?? [], ...$targets] : null;
 		}
 
 		return $lines;

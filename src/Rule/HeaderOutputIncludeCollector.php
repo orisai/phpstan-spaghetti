@@ -24,9 +24,10 @@ use function substr;
 
 /**
  * Every include at the top level of an included file whose targets write one of its outputs: the name, the line and
- * position of the include, the type the targets leave and the targets.
+ * position of the include, the type the targets leave and the targets (null for an include the package cannot follow,
+ * which may write every output).
  *
- * @implements Collector<Stmt, list<array{string, int, int, string, list<string>}>>
+ * @implements Collector<Stmt, list<array{string, int, int, string, list<string>|null}>>
  */
 final class HeaderOutputIncludeCollector implements Collector
 {
@@ -59,7 +60,7 @@ final class HeaderOutputIncludeCollector implements Collector
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<array{string, int, int, string, list<string>}>|null
+	 * @return list<array{string, int, int, string, list<string>|null}>|null
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
@@ -95,7 +96,9 @@ final class HeaderOutputIncludeCollector implements Collector
 				$include->getStartLine(),
 				$include->getStartFilePos(),
 				$this->descriptions->describe($type),
-				array_map(fn (string $target): string => $this->relative($target), $targets),
+				$targets !== null
+					? array_map(fn (string $target): string => $this->relative($target), $targets)
+					: null,
 			];
 		}
 

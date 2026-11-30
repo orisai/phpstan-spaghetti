@@ -35,6 +35,8 @@ final class RuleFixtures
 
 	public const ThrowWrites = __DIR__ . '/Fixtures/ThrowWrites';
 
+	public const UnresolvedReach = __DIR__ . '/Fixtures/UnresolvedReach';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**
