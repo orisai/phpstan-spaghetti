@@ -371,7 +371,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   is added to them, so both the earlier write and the include reach. The message at the site names the targets, the
   tip says the line is in them: "Variable $row declared as output by the file header expects int, int|null given at
   the end of the file, written by included file fill.php." ("… written by included files fill.php, either.php." for a
-  conditional target), tip "… The line of the write is in the included file." The type attributed to the site is the
+  conditional target), tip "… The line of the write is in the included file." (superseded on 2026-11-30: the message
+  names the lines, below). The type attributed to the site is the
   join of the targets' exits for the variable. An include the package cannot follow is not such a write (as before:
   it gives no exit). Also a write in a condition now counts inside the bodies it leads to: an `if` condition's at the
   start of the `elseif` and `else` bodies too, an `elseif` condition's at the start of its own body and of the later
@@ -409,6 +410,33 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   expectation moved; on the new fixture the code before reported only the writes before the includes (`out.php:7`,
   `gone.php:3`, `outside_page.php:3`), now also the two includes of `$path` (`out.php:8`, `:10`) and the missing file's
   (`gone.php:4`).
+- **The include-site finding names the line in the included file** (2026-11-30, owner: "Alright"; replaces the tip
+  "The line of the write is in the included file"). "Variable $row declared as output by the file header expects int,
+  int|null given at the end of the file, written by included file fill.php on line 2." Several targets or lines name
+  each, at most three in all, then "and N more" ("… written by included files fill.php on line 3, either.php on line
+  2.", "… written by included file many.php on lines 3, 7, 11 and 1 more."); a target whose write has no line kept (a
+  by-reference argument, a write by name) is named without one; a write by a file the target includes names the
+  include's line in the target and where it goes ("… written by included file outer.php on line 2 (an include of
+  inner.php)."). The tip is the header's alone. What a line is (coordinator's reading): the top-level writes of the
+  variable that may be the last one on a path back to the includer, in the order of the statements: a statement that
+  assigns, unsets or declares global the variable directly, before any statement that may return, replaces the lines
+  before (as an include statement there whose every target certainly writes it, not `_once`); any other write (in a
+  branch, a loop, a condition, after a possible return) is added. Kept per file only for what is needed: the names an
+  includer declares as outputs (`@var-out`), and transitively the names a file passing them on through a top-level
+  include needs, for the files that may write them. As built: the per-file facts keep the write events of the top
+  level (`writeLines`: line, name or an include, whether it replaces; `WrittenVariablesVisitor` records the lines of
+  its targets and the include lines), `SummaryBuilder::writeLines()` reduces them after the build into
+  `FileSummary::$writeLines` (name: list of line and the files an include there runs, in `header:<file>`, so an
+  includer re-analyses when the lines change), and `HeaderOutputIncludeCollector` names them. The summary's size cost,
+  counted on the rule fixtures (every directory of `tests/Unit/Rule/Fixtures` built alone): 7 of 122 summaries carry
+  lines, 598 of 112,983 serialized bytes (0.5 %), 51–156 bytes for such a file (about 50 bytes per variable and line
+  of its own, an include's line adds the absolute paths of its files); a file no includer with outputs reaches costs
+  nothing (an empty array). The summary format changes: the store invalidates itself, the facts cache
+  (`facts-<salt>`), the walks and the summaries file (`summaries-<salt>`) being keyed by salts that hash every file of
+  `src/` (`SummarySalt::parse()`, `'code'`). Moved expectations: `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
+  names the lines (`fill.php on line 2` at `out.php:8` and `:12`, `maybe.php on line 3` at `:10`, `fill.php on line
+  3, either.php on line 2` at `:12`) and lost the tip's sentence; `Fixtures/IncludeReach` gained `deep.php`
+  (`outer.php` including `inner.php`, and `many.php` writing in four branches).
 - **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
   header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
   a later statement, inside a function, method or class) is reported on its line and ignored:

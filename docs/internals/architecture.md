@@ -334,7 +334,9 @@ before it on its path, in evaluation order (`OutputWriters::writes()` up to the 
 `and`, `or`, `??` in order, the right one conditional; the taken branch of a ternary; a `match`'s subject, the
 conditions of the arms before, the taken arm), each overwriting the earlier positions where it is made on every path
 there, else added (`OutputWriters::reaching()` with the node); the same order makes a statement's conditional write
-(`$c || $row = 1;`) add its position instead of replacing. Collectors, so the decision sees the
+(`$c || $row = 1;`) add its position instead of replacing. An include's finding names the lines of the writes in
+its targets from `FileSummary::$writeLines` (the last top-level writes of each name an includer declares as output,
+reduced by `SummaryBuilder::writeLines()` from the facts' `writeLines` events). Collectors, so the decision sees the
 whole file and the result cache keeps all parts per file. `HeaderTagPlacementRule` (on `FileNode`, every file)
 reports a `@var-out` or `@var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`);
 `SyntheticNodeIgnoreExtension` drops PHPStan's `phpDoc.phpstanTag` for the `@phpstan-` spellings everywhere; `IncludeDefinedVariableRule` reports the undeclared ones of a

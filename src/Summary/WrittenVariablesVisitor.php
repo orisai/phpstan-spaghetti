@@ -28,6 +28,12 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 	/** @var array<string, true> */
 	public array $unset = [];
 
+	/** @var array<string, array<int, true>> the lines of the targets */
+	public array $lines = [];
+
+	/** @var array<int, true> */
+	public array $includeLines = [];
+
 	public bool $all = false;
 
 	/** @var array<string, bool> */
@@ -112,6 +118,8 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 			$this->call($node);
 		} elseif ($node instanceof Expr\Eval_) {
 			$this->all = true;
+		} elseif ($node instanceof Expr\Include_) {
+			$this->includeLines[$node->getStartLine()] = true;
 		}
 
 		return null;
@@ -179,7 +187,7 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 				&& $root->var->name === 'GLOBALS'
 			) {
 				if ($root->dim instanceof Node\Scalar\String_) {
-					$this->add($root->dim->value, $argument);
+					$this->add($root->dim->value, $argument, $root->getStartLine());
 				} else {
 					$this->all = true;
 				}
@@ -192,7 +200,7 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 
 		if ($root instanceof Expr\Variable) {
 			if (is_string($root->name)) {
-				$this->add($root->name, $argument);
+				$this->add($root->name, $argument, $root->getStartLine());
 			} else {
 				$this->all = true;
 			}
@@ -206,7 +214,7 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 
 		foreach ($this->finder->findInstanceOf([$root], Expr\Variable::class) as $variable) {
 			if (is_string($variable->name)) {
-				$this->names[$variable->name] = true;
+				$this->add($variable->name, false, $variable->getStartLine());
 			} else {
 				$this->all = true;
 			}
@@ -226,12 +234,13 @@ final class WrittenVariablesVisitor extends NodeVisitorAbstract
 		}
 	}
 
-	private function add(string $name, bool $argument): void
+	private function add(string $name, bool $argument, int $line): void
 	{
 		if ($argument) {
 			$this->arguments[$name] = true;
 		} else {
 			$this->names[$name] = true;
+			$this->lines[$name][$line] = true;
 		}
 	}
 

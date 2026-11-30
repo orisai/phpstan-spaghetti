@@ -68,6 +68,7 @@ use const T_INLINE_HTML;
  *     readFirst: array<string, true>,
  *     unsets: array<string, true>,
  *     certain: array{writes: array<string, true>, includes: array<int, true>, arguments: array<int, true>},
+ *     writeLines: list<array{int, string|null, bool}>,
  *     this: bool,
  *     names: list<string>,
  *     php: bool,
@@ -305,6 +306,7 @@ final class SourceFacts
 			'readFirst' => $writes->readFirst(),
 			'unsets' => $writes->unset,
 			'certain' => self::certainRegion($nodes),
+			'writeLines' => self::writeLines($nodes),
 			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
 			'php' => self::hasCode($file),
@@ -428,6 +430,45 @@ final class SourceFacts
 		}
 
 		return $region;
+	}
+
+	/**
+	 * The writes of the top level in the order of its statements, each [line, name, whether it replaces the writes
+	 * before] (a statement assigning, unsetting or declaring global the variable directly, before any statement that
+	 * may return), an include as [line, null, whether it is such a statement].
+	 *
+	 * @param array<Node> $nodes
+	 * @return list<array{int, string|null, bool}>
+	 */
+	private static function writeLines(array $nodes): array
+	{
+		$lines = [];
+		$certain = true;
+		foreach ($nodes as $node) {
+			if ($node instanceof Stmt\Namespace_) {
+				$lines = [...$lines, ...self::writeLines($node->stmts)];
+
+				continue;
+			}
+
+			$certain = $certain && !self::mayReturn($node);
+			$direct = $certain ? self::certainRegion([$node]) : ['writes' => [], 'includes' => []];
+			$writes = new WrittenVariablesVisitor();
+			$traverser = new NodeTraverser();
+			$traverser->addVisitor($writes);
+			$traverser->traverse([$node]);
+			foreach ($writes->includeLines as $line => $_) {
+				$lines[] = [$line, null, isset($direct['includes'][$line])];
+			}
+
+			foreach ($writes->lines as $name => $at) {
+				foreach ($at as $line => $_) {
+					$lines[] = [$line, $name, count($at) === 1 && isset($direct['writes'][$name])];
+				}
+			}
+		}
+
+		return $lines;
 	}
 
 	private static function mayReturn(Node $node): bool

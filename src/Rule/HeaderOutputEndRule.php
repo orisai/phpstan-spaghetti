@@ -13,8 +13,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
-use function count;
-use function implode;
+use function array_key_exists;
 use function in_array;
 use function sprintf;
 use function usort;
@@ -45,7 +44,7 @@ final class HeaderOutputEndRule implements Rule
 		$writes = [];
 		foreach ($node->get(HeaderOutputAssignCollector::class) as $file => $assignments) {
 			foreach ($assignments as [$name, $line, $position, $description]) {
-				$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description), []];
+				$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description), ''];
 			}
 		}
 
@@ -109,13 +108,12 @@ final class HeaderOutputEndRule implements Rule
 						}
 
 						$reported[$file][$name][$writeLine] = true;
-						$files = $targets !== null && count($targets) === 1 ? 'file' : 'files';
 						if ($targets === null) {
 							$by = 'possibly written by an include the package cannot follow';
-						} elseif ($targets === []) {
+						} elseif ($targets === '') {
 							$by = 'written here';
 						} else {
-							$by = sprintf('written by included %s %s', $files, implode(', ', $targets));
+							$by = 'written by ' . $targets;
 						}
 
 						$errors[] = RuleErrorBuilder::message(sprintf(
@@ -127,9 +125,7 @@ final class HeaderOutputEndRule implements Rule
 							$by,
 						))
 							->identifier($identifier)
-							->tip($targets === null || $targets === []
-								? $tip
-								: sprintf('%s The line of the write is in the included %s.', $tip, $files))
+							->tip($tip)
 							->file($file)
 							->line($writeLine)
 							->build();
@@ -168,10 +164,10 @@ final class HeaderOutputEndRule implements Rule
 	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
 	 * without the reaching writes (a loop PHPStan generalised them in), the writes before it in the source.
 	 *
-	 * @param list<array{int, int, Type, list<string>|null}> $writes
+	 * @param list<array{int, int, Type, string|null}> $writes
 	 * @param list<int>|null $reaching
-	 * @return array<int, list<string>|null> the lines, each with the included files that write there (null: an include
-	 *     the package cannot follow)
+	 * @return array<int, string|null> the lines, each with where an include there writes ('' for the write itself, null
+	 *     for an include the package cannot follow)
 	 */
 	private function offendingWrites(
 		array $writes,
@@ -193,7 +189,9 @@ final class HeaderOutputEndRule implements Rule
 				continue;
 			}
 
-			$lines[$line] = $targets !== null ? [...$lines[$line] ?? [], ...$targets] : null;
+			if (!array_key_exists($line, $lines)) {
+				$lines[$line] = $targets;
+			}
 		}
 
 		return $lines;

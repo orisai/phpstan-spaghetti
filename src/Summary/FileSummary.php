@@ -11,8 +11,9 @@ use function sha1;
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Requires array<string, array{bool, string, int}>
+ * @phpstan-type WriteLines array<string, list<array{int, list<string>}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines}
  */
 final class FileSummary
 {
@@ -63,6 +64,9 @@ final class FileSummary
 	/** @var array<string, array{string, int, string}> */
 	public array $optionalTags;
 
+	/** @var WriteLines */
+	public array $writeLines;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -78,6 +82,7 @@ final class FileSummary
 	 * @param list<string> $requirements
 	 * @param list<string> $optional
 	 * @param array<string, array{string, int, string}> $optionalTags
+	 * @param WriteLines $writeLines
 	 */
 	public function __construct(
 		array $entry,
@@ -95,9 +100,11 @@ final class FileSummary
 		array $requires = [],
 		array $requirements = [],
 		array $optional = [],
-		array $optionalTags = []
+		array $optionalTags = [],
+		array $writeLines = []
 	)
 	{
+		$this->writeLines = $writeLines;
 		$this->optional = $optional;
 		$this->optionalTags = $optionalTags;
 		$this->requires = $requires;
@@ -138,6 +145,7 @@ final class FileSummary
 			$data['requirements'],
 			$data['optional'],
 			$data['optionalTags'],
+			$data['writeLines'],
 		);
 	}
 
@@ -157,6 +165,7 @@ final class FileSummary
 			$this->outputTags,
 			$this->optional,
 			$this->optionalTags,
+			$this->writeLines,
 		]));
 	}
 
@@ -189,6 +198,7 @@ final class FileSummary
 			'requirements' => $this->requirements,
 			'optional' => $this->optional,
 			'optionalTags' => $this->optionalTags,
+			'writeLines' => $this->writeLines,
 		];
 	}
 
