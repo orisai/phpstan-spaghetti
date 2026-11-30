@@ -24,6 +24,8 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'coalesce assignment' => ['$a ??= 1;', ['a']];
 		yield 'compact of literal names' => ["compact('a', ['b', ['c']]);", ['a', 'b', 'c']];
 		yield 'compact of a variable' => ['compact($a);', null];
+		yield 'a qualified compact' => ["Foo\\compact('a');", []];
+		yield 'a qualified extract' => ['Foo\\extract($a);', ['a']];
 		yield 'compact of an unpacked array' => ['compact(...$a);', null];
 		yield 'interpolation' => ["\"\$a {\$b} \${c} \$d->e \$f[0]\";\necho <<<TEXT\n\$g\nTEXT;", ['a', 'b', 'c', 'd', 'f', 'g']];
 		yield 'unset' => ['unset($a, $b[0]);', ['b']];

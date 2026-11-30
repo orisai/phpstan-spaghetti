@@ -326,15 +326,15 @@ final class Selection
 		}
 	}
 
-	// A call the old write set took for a write of every variable: by the last segment of its name, so a qualified
-	// `Foo\extract()` too.
+	// A call that may write every variable: by its name, PHP's global function (`extract()`, `\extract()`, unqualified in a
+	// namespace); a qualified `Foo\extract()` is a user function.
 	private static function isWritingCall(Node $at): bool
 	{
 		if (!$at instanceof Expr\FuncCall || !$at->name instanceof Node\Name || $at->isFirstClassCallable()) {
 			return false;
 		}
 
-		$function = strtolower($at->name->getLast());
+		$function = $at->name->toLowerString();
 
 		return $function === 'extract'
 			|| (($function === 'parse_str' || $function === 'mb_parse_str') && count($at->getArgs()) < 2);
@@ -586,7 +586,7 @@ final class Selection
 	}
 
 	/**
-	 * What a call reads as the old read set took it, by the last segment of its name: `compact()` its
+	 * What a call reads as the old read set took it, by its name (PHP's global function, as for a write): `compact()` its
 	 * literal names, a function reading by name everything (`assert()` of code, `call_user_func()` of such a
 	 * function's literal name included).
 	 *
@@ -599,7 +599,7 @@ final class Selection
 			return;
 		}
 
-		$function = strtolower($name->getLast());
+		$function = $name->toLowerString();
 		if ($function === 'compact') {
 			$names = self::compactedNames($call);
 			if ($names === null) {
