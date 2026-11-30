@@ -381,7 +381,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   and the effect of its leave marker (`SeedEffects::wroteByInclude()`, with the scope before the include's effects,
   so a `_once` flag still says whether the target runs there) sets `Seed::writer('<name>')` to the include's position,
   replacing or adding; `Rule\HeaderOutputIncludeCollector` records the site's writes (line, position, the exits' type,
-  the targets) for `HeaderOutputEndRule`. Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
+  the targets) for `HeaderOutputEndRule`. (That an include the package cannot follow is no such write is superseded
+  on 2026-11-30, below.) Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
   (`Fixtures/IncludeReach`). No existing expectation moved; on the new fixture, run against the code before: `$row`
   was reported at `$row = null;` (`out.php:7`), `$either` unattributed at the end (`:12`, "… at the end of the
   file."), `$cond` and `$switched` unattributed at their `return` statements (`cond.php:11`, `:18`, "… when the file
@@ -389,6 +390,25 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   at the includes (`out.php:8`, and `:12` for the conditional include of `fill.php`), `$either` at the include
   (`:12`), `$maybe` at `:9` and at the include of `maybe.php` (`:10`), `$cond` at the `elseif` (`cond.php:10`),
   `$switched` at the `switch` (`:14`).
+- **An include the package cannot follow is a possible write of every declared output** (2026-11-30, owner:
+  "Alright"; supersedes "An include the package cannot follow is not such a write" above). An include whose path is
+  not discoverable (`includeNotDiscoverable`) or names no file (`includedFileNotFound`) may define anything (the ruling
+  "After an include the package cannot follow, nothing is certainly undefined"), so in a file declaring outputs it is a
+  write of each of them that may happen: it is added to the writes reaching the stopping points after it (never
+  replacing them), with the type `mixed`, and a wrong type there is reported at the include too: "Variable $row
+  declared as output by the file header expects int, null given at the end of the file, possibly written by an include
+  the package cannot follow." (the header's tip, no "line in the included file"). Exactly where the downgrade's flag is
+  set: an include of a file outside the analysed paths without declared outputs does nothing (ruling of 2026-11-28),
+  a `require` of a missing file ends the path, and a site of which only some path strings name no file is not such an
+  include (no flag). The undefined outputs after it stay as the downgrade makes them (`headerOutputPossiblyUndefined`
+  at the stopping point). As built: `SeedEffects::includeWrites()` gives such a site every output name, possible,
+  `mixed`, without targets (null), so the leave marker adds its position to `Seed::writer('<name>')` and
+  `HeaderOutputIncludeCollector` records it. Pinned by
+  `Rule\HeaderOutputReachRuleTest::testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput`
+  (`Fixtures/UnresolvedReach`: a path not discoverable twice, a missing file, a file outside the analysed paths); no
+  expectation moved; on the new fixture the code before reported only the writes before the includes (`out.php:7`,
+  `gone.php:3`, `outside_page.php:3`), now also the two includes of `$path` (`out.php:8`, `:10`) and the missing file's
+  (`gone.php:4`).
 - **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
   header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
   a later statement, inside a function, method or class) is reported on its line and ignored:

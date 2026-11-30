@@ -183,7 +183,9 @@ includes:
   option `bootstrapFiles` replaces this criterion with a list of files.
 - After an include the extension cannot follow (a path not discoverable, or naming no file), anything may be defined:
   the certain "not defined" findings after it are reported in their weaker tier (`includedVariablePossiblyUndefined`,
-  `headerOutputPossiblyUndefined`); type findings stay.
+  `headerOutputPossiblyUndefined`); type findings stay. In a file declaring outputs, such an include may have written
+  each of them: a wrong type where the file goes back to its includer is reported at the include too ("… given at the
+  end of the file, possibly written by an include the package cannot follow."), besides the writes before it.
 
 ## Configuration
 
