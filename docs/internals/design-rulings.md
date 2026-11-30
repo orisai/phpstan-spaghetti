@@ -437,6 +437,24 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   names the lines (`fill.php on line 2` at `out.php:8` and `:12`, `maybe.php on line 3` at `:10`, `fill.php on line
   3, either.php on line 2` at `:12`) and lost the tip's sentence; `Fixtures/IncludeReach` gained `deep.php`
   (`outer.php` including `inner.php`, and `many.php` writing in four branches).
+- **Only the lines whose write carries the offending type are named** (2026-11-30, coordinator's default reported to
+  the owner, not yet ruled). For `fill.php` = `$part = 1; if ($c) { $part = null; }` included by a file declaring
+  `@var-out int $part`: "… expects int, int|null given at the end of the file, written by included file partly.php on
+  line 4." (line 2 assigns an `int`, which the declaration accepts). A line is named when the type its write assigns is
+  not accepted by the declaration and shares a part with what is (the given type without the declared one, as for the
+  file's own writes); a line whose type is not decided (`mixed`, no typed write there: `unset()`, `global`, `static`,
+  a target that keeps no line such as a by-reference argument or a write by name) is named only when no decided line
+  is, and every line when neither is. As built: the walks record, for the names an includer declares as outputs
+  (directly or through top-level includes, `SummaryBuilder::lineNames()`, part of the walk key), the union of the
+  types PHPStan assigns on each line (`VariableAssignNode`, the variable's line), in the walk's `lineTypes` as guarded
+  descriptions; `FileSummary::$writeLines` carries per line the union over the file's contexts (null for an include's
+  line and a line without a typed write); `HeaderOutputIncludeCollector` passes the lines with their types and
+  `HeaderOutputEndRule` filters and names them. The size, counted on the rule fixtures (every directory of
+  `tests/Unit/Rule/Fixtures` built alone, scratch `sp23/size.php`): 9 of 125 summaries carry lines, 787 → 1,006 of
+  115,842 → 116,061 serialized bytes (0.68 % → 0.87 %, +0.19 % in all), about 14 bytes per line for a short literal
+  type; the walk cache 160,419 → 164,711 bytes (+2.7 %: the key on every context, the types where an includer needs
+  them). Moved expectations: none; new on `Fixtures/IncludeReach`: `part.php` including `partly.php` (line 4 only) and
+  `dropped.php` (`unset()` on line 4 not named, lines 2 and 5 are).
 - **`@var-out` and `@var-optional` are header-only** (2026-11-29, owner, above: "Report in var-out when it is not in
   header and ignore it"). Either tag (also the `@phpstan-` spellings) in any doc block but the header (an inline doc on
   a later statement, inside a function, method or class) is reported on its line and ignored:

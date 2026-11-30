@@ -11,7 +11,7 @@ use function sha1;
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Requires array<string, array{bool, string, int}>
- * @phpstan-type WriteLines array<string, list<array{int, list<string>}>>
+ * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires}
  * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines}
  */

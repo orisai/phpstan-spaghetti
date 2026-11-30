@@ -18,9 +18,6 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use function array_keys;
 use function array_map;
-use function count;
-use function implode;
-use function sprintf;
 use function strlen;
 use function strpos;
 use function substr;
@@ -30,12 +27,10 @@ use function substr;
  * position of the include, the type the targets leave and where they write it (null for an include the package cannot
  * follow, which may write every output).
  *
- * @implements Collector<Stmt, list<array{string, int, int, string, string|null}>>
+ * @implements Collector<Stmt, list<array{string, int, int, string, list<array{string, int, list<string>, string|null}>|null}>>
  */
 final class HeaderOutputIncludeCollector implements Collector
 {
-
-	private const Listed = 3;
 
 	private SummaryStore $store;
 
@@ -65,7 +60,7 @@ final class HeaderOutputIncludeCollector implements Collector
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<array{string, int, int, string, string|null}>|null
+	 * @return list<array{string, int, int, string, list<array{string, int, list<string>, string|null}>|null}>|null
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
@@ -101,7 +96,7 @@ final class HeaderOutputIncludeCollector implements Collector
 				$include->getStartLine(),
 				$include->getStartFilePos(),
 				$this->descriptions->describe($type),
-				$targets !== null ? $this->writtenBy($name, $targets) : null,
+				$targets !== null ? $this->places($name, $targets) : null,
 			];
 		}
 
@@ -109,63 +104,35 @@ final class HeaderOutputIncludeCollector implements Collector
 	}
 
 	/**
-	 * "included file fill.php on line 2", each target with the lines it last writes the variable on, at most three.
+	 * Where the targets write the variable: each line a target keeps of its last writes, with the files an include there
+	 * runs and the type the line assigns (null: not decided); a target that keeps no line (a by-reference argument, a
+	 * write by name) without one (0).
 	 *
 	 * @param list<string> $targets
+	 * @return list<array{string, int, list<string>, string|null}>
 	 */
-	private function writtenBy(string $name, array $targets): string
+	private function places(string $name, array $targets): array
 	{
 		$places = [];
-		$listed = 0;
-		$more = 0;
 		foreach ($targets as $target) {
 			$known = $this->store->get($target)->writeLines[$name] ?? [];
 			if ($known === []) {
-				// A write the summary keeps no line of (a by-reference argument, a write by name).
-				if ($listed === self::Listed) {
-					$more++;
-				} else {
-					$listed++;
-					$places[] = $this->relative($target);
-				}
+				$places[] = [$this->relative($target), 0, [], null];
 
 				continue;
 			}
 
-			$lines = [];
-			foreach ($known as [$line, $included]) {
-				if ($listed === self::Listed) {
-					$more++;
-
-					continue;
-				}
-
-				$listed++;
-				$lines[] = $included === []
-					? (string) $line
-					: sprintf(
-						'%d (an include of %s)',
-						$line,
-						implode(', ', array_map(fn (string $file): string => $this->relative($file), $included)),
-					);
-			}
-
-			if ($lines !== []) {
-				$places[] = sprintf(
-					'%s on %s %s',
+			foreach ($known as [$line, $included, $type]) {
+				$places[] = [
 					$this->relative($target),
-					count($lines) === 1 ? 'line' : 'lines',
-					implode(', ', $lines),
-				);
+					$line,
+					array_map(fn (string $file): string => $this->relative($file), $included),
+					$type,
+				];
 			}
 		}
 
-		return sprintf(
-			'included %s %s%s',
-			count($targets) === 1 ? 'file' : 'files',
-			implode(', ', $places),
-			$more > 0 ? sprintf(' and %d more', $more) : '',
-		);
+		return $places;
 	}
 
 	private function relative(string $file): string
