@@ -100,7 +100,9 @@ final class MarkerLeakTest extends TestCase
 			. "parameters:\n\tlevel: max\n\ttmpDir: tmp\n\treportAnyTypeWideningInVarTag: true\n"
 			. "\tcognitive_complexity:\n\t\tclass: 0\n\t\tfunction: 0\n"
 			// A parse error leaves the result incomplete, without the rules over collected data (the dead code detector).
-			. (PHP_VERSION_ID < 80_000 ? "\texcludePaths:\n\t\t- */Positions/match.php\n\t\t- */Zoo/Model/Suit.php\n\t\t- */ThrowWrites/writes.php\n" : '')
+			. (PHP_VERSION_ID < 80_000
+				? "\texcludePaths:\n\t\t- */Positions/match.php\n\t\t- */Zoo/Model/Suit.php\n\t\t- */ThrowWrites/writes.php\n"
+				: '')
 			. "\tpaths:\n$paths",
 		);
 
