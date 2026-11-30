@@ -90,22 +90,17 @@ final class HeaderOutputEndCollector implements Collector
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
+		// Every node of the top level: its calls, conditions, loops and PHPStan's write-backs.
+		$flow = $this->flows->of($scope->getFile());
+		if ($flow !== null && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
+			$this->flows->feed($flow, $node, $scope);
+		}
+
 		if ($node instanceof Expr\Throw_) {
 			return $this->stop($node, $scope);
 		}
 
 		if (!$node instanceof Stmt) {
-			// A call and PHPStan's virtual nodes (its write-back of a by-reference argument).
-			$flow = $this->flows->of($scope->getFile());
-			if (
-				$flow !== null
-				&& (!$node instanceof Expr || ($node instanceof Expr\CallLike && !$node->isFirstClassCallable()))
-				&& $scope->getFunction() === null
-				&& !$scope->isInAnonymousFunction()
-			) {
-				$this->flows->feed($flow, $node, $scope);
-			}
-
 			return null;
 		}
 
@@ -171,7 +166,10 @@ final class HeaderOutputEndCollector implements Collector
 
 				$positions = [];
 				$bindings = [];
-				$reaching = $atEnd ? $flow->reachingAtEnd($finding[4]) : $flow->reaching($node, $finding[4]);
+				$phpDoc = $this->flows->treatsPhpDocTypesAsCertain();
+				$reaching = $atEnd
+					? $flow->reachingAtEnd($finding[4], $phpDoc)
+					: $flow->reaching($node, $finding[4], $phpDoc);
 				foreach ($reaching ?? [] as [$at, $line, $binding]) {
 					$positions[] = $at;
 					if ($binding) {

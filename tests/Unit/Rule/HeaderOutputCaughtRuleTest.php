@@ -64,7 +64,12 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 			[sprintf($message, 7), 6, $tip],
 			[sprintf($message, 9), 8, $tip],
 			[sprintf($message, 13), 12, $tip],
-			[sprintf($message, 25), 23, $tip],
+			// Line 7 made $input non-null: the throw on line 25 never runs and no write reaches it.
+			[
+				'Variable $label declared as output by the file header expects int, string given when the file throws.',
+				25,
+				$tip,
+			],
 		]);
 	}
 
