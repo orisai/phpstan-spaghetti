@@ -13,7 +13,7 @@ The mechanisms, each at the top level of a file only (a function, method or clas
 | W-lines | the writes per top-level statement in order, each `[line, name, whether it replaces]`, an include `[line, null, …]` (`SourceFacts::writeLines()`, item 5's "written on line N"; **undocumented before**) | **a selection** for which variables and includes a statement writes (`writtenAsPerFileFacts()` of one statement, `FileVariables::writtenIn()`); whether it replaces stays the certain region's |
 | W-typed | PHPStan's `VariableAssignNode`s seen by the walk (`SummaryBuilder::walk()`, `typedWrites`) and by `HeaderAssignmentCheck` (`headerVariableAssignType`, item 5's output writes) | unchanged (PHPStan's own definition) |
 | W-certain | the certain region, `SourceFacts::certainRegion()` (top-level statements before the first that may return), plus `ByReferencePromise::promised()` for by-reference arguments, closed over the region's includes (`SummaryBuilder::writtenByFiles()`): the certain tier of the closed-outputs check | unchanged until step 4 (stopping points) |
-| W-reach | `Typing\OutputWriters::mark()`/`writes()`: which top-level writes of a declared output reach a point, by markers (**undocumented before**) | unchanged until step 3 (reaching writes) |
+| W-reach | `Typing\OutputWriters::mark()`/`writes()`: which top-level writes of a declared output reach a point, by markers (**undocumented before**) | unchanged; the rewrite onto the core's `ControlFlow` is planned below (step 3) |
 | IDX | `Rule\IncludeDefinedVariableRule::indexOf()`/`readsAfter()`: reads and assignments by byte offset, every function-like its own body (**undocumented before**) | unchanged until step 3 (reaching writes, `changedBetween()`) |
 | R-names | the names a file mentions (what flows into it; `null` = everything) | **a selection**: `Selection::readAsPerFileFacts()` (was `Summary\ReadVariablesVisitor::$names`) |
 | R-values | the value-read set (`headerVariableUnused`, the include resolver) | **a selection**: `readAsPerFileFacts()` (was `ReadVariablesVisitor::$values`) |
@@ -74,9 +74,9 @@ reference application):
   declarations (kind `method` or their own).
 
 **Proof.** `Unit\Seam\Effects\SelectionDifferentialTest` runs the old visitors (kept in `tests/Unit/Seam/Effects/Legacy`
-until step 3b) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,363
-files (9 more do not parse), 4,377 bodies, 35,980 top-level statements, 420,366 decisions on PHP 8.4; 4,124 files
-(4,131 bodies, 34,451 statements, 401,503 decisions) with the PHP 7.4 profile's `vendor-php74` on PHP 7.4;
+until step 3b) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,371
+files (9 more do not parse), 4,385 bodies, 36,046 top-level statements, 421,155 decisions on PHP 8.4; 4,132 files
+(4,139 bodies, 34,517 statements, 402,292 decisions) with the PHP 7.4 profile's `vendor-php74` on PHP 7.4;
 **0 differences**. `SelectionEdgeCaseTest` adds 78 constructs the corpus lacks (the leftover cases, `$GLOBALS` in every
 place of a function, declarations nested in classes, anonymous classes and enums, closures, arrow functions and
 anonymous classes inside targets and literal arguments, scope functions called by a literal name, in a namespace,
@@ -90,13 +90,80 @@ in it reads core code outside it but `Facts\Selection` (the core's own checks).
 
 **Visits** (`SelectionComparison`: the old visitors with a counting visitor beside them; the new side the core's own
 counter, `VariableEffectsBuilder::visits()`, which counts `walk()` calls and so fewer than the nodes: names, identifiers
-and direct variable arguments are not walks). Over the corpus of 1,848,994 nodes: the old visitors 2,208,056 (1.19
+and direct variable arguments are not walks). Over the corpus of 1,849,412 nodes: the old visitors 2,208,840 (1.19
 passes), step 2 a full residue traversal (1.0 pass) plus the top level's effects (0.09 of the core's counter, 1.10 in
-nodes), now the core's passes only: 1,025,063 counted visits (0.55), every node in exactly one body's pass (1.00 in
+nodes), now the core's passes only: 1,025,401 counted visits (0.55), every node in exactly one body's pass (1.00 in
 nodes: the top level's, an arrow function's, or a declared body's, the latter computed for `read()` only). Over the
-522 files under `tests` (scripts and fixtures, 59,453 nodes): 1.61 → 1.31 (step 2) → 1.00 (0.68 counted). The
+530 files under `tests` (scripts and fixtures, 60,182 nodes): 1.61 → 1.31 (step 2) → 1.00 (0.68 counted). The
 remaining cost is the declared bodies' passes the R-values of `global` and `$GLOBALS` need; they are kept on the nodes
 for whoever asks next.
+
+## Step 3: the output writers onto the core's reaching writes (plan, 2026-11-30)
+
+Not done yet: `Typing\OutputWriters` is unchanged. Today it puts a marker statement after each top-level write of a
+declared output (`@var-out`), whose effect on the type of `Seed::writer('<name>')` is the write's position (0: the
+value the file started with; a write that may happen, a by-reference argument, adds its position to those before);
+PHPStan's own flow then unites the positions over the paths, and `HeaderOutputEndCollector` reads that type at each
+stopping point (`OutputWriters::reaching()`). `HeaderOutputEndRule` blames the reaching writes whose assigned type
+(PHPStan's `VariableAssignNode`s, `HeaderOutputAssignCollector`; an include's, `HeaderOutputIncludeCollector`) carries
+what the declaration does not accept. The core's validation (its general-semantics.md, "Validated against the
+consumers") found 57 statement-level differences between these markers and its syntax-tier reaching writes over this
+package's fixtures.
+
+**Pinned as they are today** (`Unit\Rule\HeaderOutputReachRuleTest`, fixtures `tests/Unit/Rule/Fixtures/ReachingWrites`),
+one test per group the core calls wrong, each with the corrected finding in a comment:
+
+| Test | Fixture | Today | After step 3 |
+|---|---|---|---|
+| `testUnsetIsNotYetAReachingWriteSoTheWriteItEndedIsStillBlamed` | `$gone = 1.5; unset($gone); similar_text('a', 'b', $gone);` (lines 5–7) | "expects string, float given … written here" on lines 5 **and** 7 | line 7 only: the unset ends line 5's write |
+| `testCoalesceAssignmentIsNotYetAPossibleWriteSoTheWriteItKeepsIsNotBlamed` | `$title = rand(0, 1) === 1 ? 1 : null; $title ??= 'none';` (lines 5–6) | "expects string, int\|string given at the end of the file." at line 6, no write named (the `??=` replaced line 5; its own assigned type is `'none'`) | "…, written here." on line 5, whose `1` the `??=` keeps |
+| `testReferenceStaticAndGlobalBindingsAreNotYetReachingWritesSoNothingIsBlamed` | `$bound = 'ok'; $alias = &$bound; $alias = 1;`, `static $kept;`, `global $shared;` | `$bound`: "expects string, int given at the end of the file." at the end (line 13), no write named; `$kept`, `$shared`: no finding (mixed, accepted at this level) | the bind on line 8 is `$bound`'s reaching write (partial: bound by reference); named only once the binding statement has a typed write (below), the true culprit `$alias = 1` needs identity (the core's step 6); `static`/`global` likewise reach from their lines |
+| `testAPropertyWriteOnAnUndefinedVariableIsNotYetAReachingWrite` | `$object->property = 'x';` on an undefined `$object` | "is not defined at the end of the file." | unchanged: definedness stays PHPStan's; only the reaching set changes (the write through defines the variable: stdClass below PHP 8, an `Error` from 8.0) |
+
+**The rewrite** (step 3 for this package; byte-identical but for the list below, proven by a differential of the old
+markers against the new queries over every fixture, as the core's validation ran it, kept as a test):
+
+1. Becomes `ControlFlow` queries: `mark()`, `start()`, `marker()`, `entry()`, the walk (`writes()`, `visit()`,
+   `visitMatch()`, `targets()`), `beforeThrows()` and the `ThrowAttribute`, the `Seed::Wrote` markers, their branch in
+   `SeedStatementHandler` and the `Seed::writer()` type. `reaching($scope, $name, $at)` becomes
+   `VariableEffects::of(<the file's top level>, <analysed PHP version>)->flow()->reachingWrites($stop, $name)` at the
+   collector's stopping node (the `Seed::End` statement, a top-level `return`, a throw statement or expression: the
+   core orders the writes inside a statement as `beforeThrows()` does, 0 differences on the 18 throws). A reaching
+   write maps to the position the collectors record: a write, update, bind or may-write to its variable's start; the
+   undefined entry (`ReachingWrite::isUndefined()`) to `OutputWriters::Entry`; an include's effect to the include's
+   start. The effects of the top level are computed once per file from the statements `SeedVisitor` sees (kept with
+   the file's `Seed::End` node, as `FileVariables` keeps them for the facts), for the analysed PHP version.
+2. Stays PHPStan-scope-based (the owner's ruling: no narrowing of the package's own): whether a stopping point is
+   reached at all (the collector runs only where PHPStan's flow arrives: never-returning calls, dead branches), the
+   output's definedness and type there (`getDefinedVariables()`, `getType()`), the assigned types of the writes
+   (`VariableAssignNode`), what an include leaves (`SeedEffects::includeWrites()`), the scope markers (`Seed::Enter`,
+   `Seed::Leave`, …). The syntax tier sees paths PHPStan knows dead (`if (false)`, after a `never` call): such a write
+   can only be blamed when PHPStan also typed it (a `VariableAssignNode`) and its type carries the wrong part; the
+   differential is to show whether any fixture has one.
+3. Include markers: the core makes an include a may-write of every variable (it adds). Per output name the include's
+   own answer (`includeWrites()`: certain, type, targets) decides: not written by any target → the include is dropped
+   from the reaching set (exact: a may-write only adds); possibly written, or an include the package cannot follow →
+   kept, adding (today's `[name, position, false]`); written by every target on every path → it replaces (today's
+   `[name, position, true]`), which the core's API cannot express yet. **Request to the core**: `reachingWrites($at,
+   $name, bool $throughs = false, array $replacing = [])` (the effects the consumer knows to write the variable on
+   every path), or a public "is there a path from A to B avoiding C" query; plus the `$throughs` flag on
+   `reachingWrites()` (today only `changedBetween()` has it), for the ruling below.
+4. A write through an offset (`$a[] = …`, `$a['k'] = …`): today the write that gives the variable its type (it
+   replaces). Coordinator's default, pending the owner: the core keeps "a modification", attribution opts in with
+   `$throughs`, so this answer does not change.
+
+**The answers step 3 changes** (the 3b list of this package, each to be reviewed by the owner on its example):
+
+| Group (core's count) | Example | Today | After |
+|---|---|---|---|
+| `unset()` ignored (12) | `ReachingWrites/unset.php` | lines 5 and 7 blamed | line 7 |
+| `??=` an overwrite (2) | `ReachingWrites/coalesce.php` | no write named | line 5 named |
+| `global`, `static`, `$b = &$t` of `$t` ignored (7) | `ReachingWrites/bindings.php` | no write named / no finding | the binding is the reaching write; named once the binding statement records a typed write (the variable's type after the statement, a collector of its own) |
+| `$o->p = …` on an undefined `$o` (1) | `ReachingWrites/property.php` | not defined | not defined (no visible change) |
+| a `match`'s first arm condition always runs (1, old imprecise) | `ThrowWrites/writes.php` line 19, `($m = strpos(…)) === false => throw …` | the write before (`$m = 0`, line 11) still reaches the throw | only line 19's: no visible change there (`0` does not carry `false`) |
+| include may write anything (19) | `UnresolvedReach/page.php` and the include fixtures | include markers | the mapping in 3: no change |
+| a by-reference argument into a place, `dumpType($form['email'])` (11) | `preg_match($p, $s, $_GET['m'])` | nothing | possibly written through, adding: visible only where PHPStan types the write-back of the root; none in the fixtures |
+| `$seen[] = $x` on a defined `$seen` (4, needs a ruling) | `$seen = []; $seen[] = $x;` | the append replaces: only it blamed | with `$throughs`: unchanged; without: both lines blamed |
 
 ## Per construct (corrected 2026-11-30)
 
