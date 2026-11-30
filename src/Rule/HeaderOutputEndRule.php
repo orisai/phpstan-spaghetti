@@ -15,6 +15,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
+use function array_shift;
 use function count;
 use function implode;
 use function in_array;
@@ -107,6 +108,19 @@ final class HeaderOutputEndRule implements Rule
 						continue;
 					}
 
+					// An include the package cannot follow is named in the tip of the writes that give the type; alone, at its line.
+					$unfollowed = [];
+					foreach ($writeLines as $writeLine => $targets) {
+						if ($targets === null) {
+							$unfollowed[] = $writeLine;
+							unset($writeLines[$writeLine]);
+						}
+					}
+
+					if ($writeLines === []) {
+						$writeLines = [(int) array_shift($unfollowed) => null];
+					}
+
 					$declaredType = $this->descriptions->resolve($declared);
 					$givenType = $this->descriptions->resolve($given);
 					$verbosity = VerbosityLevel::getRecommendedLevelByType($declaredType, $givenType);
@@ -124,7 +138,7 @@ final class HeaderOutputEndRule implements Rule
 							$by = 'written by ' . $this->writtenBy($targets);
 						}
 
-						$errors[] = RuleErrorBuilder::message(sprintf(
+						$error = RuleErrorBuilder::message(sprintf(
 							'Variable $%s declared as output by the file header expects %s, %s given %s, %s.',
 							$name,
 							$declaredType->describe($verbosity),
@@ -133,16 +147,31 @@ final class HeaderOutputEndRule implements Rule
 							$by,
 						))
 							->identifier($identifier)
-							->tip($tip)
-							->file($file)
-							->line($writeLine)
-							->build();
+							->tip($tip);
+						if ($unfollowed !== []) {
+							$error->addTip(self::unfollowed($unfollowed));
+						}
+
+						$errors[] = $error->file($file)->line($writeLine)->build();
 					}
 				}
 			}
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * @param list<int> $lines
+	 */
+	private static function unfollowed(array $lines): string
+	{
+		return count($lines) === 1
+			? sprintf('An include the package cannot follow on line %d may also have written it.', $lines[0])
+			: sprintf(
+				'Includes the package cannot follow on lines %s may also have written it.',
+				implode(', ', $lines),
+			);
 	}
 
 	/**
