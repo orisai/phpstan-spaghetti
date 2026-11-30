@@ -455,6 +455,16 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   comparison … will always evaluate to false" there), so the right side always runs and line 25's `$c = 'early'` no
   longer reaches the end; PHPStan's scope still gives `int|string` (its `||` keeps the dead side's scope), so the finding
   stays, at the end, with no write named (was line 25, "written here").
+  **A stopping point the facts prove unreachable reports nothing** (2026-11-30, coordinator's default, reported to the
+  owner, not an owner ruling): PHPStan's walk visits a `throw` in a dead arm (`$input ?? throw …` after an earlier
+  `$input ?? throw …` made `$input` non-null; `if (!is_string($s)) { throw …; }` of a header's string), where the core's
+  reaching set is empty. Where `ControlFlow::runs()` is NEVER at the tier the project's `treatPhpDocTypesAsCertain`
+  selects (`FileFlow::neverRuns()`), no finding of a declared output is reported there (a wrong type at a throw that
+  can never run would be a false finding); a stop dead only by PHPDoc types under `treatPhpDocTypesAsCertain: false`
+  stays reported. Moved expectation: `HeaderOutputCaughtRuleTest`, `ThrowExpression/throws.php` line 25's throw (line
+  7's `??` made `$input` non-null, natively too): its "written here" on line 23 is gone. Pinned by
+  `HeaderOutputCaughtRuleTest` and `HeaderOutputCaughtNativeTypesRuleTest` (`Fixtures/DeadStops`: nothing under
+  PHPDoc-certain types, the finding at line 6 without).
 - **The include-site finding names the line in the included file** (2026-11-30, owner: "Alright"; replaces the tip
   "The line of the write is in the included file"). "Variable $row declared as output by the file header expects int,
   int|null given at the end of the file, written by included file fill.php on line 2." Several targets or lines name

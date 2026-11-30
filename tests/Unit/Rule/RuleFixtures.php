@@ -39,6 +39,8 @@ final class RuleFixtures
 
 	public const ReachingWrites = __DIR__ . '/Fixtures/ReachingWrites';
 
+	public const DeadStops = __DIR__ . '/Fixtures/DeadStops';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**

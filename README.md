@@ -147,7 +147,9 @@ includes:
   `@var-out`). At every point where the file goes back to the includer (each `return` and each uncaught `throw` at the
   top level, also a `throw` expression inside a top-level statement such as `$id = $_GET['id'] ?? throw new
   NotFound();`, but not one in a closure or an arrow function, and the end of the file; a path ending with `exit` or a
-  never-returning call does not go back) a
+  never-returning call does not go back, nor a `throw` in a branch PHPStan knows never runs: `$input ?? throw …` once
+  `$input` is known not to be null, `if (!is_string($s)) { throw …; }` of a string; a decision only PHPDoc types make
+  counts as PHPStan's `treatPhpDocTypesAsCertain` says) a
   declared output must be defined with the declared type, as PHPStan types it there (after `assert()`, an inline
   `@var` or a condition narrowed it): `orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`,
   `headerOutputType`. A wrong type is reported at the writes that give it ("Variable $title declared as output by the
@@ -157,7 +159,8 @@ includes:
   line: "… written by included file inner.php on line 2, through outer.php on line 2."; at a reference binding that
   is the last write, `$alias = &$title`, `static $title` or `global $title`, "… bound here."). The writes are those
   that may be the last before that point: `unset()` ends a write, `??=` may keep the one before, a call that never
-  returns ends its path. Otherwise the finding is reported where the file goes back when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
+  returns ends its path, a branch PHPStan knows never runs writes nothing and a loop it knows runs (`foreach ([1, 2]
+  …)`) replaces the write before it. Otherwise the finding is reported where the file goes back when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
   be an input too, with another type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
@@ -166,7 +169,7 @@ includes:
   variable to a by-reference parameter counts as a write (`sort($rows)`, a method's `&$into`), with the out type
   PHPStan resolves for the call (`@param-out`, also a conditional or generic one); it is certain only where the callee
   promises the write (a `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a
-  function PHPStan models such as `sort()`), otherwise a by-reference argument "may" overwrite the variable. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`), and its
+  function PHPStan models such as `sort()`, `array_push()` or `shuffle()`; not `end()`, `reset()` or `settype()`), otherwise a by-reference argument "may" overwrite the variable. A tag that does not name a type and a variable is reported (`orisai.spaghetti.headerOutputInvalid`), and its
   type is checked as PHPStan checks a `@var` type (`class.notFound`, `varTag.unresolvableType`); in a file nobody
   includes the tags do nothing. `@var-out` and `@var-optional` are read only in the header: anywhere else they are
   reported and ignored (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`).
