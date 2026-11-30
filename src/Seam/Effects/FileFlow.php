@@ -111,6 +111,24 @@ final class FileFlow
 		return $this->positions($flow->reachingWrites($at, $name, $this->assumptions($name), true));
 	}
 
+	// Whether the facts prove the stopping point never runs (a throw in an arm PHPStan decides is dead), though PHPStan's
+	// walk visits it; the end when $at is null.
+	public function neverRuns(?Node $at, bool $phpDocTypesAsCertain): bool
+	{
+		$flow = $this->effects()->scope()->flow($phpDocTypesAsCertain);
+		if ($at !== null) {
+			return $flow->knows($at) && $flow->runs($at) === Tier::NEVER;
+		}
+
+		foreach ($flow->stoppingPoints() as $stop) {
+			if ($stop->getKind() === StoppingPoint::END) {
+				return $stop->getRuns() === Tier::NEVER;
+			}
+		}
+
+		return false;
+	}
+
 	/**
 	 * The same where the file's top level ends after its last statement.
 	 *

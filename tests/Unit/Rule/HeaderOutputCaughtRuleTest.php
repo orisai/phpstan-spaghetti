@@ -64,13 +64,17 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 			[sprintf($message, 7), 6, $tip],
 			[sprintf($message, 9), 8, $tip],
 			[sprintf($message, 13), 12, $tip],
-			// Line 7 made $input non-null: the throw on line 25 never runs and no write reaches it.
-			[
-				'Variable $label declared as output by the file header expects int, string given when the file throws.',
-				25,
-				$tip,
-			],
+			// Line 7 made $input non-null: the throw on line 25 never runs, PHPStan's walk visits it; no finding there
+			// (was line 23, "written here").
 		]);
+	}
+
+	public function testAStoppingPointPhpDocTypesProveDeadIsNoneWhereTheProjectTakesThemAsCertain(): void
+	{
+		// !is_string() of the header's string is false by PHPDoc types: the throw on line 8 never runs.
+		$files = [RuleFixtures::DeadStops . '/page.php', RuleFixtures::DeadStops . '/dead.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, []);
 	}
 
 	/**

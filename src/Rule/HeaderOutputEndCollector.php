@@ -157,8 +157,14 @@ final class HeaderOutputEndCollector implements Collector
 		}
 
 		$flow->complete();
+		$phpDoc = $this->flows->treatsPhpDocTypesAsCertain();
 		$stops = [];
 		foreach ($this->stops as [$node, $atEnd, $findings]) {
+			// A wrong type where the file can never stop is no finding.
+			if ($flow->neverRuns($atEnd ? null : $node, $phpDoc)) {
+				continue;
+			}
+
 			foreach ($findings as $i => $finding) {
 				if ($finding[0] !== 'orisai.spaghetti.headerOutputType') {
 					continue;
@@ -166,7 +172,6 @@ final class HeaderOutputEndCollector implements Collector
 
 				$positions = [];
 				$bindings = [];
-				$phpDoc = $this->flows->treatsPhpDocTypesAsCertain();
 				$reaching = $atEnd
 					? $flow->reachingAtEnd($finding[4], $phpDoc)
 					: $flow->reaching($node, $finding[4], $phpDoc);
