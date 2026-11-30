@@ -81,21 +81,18 @@ final class HeaderOutputEndCollector implements Collector
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
-		if ($node instanceof Expr\CallLike) {
+		if (!$node instanceof Stmt) {
+			// A call and PHPStan's virtual nodes (its write-back of a by-reference argument).
 			$flow = $this->flows->of($scope->getFile());
 			if (
 				$flow !== null
-				&& !$node->isFirstClassCallable()
+				&& (!$node instanceof Expr || ($node instanceof Expr\CallLike && !$node->isFirstClassCallable()))
 				&& $scope->getFunction() === null
 				&& !$scope->isInAnonymousFunction()
 			) {
 				$this->flows->feed($flow, $node, $scope);
 			}
 
-			return null;
-		}
-
-		if (!$node instanceof Stmt) {
 			return null;
 		}
 

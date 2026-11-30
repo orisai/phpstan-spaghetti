@@ -113,9 +113,11 @@ no throw writes computed at parse time. The writes that reach a stopping point a
   Conditions are not fed (the core does not use them yet, step 5).
 - **Assumptions.** At each include's leave marker, per output: `SeedEffects::includeWrites()` certain → CERTAIN
   (replaces), possible or an include the package cannot follow → POSSIBLE (adds), not written → NEVER (the include is
-  no write). Per query, a by-reference argument the scope tier answers as may-write POSSIBLE with a CERTAIN read (a
-  `readsArgument` parameter: PHPStan's own model writes it back without an out type, `sort()`, `end()`) is stated
-  CERTAIN: the package's ruling, kept over the core's proposal (its open question 2).
+  no write). Per query, a by-reference argument the scope tier answers as may-write POSSIBLE that PHPStan wrote back
+  through a `readsArgument` parameter (`ArgumentScope::isWrittenBack()`, `getPassing()`: PHPStan's own model, `sort()`;
+  not `end()`, `reset()`, `settype()`, which until 2026-11-30 were inferred as written back from "write POSSIBLE, read
+  CERTAIN") is stated CERTAIN: the package's ruling, kept over the core's proposal (its open question 2). The set is
+  pinned by `Unit\Seam\WriteBackTest`.
 - **Query.** At a top-level `return`, a `throw` statement or expression: `reachingWrites($stop, $name, $assumptions,
   throughs: true)` (before the node, where PHPStan's scope the types are read from is); at the end marker
   `reachingWritesAtStop()` of the flow's `END` stopping point (no node of the body needed); each write mapped to the position the collectors record

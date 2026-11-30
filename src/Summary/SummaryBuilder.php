@@ -1225,12 +1225,9 @@ final class SummaryBuilder
 		$requires = [];
 		$own = [];
 		$typedWrites = [];
-		$typedCertain = [];
 		$lineNames = $this->lineNames[$file] ?? [];
 		$lineTypes = [];
 		$certainArguments = $facts['certain']['arguments'];
-		$calls = [];
-		$pending = [];
 		$ends = [];
 		$returns = [];
 		$reachesEnd = false;
@@ -1254,11 +1251,8 @@ final class SummaryBuilder
 					$optional,
 					&$requires,
 					&$own,
-					&$calls,
-					&$pending,
 					&$resolved,
 					&$typedWrites,
-					&$typedCertain,
 					&$lineTypes,
 					&$ends,
 					&$returns,
@@ -1305,23 +1299,14 @@ final class SummaryBuilder
 						return;
 					}
 
-					// Certain only where the callee promises the write; PHPStan calls back the call before or after the
-					// virtual assignments of its arguments.
-					if ($node instanceof Expr\CallLike && !$node->isFirstClassCallable()) {
+					// Certain only where the callee promises the write: the call and PHPStan's write-back of an argument in
+					// the certain region, for the tracing core's scope tier, asked once the walk is done.
+					if ($flow !== null && $node instanceof Expr\CallLike && !$node->isFirstClassCallable()) {
 						foreach ($node->getArgs() as $arg) {
-							$position = $arg->value->getStartFilePos();
-							if (!isset($certainArguments[$position])) {
-								continue;
-							}
+							if (isset($certainArguments[$arg->value->getStartFilePos()])) {
+								$this->flows->feed($flow, $node, $scope);
 
-							if (isset($pending[$position])) {
-								if ($flow !== null && $this->flows->promised($flow, $node, $scope, $position)) {
-									$typedCertain[$pending[$position]] = true;
-								}
-
-								unset($pending[$position]);
-							} else {
-								$calls[$position] = [$node, $scope];
+								break;
 							}
 						}
 					}
@@ -1337,21 +1322,8 @@ final class SummaryBuilder
 								);
 							}
 
-							$position = $variable->getStartFilePos();
-							if (isset($calls[$position])) {
-								if (
-									$flow !== null
-									&& $this->flows->promised(
-										$flow,
-										$calls[$position][0],
-										$calls[$position][1],
-										$position,
-									)
-								) {
-									$typedCertain[$variable->name] = true;
-								}
-							} elseif (isset($certainArguments[$position])) {
-								$pending[$position] = $variable->name;
+							if ($flow !== null && isset($certainArguments[$variable->getStartFilePos()])) {
+								$this->flows->feed($flow, $node, $scope);
 							}
 						}
 
@@ -1399,6 +1371,7 @@ final class SummaryBuilder
 			}
 		}
 
+		$typedCertain = $flow !== null ? $flow->promised($certainArguments) : [];
 		if (!$script) {
 			$reachesEnd = true;
 		}

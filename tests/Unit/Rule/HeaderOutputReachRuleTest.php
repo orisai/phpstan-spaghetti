@@ -89,6 +89,17 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAByReferenceArgumentPhpstanDoesNotWriteBackKeepsTheWriteBeforeIt(): void
+	{
+		// end() on line 6 takes the array by reference, PHPStan does not write it back: a possible write, line 5 reaches.
+		$this->analyse(self::reachingWrites('end'), [
+			[self::endType('pointed', 'list<int>', "array{'a'}", 'written here'), 5, sprintf(
+				RuleFixtures::OutputTip,
+				3,
+			)],
+		]);
+	}
+
 	public function testCoalesceAssignmentKeepsTheWriteBeforeIt(): void
 	{
 		// The `??=` on line 6 may write: line 5's 1 still reaches; line 6 assigns only 'none'.

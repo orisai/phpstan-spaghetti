@@ -171,6 +171,7 @@ parameters:
 				- ../tests/Unit/PhpstanApi/ParameterOutTypeTest.php
 				- ../tests/Unit/Rule/IncludeDefinedVariableRuleTest.php
 				- ../tests/Unit/Seam/OutputFlowsTest.php
+				- ../tests/Unit/Seam/WriteBackTest.php
 
 		# The spike and the header tests pin PHPStan's own rules; the spike prototypes seeding through its internal statement handlers.
 		-

@@ -232,9 +232,11 @@ again and ask the extensions itself.
 
 **Meanwhile.** The tracing core's scope feed (`ScopeFeed`, fed by the package's walk; `Summary\ByReferencePromise`
 until 2026-11-30) resolves the callee again, once per call, and asks the parameter-out extensions of the call's kind
-(`is*Supported()`); the package still pairs the virtual node with its call by the argument's position (the virtual
-node is what says PHPStan wrote the argument back, and its assigned type is what a finding blames), so this reliance
-on `VariableAssignNode` stays ([design-rulings.md](design-rulings.md#typing-included-files), "A by-reference argument is a certain
+(`is*Supported()`). Whether PHPStan wrote an argument back is the core's `ArgumentScope::isWrittenBack()` since
+2026-11-30 (its one adapter, `Facts\WriteBackAdapter`, reads the virtual node and pairs it with the call's argument by
+node identity); the package hands the node to the core's feed and no longer pairs it with its call itself. The
+package's own reliance on `VariableAssignNode` stays for the assigned types (what a finding blames, the walks' typed
+writes) ([design-rulings.md](design-rulings.md#typing-included-files), "A by-reference argument is a certain
 write only where the callee promises it").
 
 ## A statement-level effect with a PHPDoc type separate from the native type needs internal API
