@@ -33,6 +33,8 @@ final class RuleFixtures
 
 	public const Caught = __DIR__ . '/Fixtures/Caught';
 
+	public const ThrowWrites = __DIR__ . '/Fixtures/ThrowWrites';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**

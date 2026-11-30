@@ -315,11 +315,33 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   hands each throw to `HeaderOutputEndCollector`, which no longer looks at the statement form itself;
   `HeaderOutputEndRule` takes the stopping points of both in the order of the file (a write is reported with the first
   one it reaches); `HeaderOutputCaughtCollector` finds the throws of each top-level statement outside its nested
-  statements, functions and classes. Known limit: a write in the same statement before the throw expression (`($row
-  = f()) || throw …`) counts only after the statement (`$x = $x ?? throw …` is right: the assignment follows the
-  throw). Pinned by `Rule\HeaderOutputCaughtRuleTest::testAThrowExpressionAtTheTopLevelIsAStoppingPoint`
+  statements, functions and classes. The known limit as first built (a write in the same statement before the throw
+  expression, `($row = f()) || throw …`, counted only after the statement) is closed (2026-11-30, below). Pinned by `Rule\HeaderOutputCaughtRuleTest::testAThrowExpressionAtTheTopLevelIsAStoppingPoint`
   (`Fixtures/ThrowExpression`: after `??`, `?:` and `||`, uncaught by a non-matching `catch`; not in an arrow
   function, not under a matching `catch`). No expectation moved.
+- **A write in the statement of a `throw` expression, before it, reaches it** (2026-11-30, owner: "At least document
+  it. Is that a limit of phpstan or why do we have that?"). The answer: the package's own, not PHPStan's. PHPStan's
+  node callback delivers the `Expr\Throw_` node with the scope of that point: the left operand of `||` already
+  assigned and narrowed (in `($row = DateTimeImmutable::createFromFormat('Y', $input)) || throw …` the type of `$row`
+  at the throw is `false`, and so the finding said "false given"). What lagged was the package's writer markers
+  (`Typing\OutputWriters`), statements inserted after top-level statements: at a point inside an expression
+  `Seed::writer('<name>')` still held the writes from before the statement, so the wrong type was attributed to an
+  earlier write (`$row = false;` the line before) or to none ("… given when the file throws."). Fixed in the package:
+  the parse gives each `throw` expression the writes of its own statement made before it on its path, in PHP's order of
+  evaluation, and the stopping point applies them over the scope's writers: a write made on every path to the throw
+  replaces the earlier ones (the left operand of `||`, `&&`, `and`, `or`, `??`; a ternary's condition and the branch
+  the throw is in; a `match`'s subject and the conditions of the arms before the throw's arm), one that may not be
+  made adds to them (the right operand of `$a = f() and $b = g() or throw …`: `$b`'s earlier write still reaches). The
+  same evaluation order makes a statement's conditional write add its position after the statement instead of
+  replacing (`$input === '' || $c = 1;` keeps `$c = 'early'` reaching the end). Remaining limit, documented: in a
+  `for` header a throw sees only the writes of its own expression list before it (not the init writes from the
+  condition on the first iteration), and an include inside an expression is not a write (its effects are not applied
+  at all). Pinned by `Rule\HeaderOutputReachRuleTest::testAWriteBeforeAThrowExpressionInItsStatementReachesTheThrow`
+  (`Fixtures/ThrowWrites`: `||`, `and`/`or`, a `match` arm, a nested ternary, a conditional statement write). No
+  expectation moved; on the new fixture the code before reported `$row` at `$row = false;` (`writes.php:12`), `$a` at
+  `$a = $b = false;` (`:15`), `$m` and `$t` unattributed ("… given when the file throws.", `:19`, `:24`) and `$c`
+  unattributed at the end (`:26`); now `$row` at `:13`, `$a` and `$b` at `:16` and `$b` also at `:15`, `$m` at `:19`
+  and `$t` at `:24` ("written here"), `$c` at `:25`.
 - **The writes that reach a stopping point are PHPStan's flow, not the source order** (2026-11-29, coordinator's
   default, reported 2026-11-29; replaces the source-order approximation of the ruling above, under which a write
   before the stopping point in the source counted). A write reaches a stopping point when some path from it gets

@@ -237,6 +237,10 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
   input the package recognises it as a default.
 - `@phpstan-var-out` and `@phpstan-var-optional` are unknown tags to PHPStan; the package drops PHPStan's report of
   them.
+- A wrong output type at a `throw` expression is attributed to the writes that reach it, also those of the same
+  statement made before it (`($row = fetch()) || throw new NotFound();`, `$a = f() and $b = g() or throw …`, a `match`
+  arm, a nested ternary). In a `for` loop's header, a `throw` sees only the writes of its own expression list before
+  it.
 - The effects of an include used inside an expression (`if ((include 'x.php') === false)`) are not applied, only its
   value; an include statement and an include assigned to a variable (`$config = include 'config.php';`) apply them.
 - A reference the included file creates (`$a = &$b;`) gives both variables their types, but does not link them after
