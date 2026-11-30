@@ -220,6 +220,45 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    middle of a build: that build's walks are then not cached, its summaries are unchanged. Every store file is written to a temporary and renamed,
    a temporary that could not be written whole is deleted, and a file that does not unserialize (a truncated one)
    reads as empty (`Integration\StoreReuseTest`).
+
+   **Why the lock-free cleanup is safe** (2026-11-30; the owner: "I'd prefer locking, but if you consider it safe,
+   then leave it"). The claim: no build can read a walk that is not a whole result of its own key, and no race costs
+   more than a key walked again. What a build reads is only a walk file (`<generation>/<sha1 of file>/<key>.ser`); its
+   key holds every input of the walk and the generation the walk salt, so whatever is at that path, if it is whole, is
+   right for every build that asks. Every write is a temporary written whole and renamed onto its name (a walk, a
+   `file` or `built` name file), and every directory that must carry its name file (a walked file's, a generation) is
+   created as a temporary directory holding the file and renamed into place: `rename()` within one directory (the
+   temporary is a sibling) is atomic on a local POSIX file system, replacing a file or, for a directory, failing when
+   the target exists and is not empty. So a reader sees the old whole file, the new whole file or none, never a part,
+   and a reader that opened a file keeps reading it whole when another process replaces or unlinks the name (the
+   inode stays until it closes). What two concurrent builds can do to each other, each case ending in a miss:
+   - a reader finds the walk deleted between `is_file()` and `file_get_contents()` (a cleanup pruning unused walks,
+     or deleting a generation or a deleted file's directory): `false`, an empty list, the context is walked and put
+     again;
+   - a cleanup unlinks a lock file another build holds: a third process opening the name creates a new inode and
+     locks that, so both walk the key; both writes are whole and the last rename wins (a variant the other put may be
+     dropped from the key's list: walked again when asked);
+   - a cleanup deletes a whole generation another build is still using (only one not among the four built last, so
+     at least four other configurations built since that build started) or a directory whose name file it finds
+     missing: the build's `mkdir`, temporary writes and lock opens fail (`@`, checked), so it walks without the cache;
+     a `rename()` of a new walked-file directory into the generation while it is being deleted either lands before
+     the `rmdir()`, which then fails on the non-empty directory (the generation stays, without its `built` file; the
+     next build of its salt rewrites it, a build of another salt deletes it as unnamed), or fails itself;
+   - a cleanup deletes another process's temporary: only one over an hour old (a write takes milliseconds; a process
+     stopped that long loses that one write: its rename fails and it deletes nothing else);
+   - a file a reader has already unserialized is in memory; a truncated or foreign file does not unserialize
+     (`serialize()` records every length) and reads as empty.
+   The forked test (`WalkCacheTest::testParallelBuildsInOneDirectoryLoseNoWalkAndKeepNoStaleOne`: six builds of two
+   generations, started together behind a barrier, each locking, putting and cleaning up, then again after their
+   files were deleted; asserts that every walked file's directory of every build is there and no deleted file's is
+   left) passed 300 of 300 repetitions on PHP 7.4 and on 8.4; it covers the concurrent creation of directories and
+   name files, the concurrent cleanups and the deleted files, not a generation deleted mid-build (it keeps two
+   generations) nor a stopped process. The residual cost: a key may be walked twice (a deleted lock, a walk pruned
+   while it was being read, a generation deleted mid-build), never a wrong or partial result. Outside the assumption
+   (a network file system whose `rename()` or `flock()` is not atomic or not honoured across clients, NFS without
+   lock support among them) the same holds for the results (a torn read does not unserialize), the locks may not
+   exclude, so keys are walked more than once; `tmpDir` is expected on a local disk, as PHPStan's own result cache
+   is. Nothing found unsafe while writing this down; no operation was switched to a lock.
 3. **Seeding PHPStan's analysis** (`Typing\`). `SeedVisitor`, a rich-parser node visitor, inserts marker statements:
 
    ```php
