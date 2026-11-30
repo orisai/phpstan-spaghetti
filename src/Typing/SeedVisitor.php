@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\Selection;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
@@ -13,6 +14,7 @@ use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
+use PHPStan\Php\PhpVersion;
 use function array_splice;
 use function array_values;
 use function count;
@@ -30,6 +32,13 @@ final class SeedVisitor extends NodeVisitorAbstract
 	public const HeaderAttribute = 'orisai.spaghetti.header';
 
 	public const AssignedAttribute = 'orisai.spaghetti.assigned';
+
+	private PhpVersion $phpVersion;
+
+	public function __construct(PhpVersion $phpVersion)
+	{
+		$this->phpVersion = $phpVersion;
+	}
 
 	/**
 	 * @param array<Node> $nodes
@@ -202,10 +211,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 
 			if (!$this->isDeclaration($stmt)) {
 				$header = self::header($stmts);
-				$outputs = $header !== null ? OutputWriters::declaredIn($header[0]) : [];
-				if ($outputs !== []) {
-					$stmts = OutputWriters::mark($stmts, $outputs);
-				}
+				$outputs = $header !== null ? self::declaredOutputs($header[0]) : [];
 
 				$optionals = $header !== null ? OptionalDefaults::declaredIn($header[0]) : [];
 				if ($optionals !== []) {
@@ -222,22 +228,40 @@ final class SeedVisitor extends NodeVisitorAbstract
 					$anchor = $header->getStartTokenPos();
 				}
 
+				$enter = $this->call(Seed::Enter, $line, $anchor, null);
 				$seeds = [
-					$this->call(Seed::Enter, $line, $anchor, null),
+					$enter,
 					$this->call(Seed::EnterMaybe, $line, $anchor, null),
-					...OutputWriters::entry($outputs, $line, $anchor),
 				];
 				if ($header !== null) {
 					$seeds = [$header, ...$seeds];
 				}
 
 				array_splice($stmts, $first, 0, $seeds);
+				$enter->setAttribute(
+					FileFlow::Attribute,
+					new FileFlow(array_values($stmts), $outputs, $this->phpVersion->getVersionId()),
+				);
 
 				return $stmts;
 			}
 		}
 
 		return $stmts;
+	}
+
+	/**
+	 * @return array<string, true>
+	 */
+	private static function declaredOutputs(string $header): array
+	{
+		preg_match_all('~@(?:phpstan-)?var-out\s[^\n]*?\$(\w+)~', $header, $matches);
+		$names = [];
+		foreach ($matches[1] as $name) {
+			$names[$name] = true;
+		}
+
+		return $names;
 	}
 
 	private function takeHeader(Stmt $first): ?Stmt\Nop

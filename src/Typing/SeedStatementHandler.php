@@ -14,9 +14,6 @@ use PHPStan\Analyser\StatementContext;
 use PHPStan\Analyser\StmtHandler;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
-use function array_filter;
-use function array_values;
-use function is_array;
 use function is_string;
 
 /**
@@ -50,19 +47,6 @@ final class SeedStatementHandler implements StmtHandler
 		StatementContext $context
 	): InternalStatementResult
 	{
-		$write = $stmt->getAttribute(OutputWriters::Attribute);
-		if ($stmt->seed === Seed::Wrote && is_array($write)) {
-			/** @var array{string, int, bool} $write */
-			return new InternalStatementResult(
-				$scope->applySpecifiedTypes($this->effects->wrote($write, $scope)),
-				false,
-				false,
-				[],
-				[],
-				[],
-			);
-		}
-
 		$include = $stmt->getAttribute(SeedVisitor::IncludeAttribute);
 		/** @var array<string, array{list<Expr>, bool, bool}>|null $default */
 		$default = $stmt->getAttribute(OptionalDefaults::Attribute);
@@ -74,14 +58,6 @@ final class SeedStatementHandler implements StmtHandler
 				$include instanceof Include_ ? $include : null,
 				$scope,
 			);
-		}
-
-		$written = null;
-		if ($include instanceof Include_ && $stmt->seed === Seed::Leave) {
-			$names = $include->getAttribute(OutputWriters::IncludeAttribute);
-			$written = is_array($names)
-				? $this->effects->wroteByInclude($include, array_values(array_filter($names, 'is_string')), $scope)
-				: null;
 		}
 
 		if ($specified !== null) {
@@ -108,10 +84,6 @@ final class SeedStatementHandler implements StmtHandler
 			$scope = $stmt->seed === Seed::EnterMaybe || $stmt->seed === Seed::LeaveMaybe
 				? $scope->mergeWith($applied)
 				: $applied;
-		}
-
-		if ($written !== null) {
-			$scope = $scope->applySpecifiedTypes($written);
 		}
 
 		return new InternalStatementResult($scope, false, false, [], [], []);

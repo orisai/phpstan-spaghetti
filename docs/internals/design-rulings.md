@@ -410,6 +410,38 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   expectation moved; on the new fixture the code before reported only the writes before the includes (`out.php:7`,
   `gone.php:3`, `outside_page.php:3`), now also the two includes of `$path` (`out.php:8`, `:10`) and the missing file's
   (`gone.php:4`).
+- **The writes that reach a stopping point are the tracing core's control flow** (2026-11-30, migration step 3 for this
+  package; replaces the marker mechanism of the three rulings above, whose user-visible answers stay but where the
+  core's facts correct them). `Typing\OutputWriters` (the writer markers, `Seed::writer()`, the throw writes computed
+  at parse time) is deleted; the reaching writes are `ControlFlow::reachingWrites($stop, $name, $assumptions,
+  throughs: true)` of the file's top level at the scope tier, fed by the analysis' own walk (`ScopeFeed` in
+  `HeaderOutputEndCollector`). What stays PHPStan's: whether a stopping point is reached, the output's definedness and
+  type there, the assigned types of the writes. What the package states through `Assumptions`: per include site and
+  output, CERTAIN where every target writes it on every path, POSSIBLE where one may or the package cannot follow the
+  include, NEVER otherwise (the rulings above, unchanged); per by-reference argument, CERTAIN where PHPStan's own model
+  writes it back without an out type (`sort()`, `array_push()`: the scope tier says may-write POSSIBLE with a CERTAIN
+  read, i.e. a `readsArgument` parameter) — the ruling "a by-reference argument is a certain write only where the
+  callee promises it" below, kept over the core's proposal to leave such writes possible; an out type, `@param-out` or
+  a parameter-out extension is CERTAIN at the scope tier already; a by-reference parameter without one
+  (`getimagesize()`'s `$image_info`, a user function without `@param-out`) stays POSSIBLE. Corrected answers (the
+  pins of `HeaderOutputReachRuleTest` flipped): `unset()` ends the write before it (`$gone = 1.5; unset($gone);
+  similar_text('a', 'b', $gone);` blames line 7 only, was 5 and 7); `??=` is a possible write (`$title ??= 'none'`
+  after `$title = … ? 1 : null` blames line 5, was nothing named); a binding (`$alias = &$bound`, `static $s`,
+  `global $g`) is the reaching write of what it binds, named at its line with a new wording ("…, bound here.", it has
+  no assigned type of its own; the culprit written through the alias needs identity, the core's step 6); a property
+  write on an undefined variable reaches (no visible change: definedness is PHPStan's); a `match`'s first arm condition
+  always runs (no visible change on the fixtures); a by-value argument is no write (the marker added every variable
+  passed to any call; invisible, no `VariableAssignNode`); a call that never returns ends its path at the scope tier
+  (PHPStan's flow ended it already). **Appends** (coordinator's default, reported to the owner): `$seen = []; $seen[] =
+  $x;` both reach with `$throughs` (the append is a write through the defined array); the append is blamed when its
+  assigned type carries the offending part, the base write only when its own does (the type-carrying filter decides,
+  as for any write). Differential before the deletion (old markers against the new queries, every stopping point
+  and output of every fixture directory with a `@var-out` header, 116 on PHP 8.4, 95 in the PHP 7.4 profile's suite):
+  12 differences, all in the classes above plus one tier difference (`foreach ([1, 2] as …)` after `$total = 0`:
+  PHPStan knows the loop runs, the syntax tier does not, so `$total = 0` reaches too; blamed only if its type carried
+  the offending part); user-visible: the three flipped pins only. Pinned by `Seam\OutputFlowsTest` (`sort`,
+  `preg_match`, `getimagesize`, a user function with and without `@param-out`, a `never` call) and
+  `Integration\HeaderInvalidationTest::testEditingWhatAnIncludedFileWritesChangesTheIncludersAttribution`.
 - **The include-site finding names the line in the included file** (2026-11-30, owner: "Alright"; replaces the tip
   "The line of the write is in the included file"). "Variable $row declared as output by the file header expects int,
   int|null given at the end of the file, written by included file fill.php on line 2." Several targets or lines name
@@ -635,7 +667,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `@param-out`, resolved per call as before, or an internal function's from PHPStan's stubs and signature maps), a
   parameter-out extension claims the parameter, or the write is PHPStan's own model of the function. Everything else
   passed by reference is possible: a user-land parameter without `@param-out` (PHPStan writes back its declared type),
-  an internal one without an out type (PHPStan writes back `mixed`). As built (`Summary\ByReferencePromise`), from what
+  an internal one without an out type (PHPStan writes back `mixed`). As built (`Summary\ByReferencePromise`; since
+  2026-11-30 the tracing core's scope tier, `Seam\Effects\FileFlow::promises()`, the same three sources), from what
   PHPStan 2.3 exposes (pinned by `Unit\PhpstanApi\ParameterOutTypeTest`): `ExtendedParameterReflection::getOutType()`
   is not `null` for a `@param-out` and for an internal parameter PHPStan's stubs give one (`preg_match()`'s
   `$matches`, a type conditional on the flags; `parse_str()`'s `$result`; `exec()`'s `$output`), and `null` for a

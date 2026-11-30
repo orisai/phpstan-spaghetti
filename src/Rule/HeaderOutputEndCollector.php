@@ -2,15 +2,19 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
+use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
-use OriPhpstan\Spaghetti\Typing\OutputWriters;
 use OriPhpstan\Spaghetti\Typing\Seed;
+use OriPhpstan\Spaghetti\Typing\SeedEffects;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
+use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PHPStan\Analyser\DependencyTracker;
@@ -22,6 +26,7 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
+use function array_keys;
 use function in_array;
 use function sprintf;
 use const PHP_INT_MAX;
@@ -29,11 +34,13 @@ use const PHP_INT_MAX;
 /**
  * Where an included file returns to its includer (a top-level return, its end), each output its header declares must
  * be defined with the declared type, as PHPStan checks a @param-out parameter where a function returns; what is wrong
- * there, with the part of the type the declaration does not accept, for HeaderOutputEndRule.
+ * there, with the part of the type the declaration does not accept and the writes that may give it, for
+ * HeaderOutputEndRule. The writes come from the tracing core's control flow of the top level, fed by this walk (its
+ * calls) and told what each include writes.
  *
- * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null, string|null}
+ * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null, string|null, list<array{int, int}>}
  *
- * @implements Collector<Stmt, list<Finding>>
+ * @implements Collector<Node, list<Finding>>
  */
 final class HeaderOutputEndCollector implements Collector
 {
@@ -44,16 +51,28 @@ final class HeaderOutputEndCollector implements Collector
 
 	private RuleLevelHelper $ruleLevelHelper;
 
-	public function __construct(SummaryStore $store, TypeDescriptions $descriptions, RuleLevelHelper $ruleLevelHelper)
+	private OutputFlows $flows;
+
+	private SeedEffects $effects;
+
+	public function __construct(
+		SummaryStore $store,
+		TypeDescriptions $descriptions,
+		RuleLevelHelper $ruleLevelHelper,
+		OutputFlows $flows,
+		SeedEffects $effects
+	)
 	{
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 		$this->ruleLevelHelper = $ruleLevelHelper;
+		$this->flows = $flows;
+		$this->effects = $effects;
 	}
 
 	public function getNodeType(): string
 	{
-		return Stmt::class;
+		return Node::class;
 	}
 
 	/**
@@ -62,7 +81,69 @@ final class HeaderOutputEndCollector implements Collector
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
+		if ($node instanceof Expr\CallLike) {
+			$flow = $this->flows->of($scope->getFile());
+			if (
+				$flow !== null
+				&& !$node->isFirstClassCallable()
+				&& $scope->getFunction() === null
+				&& !$scope->isInAnonymousFunction()
+			) {
+				$this->flows->feed($flow, $node, $scope);
+			}
+
+			return null;
+		}
+
+		if (!$node instanceof Stmt) {
+			return null;
+		}
+
+		if ($node instanceof SeedStatement && $node->seed === Seed::Enter) {
+			$flow = $node->getAttribute(FileFlow::Attribute);
+			if ($flow instanceof FileFlow && $flow->hasOutputs()) {
+				$this->flows->enter($scope->getFile(), $flow);
+			}
+
+			return null;
+		}
+
+		if ($node instanceof SeedStatement && $node->seed === Seed::Leave) {
+			$this->assumeInclude($node, $scope);
+
+			return null;
+		}
+
 		return $this->stop($node, $scope);
+	}
+
+	/**
+	 * What the include writes of each output, as the package follows it.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 */
+	private function assumeInclude(SeedStatement $leave, Scope $scope): void
+	{
+		$include = $leave->getAttribute(SeedVisitor::IncludeAttribute);
+		$flow = $this->flows->of($scope->getFile());
+		if (
+			!$include instanceof Include_
+			|| $flow === null
+			|| $scope->getFunction() !== null
+			|| $scope->isInAnonymousFunction()
+		) {
+			return;
+		}
+
+		$summary = $this->store->get($scope->getFile());
+		if ($summary === null || $summary->outputs === []) {
+			return;
+		}
+
+		$writes = $this->effects->includeWrites($include, array_keys($summary->outputs), $scope);
+		foreach ($summary->outputs as $name => $_) {
+			$flow->assumeInclude($include, $name, FileFlow::tier(isset($writes[$name]), $writes[$name][0] ?? false));
+		}
 	}
 
 	/**
@@ -97,6 +178,7 @@ final class HeaderOutputEndCollector implements Collector
 		// The end marker stands after the last statement: every write precedes it.
 		$position = $atEnd ? PHP_INT_MAX : $node->getStartFilePos();
 		$thrown = $node instanceof Expr\Throw_ ? $this->descriptions->describe($scope->getType($node->expr)) : null;
+		$flow = $this->flows->of($file);
 		$errors = [];
 		foreach ($summary->outputs as $name => [$description, $line]) {
 			$tip = sprintf(
@@ -124,6 +206,7 @@ final class HeaderOutputEndCollector implements Collector
 					'',
 					null,
 					$thrown,
+					[],
 				];
 
 				continue;
@@ -147,6 +230,7 @@ final class HeaderOutputEndCollector implements Collector
 					'',
 					null,
 					$thrown,
+					[],
 				];
 			}
 
@@ -168,6 +252,19 @@ final class HeaderOutputEndCollector implements Collector
 				continue;
 			}
 
+			$reaching = $flow !== null ? $flow->reaching($node, $name) : null;
+			$positions = null;
+			$bindings = [];
+			if ($reaching !== null) {
+				$positions = [];
+				foreach ($reaching as [$at, $line, $binding]) {
+					$positions[] = $at;
+					if ($binding) {
+						$bindings[] = [$line, $at];
+					}
+				}
+			}
+
 			$verbosity = VerbosityLevel::getRecommendedLevelByType($declared, $given);
 			$errors[] = [
 				'orisai.spaghetti.headerOutputType',
@@ -186,8 +283,9 @@ final class HeaderOutputEndCollector implements Collector
 				$stop,
 				$description,
 				$this->descriptions->describe($given),
-				OutputWriters::reaching($scope, $name, $throws ? $node : null),
+				$positions,
 				$thrown,
+				$bindings,
 			];
 		}
 

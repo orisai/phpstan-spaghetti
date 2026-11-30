@@ -5,7 +5,6 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
-use OriPhpstan\Spaghetti\Typing\OutputWriters;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedEffects;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
@@ -71,7 +70,7 @@ final class HeaderOutputIncludeCollector implements Collector
 		}
 
 		$include = $node->getAttribute(SeedVisitor::IncludeAttribute);
-		if (!$include instanceof Include_ || $include->getAttribute(OutputWriters::IncludeAttribute) === null) {
+		if (!$include instanceof Include_) {
 			return null;
 		}
 

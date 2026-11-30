@@ -52,7 +52,7 @@ services:
 
 	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
 	- OriPhpstan\Spaghetti\Summary\HeaderTypes
-	- OriPhpstan\Spaghetti\Summary\ByReferencePromise
+	- OriPhpstan\Spaghetti\Seam\Effects\OutputFlows
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\ComposerVendorDirectories

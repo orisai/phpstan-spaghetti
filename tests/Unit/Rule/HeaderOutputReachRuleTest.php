@@ -81,43 +81,34 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		]);
 	}
 
-	public function testUnsetIsNotYetAReachingWriteSoTheWriteItEndedIsStillBlamed(): void
+	public function testUnsetEndsTheWriteBeforeIt(): void
 	{
-		// Corrected (step 3): only line 7; unset() on line 6 ends the write on line 5.
+		// unset() on line 6 ends the write on line 5: only line 7's write reaches the end.
 		$this->analyse(self::reachingWrites('unset'), [
-			[self::endType('gone', 'string', 'float', 'written here'), 5, sprintf(RuleFixtures::OutputTip, 3)],
 			[self::endType('gone', 'string', 'float', 'written here'), 7, sprintf(RuleFixtures::OutputTip, 3)],
 		]);
 	}
 
-	public function testCoalesceAssignmentIsNotYetAPossibleWriteSoTheWriteItKeepsIsNotBlamed(): void
+	public function testCoalesceAssignmentKeepsTheWriteBeforeIt(): void
 	{
-		// Corrected (step 3): blamed on line 5, whose 1 the `??=` on line 6 keeps; line 6 assigns only 'none'.
+		// The `??=` on line 6 may write: line 5's 1 still reaches; line 6 assigns only 'none'.
 		$this->analyse(self::reachingWrites('coalesce'), [
-			[
-				'Variable $title declared as output by the file header expects string, int|string given at the end of the file.',
-				6,
-				sprintf(RuleFixtures::OutputTip, 3),
-			],
+			[self::endType('title', 'string', 'int|string', 'written here'), 5, sprintf(RuleFixtures::OutputTip, 3)],
 		]);
 	}
 
-	public function testReferenceStaticAndGlobalBindingsAreNotYetReachingWritesSoNothingIsBlamed(): void
+	public function testReferenceStaticAndGlobalBindingsAreTheWritesThatReach(): void
 	{
-		// Corrected (step 3): the binding on line 8 is the last write of $bound (written through $alias on line 9);
-		// static and global leave $kept and $shared mixed, which this level accepts: no finding.
+		// The binding on line 8 is the last write of $bound (written through $alias on line 9); static and global leave
+		// $kept and $shared mixed, which this level accepts: no finding.
 		$this->analyse(self::reachingWrites('bindings'), [
-			[
-				'Variable $bound declared as output by the file header expects string, int given at the end of the file.',
-				13,
-				sprintf(RuleFixtures::OutputTip, 3),
-			],
+			[self::endType('bound', 'string', 'int', 'bound here'), 8, sprintf(RuleFixtures::OutputTip, 3)],
 		]);
 	}
 
-	public function testAPropertyWriteOnAnUndefinedVariableIsNotYetAReachingWrite(): void
+	public function testAPropertyWriteOnAnUndefinedVariableReachesButDefinednessStaysPhpstans(): void
 	{
-		// Unchanged by step 3: whether the output is defined stays PHPStan's answer.
+		// The write through the property reaches the end; whether the output is defined is PHPStan's answer.
 		$this->analyse(self::reachingWrites('property'), [
 			[
 				'Variable $object declared as output by the file header is not defined at the end of the file.',

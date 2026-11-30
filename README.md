@@ -154,8 +154,10 @@ includes:
   file header expects string, string|null given at the end of the file, written here."; at an include whose file
   writes the variable, "… written by included file fill.php on line 2.", naming at most three lines, only those whose
   write gives the part of the type the declaration does not accept, and a write through further includes at its real
-  line: "… written by included file inner.php on line 2, through outer.php on line 2."), or where the file goes back
-  when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
+  line: "… written by included file inner.php on line 2, through outer.php on line 2."; at a reference binding that
+  is the last write, `$alias = &$title`, `static $title` or `global $title`, "… bound here."). The writes are those
+  that may be the last before that point: `unset()` ends a write, `??=` may keep the one before, a call that never
+  returns ends its path. Otherwise the finding is reported where the file goes back when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
   be an input too, with another type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;

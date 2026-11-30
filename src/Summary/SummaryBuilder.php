@@ -11,6 +11,8 @@ use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
+use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
@@ -187,7 +189,7 @@ final class SummaryBuilder
 	/** @var array<string, array<string, true>|null> */
 	private array $reads = [];
 
-	private ByReferencePromise $promise;
+	private OutputFlows $flows;
 
 	private IncludeRuns $runs;
 
@@ -214,7 +216,7 @@ final class SummaryBuilder
 		ComposerVendorDirectories $vendorDirectories,
 		WalkDependencies $dependencies,
 		SummarySalt $summarySalt,
-		ByReferencePromise $promise,
+		OutputFlows $flows,
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
 		string $currentWorkingDirectory,
@@ -230,7 +232,7 @@ final class SummaryBuilder
 
 		$this->runs = $runs;
 		$this->contexts = $contexts;
-		$this->promise = $promise;
+		$this->flows = $flows;
 		$this->dependencies = $dependencies;
 		$this->summarySalt = $summarySalt;
 		$this->graphBuilder = $graphBuilder;
@@ -1234,6 +1236,7 @@ final class SummaryBuilder
 		$reachesEnd = false;
 		$entered = false;
 		$base = null;
+		$flow = null;
 		try {
 			$found = $this->nodeScopeResolver->processFileNodes(
 				$nodes,
@@ -1261,7 +1264,8 @@ final class SummaryBuilder
 					&$returns,
 					&$reachesEnd,
 					&$entered,
-					&$base
+					&$base,
+					&$flow
 				): void {
 					if ($node instanceof Include_) {
 						if ($this->pathResolver->resolve($node->expr, $file) === null) {
@@ -1311,7 +1315,7 @@ final class SummaryBuilder
 							}
 
 							if (isset($pending[$position])) {
-								if ($this->promise->promised($node, $scope, $position)) {
+								if ($flow !== null && $this->flows->promised($flow, $node, $scope, $position)) {
 									$typedCertain[$pending[$position]] = true;
 								}
 
@@ -1335,7 +1339,15 @@ final class SummaryBuilder
 
 							$position = $variable->getStartFilePos();
 							if (isset($calls[$position])) {
-								if ($this->promise->promised($calls[$position][0], $calls[$position][1], $position)) {
+								if (
+									$flow !== null
+									&& $this->flows->promised(
+										$flow,
+										$calls[$position][0],
+										$calls[$position][1],
+										$position,
+									)
+								) {
 									$typedCertain[$variable->name] = true;
 								}
 							} elseif (isset($certainArguments[$position])) {
@@ -1348,6 +1360,9 @@ final class SummaryBuilder
 
 					if (self::isMarker($node, Seed::Enter)) {
 						$entered = true;
+						// This walk's own answers of the calls, apart from another context's walk of the same parse.
+						$attached = $node->getAttribute(FileFlow::Attribute);
+						$flow = $attached instanceof FileFlow ? $attached->fresh() : null;
 
 						return;
 					}
