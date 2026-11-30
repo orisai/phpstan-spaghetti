@@ -2,11 +2,10 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use OriPhpstan\Spaghetti\Seam\Effects\Selection;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Assign;
-use PhpParser\Node\Expr\AssignOp;
-use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
@@ -331,21 +330,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 */
 	public static function assignedNames(Stmt $stmt): ?array
 	{
-		if (
-			!$stmt instanceof Stmt\Expression
-			|| (!$stmt->expr instanceof Assign && !$stmt->expr instanceof AssignRef && !$stmt->expr instanceof AssignOp)
-		) {
-			return null;
-		}
-
-		$names = [];
-		foreach ((new NodeFinder())->findInstanceOf([$stmt->expr->var], Variable::class) as $variable) {
-			if (is_string($variable->name)) {
-				$names[$variable->name] = true;
-			}
-		}
-
-		return $names;
+		return Selection::assignedAsHeaderPlacement($stmt);
 	}
 
 	/**

@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use PhpParser\Parser;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\DependencyInjection\NeonAdapter;
@@ -197,6 +198,8 @@ final class SummarySalt
 			'phpstan' => ComposerHelper::getPhpStanVersion(),
 			'phpVersion' => $this->container->getByType(PhpVersion::class)->getVersionId(),
 			'code' => self::code($this->codeRoots),
+			// The per-file facts select from the tracing core's variable effects.
+			'effects' => self::code([FileVariables::effectsCode()]),
 			'visitors' => $this->classFiles($this->services(self::ParserTags)),
 			'phpParser' => $this->classFiles([Parser::class]),
 			// The lexer takes `<?` for an open tag only with it.

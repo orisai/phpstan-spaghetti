@@ -424,7 +424,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   branch, a loop, a condition, after a possible return) is added. Kept per file only for what is needed: the names an
   includer declares as outputs (`@var-out`), and transitively the names a file passing them on through a top-level
   include needs, for the files that may write them. As built: the per-file facts keep the write events of the top
-  level (`writeLines`: line, name or an include, whether it replaces; `WrittenVariablesVisitor` records the lines of
+  level (`writeLines`: line, name or an include, whether it replaces; the write set's selection records the lines of
   its targets and the include lines), `SummaryBuilder::writeLines()` reduces them after the build into
   `FileSummary::$writeLines` (name: list of line and the files an include there runs, in `header:<file>`, so an
   includer re-analyses when the lines change), and `HeaderOutputIncludeCollector` names them. The summary's size cost,
@@ -623,7 +623,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   write in the body `1|2`, and after a closure that is only bound also `1|2`, the body may have run), but whether the
   body writes the variable on every path is not in that scope (a body writing the old value again leaves the same
   type), and knowing it needs the package's own analysis of the body; not built. As built, nothing changed: the binding
-  is in the file's write set (`WrittenVariablesVisitor`, a closure's `use (&$x)`), never in the certain region, and
+  is in the file's write set (`Seam\Effects\Selection::writtenAsPerFileFacts()`, a closure's `use (&$x)`), never in the certain region, and
   PHPStan's virtual assignments of by-reference arguments are certain only for a variable passed directly to a call;
   pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites` (a bound, a `static`, an immediately
   invoked closure and one passed to `array_map()`). A variable the includer did not have keeps the certain wording

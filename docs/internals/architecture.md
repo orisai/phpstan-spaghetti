@@ -50,12 +50,12 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
      possibly undefined at the end (or unset syntactically); written superglobals with their type at the end; `null`
      when no path reaches the end or a `return`. Only a variable the file may write or that was defined on entry is
      in it (since 2026-11-28): PHPStan's scope at the end also holds what the file only tests (`isset($flag) &&
-     $flag`, `empty()`, `??`), which PHP leaves undefined. "May write" is `Summary\WrittenVariablesVisitor`'s set
+     $flag`, `empty()`, `??`), which PHP leaves undefined. "May write" is `Seam\Effects\Selection::writtenAsPerFileFacts()`'s set
      closed over the top-level includes: the targets of assignments (offsets and properties of a variable included),
      destructuring, `foreach`, `catch`, `static`, `global`, `unset()`, references (both sides, a closure's `use (&$x)`,
      `[&$x]`), increments, every argument of a call (any may be by reference), all of them for `extract()`,
      `parse_str()` of one argument, `$$name`, `$GLOBALS` by another key than a literal, `eval` and an unresolved
-     include (pinned per construct by `Unit\Summary\WrittenVariablesVisitorTest`, what PHP does by
+     include (pinned per construct by `Unit\Seam\Effects\WrittenVariablesSelectionTest`, what PHP does by
      `Behaviour\IncludeBehaviourTest::testAFileOnlyTestingAVariableCreatesNothing`, the exits by
      `Typing\WriteSetTypeInferenceTest`). A variable defined on entry that the file may not write keeps its entry
      certainty, and its type unless the end's type is narrower (paths that end the script narrow it); only an
@@ -100,7 +100,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    result of the target's entry (counted by `IncludeContexts::getMisses()`, zero on every unit fixture:
    `ContextTypeInferenceTest::testTheAnalysisFindsTheContextOfEveryIncludeSite`).
 
-   **What flows.** A site forwards only the variables its target may read (`ReadVariablesVisitor`: every name the
+   **What flows.** A site forwards only the variables its target may read (`Selection::readAsPerFileFacts()`: every name the
    target's top level mentions, its `@var` tags included, and transitively what the files it includes at the top level
    may read; all of them when the target reads by name: `extract()`, `compact()` of anything but literal names,
    `get_defined_vars()`, `eval`, `parse_str()` or `mb_parse_str()` without a result, `assert()` of a string,
@@ -114,14 +114,14 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    site passes another type for a name it mentions. `compact()` of literal names (strings, arrays of them) mentions
    those names; of anything else it reads by name.
 
-   **What the file reads.** The same visitor collects the narrower value-read set: the mentioned names except where
+   **What the file reads.** The same selection gives the narrower value-read set: the mentioned names except where
    the variable is only a target (an assignment, a destructuring, `foreach`, `catch`, `unset()`, `static`, `global` at
    the top level), an arrow function's own parameters and the names of PHPDoc tags, plus what a function, method or
    closure declared in the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key reads
    all). A read after the file's own assignment counts too (no definite-assignment pass). It is closed over the
    top-level include edges like the read set, and gives each header variable its read flag (`Header` of
    `FileSummary`: description, the tag's line, read), which `HeaderVariableUnusedRule` reports.
-   Both sets are pinned per construct by `Summary\ReadVariablesVisitorTest`, the forwarding by
+   Both sets are pinned per construct by `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by
    `Typing\ReadSetTypeInferenceTest`.
 
    **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes (by default as many as
@@ -173,8 +173,9 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    **Per-file facts** (`Includes\SourceFacts`). What the rich parse of a file gives the build besides the walk: the
    constants it defines and the include sites with their path expressions (as plain arrays, `Includes\PathExpressions`,
    folded again each build, since a target depends on the constant table of the whole universe and on which files
-   exist), whether it has an executable statement, the names it may read (`ReadVariablesVisitor`) and the names of
-   functions, classes and constants it mentions (for the salt). They are kept in
+   exist), whether it has an executable statement, the names it may read and write (`Seam\Effects\FileVariables`:
+   selections over the tracing core's variable effects of the top level, below) and the names of functions, classes
+   and constants it mentions (for the salt). They are kept in
    `%tmpDir%/orisai-spaghetti/facts-<parse salt>.ser` under each file's content hash (the parse salt:
    [Caches and what invalidates them](#caches-and-what-invalidates-them)). A
    build extracts the facts of the changed files only, several at once in forked processes like the walks (largest
@@ -182,6 +183,18 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    walking it. `Integration\FactsCacheTest` compares the persisted summaries built from parsed and from cached facts
    (and after an edit with a cold build) on all fixtures and a generated tree; the digests of the 100-page synthetic
    tree and the reference application are those of the build before the cache.
+
+   **Read and write sets from the core's variable effects** (step 2 of the core's general-semantics migration,
+   2026-11-30). The per-file read set, value-read set, write set, unset set, first mentions and each top-level
+   statement's written variables and includes (`writeLines`) are named selections over orisai/phpstan-trace's
+   `Facts\VariableEffects` of the file's top level (`Seam\Effects\Selection::writtenAsPerFileFacts()`,
+   `readAsPerFileFacts()`; the header's placement `assignedAsHeaderPlacement()`), computed by
+   `Seam\Effects\FileVariables` from one effects pass and one residue traversal per statement (`Seam\Effects\Residue`:
+   doc tags, functions' `global`/`$GLOBALS`, scope functions the core does not model, destructuring targets, arrow
+   functions). They reproduce the visitors they replaced answer for answer, order included (the visitors stay in the
+   tests for `Unit\Seam\Effects\SelectionDifferentialTest` until step 3b); the certain region, the stopping points
+   and the output writers' markers are steps 3 and 4. What each selection answers, the residue's cases and the step-3b
+   worklist are in [variable-effects-inventory.md](variable-effects-inventory.md).
 
    **Cache.** `%tmpDir%/orisai-spaghetti/summaries-<salt>.ser` holds the summaries; a run whose salt, universe digest
    and recorded dependencies match builds nothing. Otherwise every context is looked up in `walks/<walk salt>/`
@@ -452,7 +465,7 @@ defines nor maybe defines is new. It is reported when the including body (the fi
 a syntax index of the including file, the last file kept) reads it after the include before assigning it again
 (assignments, destructuring, `foreach`, `catch`, `static`, `global` count as assignments), or when a later include in
 that body, before such an assignment, has a target that may read it first (`IncludeReach::readsFirst()`: the first
-top-level mention of the name is not a write target, `WrittenVariablesVisitor::readFirst()`, closed over the target's
+top-level mention of the name in source order is not a write target, First of `writtenAsPerFileFacts()`, closed over the target's
 top-level includes). A bootstrap include is skipped: with `bootstrapFiles` null, the first include of the body whose
 body assigned before it only names the target may read (`readsOf()`); with a list, exactly the listed files.
 Counted on the reference application (scratch `sp14/count/defined.php`, the standalone build and a syntax pass
@@ -477,6 +490,7 @@ configuration and its package's version rebuild, a warm build then giving what a
 | `facts-<parse salt>.ser`, the parse salt | PHPStan's version | the parser and PHPStan's own node visitors (php-parser and the stubs are inside its phar) |
 | | the analysed PHP version (`phpVersion`) | the parser's emulation of the analysed version |
 | | this package's code: the path and hash of every file of `src/` and `extension.neon` (56 files, about 0.4 ms once per process; the `codeRoots` argument of `orisai.spaghetti.summarySalt`, for the tests) | every fact |
+| | the tracing core's `Facts/` code (path and hash of each file, `Seam\Effects\FileVariables::effectsCode()`, since 2026-11-30) | the read and write sets, selected from the core's variable effects |
 | | the classes of the `phpstan.parser.richParserNodeVisitor` services (file, parents, the version of the package they belong to) | the AST the facts are read from (the sibling registers such visitors) |
 | | `PhpParser\Parser` when it is loaded from outside PHPStan's phar (file, package version) | the AST |
 | facts, per file | the file's content hash | its facts |

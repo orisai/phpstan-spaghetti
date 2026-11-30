@@ -2,9 +2,8 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
-use OriPhpstan\Spaghetti\Summary\ReadVariablesVisitor;
+use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Summary\WalkRunner;
-use OriPhpstan\Spaghetti\Summary\WrittenVariablesVisitor;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
@@ -268,16 +267,9 @@ final class SourceFacts
 	private function extract(string $file): array
 	{
 		$nodes = $this->sources->parse($file);
-
-		$reads = new ReadVariablesVisitor();
-		$traverser = new NodeTraverser();
-		$traverser->addVisitor($reads);
-		$traverser->traverse($nodes);
-
-		$writes = new WrittenVariablesVisitor();
-		$traverser = new NodeTraverser();
-		$traverser->addVisitor($writes);
-		$traverser->traverse($nodes);
+		$variables = FileVariables::of($nodes);
+		$reads = $variables->read();
+		$writes = $variables->written();
 
 		$names = [];
 		foreach ((new NodeFinder())->findInstanceOf($nodes, Name::class) as $name) {
@@ -306,7 +298,7 @@ final class SourceFacts
 			'readFirst' => $writes->readFirst(),
 			'unsets' => $writes->unset,
 			'certain' => self::certainRegion($nodes),
-			'writeLines' => self::writeLines($nodes),
+			'writeLines' => self::writeLines($nodes, $variables),
 			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
 			'php' => self::hasCode($file),
@@ -440,23 +432,24 @@ final class SourceFacts
 	 * @param array<Node> $nodes
 	 * @return list<array{int, string|null, bool}>
 	 */
-	private static function writeLines(array $nodes): array
+	private static function writeLines(array $nodes, FileVariables $variables): array
 	{
 		$lines = [];
 		$certain = true;
 		foreach ($nodes as $node) {
 			if ($node instanceof Stmt\Namespace_) {
-				$lines = [...$lines, ...self::writeLines($node->stmts)];
+				$lines = [...$lines, ...self::writeLines($node->stmts, $variables)];
 
 				continue;
 			}
 
 			$certain = $certain && !self::mayReturn($node);
 			$direct = $certain ? self::certainRegion([$node]) : ['writes' => [], 'includes' => []];
-			$writes = new WrittenVariablesVisitor();
-			$traverser = new NodeTraverser();
-			$traverser->addVisitor($writes);
-			$traverser->traverse([$node]);
+			$writes = $node instanceof Stmt ? $variables->writtenIn($node) : null;
+			if ($writes === null) {
+				continue;
+			}
+
 			foreach ($writes->includeLines as $line => $_) {
 				$lines[] = [$line, null, isset($direct['includes'][$line])];
 			}
