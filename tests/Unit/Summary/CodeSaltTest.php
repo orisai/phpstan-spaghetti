@@ -41,8 +41,8 @@ final class CodeSaltTest extends TestCase
 
 		self::assertSame($expected, $actual);
 		self::assertContains(
-			$root . '/src/Summary/WrittenVariablesVisitor.php:' . sha1_file(
-				$root . '/src/Summary/WrittenVariablesVisitor.php',
+			$root . '/src/Seam/Effects/Selection.php:' . sha1_file(
+				$root . '/src/Seam/Effects/Selection.php',
 			),
 			$actual,
 		);

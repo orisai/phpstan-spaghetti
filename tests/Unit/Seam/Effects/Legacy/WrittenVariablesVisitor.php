@@ -1,6 +1,6 @@
 <?php declare(strict_types = 1);
 
-namespace OriPhpstan\Spaghetti\Summary;
+namespace Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects\Legacy;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;

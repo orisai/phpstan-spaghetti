@@ -1,15 +1,15 @@
 <?php declare(strict_types = 1);
 
-namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
+namespace Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects;
 
-use OriPhpstan\Spaghetti\Summary\ReadVariablesVisitor;
-use PhpParser\NodeTraverser;
+use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
+use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
 use PhpParser\ParserFactory;
 use PHPUnit\Framework\TestCase;
 use function array_keys;
 use function sort;
 
-final class ReadVariablesVisitorTest extends TestCase
+final class ReadVariablesSelectionTest extends TestCase
 {
 
 	/**
@@ -89,16 +89,12 @@ final class ReadVariablesVisitorTest extends TestCase
 		self::assertSame(['a', 'b', 'c', 'd'], $names);
 	}
 
-	private static function visit(string $code): ReadVariablesVisitor
+	private static function visit(string $code): ReadVariables
 	{
 		$nodes = (new ParserFactory())->createForHostVersion()->parse('<?php ' . $code);
 		self::assertNotNull($nodes);
-		$visitor = new ReadVariablesVisitor();
-		$traverser = new NodeTraverser();
-		$traverser->addVisitor($visitor);
-		$traverser->traverse($nodes);
 
-		return $visitor;
+		return FileVariables::of($nodes)->read();
 	}
 
 }

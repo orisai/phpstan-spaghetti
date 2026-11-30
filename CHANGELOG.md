@@ -65,3 +65,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   script uses rebuilds what used it, while a baseline entry, `ignoreErrors`, reporting options, a PHP extension loaded
   for profiling, the number of workers or an update of a package neither the scripts nor a type extension use rebuild
   nothing
+
+### Internal
+
+- The per-file read and write sets are selections over orisai/phpstan-trace's variable effects (step 2 of its general
+  semantics migration), answer for answer the sets the package's own syntax visitors gave
