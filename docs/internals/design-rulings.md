@@ -302,6 +302,24 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   type at the `throw`, and `HeaderOutputEndRule` matches them (`ObjectType::isSuperTypeOf()`,
   `TypeCombinator::remove()`). Pinned by `Rule\HeaderOutputCaughtRuleTest` (`Fixtures/Caught`); no expectation moved
   (`Fixtures/Stops` catches the `RuntimeException` it throws).
+- **A `throw` expression is a stopping point** (2026-11-30, owner: "Add it"; extends the stopping points above).
+  A `throw` expression inside a statement at the file's top level, or inside a top-level statement's condition (`$x =
+  $input ?? throw new E();`, `$a ?: throw …`, `if ($ok || throw …)`, a `match` arm) is a stopping point like a
+  `throw` statement, with the same rule for a `catch` of an enclosing top-level `try` (it is caught only by a `catch`
+  that accepts its class) and the outputs' types in PHPStan's scope at the expression (the right side of `??` sees
+  the left side null). A `throw` in a closure or an arrow function (`fn () => throw …`) is not: its body is not the
+  file's top level. PHP 8.0 syntax; the package's sources stay PHP 7.4 (they only name PHP-Parser's `Expr\Throw_`,
+  which PHP-Parser 5 gives for a throw statement too), PHPStan's parser reads the fixture on PHP 7.4 as well (the
+  fixture scans of `Typing\MarkerTortureTest` and `Typing\ContextTypeInferenceTest` pass there), and the rule test is
+  skipped below PHP 8.0. As built: `Rule\HeaderOutputThrowCollector` (on `Expr\Throw_`, the statement form included)
+  hands each throw to `HeaderOutputEndCollector`, which no longer looks at the statement form itself;
+  `HeaderOutputEndRule` takes the stopping points of both in the order of the file (a write is reported with the first
+  one it reaches); `HeaderOutputCaughtCollector` finds the throws of each top-level statement outside its nested
+  statements, functions and classes. Known limit: a write in the same statement before the throw expression (`($row
+  = f()) || throw …`) counts only after the statement (`$x = $x ?? throw …` is right: the assignment follows the
+  throw). Pinned by `Rule\HeaderOutputCaughtRuleTest::testAThrowExpressionAtTheTopLevelIsAStoppingPoint`
+  (`Fixtures/ThrowExpression`: after `??`, `?:` and `||`, uncaught by a non-matching `catch`; not in an arrow
+  function, not under a matching `catch`). No expectation moved.
 - **The writes that reach a stopping point are PHPStan's flow, not the source order** (2026-11-29, coordinator's
   default, reported 2026-11-29; replaces the source-order approximation of the ruling above, under which a write
   before the stopping point in the source counted). A write reaches a stopping point when some path from it gets

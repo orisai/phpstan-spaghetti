@@ -29,6 +29,8 @@ final class RuleFixtures
 
 	public const IncludeReach = __DIR__ . '/Fixtures/IncludeReach';
 
+	public const ThrowExpression = __DIR__ . '/Fixtures/ThrowExpression';
+
 	public const Caught = __DIR__ . '/Fixtures/Caught';
 
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';

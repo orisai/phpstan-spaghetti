@@ -17,6 +17,7 @@ use function count;
 use function implode;
 use function in_array;
 use function sprintf;
+use function usort;
 
 /**
  * What HeaderOutputEndCollector found where an included file goes back to its includer (the end, a return, a throw no
@@ -67,7 +68,18 @@ final class HeaderOutputEndRule implements Rule
 
 		$errors = [];
 		$reported = [];
-		foreach ($node->get(HeaderOutputEndCollector::class) as $file => $ends) {
+		$stops = [];
+		foreach ([HeaderOutputEndCollector::class, HeaderOutputThrowCollector::class] as $collector) {
+			foreach ($node->get($collector) as $file => $ends) {
+				foreach ($ends as $findings) {
+					$stops[$file][] = $findings;
+				}
+			}
+		}
+
+		foreach ($stops as $file => $ends) {
+			// In the order of the file: a write is reported with the first stopping point it reaches.
+			usort($ends, static fn (array $a, array $b): int => $a[0][6] <=> $b[0][6]);
 			foreach ($ends as $findings) {
 				foreach ($findings as [$identifier, $message, $tip, $line, $name, $beyond, $position, $stop, $declared, $given, $reaching, $thrown]) {
 					if ($thrown !== null && $this->isCaught($caught[$file][$position] ?? [], $thrown)) {

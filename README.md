@@ -128,12 +128,14 @@ includes:
   nobody includes is not checked: its header is a plain `@var`.
 - The header may also declare the file's outputs, after PHPStan's `@param-out`: `/** @phpstan-var-out Foo $foo */` (or
   `@var-out`). At every point where the file goes back to the includer (each `return` and each uncaught `throw` at the
-  top level, and the end of the file; a path ending with `exit` or a never-returning call does not go back) a
+  top level, also a `throw` expression inside a top-level statement such as `$id = $_GET['id'] ?? throw new
+  NotFound();`, but not one in a closure or an arrow function, and the end of the file; a path ending with `exit` or a
+  never-returning call does not go back) a
   declared output must be defined with the declared type, as PHPStan types it there (after `assert()`, an inline
   `@var` or a condition narrowed it): `orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`,
   `headerOutputType`. A wrong type is reported at the writes that give it ("Variable $title declared as output by the
-  file header expects string, string|null given at the end of the file, written here."), or where the file goes back
-  when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
+  file header expects string, string|null given at the end of the file, written here."; at an include whose file
+  writes the variable, "… written by included file fill.php."), or where the file goes back when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
   be an input too, with another type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;

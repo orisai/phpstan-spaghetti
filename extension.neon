@@ -215,6 +215,11 @@ services:
 			- phpstan.collector
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderOutputThrowCollector
+		tags:
+			- phpstan.collector
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputAssignCollector
 		tags:
 			- phpstan.collector
