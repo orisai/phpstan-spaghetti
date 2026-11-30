@@ -62,8 +62,18 @@ final class HeaderOutputEndCollector implements Collector
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
+		return $this->stop($node, $scope);
+	}
+
+	/**
+	 * @param Scope&DependencyTracker $scope
+	 * @return list<Finding>|null
+	 */
+	public function stop(Node $node, Scope $scope): ?array
+	{
 		$atEnd = $node instanceof SeedStatement && $node->seed === Seed::End;
-		$throws = $node instanceof Stmt\Expression && $node->expr instanceof Expr\Throw_;
+		// A throw statement or expression, through HeaderOutputThrowCollector.
+		$throws = $node instanceof Expr\Throw_;
 		if (
 			(!$atEnd && !$throws && !$node instanceof Stmt\Return_)
 			|| $scope->getFunction() !== null
@@ -86,9 +96,7 @@ final class HeaderOutputEndCollector implements Collector
 			: sprintf($throws ? 'at the throw on line %d' : 'at the return on line %d', $node->getStartLine());
 		// The end marker stands after the last statement: every write precedes it.
 		$position = $atEnd ? PHP_INT_MAX : $node->getStartFilePos();
-		$thrown = $node instanceof Stmt\Expression && $node->expr instanceof Expr\Throw_
-			? $this->descriptions->describe($scope->getType($node->expr->expr))
-			: null;
+		$thrown = $node instanceof Expr\Throw_ ? $this->descriptions->describe($scope->getType($node->expr)) : null;
 		$errors = [];
 		foreach ($summary->outputs as $name => [$description, $line]) {
 			$tip = sprintf(

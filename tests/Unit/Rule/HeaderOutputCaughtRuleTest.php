@@ -7,12 +7,14 @@ use OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputIncludeCollector;
+use OriPhpstan\Spaghetti\Rule\HeaderOutputThrowCollector;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PhpParser\Node;
 use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use function sprintf;
+use const PHP_VERSION_ID;
 
 /**
  * @extends RuleTestCase<HeaderOutputEndRule>
@@ -48,6 +50,24 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAThrowExpressionAtTheTopLevelIsAStoppingPoint(): void
+	{
+		if (PHP_VERSION_ID < 80_000) {
+			self::markTestSkipped('A throw expression needs PHP 8.0.');
+		}
+
+		$files = [RuleFixtures::ThrowExpression . '/page.php', RuleFixtures::ThrowExpression . '/throws.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$message = 'Variable $label declared as output by the file header expects int, string given at the throw on line %d, written here.';
+		$tip = sprintf(RuleFixtures::OutputTip, 4);
+		$this->analyse($files, [
+			[sprintf($message, 7), 6, $tip],
+			[sprintf($message, 9), 8, $tip],
+			[sprintf($message, 13), 12, $tip],
+			[sprintf($message, 25), 23, $tip],
+		]);
+	}
+
 	/**
 	 * @return list<Collector<Node, mixed>>
 	 */
@@ -55,6 +75,7 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 	{
 		return [
 			self::getContainer()->getByType(HeaderOutputEndCollector::class),
+			self::getContainer()->getByType(HeaderOutputThrowCollector::class),
 			self::getContainer()->getByType(HeaderOutputAssignCollector::class),
 			self::getContainer()->getByType(HeaderOutputIncludeCollector::class),
 			self::getContainer()->getByType(HeaderOutputCaughtCollector::class),

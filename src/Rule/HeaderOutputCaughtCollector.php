@@ -5,13 +5,16 @@ namespace OriPhpstan\Spaghetti\Rule;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
+use PhpParser\NodeVisitorAbstract;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use PHPStan\Node\FileNode;
 use function array_pop;
 
 /**
- * The top-level throw statements a top-level try with a catch encloses, each with the classes the catches of the
+ * The top-level throws (statements, and expressions in a top-level statement) a top-level try with a catch encloses, each with the classes the catches of the
  * enclosing tries accept, the innermost try first: a throw one of them catches goes on in the file.
  *
  * @implements Collector<FileNode, list<array{int, list<list<string>>}>>
@@ -31,12 +34,10 @@ final class HeaderOutputCaughtCollector implements Collector
 		while ($pending !== []) {
 			[$statements, $inTry] = array_pop($pending);
 			foreach ($statements as $statement) {
-				if ($statement instanceof Stmt\Expression && $statement->expr instanceof Expr\Throw_) {
-					if ($inTry !== []) {
-						$caught[] = [$statement->getStartFilePos(), $inTry];
+				if ($inTry !== []) {
+					foreach (self::throwsIn($statement) as $position) {
+						$caught[] = [$position, $inTry];
 					}
-
-					continue;
 				}
 
 				if ($statement instanceof Stmt\TryCatch) {
@@ -93,6 +94,49 @@ final class HeaderOutputCaughtCollector implements Collector
 		}
 
 		return $caught === [] ? null : $caught;
+	}
+
+	/**
+	 * The positions of the throws of a statement, outside the statements it nests, functions and classes.
+	 *
+	 * @return list<int>
+	 */
+	private static function throwsIn(Node $statement): array
+	{
+		$visitor = new class ($statement) extends NodeVisitorAbstract {
+
+			private Node $statement;
+
+			/** @var list<int> */
+			public array $positions = [];
+
+			public function __construct(Node $statement)
+			{
+				$this->statement = $statement;
+			}
+
+			public function enterNode(Node $node): ?int
+			{
+				if ($node instanceof Expr\Throw_) {
+					$this->positions[] = $node->getStartFilePos();
+				}
+
+				return $node instanceof Node\FunctionLike
+					|| $node instanceof Stmt\ClassLike
+					|| (
+						$node instanceof Stmt
+						&& $node !== $this->statement
+						&& !$node instanceof Stmt\ElseIf_
+						&& !$node instanceof Stmt\Case_
+					)
+					? NodeVisitor::DONT_TRAVERSE_CHILDREN
+					: null;
+			}
+
+		};
+		(new NodeTraverser($visitor))->traverse([$statement]);
+
+		return $visitor->positions;
 	}
 
 }
