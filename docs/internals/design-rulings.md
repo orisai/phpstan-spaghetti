@@ -518,7 +518,8 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `extract()`, `parse_str()` or `$$name` is never read as a default, since what it gives a variable is not its
   syntax). A statement that writes the input in another way (by reference, an operator, a destructuring, `foreach`,
   `catch`, `global`, `static`, `unset()`) leaves PHPStan's type. Approximation: the kept part is the declared type
-  without `null` even where the statement narrowed it further (`if (!isset($x) || $x > 10) { $x = 10; }` keeps `int`).
+  without `null` even where the statement narrowed it further (`if (!isset($x) || $x > 10) { $x = 10; }` keeps `int`);
+  the type after a default may so be wider than exact (2026-11-30, owner: "ok").
   As built: `Typing\OptionalDefaults` (the markers and their attribute: per name the assigned values, the falsy test,
   the guarded assignment shape), `SeedEffects::defaulted()`. Pinned by `Typing\OptionalTypeInferenceTest`
   (`Fixtures/OptionalShapes`, every shape above, in the file and after the include). No expectation moved.
@@ -825,7 +826,10 @@ include resolver) is built; these bind the rest of its design.
   (one generation) 2 → 5 reads, 23 → 11 stats, 12 → 13 globs; the first walk of a file in a generation writes its
   name file once (a write and a rename). Pinned by `Unit\Summary\WalkCacheTest` (builds interleaved in a fixed
   order, the walks of a deleted file whose only writer was killed before its cleanup are deleted by another build;
-  six forked builds of two generations behind a barrier lose no walk and keep no stale one, twice).
+  six forked builds of two generations behind a barrier lose no walk and keep no stale one, twice). Kept lock-free
+  (2026-11-30, owner: "I'd prefer locking, but if you consider it safe, then leave it"): why it is safe, what two
+  concurrent builds can and cannot do to each other and the one residual cost (a key may be walked twice) are in
+  [architecture.md](architecture.md#overview) ("Why the lock-free cleanup is safe").
 - **Not followed, documented** (2026-11-25). Owner: "Document these limitations": an include reached through a
   called function is not followed from the caller; a wrapper that takes a path and `extract()`s variables (a
   `render($phpFile, $vars)` helper) is not followed and is reported as not discoverable.
