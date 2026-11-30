@@ -35,7 +35,7 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'an argument of an array literal' => ['f([$a, $b][0]); g([$c][0]->p);'];
 		yield 'extract of an array literal' => ['extract([$a][0]);'];
 		yield 'a namespaced file' => ["namespace N;\nextract(\$a);\ncompact('a');"];
-		yield 'parse_str arities' => ['parse_str(); parse_str(...$a, $b); parse_str(...); mb_parse_str(\'a\', $c);'];
+		yield 'parse_str arities' => ['parse_str(...$a, $b); mb_parse_str(\'a\', $c);'];
 		yield '$GLOBALS written' => [
 			"\$GLOBALS['x'] = 1;\n\$GLOBALS['y']['z'] = 1;\n\$GLOBALS->p = 1;\n\$GLOBALS[] = 1;",
 		];
@@ -147,6 +147,8 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	 */
 	public static function provideCorrected(): iterable
 	{
+		yield 'parse_str of no argument' => ['parse_str();'];
+		yield 'parse_str as a first-class callable' => ['parse_str(...);'];
 		yield 'a qualified extract' => ['Bar\extract($a);'];
 		yield 'a qualified scope function with an argument' => ["Foo\\compact('a', \$x);\nBar\\parse_str(\$s);"];
 		yield 'a qualified extract without an argument' => ['Foo\extract();'];
@@ -171,7 +173,8 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 
 	/**
 	 * A qualified `Foo\extract()`, `Foo\compact()`, `Foo\parse_str()` is a user function: no access to the variables
-	 * (the visitors judged it by the last segment of its name).
+	 * (the visitors judged it by the last segment of its name); `parse_str()` of no argument and `parse_str(...)`, which
+	 * calls nothing, reach no variable.
 	 *
 	 * @dataProvider provideCorrected
 	 */

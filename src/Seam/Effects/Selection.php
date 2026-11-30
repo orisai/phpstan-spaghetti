@@ -7,6 +7,7 @@ use OriPhpstan\Trace\Facts\Declaration;
 use OriPhpstan\Trace\Facts\Place;
 use OriPhpstan\Trace\Facts\PlaceStep;
 use OriPhpstan\Trace\Facts\Reason;
+use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
@@ -171,7 +172,7 @@ final class Selection
 	private static function writeOps(array $list, array $calls, array $declarations, int $index, array &$ops): void
 	{
 		foreach ($calls as $call) {
-			if (self::isWritingCall($call->getNode())) {
+			if (self::isWritingCall($call->getNode(), $list)) {
 				$ops[] = [$index, self::at($call->getNode()), 0, count($ops), self::AllOp, null, 0];
 			}
 		}
@@ -212,7 +213,7 @@ final class Selection
 			$place = null;
 			$op = self::NamesOp;
 			$position = self::at($at);
-			if (self::isWritingCall($at)) {
+			if (self::isWritingCall($at, $list)) {
 				continue;
 			}
 
@@ -326,9 +327,13 @@ final class Selection
 		}
 	}
 
-	// A call that may write every variable: by its name, PHP's global function (`extract()`, `\extract()`, unqualified in a
-	// namespace); a qualified `Foo\extract()` is a user function.
-	private static function isWritingCall(Node $at): bool
+	/**
+	 * A call that may write every variable: by its name, PHP's global function (`extract()`, `\extract()`, unqualified in
+	 * a namespace); a qualified `Foo\extract()` is a user function; `parse_str()` of one argument only below PHP 8.0.
+	 *
+	 * @param list<VariableEffect> $list
+	 */
+	private static function isWritingCall(Node $at, array $list): bool
 	{
 		if (!$at instanceof Expr\FuncCall || !$at->name instanceof Node\Name || $at->isFirstClassCallable()) {
 			return false;
@@ -337,7 +342,34 @@ final class Selection
 		$function = $at->name->toLowerString();
 
 		return $function === 'extract'
-			|| (($function === 'parse_str' || $function === 'mb_parse_str') && count($at->getArgs()) < 2);
+			|| (
+				($function === 'parse_str' || $function === 'mb_parse_str')
+				&& count($at->getArgs()) < 2
+				&& self::reachesTheScope($at, $list)
+			);
+	}
+
+	/**
+	 * Whether the call reaches the variables by name at the analysed PHP version, as the core's effect on every variable
+	 * at the call says (`parse_str()` of one argument and `assert()` of code: an error from PHP 8.0); without such an
+	 * effect, as the old sets took it.
+	 *
+	 * @param list<VariableEffect> $list
+	 */
+	private static function reachesTheScope(Expr\FuncCall $call, array $list): bool
+	{
+		foreach ($list as $effect) {
+			if (
+				$effect->getVariable() === null
+				&& $effect->getName() === null
+				&& $effect->getPoint()->getNode() === $call
+				&& ($effect->getKind() === VariableEffect::MAY_WRITE || $effect->getKind() === VariableEffect::READ)
+			) {
+				return $effect->getTier() !== Tier::NEVER;
+			}
+		}
+
+		return true;
 	}
 
 	// The name a write of a place records: its root's, a literal string key's of `$GLOBALS`, null for every variable.
@@ -530,7 +562,7 @@ final class Selection
 		foreach ($calls as $call) {
 			$node = $call->getNode();
 			if ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name) {
-				self::callReads($node, $index, $ops, $read);
+				self::callReads($node, $list, $index, $ops, $read);
 			}
 		}
 
@@ -590,9 +622,16 @@ final class Selection
 	 * literal names, a function reading by name everything (`assert()` of code, `call_user_func()` of such a
 	 * function's literal name included).
 	 *
+	 * @param list<VariableEffect> $list
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
 	 */
-	private static function callReads(Expr\FuncCall $call, int $index, array &$ops, ReadVariables $read): void
+	private static function callReads(
+		Expr\FuncCall $call,
+		array $list,
+		int $index,
+		array &$ops,
+		ReadVariables $read
+	): void
 	{
 		$name = $call->name;
 		if (!$name instanceof Node\Name) {
@@ -616,7 +655,16 @@ final class Selection
 			return;
 		}
 
-		if (self::readsByName($function, $call->args) || self::callsScopeFunction($function, $call->args)) {
+		if (
+			(
+				self::readsByName($function, $call->args)
+				&& (!in_array($function, ['parse_str', 'mb_parse_str', 'assert'], true) || self::reachesTheScope(
+					$call,
+					$list,
+				))
+			)
+			|| self::callsScopeFunction($function, $call->args)
+		) {
 			$read->all = true;
 			$read->valuesAll = true;
 		}

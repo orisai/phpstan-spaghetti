@@ -82,6 +82,47 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame($expected, $values);
 	}
 
+	/**
+	 * @return iterable<string, array{string, int, list<string>|null}>
+	 */
+	public static function provideVersionedValues(): iterable
+	{
+		yield 'parse_str of one argument on PHP 7.4' => ['parse_str($s);', 70_400, null];
+		yield 'parse_str of one argument on PHP 8.0' => ['parse_str($s);', 80_000, ['s']];
+		yield 'mb_parse_str of one argument on PHP 8.4' => ['mb_parse_str($s);', 80_400, ['s']];
+		yield 'assert of code on PHP 7.4' => ["assert('\$a > 0');", 70_400, null];
+		yield 'assert of code on PHP 8.0' => ["assert('\$a > 0');", 80_000, []];
+	}
+
+	/**
+	 * Since PHP 8.0 parse_str() of one argument is an error and assert() of a string evaluates no code.
+	 *
+	 * @param list<string>|null $expected
+	 *
+	 * @dataProvider provideVersionedValues
+	 */
+	public function testTheScopeFunctionsOfAnAnalysedPhpVersionReadAsPhpDoes(
+		string $code,
+		int $phpVersionId,
+		?array $expected
+	): void
+	{
+		$nodes = (new ParserFactory())->createForNewestSupportedVersion()->parse('<?php ' . $code);
+		self::assertNotNull($nodes);
+		$visitor = FileVariables::of($nodes, $phpVersionId)->read();
+
+		if ($expected === null) {
+			self::assertTrue($visitor->valuesAll);
+
+			return;
+		}
+
+		self::assertFalse($visitor->valuesAll);
+		$values = array_keys($visitor->values);
+		sort($values);
+		self::assertSame($expected, $values);
+	}
+
 	public function testTheNamesForwardedAreWhatTheTopLevelMentions(): void
 	{
 		$visitor = self::visit("/** @var int \$a */\n\$b = 1;\ncompact('c');\necho \$d;\nfunction f() { global \$e; }");

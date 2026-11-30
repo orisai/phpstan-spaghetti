@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use const PHP_VERSION_ID;
 
 /**
  * @extends RuleTestCase<HeaderVariableUnusedRule>
@@ -16,7 +17,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/HeaderReads';
 
-	private const Files = ['page', 'header', 'part', 'hidden', 'by_name', 'qualified'];
+	private const Files = ['page', 'header', 'part', 'hidden', 'by_name', 'qualified', 'parsed'];
 
 	private const Tip = 'The tag can be removed; while it declares the variable, every include site still has to pass it.';
 
@@ -34,6 +35,10 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$tip = self::Tip;
+		// parse_str() of one argument writes the caller's variables below PHP 8.0 (and so reads by name), an error since.
+		$parsed = PHP_VERSION_ID >= 80_000
+			? [['Variable $unread declared by the file header is never read by the file or the files it includes.', 4, $tip]]
+			: [];
 		$this->analyse($files, [
 			['Variable $hidden declared by the file header is never read by the file or the files it includes.', 4, $tip],
 			['Variable $written declared by the file header is never read by the file or the files it includes.', 5, $tip],
@@ -43,6 +48,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			// judged by the last segment of the name: compact() read $compacted, extract() read everything).
 			['Variable $compacted declared by the file header is never read by the file or the files it includes.', 3, $tip],
 			['Variable $extracted declared by the file header is never read by the file or the files it includes.', 4, $tip],
+			...$parsed,
 		]);
 	}
 
