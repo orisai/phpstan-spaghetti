@@ -152,7 +152,10 @@ includes:
   `@var` or a condition narrowed it): `orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`,
   `headerOutputType`. A wrong type is reported at the writes that give it ("Variable $title declared as output by the
   file header expects string, string|null given at the end of the file, written here."; at an include whose file
-  writes the variable, "… written by included file fill.php on line 2.", naming at most three lines), or where the file goes back when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
+  writes the variable, "… written by included file fill.php on line 2.", naming at most three lines, only those whose
+  write gives the part of the type the declaration does not accept, and a write through further includes at its real
+  line: "… written by included file inner.php on line 2, through outer.php on line 2."), or where the file goes back
+  when no write explains it; a `mixed` value only with `checkExplicitMixed` (or `checkImplicitMixed`). An output may
   be an input too, with another type: inside the file it starts with the `@var` type. The includer continues with exactly the declared type. Once a
   file declares any output, its outputs are closed: a variable it defines, overwrites or unsets that the header does
   not declare and that the includer then reads is reported at the include (`orisai.spaghetti.undeclaredIncludeOutput`;
@@ -184,8 +187,10 @@ includes:
 - After an include the extension cannot follow (a path not discoverable, or naming no file), anything may be defined:
   the certain "not defined" findings after it are reported in their weaker tier (`includedVariablePossiblyUndefined`,
   `headerOutputPossiblyUndefined`); type findings stay. In a file declaring outputs, such an include may have written
-  each of them: a wrong type where the file goes back to its includer is reported at the include too ("… given at the
-  end of the file, possibly written by an include the package cannot follow."), besides the writes before it.
+  each of them: a wrong type where the file goes back to its includer is reported at the writes that give it, the
+  include named in the finding's tip ("An include the package cannot follow on line 8 may also have written it."); when
+  no write of the file explains the type, at the include ("… given at the end of the file, possibly written by an
+  include the package cannot follow.").
 
 ## Configuration
 
