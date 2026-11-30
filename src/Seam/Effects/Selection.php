@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
+use OriPhpstan\Trace\Facts\Call;
 use OriPhpstan\Trace\Facts\Declaration;
 use OriPhpstan\Trace\Facts\Place;
 use OriPhpstan\Trace\Facts\PlaceStep;
@@ -64,7 +65,7 @@ final class Selection
 			}
 
 			$list = $effects->effectsIn([$part->stmt]);
-			self::writeOps($list, $part->declarations, $index, $ops);
+			self::writeOps($list, $part->calls, $part->declarations, $index, $ops);
 			self::mentions($list, $index, $mentions);
 		}
 
@@ -108,7 +109,7 @@ final class Selection
 		$ops = [];
 		foreach ($parts as $index => $part) {
 			if ($part->stmt !== null) {
-				self::readOps($effects->effectsIn([$part->stmt]), [], $index, $ops, $read);
+				self::readOps($effects->effectsIn([$part->stmt]), $part->calls, [], $index, $ops, $read);
 			}
 
 			self::annotationOps($part->annotations, $index, $ops);
@@ -163,11 +164,18 @@ final class Selection
 
 	/**
 	 * @param list<VariableEffect> $list
+	 * @param list<Call> $calls
 	 * @param list<Declaration> $declarations
 	 * @param list<array{int, array{int, int}, int, int, int, string|null, int}> $ops
 	 */
-	private static function writeOps(array $list, array $declarations, int $index, array &$ops): void
+	private static function writeOps(array $list, array $calls, array $declarations, int $index, array &$ops): void
 	{
+		foreach ($calls as $call) {
+			if (self::isWritingCall($call->getNode())) {
+				$ops[] = [$index, self::at($call->getNode()), 0, count($ops), self::AllOp, null, 0];
+			}
+		}
+
 		$triggers = [];
 		foreach ($list as $effect) {
 			$at = $effect->getPoint()->getNode();
@@ -205,8 +213,6 @@ final class Selection
 			$op = self::NamesOp;
 			$position = self::at($at);
 			if (self::isWritingCall($at)) {
-				$ops[] = [$index, $position, 0, $order, self::AllOp, null, 0];
-
 				continue;
 			}
 
@@ -508,25 +514,31 @@ final class Selection
 
 	/**
 	 * @param list<VariableEffect> $list
+	 * @param list<Call> $calls
 	 * @param array<string, true> $parameters
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
 	 */
-	private static function readOps(array $list, array $parameters, int $index, array &$ops, ReadVariables $read): void
+	private static function readOps(
+		array $list,
+		array $calls,
+		array $parameters,
+		int $index,
+		array &$ops,
+		ReadVariables $read
+	): void
 	{
+		foreach ($calls as $call) {
+			$node = $call->getNode();
+			if ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name) {
+				self::callReads($node, $index, $ops, $read);
+			}
+		}
+
 		$byVariable = [];
-		$calls = [];
 		foreach ($list as $effect) {
 			$reason = $effect->getReason();
 			$variable = $effect->getVariable();
 			$at = $effect->getPoint()->getNode();
-			if (
-				$at instanceof Expr\FuncCall
-				&& $at->name instanceof Node\Name
-				&& !isset($calls[spl_object_id($at)])
-			) {
-				$calls[spl_object_id($at)] = true;
-				self::callReads($at, $index, $ops, $read);
-			}
 
 			if ($reason->is(Reason::ARROW_FUNCTION)) {
 				continue;
@@ -574,7 +586,7 @@ final class Selection
 	}
 
 	/**
-	 * What a call the effects locate reads as the old read set took it, by the last segment of its name: `compact()` its
+	 * What a call reads as the old read set took it, by the last segment of its name: `compact()` its
 	 * literal names, a function reading by name everything (`assert()` of code, `call_user_func()` of such a
 	 * function's literal name included).
 	 *
@@ -728,7 +740,7 @@ final class Selection
 			}
 		}
 
-		self::readOps($body->effects(), $parameters, $index, $ops, $read);
+		self::readOps($body->effects(), $body->calls(), $parameters, $index, $ops, $read);
 		self::annotationOps($body->annotations(), $index, $ops);
 		foreach ($body->declarations() as $inner) {
 			self::declaredReads($inner, $parameters, $index, $ops, $read);

@@ -49,29 +49,27 @@ target, a call's arguments, a `foreach`'s key and value) to tell the old constru
 | `@var` tags at the top level | `VariableEffects::annotations()` of the top level and of its arrow functions, each by the statement it is in |
 | `global $x`, `$GLOBALS['x']` in a function, method or closure | `declarations()`, every body's effects (`Declaration::effects()`, computed for `read()` only), the nested declarations of each: an effect on `$GLOBALS` reads the global its place's first step names with a literal string key (`VariableEffect::getPlace()`), unless it is the direct target of `=` (`$GLOBALS['x'] = …`), and every global otherwise (`$GLOBALS[$k]`, `$GLOBALS[1]`, `$GLOBALS->p`, `$GLOBALS` itself); `global $x` (`EXPOSED`, reason `global`) reads `x`, `global $$x` every global. An arrow function's capture of `$GLOBALS` is not counted (it is the body's own effect). |
 | `assert('code')`, `call_user_func('extract', …)`, `call_user_func_array('compact', …)` | the call is located by the effects the core gives it at every version (reasons `assert` and `callUserFunc`, at the tier the PHP version gives, `never` included), then judged as the old read set did; the version does not change the old answer |
-| a qualified `Foo\extract()`, `Foo\compact('a')` (quirk, kept until 3b) | located by any effect at the call (a by-reference argument's may-write, a store), then judged by the last name segment as before |
+| a qualified `Foo\extract()`, `Foo\compact('a')` (quirk, kept until 3b) | located by `VariableEffects::calls()` (since the core's `4677fc0` such a look-alike has no effect at all), then judged by the last name segment as before |
 | destructuring targets | located by the effects with reason `list`, a rootless target (`[$o->m()->p] = $x`) by its `STORE`; the variables a target mentions are those of the statement's effects inside it and, of a closure, arrow function or anonymous class inside it (quirk, kept until 3b), every variable of the declared body's effects |
 | an argument whose place is an array literal, `f([$a][0])` (quirk, kept until 3b) | the call's `STORE` (reason `byReference`) whose place's base is the literal; the variables inside it as for a target |
 | the arrow functions at the top level | `declarations()`, the parameters of the arrow functions around passed down |
 
-**What the core does not locate**, so the selections cannot give the old answer there (`SelectionEdgeCaseTest::
-testTheSelectionsCannotYetAnswerWhatTheEffectsDoNotLocate` pins which sets differ; none occurs in the corpus or the
-reference application):
+**Located since the core's `4677fc0`** (the 11 cases `SelectionEdgeCaseTest` pinned as differing are in its identical
+set now, with property hooks added; the pinned-gap list is empty):
 
-- a call with no effect at it of a function the old sets judge by name: a qualified scope function without a variable
-  argument (`Foo\extract();`, `Foo\parse_str('a');`, `Foo\compact('a');`, `Foo\extract(f($a));`: old "writes and
-  reads everything" or "reads `a`", now nothing), and `call_user_func()` of a scope function the core models as doing
-  nothing there (`call_user_func('compact');`, `call_user_func('assert', 1);`, `call_user_func_array('compact', []);`:
-  old "reads everything", now nothing). The old answers are wrong (A16; the 3b worklist), so this moves them early to
-  what PHP does. What the core would need to locate them: a point (a never-tier look-alike, as for a first-class
-  `extract(...)`) at every call whose name's last segment is a scope function or `call_user_func(_array)`;
-- a doc tag on a node the core's pass does not walk itself: a call argument (`f(/** @var int $a */ $x)`), a match arm, an
-  arrow function's parameter, an array item (`[/** @var int $d */ 1]`); PHP-Parser hands the comment to that node only,
-  and `annotations()` annotates the nodes `walk()` enters. Old: R-names mentions the name, now not. The request: annotate
-  those nodes too;
-- a property hook's body (PHP 8.4, `public int $p { get { return $GLOBALS['h']; } }`): not a declaration of
-  `declarations()`, so its `global`/`$GLOBALS` reads are not seen (old: R-values `h`). The request: list hooks as
-  declarations (kind `method` or their own).
+- a call with no effect at it of a function the old sets judge by name (`Foo\extract();`, `Foo\parse_str('a');`,
+  `Foo\compact('a');`, `Foo\extract(f($a));`, `call_user_func('compact');`, `call_user_func('assert', 1);`,
+  `call_user_func_array('compact', []);`): the selections locate every function call by `VariableEffects::calls()`
+  (sorted by the statement it is in, `FilePart::$calls`; an arrow function's from its own body) and judge it by the
+  last segment of its name as before. The old answers stay (A16, the 3b worklist): the core now gives such a look-alike
+  no effect at all, so the quirk selections are what keeps them;
+- a doc tag on a call argument, a match arm, an arrow function's parameter, an array item: `annotations()` lists a tag on
+  every node the body evaluates;
+- a property hook's body (PHP 8.4): `declarations()` lists hooks (`Declaration::PROPERTY_HOOK`, a promoted property's
+  after its constructor), so `globalReads()` scans their `global` and `$GLOBALS` as a method's
+  (`ReadVariablesSelectionTest::testPropertyHooksReadTheTopLevelByGlobalAndGlobals`, `SelectionEdgeCaseTest::
+  testPropertyHooksAreReadAsTheVisitorsReadThem`, both parsed for PHP 8.4 since the PHP 7.4 host lexer does not take
+  the syntax).
 
 **Proof.** `Unit\Seam\Effects\SelectionDifferentialTest` runs the old visitors (kept in `tests/Unit/Seam/Effects/Legacy`
 until step 3b) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,371
@@ -80,7 +78,8 @@ files (9 more do not parse), 4,385 bodies, 36,046 top-level statements, 421,155 
 **0 differences**. `SelectionEdgeCaseTest` adds 78 constructs the corpus lacks (the leftover cases, `$GLOBALS` in every
 place of a function, declarations nested in classes, anonymous classes and enums, closures, arrow functions and
 anonymous classes inside targets and literal arguments, scope functions called by a literal name, in a namespace,
-qualified with an argument, a repeated `compact()` name), and the 11 cases above. Not reproduced, both a compile error
+qualified with an argument, a repeated `compact()` name) and the 11 cases above, which differed until the core's
+`4677fc0`. Not reproduced, both a compile error
 in PHP: `list($a, [$b])` and a variable in an arrow function's parameter default. The reference application's
 standalone build (scratch `sp24/digest.php`, the build only, `phpVersion: 70400`): its 137 files' per-file facts
 (md5 `cbc2ea4fe394a05e2251f87f43d8ee6f`) and its 126 summaries (`1eb24c344b71bd7401d65987c4ab363a`) are identical before
@@ -229,7 +228,7 @@ Each selection keeps its old answer; what PHP does is in the core's section 1a.
 | `function () use (&$b) {}` | writes `$b` | no mention | `$b` read | — | bind for the closure's lifetime, not read |
 | `isset($a)`, `$a ?? 1` | — | read | read | — | guarded read: no value needed |
 | `call_user_func('extract', $row)` (A16) | may write `$row` only | — | everything | — | writes anything |
-| `Foo\extract()`, `Foo\compact('a')` | everything (located calls only, see above) | — | everything (`a` for compact) | — | another function: no scope access |
+| `Foo\extract()`, `Foo\compact('a')` | everything (located by `calls()`) | — | everything (`a` for compact) | — | another function: no scope access |
 | `call_user_func('assert', $x)`, `call_user_func('compact', 'a')` | — | — | everything | — | compiled as a direct call: `assert($x)` (no code: nothing), `compact('a')` reads `a` |
 | `call_user_func('extract', $a)` on PHP ≥ 7.1 in a namespace (`call_user_func` unqualified) | `a` an argument only | — | everything | — | a dynamic call: a warning (7.1–7.4) or an `Error` (8.0+), no scope access; the core: never-tier |
 | `assert('$x = 2')` analysed for PHP ≥ 8.0 | — | — | everything | — | a string is a value: nothing (the core: never-tier); below 8.0 reads and may write everything |

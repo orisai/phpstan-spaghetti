@@ -70,5 +70,4 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - The per-file read and write sets are selections over orisai/phpstan-trace's variable effects (steps 2 and 3 of its
   general semantics migration), for the analysed PHP version, with no syntax walk of the package's own; they answer as
-  the package's own syntax visitors did, but where the core locates nothing (a qualified `Foo\extract()` without a
-  variable argument, a doc tag on a call argument)
+  the package's own syntax visitors did

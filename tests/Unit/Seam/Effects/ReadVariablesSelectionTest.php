@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
 use PhpParser\ParserFactory;
+use PhpParser\PhpVersion;
 use PHPUnit\Framework\TestCase;
 use function array_keys;
 use function sort;
@@ -89,9 +90,25 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame(['a', 'b', 'c', 'd'], $names);
 	}
 
-	private static function visit(string $code): ReadVariables
+	public function testPropertyHooksReadTheTopLevelByGlobalAndGlobals(): void
 	{
-		$nodes = (new ParserFactory())->createForHostVersion()->parse('<?php ' . $code);
+		$visitor = self::visit(
+			"class H { public int \$p { get { global \$g; return \$GLOBALS['h'] . \$x; } set => \$GLOBALS['i'] = \$value; } }\n"
+			. "class P { public function __construct(public int \$q { set { \$this->q = \$GLOBALS['j']; } }) {} }",
+			PhpVersion::fromComponents(8, 4),
+		);
+
+		self::assertFalse($visitor->valuesAll);
+		$values = array_keys($visitor->values);
+		sort($values);
+		self::assertSame(['g', 'h', 'j'], $values);
+	}
+
+	private static function visit(string $code, ?PhpVersion $version = null): ReadVariables
+	{
+		$factory = new ParserFactory();
+		$parser = $version !== null ? $factory->createForVersion($version) : $factory->createForHostVersion();
+		$nodes = $parser->parse('<?php ' . $code);
 		self::assertNotNull($nodes);
 
 		return FileVariables::of($nodes)->read();
