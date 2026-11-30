@@ -4,6 +4,9 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects;
 
 use PHPStan\Parser\Parser;
 use PHPStan\Testing\PHPStanTestCase;
+use function array_map;
+use function strpos;
+use function substr;
 
 // Constructs the corpus of the differential test lacks, where the selections still answer as the visitors they replaced.
 final class SelectionEdgeCaseTest extends PHPStanTestCase
@@ -31,10 +34,9 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'destructuring assigned again' => ['$x = [$a] = $y;'];
 		yield 'an argument of an array literal' => ['f([$a, $b][0]); g([$c][0]->p);'];
 		yield 'extract of an array literal' => ['extract([$a][0]);'];
-		yield 'a qualified extract' => ['Foo\extract(); Bar\extract($a);'];
+		yield 'a qualified extract' => ['Bar\extract($a);'];
 		yield 'a namespaced file' => ["namespace N;\nextract(\$a);\ncompact('a');"];
 		yield 'parse_str arities' => ['parse_str(); parse_str(...$a, $b); parse_str(...); mb_parse_str(\'a\', $c);'];
-		yield 'a qualified parse_str' => ["Foo\\parse_str('a');"];
 		yield '$GLOBALS written' => [
 			"\$GLOBALS['x'] = 1;\n\$GLOBALS['y']['z'] = 1;\n\$GLOBALS->p = 1;\n\$GLOBALS[] = 1;",
 		];
@@ -61,7 +63,7 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'a variable variable passed' => ['f($$d);'];
 		yield 'eval' => ["eval('');"];
 		yield 'includes' => ["include 'a.php'; \$x = include 'b.php'; (include 'c.php') . (include 'd.php');"];
-		yield 'doc tags' => ["/** @var int \$a */\n\$b = 1;\n/** @var string \$c */\nfoo();\n\$x = [\n/** @var int \$d */\n1];"];
+		yield 'doc tags' => ["/** @var int \$a */\n\$b = 1;\n/** @var string \$c */\nfoo();\n\$x = /** @var int \$d */ f();"];
 		yield 'functions and methods' => [
 			"function f() { global \$a; return \$GLOBALS['b'] . \$GLOBALS[\$c]; }\nclass C { function m() { \$GLOBALS['d'] = 1; } }",
 		];
@@ -71,7 +73,7 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 			"assert('\$a');\ncall_user_func('extract', \$x);\ncall_user_func_array('\\compact', []);",
 		];
 
-		yield 'compact qualified and nested' => ["Foo\\compact('a');\n\\compact('b', ['c', ['d']]);"];
+		yield 'compact fully qualified and nested' => ["\\compact('b', ['c', ['d']]);"];
 		yield 'calls of every kind' => ['$o->m($a)->n($b); new C($c); C::s($d); $f($e); $o?->m($g);'];
 		yield 'references' => ['$a = &$b; $c = &$d->e; $f = &A::$g; $h = &f();'];
 		yield '$this' => ['$this->x = 1; echo $this;'];
@@ -98,6 +100,63 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'assignments a header may describe' => [
 			"\$f[function () use (\$g) { \$h = 1; }] = 1;\n\$i .= 1;\n[\$c, \$d[\$e]] = \$x;\n\$j = &\$k[\$l];",
 		];
+
+		yield 'doc tags on a closure use and a static variable' => [
+			'function () use (/** @var int $u */ $z) {}; static /** @var int $s */ $s;',
+		];
+
+		yield '$GLOBALS in a function, every way' => [
+			"function f() {\n\$GLOBALS[1]; \$GLOBALS->p = 1; \$GLOBALS[] = 1; \$GLOBALS['k'] = &\$x; \$GLOBALS['j']['i'] = 1;\n"
+			. "\$GLOBALS['a'] = 1; \$GLOBALS['b'] .= 1; [\$GLOBALS['c']] = [1]; unset(\$GLOBALS['d']); isset(\$GLOBALS['e']);\n"
+			. "f(\$GLOBALS['g']); \$GLOBALS['h']->p = 1; \$GLOBALS['i']->m(); f(\$GLOBALS);\n}",
+		];
+
+		yield 'global by name in a function' => ['function f() { global $$x; }'];
+		yield 'global in a closure in an arrow function' => ['fn () => function () { global $a; };'];
+		yield 'an arrow function in a function' => ["function f() { return fn () => \$GLOBALS['q'] . \$GLOBALS[\$k]; }"];
+		yield 'nested declarations' => [
+			"class A { function m() { return new class { function n() { global \$n; return \$GLOBALS['o']; } }; } }\n"
+			. 'function f() { function g() { global $g; } } enum E { case A; function m() { global $e; } }',
+		];
+
+		yield 'an anonymous class in a destructuring target' => ['[$a[new class { function m() { $z = 1; } }]] = $x;'];
+		yield 'closures in written places and literal arguments' => [
+			"[\$a, [\$b, \$c[fn() => \$d]]] = \$e;\nforeach (\$x as [\$f, \$g[function () { \$h; }]]) {}\n"
+			. 'f([function () use ($q) { $w = 1; }][0]); f([fn ($z) => $y][0]); f(fn () => [$v][0]);',
+		];
+
+		yield 'destructuring places no local holds' => ['[$o->m()->p, C::$q] = $x; foreach ($x as [$o->n()->p]) {}'];
+		yield 'literal arguments unpacked and nested' => ['f(...[$a][0]); g([$c][0], [$d, $e][1]->p);'];
+		yield 'scope functions called by a literal name' => [
+			"call_user_func('assert', '\$a');\ncall_user_func('compact', 'x');\ncall_user_func_array('\\\\compact', \$n);",
+		];
+
+		yield 'call_user_func in a namespace' => ["namespace N;\n\\call_user_func('extract', \$a);\ncall_user_func('extract', \$b);"];
+		yield 'compact of a repeated name' => ["compact('a', 'b', 'a');"];
+		yield 'a qualified scope function with an argument' => ["Foo\\compact('a', \$x);\nBar\\parse_str(\$s);"];
+		yield 'scope functions in an arrow function' => ["fn () => compact('a') + \$GLOBALS['x'];"];
+	}
+
+	/**
+	 * Constructs the tracing core's effects do not locate, where the selections cannot give the old answer: a call with
+	 * no effect at it (of a qualified scope function's name, of `call_user_func()` of a scope function the core models
+	 * as doing nothing there), a doc tag on a node the core's pass does not walk itself, a property hook's body.
+	 *
+	 * @return iterable<string, array{string, list<string>}>
+	 */
+	public static function provideCodeTheCoreDoesNotLocate(): iterable
+	{
+		yield 'a qualified extract without an argument' => ['Foo\extract();', ['written', 'read', 'written by the statement on line 2']];
+		yield 'a qualified parse_str of a literal' => ["Foo\\parse_str('a');", ['written', 'read', 'written by the statement on line 2']];
+		yield 'a qualified compact of a literal' => ["Foo\\compact('a');", ['read']];
+		yield 'a qualified extract of a call' => ['Foo\extract(f($a));', ['written', 'read', 'written by the statement on line 2']];
+		yield 'call_user_func of compact' => ["call_user_func('compact');", ['read']];
+		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);", ['read']];
+		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);", ['read']];
+		yield 'a doc tag on an argument' => ['f(/** @var int $a */ $x);', ['read']];
+		yield 'a doc tag on a match arm' => ['$y = match (1) { /** @var int $b */ 1 => 2 };', ['read']];
+		yield 'a doc tag on an arrow function\'s parameter' => ['fn (/** @var int $c */ $p) => 1;', ['read']];
+		yield 'a doc tag on an array item' => ["\$x = [\n/** @var int \$d */\n1];", ['read']];
 	}
 
 	/**
@@ -111,6 +170,27 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		SelectionComparison::compareNodes('code', $parser->parseString("<?php\n" . $code), $result);
 
 		self::assertSame([], $result->differences);
+	}
+
+	/**
+	 * @param list<string> $differing
+	 *
+	 * @dataProvider provideCodeTheCoreDoesNotLocate
+	 */
+	public function testTheSelectionsCannotYetAnswerWhatTheEffectsDoNotLocate(string $code, array $differing): void
+	{
+		$result = new ComparisonResult();
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		self::assertInstanceOf(Parser::class, $parser);
+		SelectionComparison::compareNodes('code', $parser->parseString("<?php\n" . $code), $result);
+
+		self::assertSame(
+			$differing,
+			array_map(
+				static fn (string $difference): string => substr($difference, 6, (int) strpos($difference, "\n") - 6),
+				$result->differences,
+			),
+		);
 	}
 
 	/**

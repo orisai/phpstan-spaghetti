@@ -2,6 +2,9 @@
 
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
+use OriPhpstan\Trace\Facts\Declaration;
+use OriPhpstan\Trace\Facts\Place;
+use OriPhpstan\Trace\Facts\PlaceStep;
 use OriPhpstan\Trace\Facts\Reason;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
@@ -10,11 +13,11 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
-use PhpParser\NodeFinder;
 use function array_pop;
 use function count;
+use function in_array;
 use function is_string;
-use function ksort;
+use function ltrim;
 use function spl_object_id;
 use function strtolower;
 use function usort;
@@ -36,25 +39,32 @@ final class Selection
 
 	private const AllOp = 4;
 
+	private const Names = 1;
+
+	private const Values = 2;
+
+	private const ScopeFunctions = ['extract', 'compact', 'get_defined_vars', 'parse_str', 'mb_parse_str', 'assert'];
+
 	/**
 	 * W-syn and First of the per-file facts, as `WrittenVariablesVisitor` collected them: the targets of writes, unset()
 	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, every variable a destructuring target
-	 * mentions, offsets included), every argument of a call, everything for a write by name; whether a name's first
-	 * mention in source order is no direct target.
+	 * mentions, offsets and closures included), every argument of a call (of an argument whose place is an array
+	 * literal, every variable the literal mentions), everything for a write by name (a qualified `Foo\extract()` too);
+	 * whether a name's first mention in source order is no direct target.
 	 *
-	 * @param list<array{Stmt|null, Residue}> $parts
+	 * @param list<FilePart> $parts
 	 */
 	public static function writtenAsPerFileFacts(VariableEffects $effects, array $parts): WrittenVariables
 	{
 		$ops = [];
 		$mentions = [];
-		foreach ($parts as $index => [$stmt, $residue]) {
-			if ($stmt === null) {
+		foreach ($parts as $index => $part) {
+			if ($part->stmt === null) {
 				continue;
 			}
 
-			$list = $effects->effectsIn([$stmt]);
-			self::writeOps($list, $residue, $index, $ops);
+			$list = $effects->effectsIn([$part->stmt]);
+			self::writeOps($list, $part->declarations, $index, $ops);
 			self::mentions($list, $index, $mentions);
 		}
 
@@ -75,10 +85,6 @@ final class Selection
 			}
 		}
 
-		foreach ($parts as [, $residue]) {
-			$written->all = $written->all || $residue->writeAll;
-		}
-
 		self::sort($mentions);
 		foreach ($mentions as [, , , , $name, $read]) {
 			$written->firstMentions[$name] ??= $read;
@@ -91,47 +97,33 @@ final class Selection
 	 * R-names and R-values of the per-file facts, as `ReadVariablesVisitor` collected them: every name the top level
 	 * and its arrow functions mention (`@var` tags included), the values among them (not a direct target, not an
 	 * arrow function's parameter), a closure's `use`, `compact()` of literal names, a function's `global` and
-	 * `$GLOBALS['k']`; everything for `$GLOBALS`, a variable variable, `eval` and a function reading by name.
+	 * `$GLOBALS['k']`; everything for `$GLOBALS`, a variable variable, `eval` and a function reading by name (by its
+	 * last name segment, `assert()` of code and `call_user_func()` of such a function's name included).
 	 *
-	 * @param list<array{Stmt|null, Residue}> $parts
+	 * @param list<FilePart> $parts
 	 */
 	public static function readAsPerFileFacts(VariableEffects $effects, array $parts): ReadVariables
 	{
 		$read = new ReadVariables();
 		$ops = [];
-		foreach ($parts as $index => [$stmt, $residue]) {
-			if ($stmt !== null) {
-				self::readOps($effects->effectsIn([$stmt]), [], $index, $ops, $read);
+		foreach ($parts as $index => $part) {
+			if ($part->stmt !== null) {
+				self::readOps($effects->effectsIn([$part->stmt]), [], $index, $ops, $read);
 			}
 
-			foreach ($residue->arrows as [$arrow, $outer]) {
-				$arrowEffects = VariableEffects::of($arrow)->effects();
-				$parameters = $outer;
-				foreach ($arrowEffects as $effect) {
-					$name = $effect->getName();
-					if ($name !== null && $effect->getReason()->is(Reason::PARAMETER)) {
-						$parameters[$name] = true;
-					}
-				}
-
-				self::readOps($arrowEffects, $parameters, $index, $ops, $read);
+			self::annotationOps($part->annotations, $index, $ops);
+			foreach ($part->declarations as $declaration) {
+				self::declaredReads($declaration, [], $index, $ops, $read);
 			}
-
-			foreach ($residue->reads as [$position, $name, $kind]) {
-				$ops[] = [$index, $position, $kind === Residue::Names ? 0 : 1, count($ops), $name, $kind];
-			}
-
-			$read->all = $read->all || $residue->readAll;
-			$read->valuesAll = $read->valuesAll || $residue->valuesAll;
 		}
 
 		self::sort($ops);
 		foreach ($ops as [, , , , $name, $kind]) {
-			if (($kind & Residue::Names) !== 0) {
+			if (($kind & self::Names) !== 0) {
 				$read->names[$name] = true;
 			}
 
-			if (($kind & Residue::Values) !== 0) {
+			if (($kind & self::Values) !== 0) {
 				$read->values[$name] = true;
 			}
 		}
@@ -141,7 +133,7 @@ final class Selection
 
 	/**
 	 * The names a statement assigns, binds or updates, as the header's placement read them: every variable its target
-	 * mentions, offsets included.
+	 * mentions, offsets and closures included.
 	 *
 	 * @return array<string, true>|null
 	 */
@@ -158,87 +150,11 @@ final class Selection
 			return null;
 		}
 
-		$target = $stmt->expr->var;
 		$effects = VariableEffects::of(new Stmt\Function_(new Identifier('{statement}'), ['stmts' => [$stmt]]));
-		foreach ($effects->closuresInWrittenPlaces([$stmt]) as $closure) {
-			if (self::covers($target, $closure->getNode())) {
-				return self::mentioned($target);
-			}
-		}
-
-		$found = [];
-		foreach ($effects->effects() as $effect) {
-			$variable = $effect->getVariable();
-			if ($variable !== null && is_string($variable->name) && self::covers($target, $variable)) {
-				$found[$variable->getStartFilePos()] = $variable->name;
-			}
-		}
-
-		ksort($found);
 		$names = [];
-		foreach ($found as $name) {
-			$names[$name] = true;
-		}
-
-		return $names;
-	}
-
-	/**
-	 * @param array<Node> $args
-	 */
-	public static function readsByName(string $function, array $args): bool
-	{
-		if ($function === 'extract' || $function === 'get_defined_vars') {
-			return true;
-		}
-
-		if ($function === 'parse_str' || $function === 'mb_parse_str') {
-			return count($args) < 2;
-		}
-
-		// PHP < 8 evaluates a string assertion as code.
-		$first = $args[0] ?? null;
-
-		return $function === 'assert'
-			&& $first instanceof Node\Arg
-			&& (
-				$first->value instanceof String_
-				|| $first->value instanceof Node\Scalar\InterpolatedString
-				|| $first->value instanceof Expr\BinaryOp\Concat
-			);
-	}
-
-	/**
-	 * The literal names compact() reads, in the order the read set took them; null when it may read any.
-	 *
-	 * @return list<string>|null
-	 */
-	public static function compactedNames(Expr\FuncCall $call): ?array
-	{
-		$names = [];
-		$pending = [];
-		foreach ($call->args as $arg) {
-			if (!$arg instanceof Node\Arg || $arg->unpack) {
-				return null;
-			}
-
-			$pending[] = $arg->value;
-		}
-
-		while ($pending !== []) {
-			$value = array_pop($pending);
-			if ($value instanceof String_) {
-				$names[] = $value->value;
-			} elseif ($value instanceof Expr\Array_) {
-				foreach ($value->items as $item) {
-					if ($item->unpack) {
-						return null;
-					}
-
-					$pending[] = $item->value;
-				}
-			} else {
-				return null;
+		foreach (self::variablesIn($stmt->expr->var, $effects->effects(), $effects->declarations()) as $variable) {
+			if (is_string($variable->name)) {
+				$names[$variable->name] = true;
 			}
 		}
 
@@ -247,33 +163,27 @@ final class Selection
 
 	/**
 	 * @param list<VariableEffect> $list
+	 * @param list<Declaration> $declarations
 	 * @param list<array{int, array{int, int}, int, int, int, string|null, int}> $ops
 	 */
-	private static function writeOps(array $list, Residue $residue, int $index, array &$ops): void
+	private static function writeOps(array $list, array $declarations, int $index, array &$ops): void
 	{
-		foreach ($residue->lists as [$trigger, $target]) {
-			$found = [];
-			foreach ($residue->closures as $closure) {
-				if (self::covers($target, $closure)) {
-					$found = null;
-
-					break;
+		$triggers = [];
+		foreach ($list as $effect) {
+			$at = $effect->getPoint()->getNode();
+			if ($effect->getReason()->is(Reason::LIST)) {
+				$target = $at instanceof Expr\Assign ? $at->var : ($at instanceof Stmt\Foreach_ ? $at->valueVar : null);
+				if ($target instanceof Expr\List_) {
+					$triggers[spl_object_id($at)] = [$at, $target];
 				}
 			}
+		}
 
-			if ($found !== null) {
-				foreach ($list as $effect) {
-					$variable = $effect->getVariable();
-					if ($variable !== null && self::covers($target, $variable)) {
-						$found[spl_object_id($variable)] = $variable;
-					}
-				}
-			}
-
-			foreach ($found ?? (new NodeFinder())->findInstanceOf([$target], Expr\Variable::class) as $variable) {
+		foreach ($triggers as [$trigger, $target]) {
+			foreach (self::variablesIn($target, $list, $declarations) as $variable) {
 				$ops[] = [
 					$index,
-					Residue::at($trigger),
+					self::at($trigger),
 					0,
 					$variable->getStartFilePos(),
 					self::NamesOp,
@@ -281,10 +191,6 @@ final class Selection
 					$variable->getStartLine(),
 				];
 			}
-		}
-
-		foreach ($residue->writes as [$position, $name, $line]) {
-			$ops[] = [$index, $position, 2, count($ops), self::NamesOp, $name, $line];
 		}
 
 		foreach ($list as $effect) {
@@ -297,18 +203,23 @@ final class Selection
 			$sub = 0;
 			$place = null;
 			$op = self::NamesOp;
-			$position = Residue::at($at);
+			$position = self::at($at);
+			if (self::isWritingCall($at)) {
+				$ops[] = [$index, $position, 0, $order, self::AllOp, null, 0];
+
+				continue;
+			}
+
+			if ($kind === VariableEffect::STORE && $reason->is(Reason::BY_REFERENCE)) {
+				self::literalArgumentOps($effect, $list, $declarations, $index, $ops);
+
+				continue;
+			}
+
 			if ($reason->is(Reason::LIST) || $variable === null) {
 				if ($reason->is(Reason::INCLUDE)) {
 					$ops[] = [$index, $position, 0, $order, self::IncludeOp, null, $at->getStartLine()];
-				} elseif (
-					$reason->is(Reason::EVAL)
-					|| (
-						$reason->is(Reason::SCOPE_BY_NAME)
-						&& $at instanceof Expr\FuncCall
-						&& isset($residue->writingCalls[spl_object_id($at)])
-					)
-				) {
+				} elseif ($reason->is(Reason::EVAL)) {
 					$ops[] = [$index, $position, 0, $order, self::AllOp, null, 0];
 				}
 
@@ -335,7 +246,7 @@ final class Selection
 					continue;
 				}
 
-				$position = Residue::at($item);
+				$position = self::at($item);
 				$place = $item->value;
 			} elseif ($reason->is(Reason::UNSET)) {
 				$place = $at instanceof Stmt\Unset_ ? self::coveringOf($at->vars, $variable) : null;
@@ -361,10 +272,6 @@ final class Selection
 				&& ($kind === VariableEffect::MAY_WRITE || $kind === VariableEffect::WRITE_THROUGH)
 				&& $at instanceof Expr\CallLike
 			) {
-				if (isset($residue->writingCalls[spl_object_id($at)])) {
-					continue;
-				}
-
 				$op = self::ArgumentOp;
 				$place = $direct ? $variable : self::coveringOf(self::argumentValues($at), $variable);
 			}
@@ -373,34 +280,75 @@ final class Selection
 				continue;
 			}
 
-			[$name, $line] = self::rootName($place, $variable);
-			$ops[] = [$index, $position, $sub, $order, $op, $name, $line];
+			$name = self::recordedName(Place::of($place));
+			$ops[] = [$index, $position, $sub, $order, $op, $name, $variable->getStartLine()];
 		}
 	}
 
 	/**
-	 * The name a write of a place records: its root's, a literal key's of `$GLOBALS`, null for every variable.
+	 * An argument whose place is computed from an array literal (`f([$a][0])`) writes, as the old write set took it,
+	 * every variable the literal mentions.
 	 *
-	 * @return array{string|null, int}
+	 * @param list<VariableEffect> $list
+	 * @param list<Declaration> $declarations
+	 * @param list<array{int, array{int, int}, int, int, int, string|null, int}> $ops
 	 */
-	private static function rootName(Expr $place, Expr\Variable $root): array
+	private static function literalArgumentOps(
+		VariableEffect $store,
+		array $list,
+		array $declarations,
+		int $index,
+		array &$ops
+	): void
 	{
-		$above = null;
-		$node = $place;
-		while ($node !== $root && (
-			$node instanceof Expr\ArrayDimFetch
-			|| $node instanceof Expr\PropertyFetch
-			|| $node instanceof Expr\NullsafePropertyFetch
-		)) {
-			$above = $node;
-			$node = $node->var;
+		$at = $store->getPoint()->getNode();
+		$base = $store->getPlace() !== null ? $store->getPlace()->getBase() : null;
+		if (!$at instanceof Expr\CallLike || (!$base instanceof Expr\Array_ && !$base instanceof Expr\List_)) {
+			return;
 		}
 
-		if ($above instanceof Expr\ArrayDimFetch && $root->name === 'GLOBALS') {
-			return [$above->dim instanceof String_ ? $above->dim->value : null, $root->getStartLine()];
+		foreach (self::variablesIn($base, $list, $declarations) as $variable) {
+			$ops[] = [
+				$index,
+				self::at($at),
+				2,
+				$variable->getStartFilePos(),
+				self::NamesOp,
+				is_string($variable->name) ? $variable->name : null,
+				$variable->getStartLine(),
+			];
+		}
+	}
+
+	// A call the old write set took for a write of every variable: by the last segment of its name, so a qualified
+	// `Foo\extract()` too.
+	private static function isWritingCall(Node $at): bool
+	{
+		if (!$at instanceof Expr\FuncCall || !$at->name instanceof Node\Name || $at->isFirstClassCallable()) {
+			return false;
 		}
 
-		return [is_string($root->name) ? $root->name : null, $root->getStartLine()];
+		$function = strtolower($at->name->getLast());
+
+		return $function === 'extract'
+			|| (($function === 'parse_str' || $function === 'mb_parse_str') && count($at->getArgs()) < 2);
+	}
+
+	// The name a write of a place records: its root's, a literal string key's of `$GLOBALS`, null for every variable.
+	private static function recordedName(Place $place): ?string
+	{
+		$first = $place->getSteps()[0] ?? null;
+		if (
+			$place->getRootName() === 'GLOBALS'
+			&& $first !== null
+			&& ($first->getKind() === PlaceStep::OFFSET || $first->getKind() === PlaceStep::APPEND)
+		) {
+			$key = $first->getKey();
+
+			return is_string($key) && !$first->isDynamic() ? $key : null;
+		}
+
+		return $place->getRootName();
 	}
 
 	private static function targetOf(Node $at): ?Expr
@@ -467,6 +415,55 @@ final class Selection
 	}
 
 	/**
+	 * Every variable a part of a statement mentions, in source order: by the effects of the statement and, of the
+	 * function-likes declared inside the part, by every effect of their bodies.
+	 *
+	 * @param list<VariableEffect> $list
+	 * @param list<Declaration> $declarations
+	 * @return list<Expr\Variable>
+	 */
+	private static function variablesIn(Node $part, array $list, array $declarations): array
+	{
+		$found = [];
+		foreach ($list as $effect) {
+			$variable = $effect->getVariable();
+			if ($variable !== null && self::covers($part, $variable)) {
+				$found[spl_object_id($variable)] = $variable;
+			}
+		}
+
+		foreach ($declarations as $declaration) {
+			if (self::covers($part, $declaration->getNode())) {
+				self::bodyVariables($declaration->effects(), $found);
+			}
+		}
+
+		usort(
+			$found,
+			static fn (Expr\Variable $a, Expr\Variable $b): int => $a->getStartFilePos() <=> $b->getStartFilePos(),
+		);
+
+		return $found;
+	}
+
+	/**
+	 * @param array<int, Expr\Variable> $found
+	 */
+	private static function bodyVariables(VariableEffects $body, array &$found): void
+	{
+		foreach ($body->effects() as $effect) {
+			$variable = $effect->getVariable();
+			if ($variable !== null) {
+				$found[spl_object_id($variable)] = $variable;
+			}
+		}
+
+		foreach ($body->declarations() as $declaration) {
+			self::bodyVariables($declaration->effects(), $found);
+		}
+	}
+
+	/**
 	 * @param list<VariableEffect> $list
 	 * @param list<array{int, array{int, int}, int, int, string, bool}> $mentions
 	 */
@@ -491,7 +488,7 @@ final class Selection
 		}
 
 		foreach ($byVariable as [$variable, $name, $target]) {
-			$mentions[] = [$index, Residue::at($variable), 0, 0, $name, !$target];
+			$mentions[] = [$index, self::at($variable), 0, 0, $name, !$target];
 		}
 	}
 
@@ -517,9 +514,20 @@ final class Selection
 	private static function readOps(array $list, array $parameters, int $index, array &$ops, ReadVariables $read): void
 	{
 		$byVariable = [];
+		$calls = [];
 		foreach ($list as $effect) {
 			$reason = $effect->getReason();
 			$variable = $effect->getVariable();
+			$at = $effect->getPoint()->getNode();
+			if (
+				$at instanceof Expr\FuncCall
+				&& $at->name instanceof Node\Name
+				&& !isset($calls[spl_object_id($at)])
+			) {
+				$calls[spl_object_id($at)] = true;
+				self::callReads($at, $index, $ops, $read);
+			}
+
 			if ($reason->is(Reason::ARROW_FUNCTION)) {
 				continue;
 			}
@@ -527,35 +535,16 @@ final class Selection
 			if ($reason->is(Reason::CLOSURE_USE)) {
 				$name = $effect->getName();
 				if ($name !== null && $effect->getKind() === VariableEffect::EXPOSED) {
-					$at = $effect->getPoint()->getNode();
-					$ops[] = [$index, Residue::at($at), 1, count($ops), $name, Residue::Names | Residue::Values];
+					$ops[] = [$index, self::at($at), 1, count($ops), $name, self::Names | self::Values];
 				}
 
 				continue;
 			}
 
 			if ($variable === null) {
-				$at = $effect->getPoint()->getNode();
 				if ($reason->is(Reason::EVAL)) {
 					$read->all = true;
 					$read->valuesAll = true;
-				} elseif (
-					$reason->is(Reason::SCOPE_BY_NAME)
-					&& $at instanceof Expr\FuncCall
-					&& $at->name instanceof Node\Name
-				) {
-					$function = strtolower($at->name->getLast());
-					$names = $function === 'compact' ? self::compactedNames($at) : [];
-					if ($names === null || self::readsByName($function, $at->args)) {
-						$read->all = true;
-						$read->valuesAll = true;
-					} else {
-						foreach ($names as $name) {
-							$ops[] = [$index, Residue::at($at), 1, count(
-								$ops,
-							), $name, Residue::Names | Residue::Values];
-						}
-					}
 				}
 
 				continue;
@@ -575,12 +564,228 @@ final class Selection
 
 			$ops[] = [
 				$index,
-				Residue::at($variable),
+				self::at($variable),
 				1,
 				0,
 				$variable->name,
-				$written || isset($parameters[$variable->name]) ? Residue::Names : Residue::Names | Residue::Values,
+				$written || isset($parameters[$variable->name]) ? self::Names : self::Names | self::Values,
 			];
+		}
+	}
+
+	/**
+	 * What a call the effects locate reads as the old read set took it, by the last segment of its name: `compact()` its
+	 * literal names, a function reading by name everything (`assert()` of code, `call_user_func()` of such a
+	 * function's literal name included).
+	 *
+	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
+	 */
+	private static function callReads(Expr\FuncCall $call, int $index, array &$ops, ReadVariables $read): void
+	{
+		$name = $call->name;
+		if (!$name instanceof Node\Name) {
+			return;
+		}
+
+		$function = strtolower($name->getLast());
+		if ($function === 'compact') {
+			$names = self::compactedNames($call);
+			if ($names === null) {
+				$read->all = true;
+				$read->valuesAll = true;
+
+				return;
+			}
+
+			foreach ($names as $compacted) {
+				$ops[] = [$index, self::at($call), 1, count($ops), $compacted, self::Names | self::Values];
+			}
+
+			return;
+		}
+
+		if (self::readsByName($function, $call->args) || self::callsScopeFunction($function, $call->args)) {
+			$read->all = true;
+			$read->valuesAll = true;
+		}
+	}
+
+	/**
+	 * @param array<Node> $args
+	 */
+	private static function readsByName(string $function, array $args): bool
+	{
+		if ($function === 'extract' || $function === 'get_defined_vars') {
+			return true;
+		}
+
+		if ($function === 'parse_str' || $function === 'mb_parse_str') {
+			return count($args) < 2;
+		}
+
+		$first = $args[0] ?? null;
+
+		return $function === 'assert'
+			&& $first instanceof Node\Arg
+			&& (
+				$first->value instanceof String_
+				|| $first->value instanceof Node\Scalar\InterpolatedString
+				|| $first->value instanceof Expr\BinaryOp\Concat
+			);
+	}
+
+	/**
+	 * @param array<Node> $args
+	 */
+	private static function callsScopeFunction(string $function, array $args): bool
+	{
+		$first = $args[0] ?? null;
+
+		return ($function === 'call_user_func' || $function === 'call_user_func_array')
+			&& $first instanceof Node\Arg
+			&& $first->value instanceof String_
+			&& in_array(strtolower(ltrim($first->value->value, '\\')), self::ScopeFunctions, true);
+	}
+
+	/**
+	 * The literal names compact() reads, in the order the old read set took them; null when it may read any.
+	 *
+	 * @return list<string>|null
+	 */
+	private static function compactedNames(Expr\FuncCall $call): ?array
+	{
+		$names = [];
+		$pending = [];
+		foreach ($call->args as $arg) {
+			if (!$arg instanceof Node\Arg || $arg->unpack) {
+				return null;
+			}
+
+			$pending[] = $arg->value;
+		}
+
+		while ($pending !== []) {
+			$value = array_pop($pending);
+			if ($value instanceof String_) {
+				$names[] = $value->value;
+			} elseif ($value instanceof Expr\Array_) {
+				foreach ($value->items as $item) {
+					if ($item->unpack) {
+						return null;
+					}
+
+					$pending[] = $item->value;
+				}
+			} else {
+				return null;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * @param list<VariableEffect> $annotations
+	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
+	 */
+	private static function annotationOps(array $annotations, int $index, array &$ops): void
+	{
+		foreach ($annotations as $annotation) {
+			$name = $annotation->getName();
+			if ($name !== null) {
+				$ops[] = [$index, self::at($annotation->getPoint()->getNode()), 0, count($ops), $name, self::Names];
+			}
+		}
+	}
+
+	/**
+	 * An arrow function reads as the top level does (its parameters and those of the arrow functions around it are no
+	 * values); a function, a method or a closure only through `global` and `$GLOBALS`, at any depth.
+	 *
+	 * @param array<string, true> $outer
+	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
+	 */
+	private static function declaredReads(
+		Declaration $declaration,
+		array $outer,
+		int $index,
+		array &$ops,
+		ReadVariables $read
+	): void
+	{
+		$body = $declaration->effects();
+		if ($declaration->getKind() !== Declaration::ARROW_FUNCTION) {
+			self::globalReads($body, $index, $ops, $read);
+
+			return;
+		}
+
+		$parameters = $outer;
+		foreach ($body->effects() as $effect) {
+			$name = $effect->getName();
+			if ($name !== null && $effect->getReason()->is(Reason::PARAMETER)) {
+				$parameters[$name] = true;
+			}
+		}
+
+		self::readOps($body->effects(), $parameters, $index, $ops, $read);
+		self::annotationOps($body->annotations(), $index, $ops);
+		foreach ($body->declarations() as $inner) {
+			self::declaredReads($inner, $parameters, $index, $ops, $read);
+		}
+	}
+
+	/**
+	 * The values of the top level a function-like reads by `global $x` and `$GLOBALS['x']` (not where it only assigns
+	 * `$GLOBALS['x'] = …`), everything by `global $$x` or `$GLOBALS` otherwise, itself and the function-likes inside.
+	 *
+	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
+	 */
+	private static function globalReads(VariableEffects $body, int $index, array &$ops, ReadVariables $read): void
+	{
+		$globals = [];
+		foreach ($body->effects() as $effect) {
+			$variable = $effect->getVariable();
+			$reason = $effect->getReason();
+			if ($effect->getKind() === VariableEffect::EXPOSED && $reason->is(Reason::GLOBAL)) {
+				$name = $effect->getName();
+				if ($name === null) {
+					$read->valuesAll = true;
+				} elseif ($variable !== null) {
+					$ops[] = [$index, self::at($variable), 1, count($ops), $name, self::Values];
+				}
+
+				continue;
+			}
+
+			if ($variable === null || $effect->getName() !== 'GLOBALS' || $reason->is(Reason::ARROW_FUNCTION)) {
+				continue;
+			}
+
+			$steps = $effect->getPlace() !== null ? $effect->getPlace()->getSteps() : [];
+			$first = $steps[0] ?? null;
+			$key = $first !== null && $first->getKind() === PlaceStep::OFFSET ? $first->getKey() : null;
+			$assigned = $effect->getKind() === VariableEffect::WRITE_THROUGH
+				&& $reason->is(Reason::ASSIGN)
+				&& count($steps) === 1;
+			$id = spl_object_id($variable);
+			$globals[$id] = [
+				$first,
+				is_string($key) && !$first->isDynamic() ? $key : null,
+				($globals[$id][2] ?? false) || $assigned,
+			];
+		}
+
+		foreach ($globals as [$first, $key, $assigned]) {
+			if ($key === null || $first === null) {
+				$read->valuesAll = true;
+			} elseif (!$assigned) {
+				$ops[] = [$index, self::at($first->getNode()), 1, count($ops), $key, self::Values];
+			}
+		}
+
+		foreach ($body->declarations() as $declaration) {
+			self::globalReads($declaration->effects(), $index, $ops, $read);
 		}
 	}
 
@@ -589,6 +794,16 @@ final class Selection
 		return self::isTarget($effect)
 			|| $effect->getKind() === VariableEffect::UNSET
 			|| $effect->getReason()->is(Reason::PARAMETER);
+	}
+
+	/**
+	 * Where a node is in the order the replaced visitors met it: by its start, an enclosing node first.
+	 *
+	 * @return array{int, int}
+	 */
+	private static function at(Node $node): array
+	{
+		return [$node->getStartFilePos(), -$node->getEndFilePos()];
 	}
 
 	/**
@@ -602,21 +817,6 @@ final class Selection
 			$ops,
 			static fn (array $a, array $b): int => [$a[0], $a[1], $a[2], $a[3]] <=> [$b[0], $b[1], $b[2], $b[3]],
 		);
-	}
-
-	/**
-	 * @return array<string, true>
-	 */
-	private static function mentioned(Expr $target): array
-	{
-		$names = [];
-		foreach ((new NodeFinder())->findInstanceOf([$target], Expr\Variable::class) as $variable) {
-			if (is_string($variable->name)) {
-				$names[$variable->name] = true;
-			}
-		}
-
-		return $names;
 	}
 
 }

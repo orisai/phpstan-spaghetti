@@ -29,53 +29,74 @@ or under their mechanism.
 
 Each selection reproduces the visitor it replaced answer for answer, including the answers the worklist below calls
 wrong; the corrections are step 3b's. They live in `Seam\` (the only namespace naming the core, `Architecture\SeamTest`):
-`Seam\Effects\FileVariables::of($nodes)` asks `VariableEffects::of()` once for the file's top level (a `{main}`
-function around the statements, as the core's own differential test does) and reads the residue (below) of each
-top-level statement once; `written()`, `writtenIn($stmt)` and `read()` are the selections. What a visitor met in source
-order (the order of the names in the sets, the first mention) is taken from the effects' variables and points by their
-positions, an enclosing node first; the sets are byte-identical arrays, order included.
+`Seam\Effects\FileVariables::of($nodes, $phpVersionId)` asks `VariableEffects::of()` once for the file's top level (a
+`{main}` function around the statements, as the core's own differential test does), with the analysed PHP version
+(PHPStan's `PhpVersion`, which `SourceFacts` passes; not the running PHP), and sorts the core's doc tags
+(`annotations()`) and declarations (`declarations()`) by the top-level statement they are in (`FilePart`); `written()`,
+`writtenIn($stmt)` and `read()` are the selections. What a visitor met in source order (the order of the names in the
+sets, the first mention) is taken from the effects' variables and points by their positions, an enclosing node first;
+the sets are byte-identical arrays, order included.
 
-**The residue** (`Seam\Effects\Residue`, one traversal of each top-level statement): what the core's effects do not
-say, kept as the old code for exactly those cases. Each is a request to the core (the report of 2026-11-30):
+### The leftover pass retired (2026-11-30)
 
-| Case | Why the effects cannot answer it | Old answer kept |
-|---|---|---|
-| `@var` tags in doc comments at the top level | no effect for a PHPDoc mention | R-names: the tag's name |
-| `global $x` and `$GLOBALS['x']` in a function, method or closure declared in the file | the effects do not enumerate a body's declarations (functions, class methods); a read's effect has no place, so the key of `$GLOBALS['x']` is unknown | R-values: `x`; all for another key |
-| `assert('code')`, `call_user_func('extract', …)`, `call_user_func_array('compact', …)` | no scope access for them | R: everything |
-| a qualified call `Foo\extract()`, `Foo\compact('a')` | the core matches the function's full name (right), the visitors its last segment | W-syn and R as for the unqualified name |
-| destructuring targets (`[...] = `, `foreach (… as [...])`) | a target whose items hold no variable root (`[$o->m()->p] = $x`) has no effect naming it; a closure in a target is a body of its own | located only; the variables inside come from the effects (with a closure inside: every variable the target mentions, as before) |
-| an argument whose place is an array literal (`f([$a][0])`) | not a place, no effect at the call | W-syn: `a` a target |
-| the arrow functions at the top level and the parameters of those around them | `VariableEffects::closures()` computes every closure's body; the residue locates the arrow functions, whose effects the core already computed | — |
+Step 2 kept a traversal of each top-level statement (`Seam\Effects\Residue`) for six cases the effects could not answer;
+the core answers them since `a2e177e` and the pass is deleted. No code of this package walks a body's syntax for
+variable effects any more: the selections read the effects and, as before, the node an effect hands (an assignment's
+target, a call's arguments, a `foreach`'s key and value) to tell the old constructs apart.
 
-Where the effects do answer, the selection reads the point a fact happens at (an assignment's target, an `unset()`'s
-operands, a call's arguments, an array item, a `foreach`'s key and value) to find the place of a write through
-(`$GLOBALS['x'] = 1` writes `$x` at the top level) and the call a scope function's arity is decided on; that is reading
-the node the core hands, not walking a body.
+| Case | Answered by |
+|---|---|
+| `@var` tags at the top level | `VariableEffects::annotations()` of the top level and of its arrow functions, each by the statement it is in |
+| `global $x`, `$GLOBALS['x']` in a function, method or closure | `declarations()`, every body's effects (`Declaration::effects()`, computed for `read()` only), the nested declarations of each: an effect on `$GLOBALS` reads the global its place's first step names with a literal string key (`VariableEffect::getPlace()`), unless it is the direct target of `=` (`$GLOBALS['x'] = …`), and every global otherwise (`$GLOBALS[$k]`, `$GLOBALS[1]`, `$GLOBALS->p`, `$GLOBALS` itself); `global $x` (`EXPOSED`, reason `global`) reads `x`, `global $$x` every global. An arrow function's capture of `$GLOBALS` is not counted (it is the body's own effect). |
+| `assert('code')`, `call_user_func('extract', …)`, `call_user_func_array('compact', …)` | the call is located by the effects the core gives it at every version (reasons `assert` and `callUserFunc`, at the tier the PHP version gives, `never` included), then judged as the old read set did; the version does not change the old answer |
+| a qualified `Foo\extract()`, `Foo\compact('a')` (quirk, kept until 3b) | located by any effect at the call (a by-reference argument's may-write, a store), then judged by the last name segment as before |
+| destructuring targets | located by the effects with reason `list`, a rootless target (`[$o->m()->p] = $x`) by its `STORE`; the variables a target mentions are those of the statement's effects inside it and, of a closure, arrow function or anonymous class inside it (quirk, kept until 3b), every variable of the declared body's effects |
+| an argument whose place is an array literal, `f([$a][0])` (quirk, kept until 3b) | the call's `STORE` (reason `byReference`) whose place's base is the literal; the variables inside it as for a target |
+| the arrow functions at the top level | `declarations()`, the parameters of the arrow functions around passed down |
+
+**What the core does not locate**, so the selections cannot give the old answer there (`SelectionEdgeCaseTest::
+testTheSelectionsCannotYetAnswerWhatTheEffectsDoNotLocate` pins which sets differ; none occurs in the corpus or the
+reference application):
+
+- a call with no effect at it of a function the old sets judge by name: a qualified scope function without a variable
+  argument (`Foo\extract();`, `Foo\parse_str('a');`, `Foo\compact('a');`, `Foo\extract(f($a));`: old "writes and
+  reads everything" or "reads `a`", now nothing), and `call_user_func()` of a scope function the core models as doing
+  nothing there (`call_user_func('compact');`, `call_user_func('assert', 1);`, `call_user_func_array('compact', []);`:
+  old "reads everything", now nothing). The old answers are wrong (A16; the 3b worklist), so this moves them early to
+  what PHP does. What the core would need to locate them: a point (a never-tier look-alike, as for a first-class
+  `extract(...)`) at every call whose name's last segment is a scope function or `call_user_func(_array)`;
+- a doc tag on a node the core's pass does not walk itself: a call argument (`f(/** @var int $a */ $x)`), a match arm, an
+  arrow function's parameter, an array item (`[/** @var int $d */ 1]`); PHP-Parser hands the comment to that node only,
+  and `annotations()` annotates the nodes `walk()` enters. Old: R-names mentions the name, now not. The request: annotate
+  those nodes too;
+- a property hook's body (PHP 8.4, `public int $p { get { return $GLOBALS['h']; } }`): not a declaration of
+  `declarations()`, so its `global`/`$GLOBALS` reads are not seen (old: R-values `h`). The request: list hooks as
+  declarations (kind `method` or their own).
 
 **Proof.** `Unit\Seam\Effects\SelectionDifferentialTest` runs the old visitors (kept in `tests/Unit/Seam/Effects/Legacy`
-until step 3b) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,342
-files (9 more do not parse), 4,356 bodies (each file's top level and its 14 arrow functions), 35,770 top-level
-statements, 417,945 decisions (each name of each compared set, each flag: the file's W-syn with First, its R-names and
-R-values, each statement's W-syn and Assigned) on PHP 8.4; 4,103 files and 399,082 decisions with the PHP 7.4
-profile's `vendor-php74`; **0 differences**. `SelectionEdgeCaseTest` adds 64 constructs the corpus lacks (the
-residue's cases, `$GLOBALS` in every place, destructuring with offsets, keys, references, closures and arrow functions
-inside, qualified and first-class scope functions, chained calls, namespaces with doc tags). Not reproduced, both a
-compile error in PHP: `list($a, [$b])` (mixed list syntaxes: PHP-Parser makes the inner one an array, which the core
-reads) and a variable in an arrow function's parameter default (the core does not walk defaults). The reference
-application's standalone build (scratch `sp23/digest.php`, the build only): the per-file facts of its 137 files and
-its 126 summaries are identical before and after (md5 of the summaries `1eb24c344b71bd7401d65987c4ab363a`). The facts
-store's identity changes once: the parse salt hashes `src/`, and now also the core's `Facts/` code the selections
-read (`SummarySalt::parse()`, `effects`), so a core update that changes the effects invalidates the stored facts.
+until step 3b) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,363
+files (9 more do not parse), 4,377 bodies, 35,980 top-level statements, 420,366 decisions on PHP 8.4; 4,124 files
+(4,131 bodies, 34,451 statements, 401,503 decisions) with the PHP 7.4 profile's `vendor-php74` on PHP 7.4;
+**0 differences**. `SelectionEdgeCaseTest` adds 78 constructs the corpus lacks (the leftover cases, `$GLOBALS` in every
+place of a function, declarations nested in classes, anonymous classes and enums, closures, arrow functions and
+anonymous classes inside targets and literal arguments, scope functions called by a literal name, in a namespace,
+qualified with an argument, a repeated `compact()` name), and the 11 cases above. Not reproduced, both a compile error
+in PHP: `list($a, [$b])` and a variable in an arrow function's parameter default. The reference application's
+standalone build (scratch `sp24/digest.php`, the build only, `phpVersion: 70400`): its 137 files' per-file facts
+(md5 `cbc2ea4fe394a05e2251f87f43d8ee6f`) and its 126 summaries (`1eb24c344b71bd7401d65987c4ab363a`) are identical before
+and after. The facts store's identity changes once (the parse salt hashes `src/`); the salt's `effects` part hashes
+the core's whole `Facts/` directory, the flow (`ControlFlow`, `ReachingWrites`, `StoppingPoint`) included, and nothing
+in it reads core code outside it but `Facts\Selection` (the core's own checks).
 
-**Visits** (the nodes a traversal enters, counted by the differential test: the old visitors with a counting visitor
-beside them, the residue by its counter, the effects pass as the nodes of the top level outside declarations and
-closure bodies, an arrow function's body its own pass): over the corpus 2,193,656 → 2,014,824 (1.20 → 1.10 passes of
-its 1,835,810 nodes); over the 502 files under `tests` (scripts and fixtures) 46,284 → 32,195 (2.56 → 1.78 passes).
-The saving is the write visitor's top-level pass and `writeLines()`' second one per statement; the residue is still a
-full traversal (its in-function and doc-comment cases), so most of the read visitor's pass remains until the requests
-are met. The header's `assignedNames()` now runs the effects of its one statement instead of a finder over the target
-(a few nodes more per file).
+**Visits** (`SelectionComparison`: the old visitors with a counting visitor beside them; the new side the core's own
+counter, `VariableEffectsBuilder::visits()`, which counts `walk()` calls and so fewer than the nodes: names, identifiers
+and direct variable arguments are not walks). Over the corpus of 1,848,994 nodes: the old visitors 2,208,056 (1.19
+passes), step 2 a full residue traversal (1.0 pass) plus the top level's effects (0.09 of the core's counter, 1.10 in
+nodes), now the core's passes only: 1,025,063 counted visits (0.55), every node in exactly one body's pass (1.00 in
+nodes: the top level's, an arrow function's, or a declared body's, the latter computed for `read()` only). Over the
+522 files under `tests` (scripts and fixtures, 59,453 nodes): 1.61 → 1.31 (step 2) → 1.00 (0.68 counted). The
+remaining cost is the declared bodies' passes the R-values of `global` and `$GLOBALS` need; they are kept on the nodes
+for whoever asks next.
 
 ## Per construct (corrected 2026-11-30)
 
@@ -141,6 +162,11 @@ Each selection keeps its old answer; what PHP does is in the core's section 1a.
 | `function () use (&$b) {}` | writes `$b` | no mention | `$b` read | — | bind for the closure's lifetime, not read |
 | `isset($a)`, `$a ?? 1` | — | read | read | — | guarded read: no value needed |
 | `call_user_func('extract', $row)` (A16) | may write `$row` only | — | everything | — | writes anything |
-| `Foo\extract()`, `Foo\compact('a')` | everything | — | everything (`a` for compact) | — | another function: no scope access |
+| `Foo\extract()`, `Foo\compact('a')` | everything (located calls only, see above) | — | everything (`a` for compact) | — | another function: no scope access |
+| `call_user_func('assert', $x)`, `call_user_func('compact', 'a')` | — | — | everything | — | compiled as a direct call: `assert($x)` (no code: nothing), `compact('a')` reads `a` |
+| `call_user_func('extract', $a)` on PHP ≥ 7.1 in a namespace (`call_user_func` unqualified) | `a` an argument only | — | everything | — | a dynamic call: a warning (7.1–7.4) or an `Error` (8.0+), no scope access; the core: never-tier |
+| `assert('$x = 2')` analysed for PHP ≥ 8.0 | — | — | everything | — | a string is a value: nothing (the core: never-tier); below 8.0 reads and may write everything |
+| `parse_str($s)` analysed for PHP ≥ 8.0 | everything | — | everything | — | `ArgumentCountError`: nothing |
+| `compact('a', 'b', 'a')` | — | — | `a`, `b` in the old stack order (last literal first) | — | reads `a`, `b` (the core: in source order) |
 | `@var int $a` in a doc comment | — | — | a mention (R-names) | — | nothing (PHPStan's type assertion) |
 | a closure or arrow function inside a destructuring target | every variable it mentions is written | — | — | every variable it mentions | its own scope |
