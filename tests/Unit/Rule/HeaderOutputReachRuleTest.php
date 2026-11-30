@@ -14,6 +14,7 @@ use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use function sprintf;
+use const PHP_VERSION_ID;
 
 /**
  * @extends RuleTestCase<HeaderOutputEndRule>
@@ -50,6 +51,32 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 				'Variable $looped declared as output by the file header expects int, int|string given at the return on line 31, written here.',
 				34,
 				sprintf(RuleFixtures::OutputTip, 5),
+			],
+		]);
+	}
+
+	public function testAWriteBeforeAThrowExpressionInItsStatementReachesTheThrow(): void
+	{
+		if (PHP_VERSION_ID < 80_000) {
+			self::markTestSkipped('A throw expression needs PHP 8.0.');
+		}
+
+		$files = [RuleFixtures::ThrowWrites . '/page.php', RuleFixtures::ThrowWrites . '/writes.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$expects = 'Variable $%s declared as output by the file header expects %s, %s given at the throw on line %d, written here.';
+		$this->analyse($files, [
+			[sprintf($expects, 'row', 'DateTimeImmutable', 'false', 14), 13, sprintf(RuleFixtures::OutputTip, 4)],
+			// $b = strpos() may not run before the throw: the write before it still reaches; $a's does not.
+			[sprintf($expects, 'b', 'int', 'int|false', 17), 15, sprintf(RuleFixtures::OutputTip, 6)],
+			[sprintf($expects, 'a', 'int', 'int<0, max>|false', 17), 16, sprintf(RuleFixtures::OutputTip, 5)],
+			[sprintf($expects, 'b', 'int', 'int|false', 17), 16, sprintf(RuleFixtures::OutputTip, 6)],
+			[sprintf($expects, 'm', 'int', 'false', 19), 19, sprintf(RuleFixtures::OutputTip, 7)],
+			[sprintf($expects, 't', 'int', 'false', 24), 24, sprintf(RuleFixtures::OutputTip, 8)],
+			// A write on one side of || is added to the writes before it.
+			[
+				'Variable $c declared as output by the file header expects int, int|string given at the end of the file, written here.',
+				25,
+				sprintf(RuleFixtures::OutputTip, 9),
 			],
 		]);
 	}

@@ -186,7 +186,7 @@ final class HeaderOutputEndCollector implements Collector
 				$stop,
 				$description,
 				$this->descriptions->describe($given),
-				OutputWriters::reaching($scope, $name),
+				OutputWriters::reaching($scope, $name, $throws ? $node : null),
 				$thrown,
 			];
 		}

@@ -8,13 +8,12 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
-use PhpParser\NodeTraverser;
-use PhpParser\NodeVisitor;
-use PhpParser\NodeVisitorAbstract;
+use PhpParser\NodeFinder;
 use PHPStan\Analyser\Scope;
 use function array_keys;
 use function array_map;
 use function array_pop;
+use function get_object_vars;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -33,6 +32,8 @@ final class OutputWriters
 
 	public const IncludeAttribute = 'orisai.spaghetti.writerInclude';
 
+	public const ThrowAttribute = 'orisai.spaghetti.writerThrow';
+
 	public const Entry = 0;
 
 	public static function expression(string $name): Expr
@@ -43,14 +44,27 @@ final class OutputWriters
 	/**
 	 * @return list<int>|null
 	 */
-	public static function reaching(Scope $scope, string $name): ?array
+	public static function reaching(Scope $scope, string $name, ?Node $at = null): ?array
 	{
 		$type = $scope->getType(self::expression($name));
 		if (!$type->isConstantScalarValue()->yes() || !$type->isInteger()->yes()) {
 			return null;
 		}
 
-		return array_map(static fn ($value): int => is_int($value) ? $value : -1, $type->getConstantScalarValues());
+		$reaching = array_map(
+			static fn ($value): int => is_int($value) ? $value : -1,
+			$type->getConstantScalarValues(),
+		);
+		$before = $at !== null ? $at->getAttribute(self::ThrowAttribute) : null;
+		/** @var list<array{string, int, bool}> $writes */
+		$writes = is_array($before) ? $before : [];
+		foreach ($writes as [$written, $position, $overwrites]) {
+			if ($written === $name) {
+				$reaching = $overwrites ? [$position] : [...$reaching, $position];
+			}
+		}
+
+		return $reaching;
 	}
 
 	/**
@@ -88,6 +102,13 @@ final class OutputWriters
 			$writes = [];
 			if ($stmt instanceof Stmt\If_) {
 				// Each branch runs after the conditions before it.
+				self::beforeThrows(
+					[$stmt->cond, ...array_map(
+						static fn (Stmt\ElseIf_ $elseIf): Expr => $elseIf->cond,
+						$stmt->elseifs,
+					)],
+					$names,
+				);
 				$writes = self::writes($stmt->cond, $names);
 				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $writes);
 				foreach ($stmt->elseifs as $elseIf) {
@@ -99,17 +120,23 @@ final class OutputWriters
 					$stmt->else->stmts = self::start(self::mark($stmt->else->stmts, $names), $writes);
 				}
 			} elseif ($stmt instanceof Stmt\While_) {
+				self::beforeThrows([$stmt->cond], $names);
 				$atStart = self::writes($stmt->cond, $names);
 				$writes = $atStart;
 				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $atStart);
 			} elseif ($stmt instanceof Stmt\Do_) {
+				self::beforeThrows([$stmt->cond], $names);
 				$writes = self::writes($stmt->cond, $names);
 				$stmt->stmts = self::mark($stmt->stmts, $names);
 			} elseif ($stmt instanceof Stmt\For_) {
+				self::beforeThrows($stmt->init, $names);
+				self::beforeThrows($stmt->cond, $names);
+				self::beforeThrows($stmt->loop, $names);
 				$atStart = self::writes([...$stmt->init, ...$stmt->cond], $names);
 				$writes = [...$atStart, ...self::writes($stmt->loop, $names)];
 				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $atStart);
 			} elseif ($stmt instanceof Stmt\Foreach_) {
+				self::beforeThrows([$stmt->expr], $names);
 				$atStart = self::writes(
 					[$stmt->expr, ...($stmt->keyVar !== null ? [self::target($stmt->keyVar)] : []), self::target(
 						$stmt->valueVar,
@@ -119,7 +146,14 @@ final class OutputWriters
 				$writes = $atStart;
 				$stmt->stmts = self::start(self::mark($stmt->stmts, $names), $atStart);
 			} elseif ($stmt instanceof Stmt\Switch_) {
+				self::beforeThrows([$stmt->cond], $names);
+				$conds = [];
 				foreach ($stmt->cases as $case) {
+					if ($case->cond !== null) {
+						$conds[] = $case->cond;
+						self::beforeThrows($conds, $names);
+					}
+
 					$case->stmts = self::mark($case->stmts, $names);
 				}
 
@@ -141,6 +175,7 @@ final class OutputWriters
 			} elseif ($stmt instanceof Stmt\Block || $stmt instanceof Stmt\Declare_) {
 				$stmt->stmts = self::mark($stmt->stmts ?? [], $names);
 			} else {
+				self::beforeThrows([$stmt], $names);
 				$include = self::includeOf($stmt);
 				if ($include !== null) {
 					$include->setAttribute(self::IncludeAttribute, array_keys($names));
@@ -160,6 +195,19 @@ final class OutputWriters
 		}
 
 		return $marked;
+	}
+
+	/**
+	 * The markers stand between statements: a throw expression is told the writes of its statement made before it.
+	 *
+	 * @param array<Node> $parts
+	 * @param array<string, true> $names
+	 */
+	private static function beforeThrows(array $parts, array $names): void
+	{
+		foreach ((new NodeFinder())->findInstanceOf($parts, Expr\Throw_::class) as $throw) {
+			$throw->setAttribute(self::ThrowAttribute, self::writes($parts, $names, $throw));
+		}
 	}
 
 	/**
@@ -234,86 +282,225 @@ final class OutputWriters
 	}
 
 	/**
-	 * The writes of the names at the top level of a node, in the order PHP makes them: whether each overwrites what
-	 * came before.
+	 * The writes of the names at the top level of the nodes, in the order PHP makes them, up to the node $until when
+	 * given: whether each overwrites what came before (made on every path to the end of the nodes, or to $until).
 	 *
 	 * @param Node|array<Node> $nodes
 	 * @param array<string, true> $names
 	 * @return list<array{string, int, bool}>
 	 */
-	private static function writes($nodes, array $names): array
+	private static function writes($nodes, array $names, ?Node $until = null): array
 	{
-		$visitor = new class ($names) extends NodeVisitorAbstract {
+		$writes = [];
+		self::walk(is_array($nodes) ? $nodes : [$nodes], true, $names, $until, $writes);
 
-			/** @var array<string, true> */
-			private array $names;
+		return $writes;
+	}
 
-			/** @var list<array{string, int, bool}> */
-			public array $writes = [];
+	/**
+	 * @param array<mixed> $nodes
+	 * @param array<string, true> $names
+	 * @param list<array{string, int, bool}> $writes
+	 */
+	private static function walk(array $nodes, bool $certain, array $names, ?Node $until, array &$writes): bool
+	{
+		foreach ($nodes as $node) {
+			if ($node instanceof Node && self::visit($node, $certain, $names, $until, $writes)) {
+				return true;
+			}
+		}
 
-			/**
-			 * @param array<string, true> $names
-			 */
-			public function __construct(array $names)
-			{
-				$this->names = $names;
+		return false;
+	}
+
+	/**
+	 * Whether $until is reached in the node.
+	 *
+	 * @param array<string, true> $names
+	 * @param list<array{string, int, bool}> $writes
+	 */
+	private static function visit(Node $node, bool $certain, array $names, ?Node $until, array &$writes): bool
+	{
+		if ($node === $until) {
+			return true;
+		}
+
+		if (
+			$node instanceof Expr\Closure
+			|| $node instanceof Expr\ArrowFunction
+			|| $node instanceof Stmt\ClassLike
+			|| $node instanceof Stmt\Function_
+		) {
+			return false;
+		}
+
+		if (
+			$node instanceof Expr\BinaryOp\BooleanAnd
+			|| $node instanceof Expr\BinaryOp\BooleanOr
+			|| $node instanceof Expr\BinaryOp\LogicalAnd
+			|| $node instanceof Expr\BinaryOp\LogicalOr
+			|| $node instanceof Expr\BinaryOp\Coalesce
+		) {
+			return self::visit($node->left, $certain, $names, $until, $writes)
+				|| self::visit(
+					$node->right,
+					$certain && self::contains($node->right, $until),
+					$names,
+					$until,
+					$writes,
+				);
+		}
+
+		if ($node instanceof Expr\Ternary) {
+			if (self::visit($node->cond, $certain, $names, $until, $writes)) {
+				return true;
 			}
 
-			public function enterNode(Node $node): ?int
-			{
-				return $node instanceof Expr\Closure
-					|| $node instanceof Expr\ArrowFunction
-					|| $node instanceof Stmt\ClassLike
-					|| $node instanceof Stmt\Function_
-					? NodeVisitor::DONT_TRAVERSE_CHILDREN
-					: null;
-			}
-
-			public function leaveNode(Node $node): ?int
-			{
-				if (
-					$node instanceof Expr\Assign
-					|| $node instanceof Expr\AssignRef
-					|| $node instanceof Expr\AssignOp
-					|| $node instanceof Expr\PreInc
-					|| $node instanceof Expr\PostInc
-					|| $node instanceof Expr\PreDec
-					|| $node instanceof Expr\PostDec
-				) {
-					OutputWriters::targets($node->var, $this->names, $this->writes);
-				} elseif ($node instanceof Expr\CallLike && !$node->isFirstClassCallable()) {
-					// Passed by reference or not: the write may happen, so the writes before still reach.
-					foreach ($node->getArgs() as $arg) {
-						$value = $arg->value;
-						if (
-							$value instanceof Expr\Variable
-							&& is_string($value->name)
-							&& isset($this->names[$value->name])
-						) {
-							$this->writes[] = [$value->name, $value->getStartFilePos(), false];
-						}
-					}
+			$branches = $node->if !== null ? [$node->if, $node->else] : [$node->else];
+			foreach ($branches as $branch) {
+				if (self::contains($branch, $until)) {
+					return self::visit($branch, $certain, $names, $until, $writes);
 				}
-
-				return null;
 			}
 
-		};
-		(new NodeTraverser($visitor))->traverse(is_array($nodes) ? $nodes : [$nodes]);
+			// Only one branch runs, and that one is reached.
+			return self::walk($branches, false, $names, $until, $writes);
+		}
 
-		return $visitor->writes;
+		if ($node instanceof Expr\Match_) {
+			return self::visitMatch($node, $certain, $names, $until, $writes);
+		}
+
+		if (
+			$node instanceof Expr\Assign
+			|| $node instanceof Expr\AssignRef
+			|| $node instanceof Expr\AssignOp
+		) {
+			if (
+				self::visit($node->expr, $certain, $names, $until, $writes)
+				|| self::visit($node->var, $certain, $names, $until, $writes)
+			) {
+				return true;
+			}
+
+			self::targets($node->var, $names, $writes, $certain);
+
+			return false;
+		}
+
+		if (
+			$node instanceof Expr\PreInc
+			|| $node instanceof Expr\PostInc
+			|| $node instanceof Expr\PreDec
+			|| $node instanceof Expr\PostDec
+		) {
+			if (self::visit($node->var, $certain, $names, $until, $writes)) {
+				return true;
+			}
+
+			self::targets($node->var, $names, $writes, $certain);
+
+			return false;
+		}
+
+		$properties = get_object_vars($node);
+		foreach ($node->getSubNodeNames() as $subName) {
+			$sub = $properties[$subName] ?? null;
+			if (
+				($sub instanceof Node && self::visit($sub, $certain, $names, $until, $writes))
+				|| (is_array($sub) && self::walk($sub, $certain, $names, $until, $writes))
+			) {
+				return true;
+			}
+		}
+
+		if ($node instanceof Expr\CallLike && !$node->isFirstClassCallable()) {
+			// Passed by reference or not: the write may happen, so the writes before still reach.
+			foreach ($node->getArgs() as $arg) {
+				$value = $arg->value;
+				if ($value instanceof Expr\Variable && is_string($value->name) && isset($names[$value->name])) {
+					$writes[] = [$value->name, $value->getStartFilePos(), false];
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The conditions of the arms run in their order, the default arm's after all of them; one arm's body runs.
+	 *
+	 * @param array<string, true> $names
+	 * @param list<array{string, int, bool}> $writes
+	 */
+	private static function visitMatch(
+		Expr\Match_ $match,
+		bool $certain,
+		array $names,
+		?Node $until,
+		array &$writes
+	): bool
+	{
+		if (self::visit($match->cond, $certain, $names, $until, $writes)) {
+			return true;
+		}
+
+		$within = null;
+		foreach ($match->arms as $arm) {
+			if (self::contains($arm, $until)) {
+				$within = $arm;
+			}
+		}
+
+		if ($within === null) {
+			foreach ($match->arms as $arm) {
+				self::walk([...$arm->conds ?? [], $arm->body], false, $names, $until, $writes);
+			}
+
+			return false;
+		}
+
+		foreach ($match->arms as $arm) {
+			if ($arm === $within && $arm->conds !== null) {
+				break;
+			}
+
+			if ($arm->conds !== null) {
+				self::walk($arm->conds, $certain, $names, $until, $writes);
+			}
+		}
+
+		$inBody = self::contains($within->body, $until);
+		foreach ($within->conds ?? [] as $i => $cond) {
+			if (self::contains($cond, $until)) {
+				return self::visit($cond, $certain, $names, $until, $writes);
+			}
+
+			// Once a condition matches, the next ones do not run.
+			self::visit($cond, $certain && (!$inBody || $i === 0), $names, $until, $writes);
+		}
+
+		return self::visit($within->body, $certain, $names, $until, $writes);
+	}
+
+	private static function contains(Node $node, ?Node $until): bool
+	{
+		return $until !== null
+			&& $node->getStartFilePos() >= 0
+			&& $node->getStartFilePos() <= $until->getStartFilePos()
+			&& $until->getEndFilePos() <= $node->getEndFilePos();
 	}
 
 	/**
 	 * @param array<string, true> $names
 	 * @param list<array{string, int, bool}> $writes
 	 */
-	public static function targets(Expr $var, array $names, array &$writes): void
+	public static function targets(Expr $var, array $names, array &$writes, bool $overwrites = true): void
 	{
 		if ($var instanceof Expr\List_ || $var instanceof Expr\Array_) {
 			foreach ($var->items as $item) {
 				if ($item !== null) {
-					self::targets($item->value, $names, $writes);
+					self::targets($item->value, $names, $writes, $overwrites);
 				}
 			}
 
@@ -325,7 +512,7 @@ final class OutputWriters
 		}
 
 		if ($var instanceof Expr\Variable && is_string($var->name) && isset($names[$var->name])) {
-			$writes[] = [$var->name, $var->getStartFilePos(), true];
+			$writes[] = [$var->name, $var->getStartFilePos(), $overwrites];
 		}
 	}
 
