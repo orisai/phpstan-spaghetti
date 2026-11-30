@@ -27,6 +27,8 @@ final class RuleFixtures
 
 	public const Reach = __DIR__ . '/Fixtures/Reach';
 
+	public const IncludeReach = __DIR__ . '/Fixtures/IncludeReach';
+
 	public const Caught = __DIR__ . '/Fixtures/Caught';
 
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
@@ -88,6 +90,19 @@ final class RuleFixtures
 	public static function reachFiles(): array
 	{
 		return [self::Reach . '/page.php', self::Reach . '/reach.php'];
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function includeReachFiles(): array
+	{
+		$files = [];
+		foreach (['page', 'out', 'fill', 'maybe', 'either', 'cond'] as $name) {
+			$files[] = self::IncludeReach . '/' . $name . '.php';
+		}
+
+		return $files;
 	}
 
 	/**

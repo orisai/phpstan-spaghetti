@@ -14,6 +14,8 @@ use PHPStan\Analyser\StatementContext;
 use PHPStan\Analyser\StmtHandler;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
+use function array_filter;
+use function array_values;
 use function is_array;
 use function is_string;
 
@@ -78,6 +80,14 @@ final class SeedStatementHandler implements StmtHandler
 			);
 		}
 
+		$written = null;
+		if ($include instanceof Include_ && $stmt->seed === Seed::Leave) {
+			$names = $include->getAttribute(OutputWriters::IncludeAttribute);
+			$written = is_array($names)
+				? $this->effects->wroteByInclude($include, array_values(array_filter($names, 'is_string')), $scope)
+				: null;
+		}
+
 		if ($specified !== null) {
 			$applied = $scope->applySpecifiedTypes($specified);
 			foreach ($specified->getSureTypes() as [$expr, $type]) {
@@ -102,6 +112,10 @@ final class SeedStatementHandler implements StmtHandler
 			$scope = $stmt->seed === Seed::EnterMaybe || $stmt->seed === Seed::LeaveMaybe
 				? $scope->mergeWith($applied)
 				: $applied;
+		}
+
+		if ($written !== null) {
+			$scope = $scope->applySpecifiedTypes($written);
 		}
 
 		return new InternalStatementResult($scope, false, false, [], [], []);

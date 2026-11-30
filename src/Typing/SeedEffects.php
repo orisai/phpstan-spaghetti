@@ -21,6 +21,7 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_keys;
 use function count;
 use function in_array;
 
@@ -181,6 +182,104 @@ final class SeedEffects
 
 		return $this->typeSpecifier->create($expr, $type, TypeSpecifierContext::createTrue(), $scope)
 			->setAlwaysOverwriteTypes();
+	}
+
+	/**
+	 * What an include writes of a file's outputs: per name whether every target writes it on every path back to the
+	 * includer, the type the targets leave it with, and the targets that may write it.
+	 *
+	 * @param list<string> $names
+	 * @param Scope&DependencyTracker $scope
+	 * @return array<string, array{bool, Type|null, list<string>}>
+	 */
+	public function includeWrites(Include_ $include, array $names, Scope $scope): array
+	{
+		if ($this->store->isBuilding() || $scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+			return [];
+		}
+
+		$file = $scope->getFile();
+		$targets = $this->pathResolver->resolve($include->expr, $file, $scope);
+		if ($targets === null || $targets === []) {
+			return [];
+		}
+
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
+		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
+		$everyPath = $require || $this->pathResolver->missing($include->expr, $file, $scope) === [];
+		$perTarget = [];
+		foreach ($targets as $target) {
+			$runs = $this->runs->of($include, $target, $scope);
+			if ($runs === IncludeRuns::Unfollowed || $runs === IncludeRuns::NoOp) {
+				$everyPath = false;
+
+				continue;
+			}
+
+			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
+			$summary = $this->store->get($target);
+			$foreign = $summary === null ? $this->store->foreign($target) : null;
+			$result = $this->contexts->after($include, $target, $scope);
+			$exit = $result !== null ? $result['exit'] ?? [] : [];
+			foreach ($names as $name) {
+				if ($summary !== null) {
+					$declared = isset($summary->outputs[$name]);
+					if (!$declared && $summary->writes !== null && !in_array($name, $summary->writes, true)) {
+						continue;
+					}
+
+					$certain = $declared || in_array($name, $summary->certainWrites, true);
+				} elseif ($foreign !== null && isset($foreign['outputs'][$name])) {
+					$certain = true;
+				} else {
+					continue;
+				}
+
+				$left = $exit[$name] ?? null;
+				$perTarget[$name][$target] = [
+					$certain && $runs === IncludeRuns::Runs,
+					$left !== null ? $this->descriptions->resolve($left[0]) : null,
+				];
+			}
+		}
+
+		$writes = [];
+		foreach ($perTarget as $name => $byTarget) {
+			$certain = $everyPath && count($byTarget) === count($targets);
+			$type = null;
+			foreach ($byTarget as [$targetCertain, $targetType]) {
+				$certain = $certain && $targetCertain;
+				if ($targetType !== null) {
+					$type = $type !== null ? TypeCombinator::union($type, $targetType) : $targetType;
+				}
+			}
+
+			$writes[$name] = [$certain, $type, array_keys($byTarget)];
+		}
+
+		return $writes;
+	}
+
+	/**
+	 * The include as the last write of the outputs its targets write: in place of the writes before for what every
+	 * target certainly writes, besides them for what one may write.
+	 *
+	 * @param list<string> $names
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function wroteByInclude(Include_ $include, array $names, Scope $scope): ?SpecifiedTypes
+	{
+		$sure = [];
+		foreach ($this->includeWrites($include, $names, $scope) as $name => [$certain]) {
+			foreach ($this->wrote(
+				[$name, $include->getStartFilePos(), $certain],
+				$scope,
+			)->getSureTypes() as $key => $type) {
+				$sure[$key] = $type;
+			}
+		}
+
+		return $sure !== [] ? (new SpecifiedTypes($sure, []))->setAlwaysOverwriteTypes() : null;
 	}
 
 	/**
