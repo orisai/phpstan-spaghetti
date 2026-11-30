@@ -76,6 +76,12 @@ final class FileFlow
 		return $this->includes;
 	}
 
+	// The walk has fed the whole top level.
+	public function complete(): void
+	{
+		$this->effects()->scope()->complete();
+	}
+
 	public function effects(): VariableEffects
 	{
 		return $this->effects ??= VariableEffects::of(

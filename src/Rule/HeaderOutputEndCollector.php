@@ -20,6 +20,7 @@ use PhpParser\Node\Stmt;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
+use PHPStan\Node\UnreachableStatementNode;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\MixedType;
@@ -35,12 +36,15 @@ use const PHP_INT_MAX;
  * Where an included file returns to its includer (a top-level return, its end), each output its header declares must
  * be defined with the declared type, as PHPStan checks a @param-out parameter where a function returns; what is wrong
  * there, with the part of the type the declaration does not accept and the writes that may give it, for
- * HeaderOutputEndRule. The writes come from the tracing core's control flow of the top level, fed by this walk (its
- * calls) and told what each include writes.
+ * HeaderOutputEndRule. A throw statement or expression at the top level is a stopping point too. The writes come from
+ * the tracing core's control flow of the top level, fed by this walk (its calls, PHPStan's write-backs) and told what
+ * each include writes, and asked once the walk has fed the whole top level: PHPStan's types are taken at each stopping
+ * point, the findings of the file are collected where the walk ends (the end marker, or the unreachable statements
+ * that hold it).
  *
  * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null, string|null, list<array{int, int}>}
  *
- * @implements Collector<Node, list<Finding>>
+ * @implements Collector<Node, list<list<Finding>>>
  */
 final class HeaderOutputEndCollector implements Collector
 {
@@ -54,6 +58,11 @@ final class HeaderOutputEndCollector implements Collector
 	private OutputFlows $flows;
 
 	private SeedEffects $effects;
+
+	private ?string $file = null;
+
+	/** @var list<array{Node, bool, list<Finding>}> */
+	private array $stops = [];
 
 	public function __construct(
 		SummaryStore $store,
@@ -77,10 +86,14 @@ final class HeaderOutputEndCollector implements Collector
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<Finding>|null
+	 * @return list<list<Finding>>|null
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
+		if ($node instanceof Expr\Throw_) {
+			return $this->stop($node, $scope);
+		}
+
 		if (!$node instanceof Stmt) {
 			// A call and PHPStan's virtual nodes (its write-back of a by-reference argument).
 			$flow = $this->flows->of($scope->getFile());
@@ -100,6 +113,8 @@ final class HeaderOutputEndCollector implements Collector
 			$flow = $node->getAttribute(FileFlow::Attribute);
 			if ($flow instanceof FileFlow && $flow->hasOutputs()) {
 				$this->flows->enter($scope->getFile(), $flow);
+				$this->file = $scope->getFile();
+				$this->stops = [];
 			}
 
 			return null;
@@ -111,7 +126,69 @@ final class HeaderOutputEndCollector implements Collector
 			return null;
 		}
 
-		return $this->stop($node, $scope);
+		// @phpstan-ignore phpstanApi.instanceofAssumption (where the walk ends when the end marker is not reached)
+		if ($node instanceof UnreachableStatementNode) {
+			return self::holdsTheEnd($node) ? $this->complete($scope->getFile()) : null;
+		}
+
+		$stops = $this->stop($node, $scope);
+
+		return $node instanceof SeedStatement && $node->seed === Seed::End
+			? $this->complete($scope->getFile()) ?? $stops
+			: $stops;
+	}
+
+	private static function holdsTheEnd(UnreachableStatementNode $node): bool
+	{
+		foreach ([$node->getOriginalStatement(), ...$node->getNextStatements()] as $stmt) {
+			if ($stmt instanceof SeedStatement && $stmt->seed === Seed::End) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The walk has fed the whole top level: the writes that reach each stopping point met.
+	 *
+	 * @return list<list<Finding>>|null
+	 */
+	private function complete(string $file): ?array
+	{
+		$flow = $this->flows->of($file);
+		if ($flow === null || $this->file !== $file) {
+			return null;
+		}
+
+		$flow->complete();
+		$stops = [];
+		foreach ($this->stops as [$node, $atEnd, $findings]) {
+			foreach ($findings as $i => $finding) {
+				if ($finding[0] !== 'orisai.spaghetti.headerOutputType') {
+					continue;
+				}
+
+				$positions = [];
+				$bindings = [];
+				$reaching = $atEnd ? $flow->reachingAtEnd($finding[4]) : $flow->reaching($node, $finding[4]);
+				foreach ($reaching ?? [] as [$at, $line, $binding]) {
+					$positions[] = $at;
+					if ($binding) {
+						$bindings[] = [$line, $at];
+					}
+				}
+
+				$findings[$i][10] = $reaching !== null ? $positions : null;
+				$findings[$i][12] = $bindings;
+			}
+
+			$stops[] = $findings;
+		}
+
+		$this->stops = [];
+
+		return $stops === [] ? null : $stops;
 	}
 
 	/**
@@ -144,13 +221,15 @@ final class HeaderOutputEndCollector implements Collector
 	}
 
 	/**
+	 * What is wrong at a stopping point by PHPStan's scope there; the writes that reach it once the walk is complete
+	 * (where the file has no flow, at once: the writes before it in the source).
+	 *
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<Finding>|null
+	 * @return list<list<Finding>>|null
 	 */
-	public function stop(Node $node, Scope $scope): ?array
+	private function stop(Node $node, Scope $scope): ?array
 	{
 		$atEnd = $node instanceof SeedStatement && $node->seed === Seed::End;
-		// A throw statement or expression, through HeaderOutputThrowCollector.
 		$throws = $node instanceof Expr\Throw_;
 		if (
 			(!$atEnd && !$throws && !$node instanceof Stmt\Return_)
@@ -175,7 +254,6 @@ final class HeaderOutputEndCollector implements Collector
 		// The end marker stands after the last statement: every write precedes it.
 		$position = $atEnd ? PHP_INT_MAX : $node->getStartFilePos();
 		$thrown = $node instanceof Expr\Throw_ ? $this->descriptions->describe($scope->getType($node->expr)) : null;
-		$flow = $this->flows->of($file);
 		$errors = [];
 		foreach ($summary->outputs as $name => [$description, $line]) {
 			$tip = sprintf(
@@ -249,21 +327,6 @@ final class HeaderOutputEndCollector implements Collector
 				continue;
 			}
 
-			$reaching = $flow !== null
-				? ($atEnd ? $flow->reachingAtEnd($name) : $flow->reaching($node, $name))
-				: null;
-			$positions = null;
-			$bindings = [];
-			if ($reaching !== null) {
-				$positions = [];
-				foreach ($reaching as [$at, $line, $binding]) {
-					$positions[] = $at;
-					if ($binding) {
-						$bindings[] = [$line, $at];
-					}
-				}
-			}
-
 			$verbosity = VerbosityLevel::getRecommendedLevelByType($declared, $given);
 			$errors[] = [
 				'orisai.spaghetti.headerOutputType',
@@ -282,13 +345,23 @@ final class HeaderOutputEndCollector implements Collector
 				$stop,
 				$description,
 				$this->descriptions->describe($given),
-				$positions,
+				null,
 				$thrown,
-				$bindings,
+				[],
 			];
 		}
 
-		return $errors === [] ? null : $errors;
+		if ($errors === []) {
+			return null;
+		}
+
+		if ($this->flows->of($file) === null || $this->file !== $file) {
+			return [$errors];
+		}
+
+		$this->stops[] = [$node, $atEnd, $errors];
+
+		return null;
 	}
 
 }

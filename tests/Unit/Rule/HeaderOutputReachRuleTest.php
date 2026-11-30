@@ -7,7 +7,6 @@ use OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputIncludeCollector;
-use OriPhpstan\Spaghetti\Rule\HeaderOutputThrowCollector;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PhpParser\Node;
 use PHPStan\Collectors\Collector;
@@ -98,6 +97,23 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 				RuleFixtures::OutputTip,
 				3,
 			)],
+		]);
+	}
+
+	public function testTheWritesReachingAThrowInALoopAreAskedOnceTheWholeLoopIsFed(): void
+	{
+		// The throw on line 8 runs before strlen() and the include on lines 12 and 13 in the walk; asked once the walk
+		// is done, the include certainly writes $x, so line 11's 'a' never reaches the throw: only line 5's (asked at the
+		// throw, before the walk fed them, strlen() might write and the include possibly writes: line 11 was blamed too).
+		$files = self::reachingWrites('loop_throw');
+		$files[] = RuleFixtures::ReachingWrites . '/loop_throw_inner.php';
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				'Variable $x declared as output by the file header expects int, string given at the throw on line 8, written here.',
+				5,
+				sprintf(RuleFixtures::OutputTip, 3),
+			],
 		]);
 	}
 
@@ -347,7 +363,6 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	{
 		return [
 			self::getContainer()->getByType(HeaderOutputEndCollector::class),
-			self::getContainer()->getByType(HeaderOutputThrowCollector::class),
 			self::getContainer()->getByType(HeaderOutputAssignCollector::class),
 			self::getContainer()->getByType(HeaderOutputIncludeCollector::class),
 			self::getContainer()->getByType(HeaderOutputCaughtCollector::class),

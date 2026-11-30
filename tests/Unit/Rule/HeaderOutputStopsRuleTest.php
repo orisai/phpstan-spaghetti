@@ -7,7 +7,6 @@ use OriPhpstan\Spaghetti\Rule\HeaderOutputCaughtCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule;
 use OriPhpstan\Spaghetti\Rule\HeaderOutputIncludeCollector;
-use OriPhpstan\Spaghetti\Rule\HeaderOutputThrowCollector;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PhpParser\Node;
 use PHPStan\Collectors\Collector;
@@ -52,7 +51,6 @@ final class HeaderOutputStopsRuleTest extends RuleTestCase
 	{
 		return [
 			self::getContainer()->getByType(HeaderOutputEndCollector::class),
-			self::getContainer()->getByType(HeaderOutputThrowCollector::class),
 			self::getContainer()->getByType(HeaderOutputAssignCollector::class),
 			self::getContainer()->getByType(HeaderOutputIncludeCollector::class),
 			self::getContainer()->getByType(HeaderOutputCaughtCollector::class),
