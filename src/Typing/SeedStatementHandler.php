@@ -64,14 +64,10 @@ final class SeedStatementHandler implements StmtHandler
 		}
 
 		$include = $stmt->getAttribute(SeedVisitor::IncludeAttribute);
+		/** @var array<string, array{list<Expr>, bool, bool}>|null $default */
 		$default = $stmt->getAttribute(OptionalDefaults::Attribute);
-		if (
-			$stmt->seed === Seed::Defaulted
-			&& is_array($default)
-			&& is_string($default[0] ?? null)
-			&& ($default[1] ?? null) instanceof Expr
-		) {
-			$specified = $this->effects->defaulted($default[0], $default[1], $scope);
+		if ($stmt->seed === Seed::Defaulted && $default !== null) {
+			$specified = $this->effects->defaulted($default, $scope);
 		} else {
 			$specified = $this->effects->specify(
 				$stmt->seed,

@@ -128,39 +128,66 @@ final class SeedEffects
 	}
 
 	/**
-	 * After the file's default of an optional input: its declared type with the default's, null replaced.
+	 * After a top-level statement naming optional inputs: an input the statement left certainly defined for the first
+	 * time, which PHPStan reads as mixed, has the declared type the statement kept (without null, or without the falsy
+	 * values for a statement testing it with empty(), ! or ?:) joined with the defaults it may assign.
 	 *
+	 * @param array<string, array{list<Expr>, bool, bool}> $defaults
 	 * @param Scope&DependencyTracker $scope
 	 */
-	public function defaulted(string $name, Expr $default, Scope $scope): ?SpecifiedTypes
+	public function defaulted(array $defaults, Scope $scope): ?SpecifiedTypes
 	{
-		if (
-			$scope->getFunction() !== null
-			|| $scope->isInAnonymousFunction()
-			|| !$scope->hasVariableType($name)->yes()
-		) {
+		if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
 			return null;
 		}
 
 		$file = $scope->getFile();
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$summary = $this->store->get($file);
-		if (
-			$summary === null
-			|| !$summary->included
-			|| !in_array($name, $summary->optional, true)
-			|| !$scope->getVariableType($name) instanceof MixedType
-		) {
+		if ($summary === null || !$summary->included) {
 			return null;
 		}
 
-		$type = TypeCombinator::union(
-			TypeCombinator::removeNull($this->descriptions->resolve($summary->header[$name][0])),
-			$scope->getType($default),
-		);
+		$sure = [];
+		foreach ($defaults as $name => [$values, $falsy, $guarded]) {
+			$pending = OptionalDefaults::expression($name);
+			if (
+				!in_array($name, $summary->optional, true)
+				|| $scope->getType($pending)->isFalse()->yes()
+				|| (!$guarded && !$scope->hasVariableType($name)->yes())
+			) {
+				continue;
+			}
 
-		return $this->typeSpecifier->create(new Variable($name), $type, TypeSpecifierContext::createTrue(), $scope)
-			->setAlwaysOverwriteTypes();
+			$specified = [$this->typeSpecifier->create(
+				$pending,
+				new ConstantBooleanType(false),
+				TypeSpecifierContext::createTrue(),
+				$scope,
+			)];
+			if ($scope->getVariableType($name) instanceof MixedType) {
+				$declared = $this->descriptions->resolve($summary->header[$name][0]);
+				$type = $falsy ? TypeCombinator::removeFalsey($declared) : TypeCombinator::removeNull($declared);
+				foreach ($values as $value) {
+					$type = TypeCombinator::union($type, $scope->getType($value));
+				}
+
+				$specified[] = $this->typeSpecifier->create(
+					new Variable($name),
+					$type,
+					TypeSpecifierContext::createTrue(),
+					$scope,
+				);
+			}
+
+			foreach ($specified as $types) {
+				foreach ($types->getSureTypes() as $key => $sureType) {
+					$sure[$key] = $sureType;
+				}
+			}
+		}
+
+		return $sure !== [] ? (new SpecifiedTypes($sure, []))->setAlwaysOverwriteTypes() : null;
 	}
 
 	/**

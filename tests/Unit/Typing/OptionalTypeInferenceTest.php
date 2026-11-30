@@ -10,6 +10,8 @@ final class OptionalTypeInferenceTest extends TypeInferenceTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/Optional';
 
+	private const Shapes = __DIR__ . '/Fixtures/OptionalShapes';
+
 	/**
 	 * @return iterable<mixed>
 	 */
@@ -21,6 +23,13 @@ final class OptionalTypeInferenceTest extends TypeInferenceTestCase
 
 		yield from self::gatherAssertTypes(self::Fixtures . '/init.php');
 		yield from self::gatherAssertTypes(self::Fixtures . '/page.php');
+
+		self::getContainer()->getByType(SummaryStore::class)->build(
+			[self::Shapes . '/page.php', self::Shapes . '/shapes.php'],
+		);
+
+		yield from self::gatherAssertTypes(self::Shapes . '/shapes.php');
+		yield from self::gatherAssertTypes(self::Shapes . '/page.php');
 	}
 
 	/**

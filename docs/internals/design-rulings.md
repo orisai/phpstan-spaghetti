@@ -413,23 +413,45 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   the declared type did not survive the read or the default: after `$x = $x ?? false;` the variable was `mixed`, and
   the includers continued with `mixed` (superseded for the default, below).
 - **A defaulted optional input has its declared type joined with the default's** (2026-11-29, coordinator's default,
-  reported 2026-11-29). After the file's default of an optional input at its top level (`$x = $x ?? D;`, `$x ??= D;`,
-  `if (!isset($x)) { $x = D; }`), the variable is certainly defined with the declared type without `null` (`??` and
-  `isset()` replace `null` too) joined with the type of `D`, and the includers continue with that: `@var-optional
-  int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>` in the file and after the include,
-  `@var-optional string|null $title` and `$title ??= 'none';` give `string`. At the file's entry the variable stays
-  possibly defined and, read there, `mixed`: the exact limitation is PHPStan's `MutatingScope::getVariableType()`,
-  which returns `mixed` for any variable whose certainty is maybe while `canAnyVariableExist()` holds (the top level
-  of a file, or after `extract()`), whatever type the scope holds for it; the scope does keep the declared type the
-  entry gives (`SeedEffects::entryVariables()`), but no public API reads it back, and no extension point changes the
-  read (PHPStan 2.3.7's `VariableHandler` reads `getVariableType()` directly; an `ExpressionTypeResolverExtension` is
-  not asked for a variable read). As built (`Typing\OptionalDefaults`): the parse inserts a marker after each such
-  top-level default of a variable the header declares with `@var-optional`; its effect (`SeedEffects::defaulted()`),
-  where the variable is then certainly defined and `mixed`, sets it to that type (a PHPDoc type over a native
-  `mixed`, as every forwarded type). Other ways of defaulting (`isset($x) || $x = D;`, a default in a branch, `$x ??
-  D` without assigning it) keep PHPStan's `mixed`. Pinned by `Typing\OptionalTypeInferenceTest`
-  (`Fixtures/Optional`); moved: `Rule\OptionalInputRuleTest` lost "Variable $limit of included file init.php expects
-  int, mixed given." at `page_maybe.php:8` (after the first include, `$limit` is `int`, which the header accepts).
+  reported 2026-11-29; its shapes superseded on 2026-11-30, owner: "I'd rather implement it now", below). After the
+  file's default of an optional input at its top level the variable is certainly defined with the declared type
+  without `null` (`??` and `isset()` replace `null` too) joined with the type of the default, and the includers
+  continue with that: `@var-optional int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>`
+  in the file and after the include, `@var-optional string|null $title` and `$title ??= 'none';` give `string`. At the
+  file's entry the variable stays possibly defined and, read there, `mixed`: PHPStan's `MutatingScope::getVariableType()`
+  returns `mixed` for any variable whose certainty is maybe while `canAnyVariableExist()` holds (the top level of a
+  file, or after `extract()`), whatever type the scope holds for it
+  ([phpstan-upstream.md](phpstan-upstream.md#a-maybe-defined-variable-at-the-top-level-reads-as-mixed)). As first
+  built, a marker after the three shapes recognised by syntax set the type; moved then: `Rule\OptionalInputRuleTest`
+  lost "Variable $limit of included file init.php expects int, mixed given." at `page_maybe.php:8` (after the first
+  include, `$limit` is `int`, which the header accepts).
+- **Every common shape of a default counts** (2026-11-30, owner: "I'd rather implement it now"; replaces the three
+  shapes recognised by syntax). Derived from PHPStan's scope where it can: after each top-level statement naming an
+  optional input, a marker asks PHPStan's scope whether the statement left the input certainly defined for the first
+  time (a pending flag, `Seed::optional('<name>')`, is `false` once it was) and still reads it as `mixed`; then the
+  input gets the declared type the statement kept, without `null`, or without the falsy values
+  (`TypeCombinator::removeFalsey()`) where the statement tests the input with `empty()`, `!` or `?:`, joined with the
+  values the statement assigns it (the right side of a `??`, the other branch of a ternary with the input in one, else
+  the whole assigned expression, typed in the scope after the statement). So every shape PHPStan's scope understands
+  counts: `$x = $x ?? D;`, `$x ??= D;`, `if (!isset($x)) { $x = D; }` with or without braces, `if (isset($x) ===
+  false)`, a default in the `else` of an `isset()` test, `$x = isset($x) ? $x : D;`, `isset($x) || exit;` (no default:
+  the declared type without `null`), `if (empty($x)) { $x = D; }` and `$x = $x ?: D;` (the declared type without its
+  falsy values, joined with `D`'s: `@var-optional int` and `'d'` give `'d'|int<min, -1>|int<1, max>`), several inputs
+  in one `if (!isset($a, $b)) { $a = …; $b = …; }`. That last one is sound only for the inputs the body assigns: it
+  runs when any of them is not set, so an input it does not assign may still be undefined afterwards, which PHPStan's
+  scope says (it stays possibly undefined and `mixed`), and an input that was set keeps its value, non-null. The
+  syntax decides only where the scope cannot: `isset($x) || $x = D;`, `isset($x) or $x = D;` and `!isset($x) && $x =
+  D;` (an expression statement's `||` merges the scope after its left operand, not its truthy one, so PHPStan keeps
+  the variable possibly defined) are recognised as such and make it certainly defined. Out, as PHPStan's scope says:
+  `if (!array_key_exists('x', get_defined_vars())) { $x = D; }` (PHPStan does not narrow by it: possibly undefined,
+  `mixed`) and `extract($defaults + get_defined_vars())` (variables written by name: a statement with an include,
+  `extract()`, `parse_str()` or `$$name` is never read as a default, since what it gives a variable is not its
+  syntax). A statement that writes the input in another way (by reference, an operator, a destructuring, `foreach`,
+  `catch`, `global`, `static`, `unset()`) leaves PHPStan's type. Approximation: the kept part is the declared type
+  without `null` even where the statement narrowed it further (`if (!isset($x) || $x > 10) { $x = 10; }` keeps `int`).
+  As built: `Typing\OptionalDefaults` (the markers and their attribute: per name the assigned values, the falsy test,
+  the guarded assignment shape), `SeedEffects::defaulted()`. Pinned by `Typing\OptionalTypeInferenceTest`
+  (`Fixtures/OptionalShapes`, every shape above, in the file and after the include). No expectation moved.
 - **A later include reading a variable counts as a read** (2026-11-28, owner: "Count it."). For
   `variableDefinedByInclude`, a variable an include defines is read after it also when a later include of the same
   body has a target that may read it before writing it (transitively over that target's top-level includes).

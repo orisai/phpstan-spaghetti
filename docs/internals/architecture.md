@@ -346,9 +346,13 @@ like one with `@var` tags (`Integration\OutputTagTest`: no PHPDoc error on a hea
 resolves them, and the summary adds them to the header map (`FileSummary::$optional`, the raw tags `$optionalTags`,
 both in `header:<file>`). `SeedEffects::entryVariables()` enters them possibly defined with the declared type;
 `IncludeHeaderRule` checks only their type at a site that defines them; the requirement collection skips them.
-`Typing\OptionalDefaults` inserts a `Seed::Defaulted` marker after a top-level default of one (`$x = $x ?? D;`,
-`$x ??= D;`, `if (!isset($x)) { $x = D; }`), whose effect (`SeedEffects::defaulted()`) replaces the `mixed` PHPStan
-gives the variable there with the declared type without `null` joined with the type of `D`.
+`Typing\OptionalDefaults` inserts a `Seed::Defaulted` marker after each top-level statement naming one (since
+2026-11-30; before, after three shapes of a default only), carrying per name the values the statement assigns, whether
+it tests the input for a falsy value and whether it is a guarded assignment expression (`isset($x) || $x = D;`). Its
+effect (`SeedEffects::defaulted()`), where PHPStan's scope (or that shape) says the statement left the input certainly
+defined for the first time (`Seed::optional('<name>')` not yet `false`) and PHPStan reads it as `mixed`, gives it the
+declared type without `null` (or without its falsy values) joined with the assigned values' types
+([design-rulings.md](design-rulings.md#typing-included-files), "Every common shape of a default counts").
 
 **Requirements** (2026-11-29, [design-rulings.md](design-rulings.md#typing-included-files)). The walk of every
 included context records, at each top-level `Variable` node PHPStan's node callback gives, the unguarded reads
