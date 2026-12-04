@@ -39,7 +39,12 @@ final class SelectionComparison
 {
 
 	// The fixtures of the constructs the selections correct (step 3b), where the visitors' answer was wrong.
-	private const Corrected = ['tests/Unit/Rule/Fixtures/HeaderReads/qualified.php'];
+	private const Corrected = [
+		'tests/Unit/Rule/Fixtures/HeaderReads/called.php',
+		'tests/Unit/Rule/Fixtures/HeaderReads/dynamic.php',
+		'tests/Unit/Rule/Fixtures/HeaderReads/qualified.php',
+		'tests/Unit/Typing/Fixtures/ReadSet/call_user_func.php',
+	];
 
 	/**
 	 * @return list<string>

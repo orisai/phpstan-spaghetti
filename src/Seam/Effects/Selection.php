@@ -18,9 +18,7 @@ use PhpParser\Node\Stmt;
 use function count;
 use function in_array;
 use function is_string;
-use function ltrim;
 use function spl_object_id;
-use function strtolower;
 use function usort;
 
 /**
@@ -43,8 +41,6 @@ final class Selection
 	private const Names = 1;
 
 	private const Values = 2;
-
-	private const ScopeFunctions = ['extract', 'compact', 'get_defined_vars', 'parse_str', 'mb_parse_str', 'assert'];
 
 	/**
 	 * W-syn and First of the per-file facts, as `WrittenVariablesVisitor` collected them: the targets of writes, unset()
@@ -98,8 +94,8 @@ final class Selection
 	 * R-names and R-values of the per-file facts, as `ReadVariablesVisitor` collected them: every name the top level
 	 * and its arrow functions mention (`@var` tags included), the values among them (not a direct target, not an
 	 * arrow function's parameter), a closure's `use`, `compact()` of literal names, a function's `global` and
-	 * `$GLOBALS['k']`; everything for `$GLOBALS`, a variable variable, `eval` and a function reading by name (by its
-	 * last name segment, `assert()` of code and `call_user_func()` of such a function's name included).
+	 * `$GLOBALS['k']`; everything for `$GLOBALS`, a variable variable, `eval` and a function reading by name (`assert()`
+	 * of code included); `call_user_func()` of a scope function's literal name as the core's table of PHP versions says.
 	 *
 	 * @param list<FilePart> $parts
 	 */
@@ -171,8 +167,17 @@ final class Selection
 	private static function writeOps(array $list, array $calls, array $declarations, int $index, array &$ops): void
 	{
 		foreach ($calls as $call) {
-			if (self::isWritingCall($call->getNode(), $list)) {
-				$ops[] = [$index, self::at($call->getNode()), 0, count($ops), self::AllOp, null, 0];
+			$node = $call->getNode();
+			if (self::isWritingCall($node, $list)) {
+				$ops[] = [$index, self::at($node), 0, count($ops), self::AllOp, null, 0];
+			} elseif ($node instanceof Expr\FuncCall) {
+				foreach (self::calledByName($node, $list) as $effect) {
+					if ($effect->getKind() === VariableEffect::MAY_WRITE && $effect->getName() === null) {
+						$ops[] = [$index, self::at($node), 0, count($ops), self::AllOp, null, 0];
+
+						break;
+					}
+				}
 			}
 		}
 
@@ -654,19 +659,58 @@ final class Selection
 			return;
 		}
 
+		if ($function === 'call_user_func' || $function === 'call_user_func_array') {
+			foreach (self::calledByName($call, $list) as $effect) {
+				$called = $effect->getName();
+				if ($called === null) {
+					$read->all = true;
+					$read->valuesAll = true;
+
+					return;
+				}
+
+				if ($effect->getKind() === VariableEffect::READ) {
+					$ops[] = [$index, self::at($call), 1, count($ops), $called, self::Names | self::Values];
+				}
+			}
+
+			return;
+		}
+
 		if (
-			(
-				self::readsByName($function, $call->args)
-				&& (!in_array($function, ['parse_str', 'mb_parse_str', 'assert'], true) || self::reachesTheScope(
-					$call,
-					$list,
-				))
-			)
-			|| self::callsScopeFunction($function, $call->args)
+			self::readsByName($function, $call->args)
+			&& (!in_array($function, ['parse_str', 'mb_parse_str', 'assert'], true) || self::reachesTheScope(
+				$call,
+				$list,
+			))
 		) {
 			$read->all = true;
 			$read->valuesAll = true;
 		}
+	}
+
+	/**
+	 * The effects the core gives a scope function called by `call_user_func()` or `call_user_func_array()` of its literal
+	 * name, where PHP runs it in the caller's scope at the analysed version (compiled as a direct call, or a dynamic call
+	 * below PHP 7.1).
+	 *
+	 * @param list<VariableEffect> $list
+	 * @return list<VariableEffect>
+	 */
+	private static function calledByName(Expr\FuncCall $call, array $list): array
+	{
+		$effects = [];
+		foreach ($list as $effect) {
+			if (
+				$effect->getPoint()->getNode() === $call
+				&& $effect->getReason()->is(Reason::CALL_USER_FUNC)
+				&& $effect->getTier() !== Tier::NEVER
+			) {
+				$effects[] = $effect;
+			}
+		}
+
+		return $effects;
 	}
 
 	/**
@@ -691,19 +735,6 @@ final class Selection
 				|| $first->value instanceof Node\Scalar\InterpolatedString
 				|| $first->value instanceof Expr\BinaryOp\Concat
 			);
-	}
-
-	/**
-	 * @param array<Node> $args
-	 */
-	private static function callsScopeFunction(string $function, array $args): bool
-	{
-		$first = $args[0] ?? null;
-
-		return ($function === 'call_user_func' || $function === 'call_user_func_array')
-			&& $first instanceof Node\Arg
-			&& $first->value instanceof String_
-			&& in_array(strtolower(ltrim($first->value->value, '\\')), self::ScopeFunctions, true);
 	}
 
 	/**

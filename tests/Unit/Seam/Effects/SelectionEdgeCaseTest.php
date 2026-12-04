@@ -68,9 +68,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		];
 
 		yield 'a function declaring global by name' => ['function f() { global $$a; }'];
-		yield 'scope functions called by name' => [
-			"assert('\$a');\ncall_user_func('extract', \$x);\ncall_user_func_array('\\compact', []);",
-		];
 
 		yield 'calls of every kind' => ['$o->m($a)->n($b); new C($c); C::s($d); $f($e); $o?->m($g);'];
 		yield 'references' => ['$a = &$b; $c = &$d->e; $f = &A::$g; $h = &f();'];
@@ -125,16 +122,9 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 
 		yield 'destructuring places no local holds' => ['[$o->m()->p, C::$q] = $x; foreach ($x as [$o->n()->p]) {}'];
 		yield 'literal arguments unpacked and nested' => ['f(...[$a][0]); g([$c][0], [$d, $e][1]->p);'];
-		yield 'scope functions called by a literal name' => [
-			"call_user_func('assert', '\$a');\ncall_user_func('compact', 'x');\ncall_user_func_array('\\\\compact', \$n);",
-		];
 
-		yield 'call_user_func in a namespace' => ["namespace N;\n\\call_user_func('extract', \$a);\ncall_user_func('extract', \$b);"];
 		yield 'compact of a repeated name' => ["compact('a', 'b', 'a');"];
 		yield 'scope functions in an arrow function' => ["fn () => compact('a') + \$GLOBALS['x'];"];
-		yield 'call_user_func of compact' => ["call_user_func('compact');"];
-		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);"];
-		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);"];
 		yield 'a doc tag on an argument' => ['f(/** @var int $a */ $x);'];
 		yield 'a doc tag on a match arm' => ['$y = match (1) { /** @var int $b */ 1 => 2 };'];
 		yield 'a doc tag on an arrow function\'s parameter' => ['fn (/** @var int $c */ $p) => 1;'];
@@ -156,6 +146,18 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'a qualified extract of a call' => ['Foo\extract(f($a));'];
 		yield 'qualified scope functions in an arrow function' => ["fn () => Foo\\compact('b') + Foo\\extract();"];
 		yield 'compact fully qualified and nested' => ["\\compact('b', ['c', ['d']]);"];
+		yield 'scope functions called by name' => [
+			"assert('\$a');\ncall_user_func('extract', \$x);\ncall_user_func_array('\\compact', []);",
+		];
+
+		yield 'scope functions called by a literal name' => [
+			"call_user_func('assert', '\$a');\ncall_user_func('compact', 'x');\ncall_user_func_array('\\\\compact', \$n);",
+		];
+
+		yield 'call_user_func in a namespace' => ["namespace N;\n\\call_user_func('extract', \$a);\ncall_user_func('extract', \$b);"];
+		yield 'call_user_func of compact' => ["call_user_func('compact');"];
+		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);"];
+		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);"];
 	}
 
 	/**
@@ -175,7 +177,9 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	 * A qualified `Foo\extract()`, `Foo\compact()`, `Foo\parse_str()` is a user function: no access to the variables
 	 * (the visitors judged it by the last segment of its name); `parse_str()` of no argument and `parse_str(...)`, which
 	 * calls nothing, reach no variable; compact() reads its names in source order (the visitors took nested arrays last
-	 * literal first).
+	 * literal first); `call_user_func()` of a scope function's literal name is the direct call where PHP compiles it so
+	 * (`assert` of no code reads nothing, `compact` its names), a dynamic call (in a namespace, a name with a leading
+	 * backslash) reaches the variables only below PHP 7.1 (the visitors read everything for each).
 	 *
 	 * @dataProvider provideCorrected
 	 */

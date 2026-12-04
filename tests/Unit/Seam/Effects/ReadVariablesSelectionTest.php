@@ -92,10 +92,14 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'mb_parse_str of one argument on PHP 8.4' => ['mb_parse_str($s);', 80_400, ['s']];
 		yield 'assert of code on PHP 7.4' => ["assert('\$a > 0');", 70_400, null];
 		yield 'assert of code on PHP 8.0' => ["assert('\$a > 0');", 80_000, []];
+		yield 'call_user_func of compact, compiled as a direct call' => ["call_user_func('compact', 'b');", 80_400, ['b']];
+		yield 'call_user_func of extract in a namespace on PHP 7.0' => ["namespace N;\ncall_user_func('extract', \$a);", 70_000, null];
+		yield 'call_user_func of extract in a namespace on PHP 7.1' => ["namespace N;\ncall_user_func('extract', \$a);", 70_100, ['a']];
 	}
 
 	/**
-	 * Since PHP 8.0 parse_str() of one argument is an error and assert() of a string evaluates no code.
+	 * Since PHP 8.0 parse_str() of one argument is an error and assert() of a string evaluates no code; since PHP 7.1 a
+	 * scope function called dynamically has no access to the variables.
 	 *
 	 * @param list<string>|null $expected
 	 *
