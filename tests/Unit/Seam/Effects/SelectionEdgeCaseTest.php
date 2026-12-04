@@ -33,7 +33,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 			"\$GLOBALS['x'] = 1;\n\$GLOBALS['y']['z'] = 1;\n\$GLOBALS->p = 1;\n\$GLOBALS[] = 1;",
 		];
 
-		yield '$GLOBALS by a variable key' => ['$GLOBALS[$k] = 1;'];
 		yield '$GLOBALS passed and referenced' => [
 			"f(\$GLOBALS['a']);\nf(\$GLOBALS['b'][0]);\nunset(\$GLOBALS['c']);\n\$r = &\$GLOBALS['d'];\n\$s = [&\$GLOBALS['e']];",
 		];
@@ -49,7 +48,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 
 		yield 'an arrow function writing' => ['$x = fn () => $a = 1;'];
 		yield 'a closure in an arrow function' => ['fn ($p) => function () use ($p, &$q) { return $r; };'];
-		yield 'variable variables' => ['$$a = 1;'];
 		yield 'reading a variable variable' => ['echo $$b;'];
 		yield 'a variable variable by an expression' => ["\${'c'} = 1;"];
 		yield 'a variable variable passed' => ['f($$d);'];
@@ -67,7 +65,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield '$this' => ['$this->x = 1; echo $this;'];
 		yield 'guarded reads' => ["isset(\$a, \$b['k']); empty(\$c); \$d ?? 1;"];
 		yield 'interpolation' => ['echo "$a {$b} ${c} $d->e $f[0]";'];
-		yield 'places' => ['$a->b[0]->c = 1; $a::$b = 1; $a::$b[0] = 1; $a[$b][$c] = 1;'];
 		yield 'an anonymous class' => ['new class ($a) { function m() { $b; } };'];
 		yield 'first-class callables' => ['compact(...); extract(...); get_defined_vars();'];
 		yield 'an unpacked argument and a named one' => ['f(...$args); f(a: $x);'];
@@ -84,7 +81,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 			"/** @var int \$z */\nnamespace A { \$x = 1; }\nnamespace B { /** @var int \$w */ \$y = &\$x; }",
 		];
 
-		yield 'a header' => ["/** @var int \$a */\n\$a[\$b] = 1;"];
 		yield 'doc tags on a closure use and a static variable' => [
 			'function () use (/** @var int $u */ $z) {}; static /** @var int $s */ $s;',
 		];
@@ -157,6 +153,10 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 
 		yield 'an anonymous class in a destructuring target' => ['[$a[new class { function m() { $z = 1; } }]] = $x;'];
 		yield 'destructuring places no local holds' => ['[$o->m()->p, C::$q] = $x; foreach ($x as [$o->n()->p]) {}'];
+		yield 'variable variables' => ['$$a = 1;'];
+		yield 'places' => ['$a->b[0]->c = 1; $a::$b = 1; $a::$b[0] = 1; $a[$b][$c] = 1;'];
+		yield '$GLOBALS by a variable key' => ['$GLOBALS[$k] = 1;'];
+		yield 'a header' => ["/** @var int \$a */\n\$a[\$b] = 1;"];
 	}
 
 	/**
@@ -181,7 +181,8 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	 * backslash) reaches the variables only below PHP 7.1 (the visitors read everything for each); an array literal
 	 * passed to a call is a temporary, nothing it mentions is written (the visitors wrote every variable in it); a
 	 * destructuring target writes what it writes, not the offsets and keys it reads nor what a closure, an arrow
-	 * function or an anonymous class in it mentions (the visitors wrote every variable the target mentions).
+	 * function or an anonymous class in it mentions (the visitors wrote every variable the target mentions); an
+	 * assignment assigns what its target writes, not an offset, a variable variable's name or a class name it reads.
 	 *
 	 * @dataProvider provideCorrected
 	 */

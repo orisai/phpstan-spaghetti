@@ -42,6 +42,13 @@ final class Selection
 
 	private const Values = 2;
 
+	private const WriteKinds = [
+		VariableEffect::WRITE,
+		VariableEffect::WRITE_THROUGH,
+		VariableEffect::UPDATE,
+		VariableEffect::BIND,
+	];
+
 	/**
 	 * W-syn and First of the per-file facts, as `WrittenVariablesVisitor` collected them: the targets of writes, unset()
 	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, what a destructuring target writes,
@@ -129,8 +136,8 @@ final class Selection
 	}
 
 	/**
-	 * The names a statement assigns, binds or updates, as the header's placement read them: every variable its target
-	 * mentions, offsets and closures included.
+	 * The names a statement's assignment assigns, binds or updates: what its target writes, not the offsets it reads
+	 * nor what a closure in it mentions.
 	 *
 	 * @return array<string, true>|null
 	 */
@@ -148,11 +155,23 @@ final class Selection
 		}
 
 		$effects = VariableEffects::of(new Stmt\Function_(new Identifier('{statement}'), ['stmts' => [$stmt]]));
-		$names = [];
-		foreach (self::variablesIn($stmt->expr->var, $effects->effects(), $effects->declarations()) as $variable) {
-			if (is_string($variable->name)) {
-				$names[$variable->name] = true;
+		$written = [];
+		foreach ($effects->effects() as $effect) {
+			$variable = $effect->getVariable();
+			if (
+				$variable !== null
+				&& is_string($variable->name)
+				&& in_array($effect->getKind(), self::WriteKinds, true)
+				&& self::covers($stmt->expr->var, $variable)
+			) {
+				$written[spl_object_id($variable)] = [$variable->getStartFilePos(), $variable->name];
 			}
+		}
+
+		usort($written, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+		$names = [];
+		foreach ($written as [, $name]) {
+			$names[$name] = true;
 		}
 
 		return $names;
@@ -409,55 +428,6 @@ final class Selection
 	{
 		return $outer->getStartFilePos() <= $inner->getStartFilePos()
 			&& $inner->getEndFilePos() <= $outer->getEndFilePos();
-	}
-
-	/**
-	 * Every variable a part of a statement mentions, in source order: by the effects of the statement and, of the
-	 * function-likes declared inside the part, by every effect of their bodies.
-	 *
-	 * @param list<VariableEffect> $list
-	 * @param list<Declaration> $declarations
-	 * @return list<Expr\Variable>
-	 */
-	private static function variablesIn(Node $part, array $list, array $declarations): array
-	{
-		$found = [];
-		foreach ($list as $effect) {
-			$variable = $effect->getVariable();
-			if ($variable !== null && self::covers($part, $variable)) {
-				$found[spl_object_id($variable)] = $variable;
-			}
-		}
-
-		foreach ($declarations as $declaration) {
-			if (self::covers($part, $declaration->getNode())) {
-				self::bodyVariables($declaration->effects(), $found);
-			}
-		}
-
-		usort(
-			$found,
-			static fn (Expr\Variable $a, Expr\Variable $b): int => $a->getStartFilePos() <=> $b->getStartFilePos(),
-		);
-
-		return $found;
-	}
-
-	/**
-	 * @param array<int, Expr\Variable> $found
-	 */
-	private static function bodyVariables(VariableEffects $body, array &$found): void
-	{
-		foreach ($body->effects() as $effect) {
-			$variable = $effect->getVariable();
-			if ($variable !== null) {
-				$found[spl_object_id($variable)] = $variable;
-			}
-		}
-
-		foreach ($body->declarations() as $declaration) {
-			self::bodyVariables($declaration->effects(), $found);
-		}
 	}
 
 	/**

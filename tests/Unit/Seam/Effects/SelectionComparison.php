@@ -23,7 +23,6 @@ use Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects\Legacy\ReadVariablesVisitor;
 use Tests\OriPhpstan\Spaghetti\Unit\Seam\Effects\Legacy\WrittenVariablesVisitor;
 use function dirname;
 use function getenv;
-use function in_array;
 use function is_array;
 use function is_string;
 use function realpath;
@@ -38,13 +37,16 @@ use function var_export;
 final class SelectionComparison
 {
 
-	// The fixtures of the constructs the selections correct (step 3b), where the visitors' answer was wrong.
+	// The files with the constructs the selections correct (step 3b), where the visitors' answer was wrong: fixtures, and
+	// a vendor file in any vendor directory.
 	private const Corrected = [
 		'tests/Unit/Rule/Fixtures/HeaderReads/called.php',
 		'tests/Unit/Rule/Fixtures/HeaderReads/dynamic.php',
 		'tests/Unit/Rule/Fixtures/HeaderReads/qualified.php',
+		'tests/Unit/Rule/Fixtures/HeaderOnOffset/inc.php',
 		'tests/Unit/Rule/Fixtures/TargetWrites/reads.php',
 		'tests/Unit/Typing/Fixtures/ReadSet/call_user_func.php',
+		'/nette/neon/examples/editing/removing.php',
 	];
 
 	/**
@@ -63,7 +65,7 @@ final class SelectionComparison
 				if (
 					$file instanceof SplFileInfo
 					&& $file->getExtension() === 'php'
-					&& !in_array(substr($file->getPathname(), strlen($root) + 1), self::Corrected, true)
+					&& !self::isCorrected(substr($file->getPathname(), strlen($root) + 1))
 				) {
 					$files[] = (string) realpath($file->getPathname());
 				}
@@ -73,6 +75,17 @@ final class SelectionComparison
 		sort($files);
 
 		return $files;
+	}
+
+	private static function isCorrected(string $file): bool
+	{
+		foreach (self::Corrected as $corrected) {
+			if ($file === $corrected || ($corrected[0] === '/' && substr($file, -strlen($corrected)) === $corrected)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
