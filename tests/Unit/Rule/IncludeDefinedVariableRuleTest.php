@@ -95,6 +95,26 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testALaterIncludeReadsAVariableWhenItsFirstMentionInPhpsOrderReadsIt(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/FirstMention';
+		$files = [];
+		foreach (['page', 'bootstrap', 'define', 'clean', 'count'] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		// count.php's `$count = $count + 1;` reads $count before it writes it (until 2026-12-04 its first mention in the
+		// source, the target, counted); clean.php's unset($tmp) reads nothing (until 2026-12-04 a read, reporting $tmp).
+		$this->analyse($files, [
+			[
+				'Variable $count read after the include is defined only by included file ' . $fixtures . '/define.php.',
+				4,
+				RuleFixtures::DefinedTip,
+			],
+		]);
+	}
+
 	public function testWhatAnIncludedFileOnlyReadsIsNotOverwritten(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/TargetWrites';
