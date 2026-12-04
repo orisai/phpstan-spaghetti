@@ -44,8 +44,8 @@ final class Selection
 
 	/**
 	 * W-syn and First of the per-file facts, as `WrittenVariablesVisitor` collected them: the targets of writes, unset()
-	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, every variable a destructuring target
-	 * mentions, offsets and closures included), every argument of a call (an array literal passed by reference is a
+	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, what a destructuring target writes,
+	 * not the offsets it reads or the closures in it), every argument of a call (an array literal passed by reference is a
 	 * temporary: nothing), everything for a write by name (a qualified `Foo\extract()` too);
 	 * whether a name's first mention in source order is no direct target.
 	 *
@@ -61,7 +61,7 @@ final class Selection
 			}
 
 			$list = $effects->effectsIn([$part->stmt]);
-			self::writeOps($list, $part->calls, $part->declarations, $index, $ops);
+			self::writeOps($list, $part->calls, $index, $ops);
 			self::mentions($list, $index, $mentions);
 		}
 
@@ -161,10 +161,9 @@ final class Selection
 	/**
 	 * @param list<VariableEffect> $list
 	 * @param list<Call> $calls
-	 * @param list<Declaration> $declarations
 	 * @param list<array{int, array{int, int}, int, int, int, string|null, int}> $ops
 	 */
-	private static function writeOps(array $list, array $calls, array $declarations, int $index, array &$ops): void
+	private static function writeOps(array $list, array $calls, int $index, array &$ops): void
 	{
 		foreach ($calls as $call) {
 			$node = $call->getNode();
@@ -181,29 +180,26 @@ final class Selection
 			}
 		}
 
-		$triggers = [];
 		foreach ($list as $effect) {
-			$at = $effect->getPoint()->getNode();
-			if ($effect->getReason()->is(Reason::LIST)) {
-				$target = $at instanceof Expr\Assign ? $at->var : ($at instanceof Stmt\Foreach_ ? $at->valueVar : null);
-				if ($target instanceof Expr\List_) {
-					$triggers[spl_object_id($at)] = [$at, $target];
-				}
+			$variable = $effect->getVariable();
+			$kind = $effect->getKind();
+			if (
+				$variable === null
+				|| !$effect->getReason()->is(Reason::LIST)
+				|| ($kind !== VariableEffect::WRITE && $kind !== VariableEffect::WRITE_THROUGH && $kind !== VariableEffect::BIND)
+			) {
+				continue;
 			}
-		}
 
-		foreach ($triggers as [$trigger, $target]) {
-			foreach (self::variablesIn($target, $list, $declarations) as $variable) {
-				$ops[] = [
-					$index,
-					self::at($trigger),
-					0,
-					$variable->getStartFilePos(),
-					self::NamesOp,
-					is_string($variable->name) ? $variable->name : null,
-					$variable->getStartLine(),
-				];
-			}
+			$ops[] = [
+				$index,
+				self::at($effect->getPoint()->getNode()),
+				0,
+				$variable->getStartFilePos(),
+				self::NamesOp,
+				is_string($variable->name) ? $variable->name : null,
+				$variable->getStartLine(),
+			];
 		}
 
 		foreach ($list as $effect) {

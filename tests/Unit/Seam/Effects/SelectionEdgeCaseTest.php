@@ -21,16 +21,10 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'foreach, value before key' => ['foreach ($x as $k => $v) {}'];
 		yield 'foreach over lines' => ["foreach (\$x as \$k =>\n\$v) {}"];
 		yield 'foreach into places' => ['foreach ($x as $k[\'a\'] => $v->p) {}'];
-		yield 'foreach destructuring' => ['foreach ($x as list($a, list($b, $c[$i]))) {} foreach ($y as [$d, [$e]]) {}'];
 		yield 'reference into an offset with an assignment' => ['$a[$c = 1] = &$b;'];
-		yield 'destructuring with offsets' => ['[$a[$i], [$b]] = $x;'];
-		yield 'destructuring with keys' => ["list('k' => \$a, \$k2 => list(\$b)) = \$x;"];
 		yield 'destructuring by reference' => ['[&$a, &$b[0]] = $x;'];
 		yield 'destructuring nested twice' => ['[$a, [$b, $c]] = [[$d]] = $e;'];
 		yield 'destructuring a repeated name' => ["[\$a,\n\$a] = \$x;"];
-		yield 'destructuring a call result' => ['[$o->m()->p] = $x;'];
-		yield 'destructuring with a closure' => ['[$a[function () use ($z) { $y = 1; }]] = $x;'];
-		yield 'destructuring with an arrow function' => ['[$a[fn ($p) => $q]] = $x;'];
 		yield 'destructuring assigned again' => ['$x = [$a] = $y;'];
 		yield 'extract of an array literal' => ['extract([$a][0]);'];
 		yield 'a namespaced file' => ["namespace N;\nextract(\$a);\ncompact('a');"];
@@ -91,10 +85,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		];
 
 		yield 'a header' => ["/** @var int \$a */\n\$a[\$b] = 1;"];
-		yield 'assignments a header may describe' => [
-			"\$f[function () use (\$g) { \$h = 1; }] = 1;\n\$i .= 1;\n[\$c, \$d[\$e]] = \$x;\n\$j = &\$k[\$l];",
-		];
-
 		yield 'doc tags on a closure use and a static variable' => [
 			'function () use (/** @var int $u */ $z) {}; static /** @var int $s */ $s;',
 		];
@@ -112,10 +102,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 			"class A { function m() { return new class { function n() { global \$n; return \$GLOBALS['o']; } }; } }\n"
 			. 'function f() { function g() { global $g; } } enum E { case A; function m() { global $e; } }',
 		];
-
-		yield 'an anonymous class in a destructuring target' => ['[$a[new class { function m() { $z = 1; } }]] = $x;'];
-
-		yield 'destructuring places no local holds' => ['[$o->m()->p, C::$q] = $x; foreach ($x as [$o->n()->p]) {}'];
 
 		yield 'compact of a repeated name' => ["compact('a', 'b', 'a');"];
 		yield 'scope functions in an arrow function' => ["fn () => compact('a') + \$GLOBALS['x'];"];
@@ -159,6 +145,18 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		];
 
 		yield 'literal arguments unpacked and nested' => ['f(...[$a][0]); g([$c][0], [$d, $e][1]->p);'];
+		yield 'foreach destructuring' => ['foreach ($x as list($a, list($b, $c[$i]))) {} foreach ($y as [$d, [$e]]) {}'];
+		yield 'destructuring with offsets' => ['[$a[$i], [$b]] = $x;'];
+		yield 'destructuring with keys' => ["list('k' => \$a, \$k2 => list(\$b)) = \$x;"];
+		yield 'destructuring a call result' => ['[$o->m()->p] = $x;'];
+		yield 'destructuring with a closure' => ['[$a[function () use ($z) { $y = 1; }]] = $x;'];
+		yield 'destructuring with an arrow function' => ['[$a[fn ($p) => $q]] = $x;'];
+		yield 'assignments a header may describe' => [
+			"\$f[function () use (\$g) { \$h = 1; }] = 1;\n\$i .= 1;\n[\$c, \$d[\$e]] = \$x;\n\$j = &\$k[\$l];",
+		];
+
+		yield 'an anonymous class in a destructuring target' => ['[$a[new class { function m() { $z = 1; } }]] = $x;'];
+		yield 'destructuring places no local holds' => ['[$o->m()->p, C::$q] = $x; foreach ($x as [$o->n()->p]) {}'];
 	}
 
 	/**
@@ -181,7 +179,9 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	 * literal first); `call_user_func()` of a scope function's literal name is the direct call where PHP compiles it so
 	 * (`assert` of no code reads nothing, `compact` its names), a dynamic call (in a namespace, a name with a leading
 	 * backslash) reaches the variables only below PHP 7.1 (the visitors read everything for each); an array literal
-	 * passed to a call is a temporary, nothing it mentions is written (the visitors wrote every variable in it).
+	 * passed to a call is a temporary, nothing it mentions is written (the visitors wrote every variable in it); a
+	 * destructuring target writes what it writes, not the offsets and keys it reads nor what a closure, an arrow
+	 * function or an anonymous class in it mentions (the visitors wrote every variable the target mentions).
 	 *
 	 * @dataProvider provideCorrected
 	 */
