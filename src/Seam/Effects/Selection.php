@@ -22,8 +22,8 @@ use function spl_object_id;
 use function usort;
 
 /**
- * This package's historical read and write sets of a file's top level, reproduced as named selections over the tracing
- * core's variable effects, answer for answer (the old visitors run beside them in Unit\Seam\Effects).
+ * This package's read and write sets of a file's top level, as named selections over the tracing core's variable
+ * effects.
  */
 final class Selection
 {
