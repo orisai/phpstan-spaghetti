@@ -21,7 +21,7 @@
 	"require": {
 		"php": "7.4 - 8.6",
 		"orisai/phpstan-trace": "1.x-dev",
-		"phpstan/phpstan": "^2.3.6"
+		"phpstan/phpstan": "^2.4.0"
 	},
 	"require-dev": {
 		"brianium/paratest": "^6.3.0",

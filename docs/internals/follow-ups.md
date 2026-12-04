@@ -201,3 +201,18 @@ What is not built, in the order it should be built. Each item names what exists 
     and to track local shape references and modifications to them, this should be generalized in the tracing"). The
     package has seven notions of a read or a write today, inventoried as input for the design study in
     [variable-effects-inventory.md](variable-effects-inventory.md).
+23. **PHPStan 2.4.0, not adopted** (2026-12-04, the floor since; what it lifted or replaced is adopted, see
+    [phpstan-upstream.md](phpstan-upstream.md): none of its nine limitations, recursive types in
+    `TypeDescriptions`). Open:
+    - `Reflection\SideEffects` (`@api`, a reflection's `getSideEffects()`) says which parameters a call may write
+      (`writes-args`), also for `end()`, `reset()`, `next()`, `settype()`. Whether a by-reference argument may be
+      written is the tracing core's question (`ScopeFeed`, `ArgumentScope`), which resolves the callee itself; a source
+      for the core, not for this package. It does not say whether the callee promises the write (an out type), so the
+      package's ruling that `end()`/`reset()`/`settype()` are possible writes stays.
+    - Bleeding edge's witnessed `mixed` (`checkMixedWitnessTypes`, reported at level 5 when a path gives a wrong type
+      next to `mixed`) reads the same scope as the package's type findings; with bleeding edge a user may see PHPStan's
+      `argument.type` where a forwarded variable is `mixed` on some sites. The suite's two analyses with bleeding edge
+      (`Integration\TrialTest`, `Integration\MarkerLeakTest`) report the same on 2.4.0; the rule fixtures run without
+      it, to be compared when bleeding edge becomes the default.
+    - `projectType: closed` (bleeding edge, for `--fix` of return types) is no closed top level: the "closed top level"
+      of [phpstan-upstream.md](phpstan-upstream.md) is still to be proposed.

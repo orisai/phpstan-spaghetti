@@ -5,7 +5,8 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 What this package works around in PHPStan, each written to be handed to a PHPStan developer as it is: a reproduction
 with PHPStan alone (no extension, no configuration but the level), what PHPStan infers and what one would want, why
 it matters, the smallest change that would lift it, and what the package does meanwhile. Verified on PHPStan 2.3.7
-(the newest of the dependency profiles, `vendor/`) at level max; the source locations name that version's files.
+and again on 2.4.0 (2026-12-04, the floor and the newest of every dependency profile since; each reproduction run with
+the released `phpstan.phar` alone, each entry unchanged) at level max; the source locations name 2.4.0's files.
 Nothing here is submitted yet (owner, 2026-11-30: "Document it as a known limitation so we can later pass it up to
 phpstan devs."). The internal symbols the package relies on are listed one by one in
 [phpstan-internals.md](phpstan-internals.md); the last entry here groups what public API would replace them.
@@ -84,6 +85,9 @@ and plain-PHP templates are full of this shape. For this package, an optional in
 Option 1 is the smallest and keeps PHPStan's default; it is also what a host project with a closed set of entry
 scripts would set for all its scripts.
 
+On 2.4.0 the reproduction gives the same (`mixed`, `mixed~null`, `1|null`, `1`, `mixed~null`); `canAnyVariableExist()`
+is unchanged.
+
 **Meanwhile.** Inside an included file a possibly defined variable stays `mixed` (README, "Known limitations"). An
 optional input gets its type back after its default: `Typing\OptionalDefaults` puts a marker after each top-level
 statement naming it, and where PHPStan's scope says the statement left it certainly defined (then
@@ -131,6 +135,8 @@ gives a false "might not be defined" on every later read.
 operand's truthy scope (falsey for `&&`) with the scope after the right operand, as `if` does, when the result is not
 used (an expression statement), or always (the left result scope only matters when the right side does not run).
 
+On 2.4.0 unchanged (`1|2` and the error in `orStatement()`).
+
 **Meanwhile.** For an optional input the package recognises the three shapes by their syntax and makes the variable
 certainly defined there (`OptionalDefaults::guardedAssignment()`); elsewhere PHPStan's report stays.
 
@@ -156,7 +162,8 @@ it (and the include's value), with `null` keeping today's behaviour; the design 
 [phpstan-hook-proposal.md](phpstan-hook-proposal.md) describes it and the entry direction (analysing an include-only
 file with the union of its includers' scopes). Registering an own `phpstan.exprHandler` for `Include_` does not work:
 handlers are matched by node class in registration order and the core `IncludeHandler` is asked first (tried on
-2.3.7: never called).
+2.3.7: never called). On 2.4.0 unchanged (`1`, `mixed`): `IncludeHandler` still ends with `afterExtractCall()`, now
+followed by `invalidateVolatileExpressions()`; the prototype was not run again.
 
 **Meanwhile.** The package's up-front build walks every file in its includers' scopes (`Summary\SummaryBuilder`) and
 inserts marker statements after each include whose statement handler applies the included file's exit
@@ -177,6 +184,8 @@ that results do not depend on where the project lives). An extension resolving i
 possible files, as `RequireFileExistsRule` does internally (it folds `__DIR__`, `__FILE__` and `dirname()` itself),
 would let every extension share it.
 
+On 2.4.0 unchanged.
+
 **Meanwhile.** `Includes\IncludePathResolver` folds `__DIR__`, `__FILE__`, `dirname()` and constants itself and asks the
 scope only for the other parts.
 
@@ -193,8 +202,9 @@ $count = 1;
 // Unknown PHPDoc tag: @phpstan-var-optional   (phpDoc.phpstanTag)
 ```
 
-**What happens.** `InvalidPHPStanDocTagRule` reports every `@phpstan-` tag not in its own list; an extension cannot add
-tags it reads.
+**What happens.** `InvalidPHPStanDocTagRule` reports every `@phpstan-` tag not in its own list
+(`POSSIBLE_PHPSTAN_TAGS`); an extension cannot add tags it reads. On 2.4.0 unchanged; the unprefixed `@var-out` and
+`@var-optional` are not reported, as before.
 
 **Smallest change.** A parameter listing additional known tags (`additionalPhpDocTags`, or a service tag an extension
 registers its tag names with), read by `InvalidPHPStanDocTagRule`.
@@ -227,6 +237,12 @@ which call it belongs to. The node itself is not covered by the backward compati
 is only passed by reference) are different facts for any rule about writes; today a rule has to resolve the callee
 again and ask the extensions itself.
 
+On 2.4.0 unchanged (`array<int>` and `list<int>` written back, the node still internal, now marked for the Turbo
+extension). New in 2.4.0 and `@api`: `Reflection\SideEffects` (a reflection's `getSideEffects()`), whose
+`writesParameter()` says whether a call may write a parameter (`writes-args($array)` for `sort()`, and also for
+`end()`, `reset()`, `next()`, `settype()`, which move or change their argument); it says "may write", not "promises
+an out type", so it does not answer the question either.
+
 **Smallest change.** Make `VariableAssignNode` `@api` and give the virtual one the call and the source of its type
 (`isPromised(): bool`, or the `ParameterReflection` and whether an out type or an extension supplied it).
 
@@ -252,7 +268,7 @@ Type $type, Type $nativeType, TrinaryLogic)` keeps them apart, reachable from an
 (`phpstan.stmtHandler`) returning an internal `InternalStatementResult`.
 
 **Smallest change.** A flag on `SpecifiedTypes` (or `TypeSpecifier::create()`) to specify the PHPDoc type only, leaving
-the native type as it is.
+the native type as it is. On 2.4.0 unchanged: `SpecifiedTypes` has no such flag.
 
 **Meanwhile.** `Typing\SeedStatementHandler` handles the marker statements (a PHP-Parser class no core handler claims,
 `Stmt\TraitUseAdaptation\Alias`), and the consequences of markers in the AST are handled one by one
@@ -264,7 +280,7 @@ the native type as it is.
 runs once in the main process, before the files go to the workers, is the deprecated `ResultCacheMetaExtension`.
 
 **Smallest change.** An `@api` "before analysis" extension in the main process (with the analysed files), whose result
-the workers can read.
+the workers can read. On 2.4.0 unchanged: no new hook (the new service tags are the side effects extensions only).
 
 **Meanwhile.** `Summary\SummaryResultCacheMeta` builds the summaries in `getHash()`; a worker that finds none builds
 them itself (correct, slower).
@@ -272,7 +288,8 @@ them itself (correct, slower).
 ## Other internal API
 
 Listed with the fallback for each in [phpstan-internals.md](phpstan-internals.md) and checked by
-`Unit\PhpstanApi\ApiFreshnessTest` on the oldest and the newest supported PHPStan. What public API would replace each:
+`Unit\PhpstanApi\ApiFreshnessTest` on the oldest and the newest supported PHPStan (on 2.4.0 every symbol is unchanged;
+none became `@api`). What public API would replace each:
 
 - the files and packages a walk reflected (`NodeScopeResolver::processFileNodes()`, `DependencyResolver::
   resolveFileDependencies()`, `ResolvedDependencies`): a public "dependencies of this analysis" result of

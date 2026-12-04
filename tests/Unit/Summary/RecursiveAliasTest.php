@@ -6,7 +6,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function class_exists;
 
 final class RecursiveAliasTest extends PHPStanTestCase
 {
@@ -15,10 +14,6 @@ final class RecursiveAliasTest extends PHPStanTestCase
 
 	public function testARecursiveAliasKeepsOneDescriptionAcrossIncludes(): void
 	{
-		if (!class_exists('PHPStan\Type\RecursiveType')) {
-			self::markTestSkipped('PHPStan has no recursive types.');
-		}
-
 		$files = [];
 		foreach (['page', 'a', 'b', 'c'] as $name) {
 			$files[] = self::Fixtures . '/' . $name . '.php';

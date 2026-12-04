@@ -3,7 +3,6 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use Composer\InstalledVersions;
-use function array_key_exists;
 use function phpversion;
 use function realpath;
 use function strlen;
@@ -28,7 +27,7 @@ final class InstalledPackages
 
 		$this->load();
 
-		return $this->versions !== null && array_key_exists($package, $this->versions) ? $this->versions[$package] : '';
+		return $this->versions[$package] ?? '';
 	}
 
 	public function packageOf(string $file): ?string

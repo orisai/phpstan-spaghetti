@@ -206,7 +206,7 @@ jobs:
       || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
 
     # Each profile of tools/profiles on its PHP (PROFILE_PHP=php: the one set up here): php74 the newest set PHP 7.4
-    # resolves, lowest composer.json's lowest dependencies, php74-lowest those on the lowest PHP.
+    # resolves, lowest composer.json's lowest dependencies (PHPStan 2.4.0), php74-lowest those on the lowest PHP.
     strategy:
       fail-fast: false
       matrix:
