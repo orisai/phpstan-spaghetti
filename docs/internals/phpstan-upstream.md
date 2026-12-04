@@ -2,7 +2,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 # Limitations to raise with PHPStan
 
-What this package works around in PHPStan, each written to be handed to a PHPStan developer as it is: a reproduction
+What this package works around in PHPStan (or reports as PHPStan's scope says), each written to be handed to a PHPStan developer as it is: a reproduction
 with PHPStan alone (no extension, no configuration but the level), what PHPStan infers and what one would want, why
 it matters, the smallest change that would lift it, and what the package does meanwhile. Verified on PHPStan 2.3.7
 and again on 2.4.0 (2026-12-04, the floor and the newest of every dependency profile since; each reproduction run with
@@ -139,6 +139,55 @@ On 2.4.0 unchanged (`1|2` and the error in `orStatement()`).
 
 **Meanwhile.** For an optional input the package recognises the three shapes by their syntax and makes the variable
 certainly defined there (`OptionalDefaults::guardedAssignment()`); elsewhere PHPStan's report stays.
+
+## A condition reported as always false still gives its scope after `||`
+
+```php
+<?php // dead-or.php
+
+/** @param non-falsy-string $input */
+function deadOr(string $input): void
+{
+	$c = 'early';
+	$input === '' || $c = 1;  // "Strict comparison using === between non-falsy-string and '' will always evaluate to false."
+	\PHPStan\dumpType($c);    // 1|'early'  (wanted: 1)
+}
+
+/** @param non-falsy-string $input */
+function deadIf(string $input): void
+{
+	$c = 'early';
+	if (!($input === '')) {
+		$c = 1;
+	}
+	\PHPStan\dumpType($c);    // 1
+}
+
+function nativeOr(int $n): void
+{
+	$c = 'early';
+	$n > 5 || $n <= 5 || $c = 1;  // "Result of || is always true." (and "<=" always true)
+	\PHPStan\dumpType($c);        // 1|'early'  (wanted: 'early')
+}
+```
+
+**What happens.** The same merge as the entry above: the scope after `A || B` joins the scope after `A` (not its
+truthy scope) with the scope after `B`. Where `A` is always false the truthy side is dead, yet the scope after `A`
+keeps `$c = 'early'`; where the whole `||` is always true the right side never runs, yet its write is joined in. The
+rule reporting the condition and the scope disagree; an `if` gives the answer the rule implies. Native types alone
+(`nativeOr()`) do the same, so it is not about `treatPhpDocTypesAsCertain`. Checked on 2.3.7 and 2.4.0: the same.
+
+**Why it matters.** A type after such a statement includes a value no path can have; for this package, a declared
+output's type at the end of a file is checked against PHPStan's scope while the tracing core, which removes the dead
+side, names no write that gives the offending part.
+
+**Smallest change.** The one above: join the left operand's truthy scope (falsey for `&&`) with the scope after the
+right operand; a never-truthy left operand then contributes nothing, and a right operand that never runs is not
+joined.
+
+**Meanwhile.** The package reports the type PHPStan's scope gives at the stopping point, with no write named ("…
+given at the end of the file."; owner, 2026-12-04: keep it), [design-rulings.md](design-rulings.md#typing-included-files),
+`ThrowWrites/writes.php` line 26.
 
 ## An include gives its includer nothing of what the file does
 

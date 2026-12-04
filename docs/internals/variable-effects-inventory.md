@@ -128,7 +128,7 @@ no throw writes computed at parse time. The writes that reach a stopping point a
 - **What stays PHPStan's**: whether a stopping point is reached (the collector runs only where PHPStan's flow arrives),
   the output's definedness and type there, the assigned types (`VariableAssignNode`, an include's exit type), the
   catch filter.
-- **Appends** (coordinator's default, reported to the owner): `$seen = []; $seen[] = $x;` both reach; each is blamed
+- **Appends** (coordinator's default, reported to the owner, owner-confirmed 2026-12-04): `$seen = []; $seen[] = $x;` both reach; each is blamed
   only when its own assigned type carries the offending part.
 
 **Differential** (before the deletion: both answers at every stopping point and output, `HeaderOutputEndCollector`
