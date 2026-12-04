@@ -17,7 +17,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/HeaderReads';
 
-	private const Files = ['page', 'header', 'part', 'hidden', 'by_name', 'qualified', 'parsed'];
+	private const Files = ['page', 'header', 'part', 'hidden', 'by_name', 'qualified', 'parsed', 'called', 'dynamic'];
 
 	private const Tip = 'The tag can be removed; while it declares the variable, every include site still has to pass it.';
 
@@ -49,6 +49,11 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			['Variable $compacted declared by the file header is never read by the file or the files it includes.', 3, $tip],
 			['Variable $extracted declared by the file header is never read by the file or the files it includes.', 4, $tip],
 			...$parsed,
+			// call_user_func() of a scope function's literal name is compiled as a direct call, compact('named') here;
+			// of '\extract' it is a dynamic call, which has no access to the variables since PHP 7.1 (until 2026-12-04
+			// both read everything).
+			['Variable $other declared by the file header is never read by the file or the files it includes.', 4, $tip],
+			['Variable $missing declared by the file header is never read by the file or the files it includes.', 4, $tip],
 		]);
 	}
 
