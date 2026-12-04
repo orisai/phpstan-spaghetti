@@ -333,6 +333,102 @@ the workers can read. On 2.4.0 unchanged: no new hook (the new service tags are 
 **Meanwhile.** `Summary\SummaryResultCacheMeta` builds the summaries in `getHash()`; a worker that finds none builds
 them itself (correct, slower).
 
+## No node after a file's top-level walk
+
+```php
+<?php // script.php, analysed with the rule below at level 0 (`rules: [EndRule]`, `-a EndRule.php`)
+
+$a = 1;
+if (rand(0, 1) === 1) {
+	$a = 2;
+}
+
+function f(): int
+{
+	$b = 1;
+	return $b;
+}
+
+echo $a;
+```
+
+```php
+<?php // EndRule.php: reports every node of PHPStan's own (PHPStan\Node\…) with the function it is in
+
+/** @implements \PHPStan\Rules\Rule<\PhpParser\Node> */
+final class EndRule implements \PHPStan\Rules\Rule
+{
+	public function getNodeType(): string
+	{
+		return \PhpParser\Node::class;
+	}
+
+	public function processNode(\PhpParser\Node $node, \PHPStan\Analyser\Scope $scope): array
+	{
+		$name = get_class($node);
+		if (strpos($name, 'PHPStan\\Node\\') !== 0) {
+			return [];
+		}
+
+		return [\PHPStan\Rules\RuleErrorBuilder::message(sprintf('%s in %s', substr($name, 13), $scope->getFunctionName() ?? '{main}'))
+			->identifier('repro.node')->build()];
+	}
+}
+```
+
+On 2.4.0 (`--error-format=raw`, sorted by line):
+
+```
+3:FileNode in {main}
+3:NoopExpressionNode in {main}
+3:VariableAssignNode in {main}
+4:FunctionCallExpressionNode in {main}
+5:NoopExpressionNode in {main}
+5:VariableAssignNode in {main}
+8:FunctionReturnStatementsNode in f
+8:InFunctionNode in f
+8:VariableWritesNode in f
+10:NoopExpressionNode in f
+10:VariableAssignNode in f
+11:ExecutionEndNode in f
+```
+
+(wanted: a node after line 14 for `{main}`, as `f` gets `ExecutionEndNode` and `FunctionReturnStatementsNode` with
+its final scope.)
+
+**What happens.** `FileNode` is delivered before the walk, so it carries nothing of it.
+`StatementsHandler::doProcessStmtNodes()` emits `ExecutionEndNode` only when the parent node is a `Function_`,
+`ClassMethod`, `PropertyHookStatementNode` or `Closure` (`$shouldCheckLastStatement`), and the return statements
+nodes exist for function-likes only; `NodeScopeResolver::processFileNodes()` returns after the last top-level
+statement with no node. `CollectedDataNode` comes once, after the whole analysis, without a scope and not per file.
+
+**Why it matters.** A rule that follows what a script does at its top level (a template, a configuration file, a
+bootstrap script included by other code) has no point where the walk of the file is over: a fact that is "possible"
+at some statement becomes final only when no later statement can change it, the variables the script leaves for its
+includer are in the final scope, and what the whole script did is reported once, at its end.
+
+**Smallest change.** A node emitted once after a file's top-level statements were walked, carrying the scope after
+the last statement and the statement result (always terminating, exit and throw points), as the function-likes get:
+a `FileEndNode`, or an `ExecutionEndNode` whose statement is the file's last one. The issue text, ready to file, is
+the tracing core's
+[upstream-reports/file-end-node-request.md](https://github.com/orisai/phpstan-trace/blob/v1.x/docs/internals/upstream-reports/file-end-node-request.md)
+(in a checkout: `vendor/orisai/phpstan-trace/docs/internals/upstream-reports/file-end-node-request.md`).
+
+**Meanwhile.** The parse appends an end marker statement to every script (`Typing\SeedVisitor`, `Seed::End`);
+`HeaderOutputEndCollector` takes the walk as ended at that marker, or at PHPStan's `UnreachableStatementNode` whose
+statements hold it when the end is not reached, and then completes the top level's facts through the core
+(`ScopeFeed::completeFile()`) and asks them. The marker also gives PHPStan's scope at the end, which such a node
+would carry.
+
+## Not this package's: `clone` cannot be given a throw type by an extension
+
+From orisai/phpstan-nette (its `docs/internals/phpstan-workarounds.md`, item 13: `ExprHandler\CloneHandler` passes
+on only the throw points of the cloned expression, and the dynamic throw-type extensions are asked for calls only, so
+a `catch` around `clone $form` of a class whose `__clone()` always throws is `catch.neverThrown`). It does not concern
+this package: an exception a `clone`, a call or an include throws is no stopping point of a declared output (only a
+`throw` is, [design-rulings.md](design-rulings.md#typing-included-files)), and no package rule reads a clone's throw
+points. Listed here only so that the two packages' lists point at each other.
+
 ## Other internal API
 
 Listed with the fallback for each in [phpstan-internals.md](phpstan-internals.md) and checked by
