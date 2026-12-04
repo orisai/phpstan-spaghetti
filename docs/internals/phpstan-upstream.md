@@ -420,6 +420,51 @@ statements hold it when the end is not reached, and then completes the top level
 (`ScopeFeed::completeFile()`) and asks them. The marker also gives PHPStan's scope at the end, which such a node
 would carry.
 
+## An extension cannot give an include a throw type
+
+```php
+<?php // main.php, analysed with throws.php and exits.php at level max
+// throws.php: <?php throw new RuntimeException();
+// exits.php:  <?php exit(1);
+
+$a = 1;
+try {
+	$a = 'before';
+	require __DIR__ . '/throws.php';
+} catch (LogicException $e) {
+	\PHPStan\dumpType($a);   // 'before'    (wanted: no catch walked, as throws.php only throws RuntimeException)
+}
+
+\PHPStan\dumpType($a);       // 'before'
+
+try {
+	require __DIR__ . '/exits.php';
+} catch (Throwable $e) {
+	\PHPStan\dumpType($e);   // Throwable   (wanted: no catch walked, exits.php never throws)
+}
+```
+
+**What happens.** `ExprHandler\IncludeHandler` gives every include one implicit throw point
+(`InternalThrowPoint::createImplicit($scope, $expr)`), whatever the file does. `TryCatchHandler` sends implicit throw
+points into every catch that has no matching explicit throw point, so each catch around an include is reachable with
+the scope before the include. The dynamic throw-type extensions (`DynamicFunctionThrowTypeExtension` and the method
+ones) are asked for calls only, and an expression type resolver can type the include (an explicit `never` for a file
+that never returns ends the path after it) but not its throw point.
+
+**Why it matters.** An extension that knows the included file (this package's summaries know that `throws.php` throws
+only `RuntimeException` and that `exits.php` only exits) cannot tell PHPStan, so a catch that cannot take what the
+file throws is walked: a read there is reported as a requirement of the includer's own includers, a write there as a
+closed output, and the variables at a later stopping point carry the catch path.
+
+**Smallest change.** A throw-type extension for includes (`DynamicIncludeThrowTypeExtension::getThrowType(Include_,
+Scope): ?Type`, `null` keeping the implicit throw point, an explicit throw point of the type otherwise, `never` for
+none), or an explicit throw point taken from what an expression type resolver states with the include's type.
+
+**Meanwhile.** The summaries keep how a file that never returns ends (`FileSummary::$ends`, the thrown classes or an
+exit; [design-rulings.md](design-rulings.md#typing-included-files), "A file that always throws carries the thrown
+classes"), and the analysis states a single class to the tracing core; every finding stays as PHPStan's walk gives it
+([follow-ups.md](follow-ups.md), item 25).
+
 ## Not this package's: `clone` cannot be given a throw type by an extension
 
 From orisai/phpstan-nette (its `docs/internals/phpstan-workarounds.md`, item 13: `ExprHandler\CloneHandler` passes
