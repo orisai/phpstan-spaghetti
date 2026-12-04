@@ -95,6 +95,16 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testWhatAnIncludedFileOnlyReadsIsNotOverwritten(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/TargetWrites';
+		$files = [$fixtures . '/page.php', $fixtures . '/reads.php'];
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		// An array literal passed to a call is a temporary: count([$rows][0]) only reads $rows (until 2026-12-04 a write).
+		$this->analyse($files, []);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

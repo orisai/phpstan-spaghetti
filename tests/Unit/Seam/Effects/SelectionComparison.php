@@ -43,6 +43,7 @@ final class SelectionComparison
 		'tests/Unit/Rule/Fixtures/HeaderReads/called.php',
 		'tests/Unit/Rule/Fixtures/HeaderReads/dynamic.php',
 		'tests/Unit/Rule/Fixtures/HeaderReads/qualified.php',
+		'tests/Unit/Rule/Fixtures/TargetWrites/reads.php',
 		'tests/Unit/Typing/Fixtures/ReadSet/call_user_func.php',
 	];
 

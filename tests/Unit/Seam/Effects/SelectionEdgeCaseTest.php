@@ -32,7 +32,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'destructuring with a closure' => ['[$a[function () use ($z) { $y = 1; }]] = $x;'];
 		yield 'destructuring with an arrow function' => ['[$a[fn ($p) => $q]] = $x;'];
 		yield 'destructuring assigned again' => ['$x = [$a] = $y;'];
-		yield 'an argument of an array literal' => ['f([$a, $b][0]); g([$c][0]->p);'];
 		yield 'extract of an array literal' => ['extract([$a][0]);'];
 		yield 'a namespaced file' => ["namespace N;\nextract(\$a);\ncompact('a');"];
 		yield 'parse_str arities' => ['parse_str(...$a, $b); mb_parse_str(\'a\', $c);'];
@@ -115,13 +114,8 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		];
 
 		yield 'an anonymous class in a destructuring target' => ['[$a[new class { function m() { $z = 1; } }]] = $x;'];
-		yield 'closures in written places and literal arguments' => [
-			"[\$a, [\$b, \$c[fn() => \$d]]] = \$e;\nforeach (\$x as [\$f, \$g[function () { \$h; }]]) {}\n"
-			. 'f([function () use ($q) { $w = 1; }][0]); f([fn ($z) => $y][0]); f(fn () => [$v][0]);',
-		];
 
 		yield 'destructuring places no local holds' => ['[$o->m()->p, C::$q] = $x; foreach ($x as [$o->n()->p]) {}'];
-		yield 'literal arguments unpacked and nested' => ['f(...[$a][0]); g([$c][0], [$d, $e][1]->p);'];
 
 		yield 'compact of a repeated name' => ["compact('a', 'b', 'a');"];
 		yield 'scope functions in an arrow function' => ["fn () => compact('a') + \$GLOBALS['x'];"];
@@ -158,6 +152,13 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'call_user_func of compact' => ["call_user_func('compact');"];
 		yield 'call_user_func of assert of no code' => ["call_user_func('assert', 1);"];
 		yield 'call_user_func_array of compact' => ["call_user_func_array('compact', []);"];
+		yield 'an argument of an array literal' => ['f([$a, $b][0]); g([$c][0]->p);'];
+		yield 'closures in written places and literal arguments' => [
+			"[\$a, [\$b, \$c[fn() => \$d]]] = \$e;\nforeach (\$x as [\$f, \$g[function () { \$h; }]]) {}\n"
+			. 'f([function () use ($q) { $w = 1; }][0]); f([fn ($z) => $y][0]); f(fn () => [$v][0]);',
+		];
+
+		yield 'literal arguments unpacked and nested' => ['f(...[$a][0]); g([$c][0], [$d, $e][1]->p);'];
 	}
 
 	/**
@@ -179,7 +180,8 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	 * calls nothing, reach no variable; compact() reads its names in source order (the visitors took nested arrays last
 	 * literal first); `call_user_func()` of a scope function's literal name is the direct call where PHP compiles it so
 	 * (`assert` of no code reads nothing, `compact` its names), a dynamic call (in a namespace, a name with a leading
-	 * backslash) reaches the variables only below PHP 7.1 (the visitors read everything for each).
+	 * backslash) reaches the variables only below PHP 7.1 (the visitors read everything for each); an array literal
+	 * passed to a call is a temporary, nothing it mentions is written (the visitors wrote every variable in it).
 	 *
 	 * @dataProvider provideCorrected
 	 */

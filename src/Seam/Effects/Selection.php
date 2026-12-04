@@ -45,8 +45,8 @@ final class Selection
 	/**
 	 * W-syn and First of the per-file facts, as `WrittenVariablesVisitor` collected them: the targets of writes, unset()
 	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, every variable a destructuring target
-	 * mentions, offsets and closures included), every argument of a call (of an argument whose place is an array
-	 * literal, every variable the literal mentions), everything for a write by name (a qualified `Foo\extract()` too);
+	 * mentions, offsets and closures included), every argument of a call (an array literal passed by reference is a
+	 * temporary: nothing), everything for a write by name (a qualified `Foo\extract()` too);
 	 * whether a name's first mention in source order is no direct target.
 	 *
 	 * @param list<FilePart> $parts
@@ -221,12 +221,6 @@ final class Selection
 				continue;
 			}
 
-			if ($kind === VariableEffect::STORE && $reason->is(Reason::BY_REFERENCE)) {
-				self::literalArgumentOps($effect, $list, $declarations, $index, $ops);
-
-				continue;
-			}
-
 			if ($reason->is(Reason::LIST) || $variable === null) {
 				if ($reason->is(Reason::INCLUDE)) {
 					$ops[] = [$index, $position, 0, $order, self::IncludeOp, null, $at->getStartLine()];
@@ -293,41 +287,6 @@ final class Selection
 
 			$name = self::recordedName(Place::of($place));
 			$ops[] = [$index, $position, $sub, $order, $op, $name, $variable->getStartLine()];
-		}
-	}
-
-	/**
-	 * An argument whose place is computed from an array literal (`f([$a][0])`) writes, as the old write set took it,
-	 * every variable the literal mentions.
-	 *
-	 * @param list<VariableEffect> $list
-	 * @param list<Declaration> $declarations
-	 * @param list<array{int, array{int, int}, int, int, int, string|null, int}> $ops
-	 */
-	private static function literalArgumentOps(
-		VariableEffect $store,
-		array $list,
-		array $declarations,
-		int $index,
-		array &$ops
-	): void
-	{
-		$at = $store->getPoint()->getNode();
-		$base = $store->getPlace() !== null ? $store->getPlace()->getBase() : null;
-		if (!$at instanceof Expr\CallLike || (!$base instanceof Expr\Array_ && !$base instanceof Expr\List_)) {
-			return;
-		}
-
-		foreach (self::variablesIn($base, $list, $declarations) as $variable) {
-			$ops[] = [
-				$index,
-				self::at($at),
-				2,
-				$variable->getStartFilePos(),
-				self::NamesOp,
-				is_string($variable->name) ? $variable->name : null,
-				$variable->getStartLine(),
-			];
 		}
 	}
 
@@ -623,8 +582,8 @@ final class Selection
 
 	/**
 	 * What a call reads as the old read set took it, by its name (PHP's global function, as for a write): `compact()` its
-	 * literal names, a function reading by name everything (`assert()` of code, `call_user_func()` of such a
-	 * function's literal name included).
+	 * literal names, a function reading by name everything (`assert()` of code included), `call_user_func()` of a scope
+	 * function's literal name what the core gives the function it calls.
 	 *
 	 * @param list<VariableEffect> $list
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
