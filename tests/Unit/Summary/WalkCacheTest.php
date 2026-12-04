@@ -315,7 +315,7 @@ final class WalkCacheTest extends PHPStanTestCase
 		return [
 			'entry' => [],
 			'included' => false,
-			'result' => ['exit' => [], 'includeType' => 'int', 'requires' => []],
+			'result' => ['exit' => [], 'includeType' => 'int', 'requires' => [], 'ends' => []],
 			'header' => [],
 			'outputs' => [],
 			'invalidOutputs' => [],

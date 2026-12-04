@@ -113,7 +113,12 @@ final class IncludeContexts
 
 		$this->misses++;
 
-		return ['exit' => $summary->exit, 'includeType' => $summary->includeType, 'requires' => $summary->requires];
+		return [
+			'exit' => $summary->exit,
+			'includeType' => $summary->includeType,
+			'requires' => $summary->requires,
+			'ends' => $summary->ends,
+		];
 	}
 
 	private static function siteKey(string $file, Include_ $include): string

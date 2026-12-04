@@ -133,6 +133,7 @@ services:
 
 	- OriPhpstan\Spaghetti\Typing\IncludeRuns
 	- OriPhpstan\Spaghetti\Typing\IncludeContexts
+	- OriPhpstan\Spaghetti\Typing\IncludeEnds
 
 	- OriPhpstan\Spaghetti\Typing\SeedEffects
 

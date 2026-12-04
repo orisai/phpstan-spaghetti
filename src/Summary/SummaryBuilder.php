@@ -11,9 +11,11 @@ use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Includes\TopLevelTries;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
+use OriPhpstan\Spaghetti\Typing\IncludeEnds;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
@@ -24,12 +26,14 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Return_;
+use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -195,6 +199,8 @@ final class SummaryBuilder
 
 	private IncludeContexts $contexts;
 
+	private IncludeEnds $includeEnds;
+
 	/** @var list<string> */
 	private array $entryScripts;
 
@@ -219,6 +225,7 @@ final class SummaryBuilder
 		OutputFlows $flows,
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
+		IncludeEnds $includeEnds,
 		string $currentWorkingDirectory,
 		?array $entryScripts
 	)
@@ -232,6 +239,7 @@ final class SummaryBuilder
 
 		$this->runs = $runs;
 		$this->contexts = $contexts;
+		$this->includeEnds = $includeEnds;
 		$this->flows = $flows;
 		$this->dependencies = $dependencies;
 		$this->summarySalt = $summarySalt;
@@ -756,6 +764,7 @@ final class SummaryBuilder
 				$own['optional'],
 				$this->facts->of($file)['optionals'],
 				$writeLines[$file] ?? [],
+				$own['result']['ends'],
 			));
 		}
 	}
@@ -1228,6 +1237,12 @@ final class SummaryBuilder
 		$lineNames = $this->lineNames[$file] ?? [];
 		$lineTypes = [];
 		$certainArguments = $facts['certain']['arguments'];
+		$tries = [];
+		foreach (TopLevelTries::of($nodes, true) as [$position, $enclosing]) {
+			$tries[$position] = $enclosing;
+		}
+
+		$stops = [];
 		$ends = [];
 		$returns = [];
 		$reachesEnd = false;
@@ -1244,6 +1259,7 @@ final class SummaryBuilder
 				) use (
 					$file,
 					$written,
+					$tries,
 					$certainArguments,
 					$lineNames,
 					$included,
@@ -1255,6 +1271,7 @@ final class SummaryBuilder
 					&$typedWrites,
 					&$lineTypes,
 					&$ends,
+					&$stops,
 					&$returns,
 					&$reachesEnd,
 					&$entered,
@@ -1268,8 +1285,28 @@ final class SummaryBuilder
 							}
 						}
 
-						if ($included && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
-							$this->passOnRequirements($node, $scope, $typedEntry, $requires);
+						if ($scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
+							if ($included) {
+								$this->passOnRequirements($node, $scope, $typedEntry, $requires);
+							}
+
+							assert($scope instanceof DependencyTracker);
+							$through = $this->includeEnds->of($node, $scope);
+							foreach ($through ?? [] as $end) {
+								if ($end === IncludeEnds::Exit) {
+									$stops[$end] = true;
+								}
+							}
+
+							$thrown = $through !== null ? IncludeEnds::thrownType($through) : null;
+							if ($thrown !== null && !$thrown instanceof NeverType) {
+								foreach (IncludeEnds::escaping(
+									$thrown,
+									$tries[$node->getStartFilePos()] ?? [],
+								) as $class) {
+									$stops[$class] = true;
+								}
+							}
 						}
 
 						return;
@@ -1277,6 +1314,23 @@ final class SummaryBuilder
 
 					if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
 						return;
+					}
+
+					// How a path may end where the file never returns: a throw no top-level catch takes, an exit.
+					if ($node instanceof Expr\Throw_) {
+						foreach (IncludeEnds::escaping(
+							$scope->getType($node->expr),
+							$tries[$node->getStartFilePos()] ?? [],
+						) as $class) {
+							$stops[$class] = true;
+						}
+					} elseif ($node instanceof Expr\Exit_) {
+						$stops[IncludeEnds::Exit] = true;
+					} elseif ($node instanceof Expr\CallLike) {
+						$type = $scope->getType($node);
+						if ($type instanceof NeverType && $type->isExplicit()) {
+							$stops[IncludeEnds::Exit] = true;
+						}
 					}
 
 					if (
@@ -1400,6 +1454,7 @@ final class SummaryBuilder
 				TypeCombinator::union(...$returns),
 			),
 			'requires' => $requires,
+			'ends' => $returns === [] ? self::sortedNames($stops) ?? [] : [],
 		];
 
 		return [

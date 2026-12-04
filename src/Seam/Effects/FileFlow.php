@@ -17,6 +17,7 @@ use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
+use function count;
 use function is_string;
 use function spl_object_id;
 
@@ -82,12 +83,20 @@ final class FileFlow
 		return $this->includes;
 	}
 
-	// An include the package knows never returns (every target ends in exit, a never call or a throw on every path, a
-	// require of no file): it ends the path, as PHPStan ends it there.
-	public function assumeTerminating(Include_ $include): void
+	/**
+	 * An include the package knows never returns (every target ends in exit, a never call or a throw on every path, a
+	 * require of no file): it ends the path, as PHPStan ends it there. The core takes one thrown class: the class when
+	 * every path throws it, else none (an exit, several classes).
+	 *
+	 * @param list<string> $ends Typing\IncludeEnds: '' an exit, otherwise a thrown class
+	 */
+	public function assumeTerminating(Include_ $include, array $ends): void
 	{
 		if ($this->effects()->flow()->knows($include) && $this->terminating->callEffectAt($include) === null) {
-			$this->terminating = $this->terminating->withCall($include, CallEffect::unknown()->terminating());
+			$this->terminating = $this->terminating->withCall(
+				$include,
+				CallEffect::unknown()->terminating(count($ends) === 1 && $ends[0] !== '' ? $ends[0] : null),
+			);
 		}
 	}
 

@@ -265,3 +265,24 @@ What is not built, in the order it should be built. Each item names what exists 
       test into `IncludeReach` (a declared-inputs set per file), changing the include-reach digest of the reference
       application. Pins: `FirstMention` with a header on `count.php`, and an undeclared counter kept or dropped per
       variant.
+25. **A catch that does not take what an always-throwing include throws** (owner, 2026-12-04: "Add it"; the summaries
+    carry the ends since then, [design-rulings.md](design-rulings.md#typing-included-files), "A file that always
+    throws carries the thrown classes"). No finding changes yet; to make `try { require 'throws.php'; } catch
+    (LogicException $e) {}` (it throws `RuntimeException`) skip the catch:
+    - **PHPStan** (decides requirements, closed outputs, definedness and the output's type at a stopping point): an
+      include's throw point is implicit (`ExprHandler\IncludeHandler`, `InternalThrowPoint::createImplicit()`), and
+      `TryCatchHandler` takes implicit throw points into every catch that has no matching explicit one, so the
+      `LogicException` catch and a `Throwable` catch after an exit-only file are walked as reachable. No extension can
+      type an include's throws (the dynamic throw-type extensions are for calls; the same gap as phpstan-nette's
+      `clone`, [phpstan-upstream.md](phpstan-upstream.md)). Needed upstream: a throw-type extension for includes (or
+      the include's throw point taken from an expression type resolver's explicit `never` plus a thrown type).
+    - **The core** (decides which writes reach a stopping point): a termination with a set of classes (today one,
+      `CallEffect::terminating(?string)`); the operation's throw edge cut per catch by that set (today the block's
+      single throw edge leads into every catch, kept by a termination); the class hierarchy resolved by the consumer
+      (the core compares names only, `VariableEffects::caught()`: the exact class or `Throwable`), e.g. the catches an
+      operation reaches stated with the termination, which the package can decide with `ObjectType::isSuperTypeOf()`;
+      a `finally` still run; and `exit` (no class) never caught (today a `Throwable` catch gives such a stopping point
+      CERTAIN).
+    - **Order.** Only both together: with the core alone the write before the include would stop reaching the end
+      while PHPStan's type there still carries the catch path, so the finding would lose its line ("… given at the end
+      of the file." with no write named).

@@ -411,6 +411,30 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		];
 	}
 
+	public function testACatchAroundAnIncludeThatAlwaysThrowsIsReachedWhateverItsClass(): void
+	{
+		// The summaries know what each target throws (Typing\IncludeEnds) and the core is told the class, but PHPStan's
+		// include has an implicit throw point that reaches every catch, and the core keeps the include's throw edge to
+		// every catch: the write before each include reaches the end through its catch, also through the catch of
+		// LogicException around runtime.php (line 30), the catch of Throwable after exits.php (line 44) and the finally.
+		$dir = RuleFixtures::ThrowingInclude;
+		$files = [];
+		foreach (['page', 'writes', 'runtime', 'logic', 'exits', 'transitive'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[self::endType('matching', 'int', 'string', 'written here'), 13, sprintf(RuleFixtures::OutputTip, 3)],
+			[self::endType('supertype', 'int', 'string', 'written here'), 20, sprintf(RuleFixtures::OutputTip, 4)],
+			[self::endType('other', 'int', 'string', 'written here'), 27, sprintf(RuleFixtures::OutputTip, 5)],
+			[self::endType('any', 'int', 'string', 'written here'), 36, sprintf(RuleFixtures::OutputTip, 6)],
+			[self::endType('exited', 'int', 'string', 'written here'), 43, sprintf(RuleFixtures::OutputTip, 7)],
+			[self::endType('two', 'int', 'string', 'written here'), 52, sprintf(RuleFixtures::OutputTip, 8)],
+			[self::endType('transitive', 'int', 'string', 'written here'), 59, sprintf(RuleFixtures::OutputTip, 9)],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

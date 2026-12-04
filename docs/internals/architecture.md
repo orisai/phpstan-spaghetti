@@ -61,7 +61,10 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
      certainty, and its type unless the end's type is narrower (paths that end the script narrow it); only an
      argument (not a write of its own) does not force a variable into the exit, so passing `$name` to a function
      keeps its native type;
-   - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns.
+   - its include type: the union of its `return` values, `1` when the end is reachable, `never` when nothing returns;
+   - for `never`, its ends (`Typing\IncludeEnds`): `''` for an `exit`, an explicit `never` call or a `require` of no
+     file, else each class a `throw` (or an include that never returns) leaves the file with past its own top-level
+     catches (`Includes\TopLevelTries`), `Throwable` for a throw of no class.
 
    A file that only declares (no executable statement, so no `end` marker) returns `1` and writes nothing.
 
@@ -390,8 +393,9 @@ states what the include writes of each output (`SeedEffects::includeWrites()`: w
 → CERTAIN, it replaces what reached; possibly, or an include the package cannot follow → POSSIBLE, it adds; not written
 → NEVER), and at an include it types as an explicit `never` (every target certainly ends the script or throws, a
 `require` of no file) that the include never returns (`Assumptions::withCall($include,
-CallEffect::unknown()->terminating())`, the core's terminating operations): it ends the path there, as PHPStan's walk
-ends it. Dead branches follow the project's `treatPhpDocTypesAsCertain`, which the core's `ScopeFeed` takes. Two phases (the core's order limit: an answer is a function of what was fed when it is asked): at a
+CallEffect::unknown()->terminating())`, the core's terminating operations; with the class when every path of its
+targets throws one, from the summaries' `ends`, `Typing\IncludeEnds`): it ends the path there, as PHPStan's walk ends
+it. Dead branches follow the project's `treatPhpDocTypesAsCertain`, which the core's `ScopeFeed` takes. Two phases (the core's order limit: an answer is a function of what was fed when it is asked): at a
 stopping point the collector takes PHPStan's types and keeps the findings; where the walk of the top level ends (the
 end marker, or PHPStan's `UnreachableStatementNode` whose statements hold it when the end is not reached; PHPStan has
 no node after a file's top-level walk, see [phpstan-upstream.md](phpstan-upstream.md)) it completes the top level
