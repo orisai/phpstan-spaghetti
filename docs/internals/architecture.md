@@ -192,9 +192,9 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    `Seam\Effects\FileVariables` for the analysed PHP version from the core's effects alone: the top level's pass, its
    doc tags (`annotations()`), call sites (`calls()`: the scope functions judged by name) and declarations
    (`declarations()`: the arrow functions read as the top level, the other bodies' `global`/`$GLOBALS` through the
-   effects' places, property hooks included); no code of the package walks syntax for them. They reproduce the visitors
-   they replaced answer for answer, order included (the visitors stay in the tests for
-   `Unit\Seam\Effects\SelectionDifferentialTest` until step 3b). The certain region, the stopping points and the output writers' markers are steps 3 and 4. What each
+   effects' places, property hooks included); no code of the package walks syntax for them. They reproduced the visitors
+   they replaced answer for answer until step 3b (2026-12-04), which corrected them to what PHP does and deleted the
+   visitors and their differential test. The certain region, the stopping points and the output writers' markers are steps 3 and 4. What each
    selection answers, what the core does not locate, the step-3 plan for the output writers and the step-3b worklist
    are in [variable-effects-inventory.md](variable-effects-inventory.md).
 
