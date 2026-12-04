@@ -6,6 +6,9 @@ Decisions by the library's owner that bind every area. They are requirements, no
 where the code differs, the code is wrong or the migration is not finished. Each ruling names its date so a later one
 can supersede it. Read this before designing or reviewing a rule, a finding or a change of the include model.
 
+The coordinator's defaults reported to the owner from 2026-11-29 on, each marked "owner-confirmed 2026-12-04" below,
+are owner rulings since 2026-12-04 (owner: "I generally agree with everything including your recommendations").
+
 ## Include model
 
 - **An include runs in the including scope** (2026-11-24). An include is modelled as what PHP does: the included file
@@ -24,11 +27,11 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   site, its header is checked at the site against the scope (a finding per target, naming it), the includer continues
   with the join of the targets' exits (as a conditional include joins), and the sibling's include resolver gets every
   target. A union with a member that is not a constant string stays unresolved. After such a `_once` include none of
-  the targets certainly ran there. As built (the coordinator's choices, reported to the owner): the bound of a set is
+  the targets certainly ran there. As built (the coordinator's choices, reported to the owner, owner-confirmed 2026-12-04): the bound of a set is
   the existing 32 strings (`IncludePathResolver::MaxCandidates`; above it the site is not discoverable); literal
   branches resolve without a scope in the per-file facts, a variable's strings through the walks' scope and one graph
   round more ([architecture.md](architecture.md#overview)).
-- **Conditional include targets, the edges** (coordinator's default, reported 2026-11-29): the bound of a target set
+- **Conditional include targets, the edges** (coordinator's default, reported 2026-11-29, owner-confirmed 2026-12-04): the bound of a target set
   stays 32 path strings; a ternary whose condition is known still adds both branches to the include graph; an
   `include_once` with several targets none of which has another include site keeps the targets' certain writes; a
   `match` in a path resolves to all its arms.
@@ -46,9 +49,9 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `orisai.spaghetti.entryScripts` (default `null`: none) lists files analysed as entry scripts, accessed directly with
   no variables, even where something includes them: paths relative to the working directory of the analysis or
   absolute, as `bootstrapFiles`, with `*` and `?` of `fnmatch()` (`FNM_PATHNAME`: `*` does not cross a `/`). The
-  option is additive: a file nobody includes stays an entry point by recognition (the coordinator's proposal; a second
+  option is additive: a file nobody includes stays an entry point by recognition (the coordinator's proposal, owner-confirmed 2026-12-04; a second
   switch "only the listed files are entry scripts", which would make every file nobody includes and nobody lists
-  include-only with no entry, is not built until needed: coordinator's default, reported 2026-11-29). Such a file is
+  include-only with no entry, is not built until needed: coordinator's default, reported 2026-11-29, owner-confirmed 2026-12-04). Such a file is
   walked as a page (its own entry: nothing, `_once` flags `false`) and is still followed at each include site (its
   exit there is what it does with that site's variables, its header is checked at the site, its requirements are
   reported at the site), but PHPStan analyses it with the entry context: `FileSummary::$included` is false, so PHPStan
@@ -70,7 +73,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `headerOutputPossiblyUndefined` in the file containing it. A `require` of a missing file ends the path, so nothing
   follows it. A target outside the analysed paths without declared outputs is not such an include (ruling of
   2026-11-28: reported, its effects are nil). Type findings (`includedVariableType`, `headerOutputType`,
-  `headerVariableAssignType`) keep their tier (coordinator's default, reported 2026-11-29): the scope keeps the known
+  `headerVariableAssignType`) keep their tier (coordinator's default, reported 2026-11-29, owner-confirmed 2026-12-04): the scope keeps the known
   types after the include, as PHPStan's own rules do (`$count = 'x'; include $path; include 'header.php';` with `@var
   int $count` still gives `includedVariableType`). What the scope does after such an include is PHPStan's own model of
   a dynamic include: its `IncludeHandler` calls `afterExtractCall()`, so a variable the scope does not know may exist
@@ -155,7 +158,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   included `legacy/widget.php`, which reads `$title`, from a method without `$title` (true positive), so the fixture
   assigns `$title` before the include.
 - **A read the file itself may have defined before is its own, not a requirement** (2026-11-29, coordinator's default,
-  reported 2026-11-29; refines the ruling above). A file that defines the variable itself on some paths before an
+  reported 2026-11-29, owner-confirmed 2026-12-04; refines the ruling above). A file that defines the variable itself on some paths before an
   unguarded read (the reference application's bootstrap defines `$project_id` only when a project is selected and
   later reads `$_GET['project_to_login'] ?? $project_id`) has a possibly undefined read of its own: PHPStan's in-file
   `variable.undefined` ("Variable $project_id might not be defined.") is kept, not dropped, and no include site is
@@ -289,7 +292,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `Rule\HeaderOutputEndRuleTest` reports `$total` and `$wrong` at their write lines ("… given at the end of the file,
   written here."), `$m`, `$n` stay at the end (unattributable).
 - **A `throw` is caught only by a `catch` that accepts its class** (2026-11-29, coordinator's default, reported
-  2026-11-29; replaces "whatever the caught class" of the stopping points as first built). A top-level `throw`
+  2026-11-29, owner-confirmed 2026-12-04; replaces "whatever the caught class" of the stopping points as first built). A top-level `throw`
   statement inside a top-level `try` is not a stopping point only when a `catch` of an enclosing `try` accepts the
   thrown class, as PHPStan decides a catch: the thrown expression's type in PHPStan's scope against the catch's
   classes (a class that accepts the whole type catches it, one that accepts a part catches that part, the rest goes
@@ -343,7 +346,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   unattributed at the end (`:26`); now `$row` at `:13`, `$a` and `$b` at `:16` and `$b` also at `:15`, `$m` at `:19`
   and `$t` at `:24` ("written here"), `$c` at `:25`.
 - **The writes that reach a stopping point are PHPStan's flow, not the source order** (2026-11-29, coordinator's
-  default, reported 2026-11-29; replaces the source-order approximation of the ruling above, under which a write
+  default, reported 2026-11-29, owner-confirmed 2026-12-04; replaces the source-order approximation of the ruling above, under which a write
   before the stopping point in the source counted). A write reaches a stopping point when some path from it gets
   there without another write of the variable: a write whose every path ends in `exit`/`die` or a call that never
   returns, or that is overwritten on every path before the stopping point, does not reach it and is not reported
@@ -428,11 +431,12 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   similar_text('a', 'b', $gone);` blames line 7 only, was 5 and 7); `??=` is a possible write (`$title ??= 'none'`
   after `$title = … ? 1 : null` blames line 5, was nothing named); a binding (`$alias = &$bound`, `static $s`,
   `global $g`) is the reaching write of what it binds, named at its line with a new wording ("…, bound here.", it has
-  no assigned type of its own; the culprit written through the alias needs identity, the core's step 6); a property
+  no assigned type of its own; the culprit written through the alias needs identity, the core's step 6; owner-confirmed 2026-12-04:
+  the binding line is named "bound here" until identity can blame the real write); a property
   write on an undefined variable reaches (no visible change: definedness is PHPStan's); a `match`'s first arm condition
   always runs (no visible change on the fixtures); a by-value argument is no write (the marker added every variable
   passed to any call; invisible, no `VariableAssignNode`); a call that never returns ends its path at the scope tier
-  (PHPStan's flow ended it already). **Appends** (coordinator's default, reported to the owner): `$seen = []; $seen[] =
+  (PHPStan's flow ended it already). **Appends** (coordinator's default, reported to the owner, owner-confirmed 2026-12-04): `$seen = []; $seen[] =
   $x;` both reach with `$throughs` (the append is a write through the defined array); the append is blamed when its
   assigned type carries the offending part, the base write only when its own does (the type-carrying filter decides,
   as for any write). Differential before the deletion (old markers against the new queries, every stopping point
@@ -443,7 +447,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   `preg_match`, `getimagesize`, a user function with and without `@param-out`, a `never` call) and
   `Integration\HeaderInvalidationTest::testEditingWhatAnIncludedFileWritesChangesTheIncludersAttribution`.
   **Dead branches and loops that run** (2026-11-30, the core's step 5; coordinator's default for the PHPDoc question,
-  reported to the owner, not an owner ruling): the collector hands the core every node of the top level, so a condition
+  reported to the owner, owner-confirmed 2026-12-04: the attribution follows the project's `treatPhpDocTypesAsCertain`): the collector hands the core every node of the top level, so a condition
   PHPStan decides removes the dead way and a loop PHPStan knows runs loses its zero-iteration way (`$total = 0; foreach
   ([1, 2] as $v) { $total += $v; }` reaches the loop's write only: the tier difference above is exact). A decision only
   PHPDoc types make (`is_string($s)` of a header's `@var string $s`, PHPStan's "Because the type is coming from a
@@ -454,9 +458,11 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   $c = 1` on line 26: line 16's `strpos()` made `$input` a non-falsy string (PHPDoc types; PHPStan reports "Strict
   comparison … will always evaluate to false" there), so the right side always runs and line 25's `$c = 'early'` no
   longer reaches the end; PHPStan's scope still gives `int|string` (its `||` keeps the dead side's scope), so the finding
-  stays, at the end, with no write named (was line 25, "written here").
+  stays, at the end, with no write named (was line 25, "written here"). Kept (2026-12-04, owner: agree): the type
+  PHPStan's scope gives at the end is reported although PHPStan calls the condition always false; PHPStan's side is
+  in [phpstan-upstream.md](phpstan-upstream.md) (unchanged on 2.4.0).
   **A stopping point the facts prove unreachable reports nothing** (2026-11-30, coordinator's default, reported to the
-  owner, not an owner ruling): PHPStan's walk visits a `throw` in a dead arm (`$input ?? throw …` after an earlier
+  owner, owner-confirmed 2026-12-04): PHPStan's walk visits a `throw` in a dead arm (`$input ?? throw …` after an earlier
   `$input ?? throw …` made `$input` non-null; `if (!is_string($s)) { throw …; }` of a header's string), where the core's
   reaching set is empty. Where `ControlFlow::runs()` is NEVER at the tier the project's `treatPhpDocTypesAsCertain`
   selects (`FileFlow::neverRuns()`), no finding of a declared output is reported there (a wrong type at a throw that
@@ -480,7 +486,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   2.", "… written by included file many.php on lines 3, 7, 11 and 1 more."); a target whose write has no line kept (a
   by-reference argument, a write by name) is named without one; a write by a file the target includes names the
   include's line in the target and where it goes ("… written by included file outer.php on line 2 (an include of
-  inner.php).", superseded on 2026-11-30 below: the real line). The tip is the header's alone. What a line is (coordinator's reading): the top-level writes of the
+  inner.php).", superseded on 2026-11-30 below: the real line). The tip is the header's alone. What a line is (coordinator's reading, owner-confirmed 2026-12-04): the top-level writes of the
   variable that may be the last one on a path back to the includer, in the order of the statements: a statement that
   assigns, unsets or declares global the variable directly, before any statement that may return, replaces the lines
   before (as an include statement there whose every target certainly writes it, not `_once`); any other write (in a
@@ -501,7 +507,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   3, either.php on line 2` at `:12`) and lost the tip's sentence; `Fixtures/IncludeReach` gained `deep.php`
   (`outer.php` including `inner.php`, and `many.php` writing in four branches).
 - **A write through an include is named at its real line** (2026-11-30, coordinator's default reported to the owner,
-  not yet ruled; replaces "(an include of inner.php)" above). "… written by included file inner.php on line 2,
+  owner-confirmed 2026-12-04; replaces "(an include of inner.php)" above). "… written by included file inner.php on line 2,
   through outer.php on line 2." The includes are followed from the site's target at most three deep, the nearest
   include last ("hop4.php on line 2 … and deeper, through hop3.php on line 2, through hop2.php on line 2, through
   hop1.php on line 2." for a write a fourth include further down); an include back into a file already followed ends
@@ -516,7 +522,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   (`hop1.php` … `hop5.php`, cut after three includes) and `looped.php` (`loop1.php` and `loop2.php` including each
   other with `include_once`: the include back is not named, `loop2.php` line 4 is).
 - **One finding for a write and an include the package cannot follow** (2026-11-30, coordinator's default reported
-  to the owner, not yet ruled; narrows "An include the package cannot follow is a possible write of every declared
+  to the owner, owner-confirmed 2026-12-04; narrows "An include the package cannot follow is a possible write of every declared
   output" above, where both were reported). In `$row = null; include $path;`
   with `@var-out int $row` only the write giving the type is reported, and the include is named in the finding's
   tip: "Variable $row declared as output by the file header expects int, null given at the end of the file, written
@@ -530,7 +536,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   new `Fixtures/UnresolvedReach/only.php` (an output given its type only on entry, two includes of `$path`: one
   finding at line 7, line 8 in its tip).
 - **Only the lines whose write carries the offending type are named** (2026-11-30, coordinator's default reported to
-  the owner, not yet ruled). For `fill.php` = `$part = 1; if ($c) { $part = null; }` included by a file declaring
+  the owner, owner-confirmed 2026-12-04). For `fill.php` = `$part = 1; if ($c) { $part = null; }` included by a file declaring
   `@var-out int $part`: "… expects int, int|null given at the end of the file, written by included file partly.php on
   line 4." (line 2 assigns an `int`, which the declaration accepts). A line is named when the type its write assigns is
   not accepted by the declaration and shares a part with what is (the given type without the declared one, as for the
@@ -560,7 +566,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
 - **An optional input is declared with `@var-optional`** (2026-11-29, owner: "With explicit syntax, yes. Callbacks
   have ?: instead of : for optional parameters. We could do something similar that could not be mistaken for something
   else. Perhaps ?$example ? I don't know whether precedence for this case exists"; the tag is the coordinator's choice
-  after the investigation below, reported 2026-11-29). `@var-optional Type $name` (or `@phpstan-var-optional`, which
+  after the investigation below, reported 2026-11-29, owner-confirmed 2026-12-04). `@var-optional Type $name` (or `@phpstan-var-optional`, which
   wins for the same variable) in the header declares an input the include sites need not define: a site that does not
   define it is not reported (no `includedVariableUndefined` family); a site that defines it, certainly or possibly,
   passes a type checked as for a mandatory input (`includedVariableType`). Inside the file the variable is possibly
@@ -593,7 +599,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   the declared type did not survive the read or the default: after `$x = $x ?? false;` the variable was `mixed`, and
   the includers continued with `mixed` (superseded for the default, below).
 - **A defaulted optional input has its declared type joined with the default's** (2026-11-29, coordinator's default,
-  reported 2026-11-29; its shapes superseded on 2026-11-30, owner: "I'd rather implement it now", below). After the
+  reported 2026-11-29, owner-confirmed 2026-12-04; its shapes superseded on 2026-11-30, owner: "I'd rather implement it now", below). After the
   file's default of an optional input at its top level the variable is certainly defined with the declared type
   without `null` (`??` and `isset()` replace `null` too) joined with the type of the default, and the includers
   continue with that: `@var-optional int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>`
@@ -730,10 +736,12 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   certain in the attribution of a declared output: `$pointed = ['a']; end($pointed);` named no write at the end, now line
   5, `Rule\HeaderOutputReachRuleTest`); `preg_match()`'s `$matches` (an out type) certain, `getimagesize()`'s
   `$image_info` and a user-land parameter without `@param-out` written back and possible. Pinned by `Rule\IncludeDefinedVariableRuleTest` on `Fixtures/Overwrites`. Two of these choices are
-  the coordinator's defaults, reported to the owner on 2026-11-29 without objection (not owner rulings): `sort()` and
+  the coordinator's defaults, reported to the owner on 2026-11-29 without objection, owner-confirmed 2026-12-04: `sort()` and
   PHPStan's other modelled by-reference functions stay certain writes, and an internal function's by-reference
   parameter without an out type stays a possible write, with no hand-kept list of internal functions that always
-  write.
+  write. `end()`, `reset()` and `settype()` are possible writes since PHPStan does not write them back
+  (owner-confirmed 2026-12-04; PHPStan 2.4.0's `SideEffects` names their argument `writes-args`, a may-write, and
+  `Unit\Seam\WriteBackTest` pins the same set on 2.4.0).
 - **A closure's by-reference binding is a possible write** (2026-11-29, owner: "yes" to the coordinator's
   recommendation). `$f = function () use (&$total) { $total++; };` in a closed file writes the includer's `$total` only
   if `$f` is called: "may be overwritten" (`possiblyUndeclaredIncludeOutput`), whether or not anything calls it; a
@@ -750,7 +758,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   ("is defined by"), as every new variable does: PHP creates it, `null`, when the closure is created, called or not.
   Both, the immediately invoked closure whose body certainly writes staying possible and a new variable a
   by-reference binding creates keeping "is defined by", are the coordinator's defaults, reported to the owner on
-  2026-11-29 without objection (not owner rulings).
+  2026-11-29 without objection, owner-confirmed 2026-12-04.
 - **Certainty carries through unconditional includes** (2026-11-28, owner: "ok"). A write of a file the closed file
   includes by an include statement at its top level before any possible `return` is certain when the included file
   writes it on every path itself: for every target of the site (all of them write it), the path naming no missing

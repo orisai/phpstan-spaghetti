@@ -79,7 +79,7 @@ What is not built, in the order it should be built. Each item names what exists 
    (the union of the sites' types) are what such rules would compare against.
 13. **Entry-point declaration** (built 2026-11-29: `orisai.spaghetti.entryScripts`, additive,
    [design-rulings.md](design-rulings.md#include-model)). Open, not built until needed (coordinator's default,
-   reported 2026-11-29): a switch "only the listed files are entry scripts", making every file nobody includes and
+   reported 2026-11-29, owner-confirmed 2026-12-04): a switch "only the listed files are entry scripts", making every file nobody includes and
    nobody lists include-only with no entry.
 14. **Extraction of the tracing core.** When the sibling's `src/Tracing` and the generic parts of `src/Support` move to
     their own package, replace the `orisai/phpstan-nette` requirement with it; only `OriPhpstan\Spaghetti\Seam\`
@@ -195,14 +195,14 @@ What is not built, in the order it should be built. Each item names what exists 
     drop of PHPStan's `variable.undefined` inside an included file (`Rule\RequirementIgnoreExtension`) is by variable
     name per file, so where one variable is both a requirement and, on another path, unset by the file itself,
     PHPStan's report of the latter is dropped too. After an unresolved include the type findings keep their tier
-    (coordinator's default, reported 2026-11-29); dropping them (the include may have assigned the declared type)
+    (coordinator's default, reported 2026-11-29, owner-confirmed 2026-12-04); dropping them (the include may have assigned the declared type)
     would need the fully sound model of such an include, not built.
 22. **Reads and writes of variables, one notion** (owner, 2026-11-29: "To make reads and writes of variables consistent
     and to track local shape references and modifications to them, this should be generalized in the tracing"). The
     package has seven notions of a read or a write today, inventoried as input for the design study in
     [variable-effects-inventory.md](variable-effects-inventory.md).
 23. **PHPStan 2.4.0, not adopted** (2026-12-04, the floor since; what it lifted or replaced is adopted, see
-    [phpstan-upstream.md](phpstan-upstream.md): none of its nine limitations, recursive types in
+    [phpstan-upstream.md](phpstan-upstream.md): none of the limitations listed there, recursive types in
     `TypeDescriptions`). Open:
     - `Reflection\SideEffects` (`@api`, a reflection's `getSideEffects()`) says which parameters a call may write
       (`writes-args`), also for `end()`, `reset()`, `next()`, `settype()`. Whether a by-reference argument may be
