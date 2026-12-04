@@ -15,7 +15,6 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
-use function array_pop;
 use function count;
 use function in_array;
 use function is_string;
@@ -640,7 +639,7 @@ final class Selection
 
 		$function = $name->toLowerString();
 		if ($function === 'compact') {
-			$names = self::compactedNames($call);
+			$names = self::compactedNames($call, $list);
 			if ($names === null) {
 				$read->all = true;
 				$read->valuesAll = true;
@@ -708,36 +707,26 @@ final class Selection
 	}
 
 	/**
-	 * The literal names compact() reads, in the order the old read set took them; null when it may read any.
+	 * The names compact() reads in source order, as the core's effects at the call give them; null when it may read any.
 	 *
+	 * @param list<VariableEffect> $list
 	 * @return list<string>|null
 	 */
-	private static function compactedNames(Expr\FuncCall $call): ?array
+	private static function compactedNames(Expr\FuncCall $call, array $list): ?array
 	{
 		$names = [];
-		$pending = [];
-		foreach ($call->args as $arg) {
-			if (!$arg instanceof Node\Arg || $arg->unpack) {
-				return null;
+		foreach ($list as $effect) {
+			if ($effect->getPoint()->getNode() !== $call || $effect->getKind() !== VariableEffect::READ) {
+				continue;
 			}
 
-			$pending[] = $arg->value;
-		}
-
-		while ($pending !== []) {
-			$value = array_pop($pending);
-			if ($value instanceof String_) {
-				$names[] = $value->value;
-			} elseif ($value instanceof Expr\Array_) {
-				foreach ($value->items as $item) {
-					if ($item->unpack) {
-						return null;
-					}
-
-					$pending[] = $item->value;
+			$name = $effect->getName();
+			if ($name === null) {
+				if ($effect->getTier() !== Tier::NEVER) {
+					return null;
 				}
 			} else {
-				return null;
+				$names[] = $name;
 			}
 		}
 
