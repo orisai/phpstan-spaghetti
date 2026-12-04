@@ -111,10 +111,15 @@ no throw writes computed at parse time. The writes that reach a stopping point a
   with each top-level call and its scope (`ScopeFeed::feed()`, the core's autowired `orisai.trace.scopeFeed` injected into `OutputFlows`; once per call): by-value
   arguments write nothing, a promised by-reference argument is a CERTAIN write, a call that never returns ends its path.
   Since the core's step 5 every node of the top level is fed (conditions at their expression nodes, loops, PHPStan's
-  write-backs): dead ways are removed at the scope tier, `flow($treatPhpDocTypesAsCertain)` with the project's setting.
+  write-backs): dead ways are removed at the scope tier, by the project's `treatPhpDocTypesAsCertain`, which the
+  core's `ScopeFeed` hands the facts it feeds (`ScopeFacts::flow()` follows it by default, 2026-12-04). Where the walk
+  of the top level ends (the end marker, or the `UnreachableStatementNode` holding it), `ScopeFeed::completeFile()`
+  completes the top level and the closures it declares.
 - **Assumptions.** At each include's leave marker, per output: `SeedEffects::includeWrites()` certain → CERTAIN
   (replaces), possible or an include the package cannot follow → POSSIBLE (adds), not written → NEVER (the include is
-  no write). Per query, a by-reference argument the scope tier answers as may-write POSSIBLE that PHPStan wrote back
+  no write). At an include the package types as an explicit `never` (it never returns),
+  `Assumptions::withCall($include, CallEffect::unknown()->terminating())`: the flow is asked with it, so the include
+  ends its path (2026-12-04). Per query, a by-reference argument the scope tier answers as may-write POSSIBLE that PHPStan wrote back
   through a `readsArgument` parameter (`ArgumentScope::isWrittenBack()`, `getPassing()`: PHPStan's own model, `sort()`;
   not `end()`, `reset()`, `settype()`, which until 2026-11-30 were inferred as written back from "write POSSIBLE, read
   CERTAIN") is stated CERTAIN: the package's ruling, kept over the core's proposal (its open question 2). The set is

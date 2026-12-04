@@ -43,7 +43,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Declared outputs of an included file (`@phpstan-var-out`/`@var-out` in its header): checked where the file goes back
   to the includer, at each top-level `return`, uncaught `throw` and the end (not at a `throw` in a branch PHPStan knows
   never runs) (`orisai.spaghetti.headerOutputUndefined`, `headerOutputPossiblyUndefined`, `headerOutputType`, a wrong type reported
-  at the writes that may be the last before that point and give it, a reference binding among them), header-only (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`), seen
+  at the writes that may be the last before that point and give it, a reference binding among them, not a write
+  before an include of a file that never returns), header-only (`orisai.spaghetti.outputTagNotInHeader`, `optionalTagNotInHeader`), seen
   by the includer with the declared type, and closed: an undeclared variable the file defines,
   overwrites or unsets and the includer reads is reported (`orisai.spaghetti.undeclaredIncludeOutput`,
   `possiblyUndeclaredIncludeOutput` for a conditional write, a by-reference argument the callee does not promise to
@@ -74,4 +75,4 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   function; `parse_str()` of one argument and `assert()` of code reach no variable from PHP 8.0); the writes that reach
   a declared output's stopping points are the core's control flow of the top level, fed by the analysis with its calls,
   conditions and loops and asked once the whole top level is fed (no marker statements; dead branches as the project's
-  `treatPhpDocTypesAsCertain` decides)
+  `treatPhpDocTypesAsCertain` decides; an include that never returns stated to it as a terminating operation)

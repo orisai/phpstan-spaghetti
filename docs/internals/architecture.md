@@ -388,10 +388,14 @@ PHPStan's extension installer does in an analysis: the callee, each argument by 
 reference or promised by an out type, a call that never returns ending its path), and at each include's leave marker
 states what the include writes of each output (`SeedEffects::includeWrites()`: written by every target on every path
 → CERTAIN, it replaces what reached; possibly, or an include the package cannot follow → POSSIBLE, it adds; not written
-→ NEVER). Two phases (the core's order limit: an answer is a function of what was fed when it is asked): at a
+→ NEVER), and at an include it types as an explicit `never` (every target certainly ends the script or throws, a
+`require` of no file) that the include never returns (`Assumptions::withCall($include,
+CallEffect::unknown()->terminating())`, the core's terminating operations): it ends the path there, as PHPStan's walk
+ends it. Dead branches follow the project's `treatPhpDocTypesAsCertain`, which the core's `ScopeFeed` takes. Two phases (the core's order limit: an answer is a function of what was fed when it is asked): at a
 stopping point the collector takes PHPStan's types and keeps the findings; where the walk of the top level ends (the
-end marker, or PHPStan's `UnreachableStatementNode` whose statements hold it when the end is not reached) it marks the
-top level complete (`ScopeFacts::complete()`), asks the reaching writes of every kept stopping point and returns the
+end marker, or PHPStan's `UnreachableStatementNode` whose statements hold it when the end is not reached; PHPStan has
+no node after a file's top-level walk, see [phpstan-upstream.md](phpstan-upstream.md)) it completes the top level
+through the core (`ScopeFeed::completeFile()`, which completes the closures it declares too), asks the reaching writes of every kept stopping point and returns the
 file's findings at once (a file without a flow, a tree copied without it, gets them at the stopping point, with the
 writes before it in the source). At a stopping point (the end marker, a top-level `return`, a `throw` statement or expression) the reaching
 writes are `reachingWrites($stop, $name, $assumptions, throughs: true)` of the scope tier's flow (at the end

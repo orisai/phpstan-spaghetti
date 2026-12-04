@@ -52,10 +52,7 @@ services:
 
 	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
 	- OriPhpstan\Spaghetti\Summary\HeaderTypes
-	-
-		class: OriPhpstan\Spaghetti\Seam\Effects\OutputFlows
-		arguments:
-			treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+	- OriPhpstan\Spaghetti\Seam\Effects\OutputFlows
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\ComposerVendorDirectories

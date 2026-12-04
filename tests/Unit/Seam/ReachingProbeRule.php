@@ -48,7 +48,7 @@ final class ReachingProbeRule implements Rule
 
 		$errors = [];
 		foreach ($this->names as $name) {
-			$reaching = $flow->reaching($node, $name, $this->flows->treatsPhpDocTypesAsCertain()) ?? [];
+			$reaching = $flow->reaching($node, $name) ?? [];
 			$errors[] = RuleErrorBuilder::message(sprintf(
 				'$%s: %s',
 				$name,

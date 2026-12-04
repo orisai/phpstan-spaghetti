@@ -452,8 +452,9 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
   ([1, 2] as $v) { $total += $v; }` reaches the loop's write only: the tier difference above is exact). A decision only
   PHPDoc types make (`is_string($s)` of a header's `@var string $s`, PHPStan's "Because the type is coming from a
   PHPDoc" tip) removes its dead way only when the project sets `treatPhpDocTypesAsCertain` (PHPStan's default `true`):
-  the attribution agrees with what PHPStan reports of the same file (`OutputFlows` takes the parameter,
-  `ScopeFacts::flow($treatPhpDocTypesAsCertain)`). Pinned by `Seam\OutputFlowsTest` and `Seam\OutputFlowsNativeTypesTest`
+  the attribution agrees with what PHPStan reports of the same file (the core's `ScopeFeed` takes the parameter and
+  `ScopeFacts::flow()` follows it by default since core `c93d702`; the package passed it explicitly until 2026-12-04,
+  same answers). Pinned by `Seam\OutputFlowsTest` and `Seam\OutputFlowsNativeTypesTest`
   (`Fixtures/Flow/decided.php` under both settings). Moved expectation: `ThrowWrites/writes.php`'s `$input === '' ||
   $c = 1` on line 26: line 16's `strpos()` made `$input` a non-falsy string (PHPDoc types; PHPStan reports "Strict
   comparison … will always evaluate to false" there), so the right side always runs and line 25's `$c = 'early'` no
@@ -471,6 +472,22 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
   7's `??` made `$input` non-null, natively too): its "written here" on line 23 is gone. Pinned by
   `HeaderOutputCaughtRuleTest` and `HeaderOutputCaughtNativeTypesRuleTest` (`Fixtures/DeadStops`: nothing under
   PHPDoc-certain types, the finding at line 6 without).
+  **An include the package knows never returns ends its path** (2026-12-04, coordinator's default, reported to the
+  owner; the core's terminating operations, `454d476`): where the package types an include as an explicit
+  `never` (`IncludeTypeExtension`: every target's top level certainly ends in `exit`, a `never` call or a throw on
+  every path, its summary's `includeType` `never`; a `require` of no file), PHPStan's walk already ends the path there
+  (the statements after it are unreachable, so no requirement, no stopping point and no write after it is judged);
+  the collector now states it to the core too (`FileFlow::assumeTerminating()`,
+  `Assumptions::withCall($include, CallEffect::unknown()->terminating())`, the flow asked with it), so a write before
+  it no longer reaches a later stopping point through it. Without a class the include is a never-returning operation;
+  its implicit throw edge into an enclosing `catch` stays (`try { $caught = 'caught'; require 'throws.php'; } catch
+  (RuntimeException $e) {}` still blames line 29: PHPStan's scope takes the catch too). The thrown class of a file
+  that always throws is not carried by the summaries, so a `catch` of another class is not told apart. Moved
+  expectation: none in the suite; new pins `HeaderOutputReachRuleTest::testAnIncludeThatNeverReturnsEndsThePath`
+  (`Fixtures/TerminatingInclude/writes.php`: `$left = 'stopped'; require 'die.php';` in a branch on lines 17–18 was
+  blamed at the end, "written here", line 17; now only line 15) and
+  `…::testNothingAfterAnIncludeThatNeverReturnsIsJudged`, `IncludeRequirementRuleTest::testNoReadAfterAnIncludeThatNeverReturnsIsARequirement`
+  (`ends.php`: `$after` read after `require 'die.php'` is no requirement, `$before` is).
   **A by-reference argument without an out type defines the variable** (2026-11-30, the core's step 5 default): after
   `getimagesize('x.png', $info);` no undefined value reaches (`Seam\WriteBackTest`: `$fresh` reaches the call only, a
   call in a branch `0, 60`). Every user-visible consequence checked: definedness at a stopping point stays PHPStan's
