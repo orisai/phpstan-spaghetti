@@ -123,6 +123,14 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame($expected, $values);
 	}
 
+	public function testCompactReadsItsNamesInSourceOrder(): void
+	{
+		$visitor = self::visit("compact('b', ['a', ['c']], 'd', 'b');");
+
+		self::assertSame(['b', 'a', 'c', 'd'], array_keys($visitor->names));
+		self::assertSame(['b', 'a', 'c', 'd'], array_keys($visitor->values));
+	}
+
 	public function testTheNamesForwardedAreWhatTheTopLevelMentions(): void
 	{
 		$visitor = self::visit("/** @var int \$a */\n\$b = 1;\ncompact('c');\necho \$d;\nfunction f() { global \$e; }");

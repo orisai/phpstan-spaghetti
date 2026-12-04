@@ -72,7 +72,6 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 			"assert('\$a');\ncall_user_func('extract', \$x);\ncall_user_func_array('\\compact', []);",
 		];
 
-		yield 'compact fully qualified and nested' => ["\\compact('b', ['c', ['d']]);"];
 		yield 'calls of every kind' => ['$o->m($a)->n($b); new C($c); C::s($d); $f($e); $o?->m($g);'];
 		yield 'references' => ['$a = &$b; $c = &$d->e; $f = &A::$g; $h = &f();'];
 		yield '$this' => ['$this->x = 1; echo $this;'];
@@ -156,6 +155,7 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 		yield 'a qualified compact of a literal' => ["Foo\\compact('a');"];
 		yield 'a qualified extract of a call' => ['Foo\extract(f($a));'];
 		yield 'qualified scope functions in an arrow function' => ["fn () => Foo\\compact('b') + Foo\\extract();"];
+		yield 'compact fully qualified and nested' => ["\\compact('b', ['c', ['d']]);"];
 	}
 
 	/**
@@ -174,7 +174,8 @@ final class SelectionEdgeCaseTest extends PHPStanTestCase
 	/**
 	 * A qualified `Foo\extract()`, `Foo\compact()`, `Foo\parse_str()` is a user function: no access to the variables
 	 * (the visitors judged it by the last segment of its name); `parse_str()` of no argument and `parse_str(...)`, which
-	 * calls nothing, reach no variable.
+	 * calls nothing, reach no variable; compact() reads its names in source order (the visitors took nested arrays last
+	 * literal first).
 	 *
 	 * @dataProvider provideCorrected
 	 */
