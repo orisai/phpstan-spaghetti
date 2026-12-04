@@ -208,7 +208,14 @@ What is not built, in the order it should be built. Each item names what exists 
       (`writes-args`), also for `end()`, `reset()`, `next()`, `settype()`. Whether a by-reference argument may be
       written is the tracing core's question (`ScopeFeed`, `ArgumentScope`), which resolves the callee itself; a source
       for the core, not for this package. It does not say whether the callee promises the write (an out type), so the
-      package's ruling that `end()`/`reset()`/`settype()` are possible writes stays.
+      package's ruling that `end()`/`reset()`/`settype()` are possible writes stays. Adopted by the core as the scope
+      tier's call defaults (core `d6152ea`): 49 of this suite's 378 fed calls changed effect, all of calls handed no
+      object (`rand`, `getenv`, `preg_match`, `parse_str`, `array_push`, `settype`, …); confirmed 2026-12-04 on the
+      whole suite (2,038 tests on PHP 8.4 and every profile, no expectation moved) and the reference application
+      (summaries and include reach unchanged). The package reads only by-reference arguments' write tier and
+      PHPStan's write-back (`FileFlow::promises()`); the listed effects never make a write certain and touch only
+      by-value arguments' object effects otherwise (`preg_match()`'s pattern and subject are by value: NEVER written
+      now, never a variable write before either), so no package decision can use them.
     - Bleeding edge's witnessed `mixed` (`checkMixedWitnessTypes`, reported at level 5 when a path gives a wrong type
       next to `mixed`) reads the same scope as the package's type findings; with bleeding edge a user may see PHPStan's
       `argument.type` where a forwarded variable is `mixed` on some sites. The suite's two analyses with bleeding edge
@@ -216,6 +223,9 @@ What is not built, in the order it should be built. Each item names what exists 
       it, to be compared when bleeding edge becomes the default.
     - `projectType: closed` (bleeding edge, for `--fix` of return types) is no closed top level: the "closed top level"
       of [phpstan-upstream.md](phpstan-upstream.md) is still to be proposed.
-    - The tracing core's `ScopeFeed::completeFile()` (core `9995192`, newer than the core this round was pinned to,
-      `0a37355`) can replace the package's own completion of a file's top level (the end marker's feeding); to adopt
-      with the next sibling update.
+    - The tracing core's `ScopeFeed::completeFile()` (core `9995192`) completes the top level since 2026-12-04
+      (`OutputFlows::complete()`); it is an API, not a signal: when the walk ended is still the package's inference
+      (the end marker, or the `UnreachableStatementNode` holding it), since PHPStan 2.4.0 has no node after a file's
+      top-level walk (the upstream request in [phpstan-upstream.md](phpstan-upstream.md)). With such a node the
+      collector's `UnreachableStatementNode` inference goes; the end marker stays while PHPStan's scope at the end is
+      read there (unless the node carries that scope).

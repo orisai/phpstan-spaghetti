@@ -8,28 +8,21 @@ use PhpParser\Node\Expr\CallLike;
 use PHPStan\Analyser\Scope;
 
 // The flows of the files a PHPStan walk is in: the file being analysed (its parse's FileFlow, from the enter marker),
-// and the tracing core's scope feed, which answers a call's by-reference arguments and whether it returns.
+// and the tracing core's scope feed, which answers a call's by-reference arguments and whether it returns. The feed
+// follows the project's treatPhpDocTypesAsCertain: the package's dead branches agree with what PHPStan reports of the
+// file.
 final class OutputFlows
 {
 
 	private ScopeFeed $feed;
 
-	private bool $treatPhpDocTypesAsCertain;
-
 	private ?string $file = null;
 
 	private ?FileFlow $flow = null;
 
-	public function __construct(ScopeFeed $feed, bool $treatPhpDocTypesAsCertain)
+	public function __construct(ScopeFeed $feed)
 	{
 		$this->feed = $feed;
-		$this->treatPhpDocTypesAsCertain = $treatPhpDocTypesAsCertain;
-	}
-
-	// The project's treatPhpDocTypesAsCertain: the package's dead branches agree with what PHPStan reports of the file.
-	public function treatsPhpDocTypesAsCertain(): bool
-	{
-		return $this->treatPhpDocTypesAsCertain;
 	}
 
 	public function enter(string $file, FileFlow $flow): void
@@ -51,6 +44,12 @@ final class OutputFlows
 		if (!$node instanceof CallLike || $effects->scope()->callAt($node) === null) {
 			$this->feed->feed($node, $scope, $effects);
 		}
+	}
+
+	// The walk has fed the whole top level.
+	public function complete(FileFlow $flow): void
+	{
+		$flow->complete($this->feed);
 	}
 
 }

@@ -4,7 +4,10 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use OriPhpstan\Trace\Facts\ArgumentScope;
 use OriPhpstan\Trace\Facts\Assumptions;
+use OriPhpstan\Trace\Facts\CallEffect;
+use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\ReachingWrites;
+use OriPhpstan\Trace\Facts\ScopeFeed;
 use OriPhpstan\Trace\Facts\StoppingPoint;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
@@ -37,6 +40,8 @@ final class FileFlow
 
 	private Assumptions $includes;
 
+	private Assumptions $terminating;
+
 	/** @var array<int, Variable> */
 	private array $arguments = [];
 
@@ -50,6 +55,7 @@ final class FileFlow
 		$this->outputs = $outputs;
 		$this->phpVersionId = $phpVersionId;
 		$this->includes = Assumptions::none();
+		$this->terminating = Assumptions::none();
 	}
 
 	// The same statements with nothing fed or assumed: one PHPStan walk's answers apart from another's.
@@ -76,10 +82,19 @@ final class FileFlow
 		return $this->includes;
 	}
 
-	// The walk has fed the whole top level.
-	public function complete(): void
+	// An include the package knows never returns (every target ends in exit, a never call or a throw on every path, a
+	// require of no file): it ends the path, as PHPStan ends it there.
+	public function assumeTerminating(Include_ $include): void
 	{
-		$this->effects()->scope()->complete();
+		if ($this->effects()->flow()->knows($include) && $this->terminating->callEffectAt($include) === null) {
+			$this->terminating = $this->terminating->withCall($include, CallEffect::unknown()->terminating());
+		}
+	}
+
+	// The walk has fed the whole top level.
+	public function complete(ScopeFeed $feed): void
+	{
+		$feed->completeFile($this->stmts, $this->effects());
 	}
 
 	public function effects(): VariableEffects
@@ -92,8 +107,9 @@ final class FileFlow
 
 	/**
 	 * The writes of an output that may be the last before the node runs, with the package's knowledge: what the scope
-	 * tier was fed (a decision only PHPDoc types make removes its dead edges only when they are taken as certain, as
-	 * PHPStan's own constant-condition rules take them), the includes as assumed, a by-reference argument PHPStan's own model writes back without an out type
+	 * tier was fed (a decision only PHPDoc types make removes its dead edges only when the project takes them as
+	 * certain, as PHPStan's own constant-condition rules take them), the includes as assumed, an include that never
+	 * returns ending its path, a by-reference argument PHPStan's own model writes back without an out type
 	 * (`sort()`) as a certain write; a write through an offset or property besides the write it modifies. Each as its
 	 * position (the variable's, an include's; 0: the value the file started with) and whether it binds the variable
 	 * (`=&`, `static`, `global`, a closure's `use (&$x)`: no assigned type of its own); null when the node is not of the
@@ -101,9 +117,9 @@ final class FileFlow
 	 *
 	 * @return list<array{int, int, bool}>|null position, line, binding
 	 */
-	public function reaching(Node $at, string $name, bool $phpDocTypesAsCertain): ?array
+	public function reaching(Node $at, string $name): ?array
 	{
-		$flow = $this->effects()->scope()->flow($phpDocTypesAsCertain);
+		$flow = $this->flow();
 		if (!$flow->knows($at)) {
 			return null;
 		}
@@ -113,9 +129,9 @@ final class FileFlow
 
 	// Whether the facts prove the stopping point never runs (a throw in an arm PHPStan decides is dead), though PHPStan's
 	// walk visits it; the end when $at is null.
-	public function neverRuns(?Node $at, bool $phpDocTypesAsCertain): bool
+	public function neverRuns(?Node $at): bool
 	{
-		$flow = $this->effects()->scope()->flow($phpDocTypesAsCertain);
+		$flow = $this->flow();
 		if ($at !== null) {
 			return $flow->knows($at) && $flow->runs($at) === Tier::NEVER;
 		}
@@ -134,9 +150,9 @@ final class FileFlow
 	 *
 	 * @return list<array{int, int, bool}> position, line, binding
 	 */
-	public function reachingAtEnd(string $name, bool $phpDocTypesAsCertain): array
+	public function reachingAtEnd(string $name): array
 	{
-		$flow = $this->effects()->scope()->flow($phpDocTypesAsCertain);
+		$flow = $this->flow();
 		foreach ($flow->stoppingPoints() as $stop) {
 			if ($stop->getKind() === StoppingPoint::END) {
 				return $this->positions($flow->reachingWritesAtStop($stop, $name, $this->assumptions($name), true));
@@ -144,6 +160,11 @@ final class FileFlow
 		}
 
 		return [];
+	}
+
+	private function flow(): ControlFlow
+	{
+		return $this->effects()->scope()->flow(null, $this->terminating);
 	}
 
 	private function assumptions(string $name): Assumptions
@@ -275,6 +296,7 @@ final class FileFlow
 		$this->outputs = [];
 		$this->phpVersionId = null;
 		$this->includes = Assumptions::none();
+		$this->terminating = Assumptions::none();
 		$this->arguments = [];
 	}
 

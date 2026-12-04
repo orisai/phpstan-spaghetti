@@ -24,6 +24,7 @@ use PHPStan\Node\UnreachableStatementNode;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\MixedType;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
@@ -94,6 +95,13 @@ final class HeaderOutputEndCollector implements Collector
 		$flow = $this->flows->of($scope->getFile());
 		if ($flow !== null && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 			$this->flows->feed($flow, $node, $scope);
+			// The package types an include that never returns as an explicit never (IncludeTypeExtension).
+			if ($node instanceof Include_) {
+				$type = $scope->getType($node);
+				if ($type instanceof NeverType && $type->isExplicit()) {
+					$flow->assumeTerminating($node);
+				}
+			}
 		}
 
 		if ($node instanceof Expr\Throw_) {
@@ -156,12 +164,11 @@ final class HeaderOutputEndCollector implements Collector
 			return null;
 		}
 
-		$flow->complete();
-		$phpDoc = $this->flows->treatsPhpDocTypesAsCertain();
+		$this->flows->complete($flow);
 		$stops = [];
 		foreach ($this->stops as [$node, $atEnd, $findings]) {
 			// A wrong type where the file can never stop is no finding.
-			if ($flow->neverRuns($atEnd ? null : $node, $phpDoc)) {
+			if ($flow->neverRuns($atEnd ? null : $node)) {
 				continue;
 			}
 
@@ -173,8 +180,8 @@ final class HeaderOutputEndCollector implements Collector
 				$positions = [];
 				$bindings = [];
 				$reaching = $atEnd
-					? $flow->reachingAtEnd($finding[4], $phpDoc)
-					: $flow->reaching($node, $finding[4], $phpDoc);
+					? $flow->reachingAtEnd($finding[4])
+					: $flow->reaching($node, $finding[4]);
 				foreach ($reaching ?? [] as [$at, $line, $binding]) {
 					$positions[] = $at;
 					if ($binding) {

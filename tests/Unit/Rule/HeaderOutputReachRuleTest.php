@@ -148,6 +148,31 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnIncludeThatNeverReturnsEndsThePath(): void
+	{
+		$dir = RuleFixtures::TerminatingInclude;
+		$files = [$dir . '/page.php', $dir . '/writes.php', $dir . '/die.php', $dir . '/throws.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		// require die.php on lines 11 and 18 and throws.php on line 24 never return (exit, a throw): line 10's write is
+		// overwritten by line 12's in the core's flow anyway, line 17's 'stopped' reaches the end only through line 18,
+		// line 23's only through line 24. The include on line 30 throws into the catch: line 29's write reaches the end.
+		$this->analyse($files, [
+			[self::endType('row', 'int', 'int|string', 'written here'), 8, sprintf(RuleFixtures::OutputTip, 3)],
+			[self::endType('left', 'int', 'int|string', 'written here'), 15, sprintf(RuleFixtures::OutputTip, 4)],
+			[self::endType('caught', 'int', 'string', 'written here'), 29, sprintf(RuleFixtures::OutputTip, 6)],
+		]);
+	}
+
+	public function testNothingAfterAnIncludeThatNeverReturnsIsJudged(): void
+	{
+		// require die.php on line 7 never returns: the return on line 10 and the end are never reached, line 6's 'early'
+		// is judged nowhere.
+		$dir = RuleFixtures::TerminatingInclude;
+		$files = [$dir . '/page_ends.php', $dir . '/ends.php', $dir . '/die.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, []);
+	}
+
 	/**
 	 * @return list<string>
 	 */

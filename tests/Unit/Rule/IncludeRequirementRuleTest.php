@@ -40,6 +40,18 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testNoReadAfterAnIncludeThatNeverReturnsIsARequirement(): void
+	{
+		$dir = RuleFixtures::TerminatingInclude;
+		$files = [$dir . '/page_ends.php', $dir . '/ends.php', $dir . '/die.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$ends = self::relative($dir) . '/ends.php';
+		// $after on line 9 runs after require die.php on line 7: no requirement.
+		$this->analyse($files, [
+			['Included file ' . $ends . ' reads $before, which is not defined here.', 3, 'It is read in ' . $ends . ' on line 5.'],
+		]);
+	}
+
 	private static function relative(string $path): string
 	{
 		$workingDirectory = self::getContainer()->getParameter('currentWorkingDirectory');
