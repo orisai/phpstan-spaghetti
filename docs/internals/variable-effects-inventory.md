@@ -187,15 +187,15 @@ selections' differential test).
 | `$a .= …`, `$a += …` (operator assignment) | write (`AssignOp`) | write | certain (statement) | mention | read | read (PHPStan reads the left side) | read |
 | `$a ??= …` | write (`AssignOp`) | write | certain (statement) | mention | read | guarded (not a requirement) | read |
 | `$a['k'] = …`, `$o->p = …` (through an offset or property) | write of `$a`/`$o` (the root variable) | write of the variable (PHPStan assigns the new array; a property write of an object is not a `VariableAssignNode`) | **never (corrected)**: the region keeps only variables and destructuring targets | mention | read (the root is not marked a target) | **not a read for `=` (corrected)**: PHPStan enters an expression assign | read |
-| `[$a, $b] = …`, `list(…) = …` | write of each, **and of every variable the target mentions: `[$r[$i]] = …` writes `$r` and `$i` (corrected)** | write of each | certain (statement) | mention | not a read; `$r` and `$i` of `$r[$i]` read | not a read | target (`$r`, `$i`: read) |
+| `[$a, $b] = …`, `list(…) = …` | write of each and of the root of an offset in it: `[$r[$i]] = …` writes `$r`, reads `$i` (since 3b; before, every variable the target mentions) | write of each | certain (statement) | mention | not a read; `$r` and `$i` of `$r[$i]` read | not a read | target (`$r`, `$i`: read) |
 | `foreach ($x as $k => $v)`, `as &$v` | write of `$k`, `$v` (by reference too) | write | possible (may not iterate) | mention | not a read | not a read | target |
 | `catch (E $e)` | write | write | possible | mention | not a read | not a read | target |
 | `static $a` | write | — | possible | mention | not a read | not a read | target |
 | `global $a` | write | — | certain (statement) | mention | not a read at the top level; in a function a read of the top level's `$a` | — | target |
 | `$a = &$b` | write of `$a` and `$b` | write of `$a` | certain for `$a` (statement) | mention both | `$a` not a read, `$b` a read | **`$b` not a read (corrected)** | `$a` target, `$b` read |
 | `$a++`, `--$a` | write | write | not in the region (not an assignment statement) | mention | read | read | read |
-| `unset($a)` | write (`unset`) | — | certain (statement) | mention | not a read | — | **read (corrected: not a target)** |
-| by-reference argument `f($a)`, `$o->m($a)`, `C::m($a)`, `new C($a)`, `$closure($a)` | every argument of every call (`arguments`, by reference or not); **an argument whose place is an array literal, `f([$a][0])`, a write of `$a` (corrected)** | only where PHPStan writes back a resolved by-reference parameter (out type, declared type or `mixed`) | certain only passed directly in a statement-level call before any return and the callee promises it (out type, parameter-out extension, PHPStan's own model) | mention | read (passed) | read when PHPStan's rule reads it (a by-reference parameter that creates the variable is an assign target) | read |
+| `unset($a)` | write (`unset`) | — | certain (statement) | mention | not a read | — | not a read (since 3b; before, a read) |
+| by-reference argument `f($a)`, `$o->m($a)`, `C::m($a)`, `new C($a)`, `$closure($a)` | every argument of every call (`arguments`, by reference or not); an array literal, `f([$a][0])`, is a temporary: no write (since 3b; before, a write of `$a`) | only where PHPStan writes back a resolved by-reference parameter (out type, declared type or `mixed`) | certain only passed directly in a statement-level call before any return and the callee promises it (out type, parameter-out extension, PHPStan's own model) | mention | read (passed) | read when PHPStan's rule reads it (a by-reference parameter that creates the variable is an assign target) | read |
 | closure `use (&$x)` | write | — | never certain (possible) | mention | read | not a node at the top level the walk sees as a read | — (not a mention) |
 | closure `use ($x)` | — | — | — | mention | read | **a requirement (corrected)**: PHPStan walks `use` in the outer scope | — (not a mention) |
 | arrow function body | — | — | — | mention (its parameters too) | read, not its parameters | not collected (inside an anonymous function) | — |
@@ -206,8 +206,8 @@ selections' differential test).
 | `@var int $a` in a doc comment at the top level | — | — | — | mention | — | — | — |
 | include of a file that writes `$a` | write when the target writes it (closed over top-level includes); `null` for an unresolved include | the target's typed writes, closed over its top-level includes | certain when the include is in the region and every target certainly writes it (fixpoint) | the target's names (closed) | the target's values (closed) | the target's requirements, passed on (item 1) | the target's First, order-free over its targets (A15) |
 
-First compares mentions in **source order (corrected)**, not in the order PHP evaluates: `$count = $count + 1` is a
-write first (A14).
+First compares mentions in the order PHP evaluates the statement since 3b (before, in source order): `$count = $count
++ 1` reads first (A14).
 
 Where they disagree today:
 - Call arguments: W-syn counts every argument of every call (any may be by reference), W-typed only the by-reference
