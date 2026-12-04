@@ -54,7 +54,7 @@ final class Selection
 	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, what a destructuring target writes,
 	 * not the offsets it reads or the closures in it), every argument of a call (an array literal passed by reference is a
 	 * temporary: nothing), everything for a write by name (a qualified `Foo\extract()` too);
-	 * whether a name's first mention in source order is no direct target.
+	 * whether a name's first mention in source order is no direct target (`unset()` is none: it reads nothing).
 	 *
 	 * @param list<FilePart> $parts
 	 */
@@ -451,7 +451,8 @@ final class Selection
 			}
 
 			$id = spl_object_id($variable);
-			$byVariable[$id] = [$variable, $name, ($byVariable[$id][2] ?? false) || self::isTarget($effect)];
+			$target = self::isTarget($effect) || $effect->getKind() === VariableEffect::UNSET;
+			$byVariable[$id] = [$variable, $name, ($byVariable[$id][2] ?? false) || $target];
 		}
 
 		foreach ($byVariable as [$variable, $name, $target]) {
