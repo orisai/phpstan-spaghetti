@@ -71,8 +71,8 @@ set now, with property hooks added; the pinned-gap list is empty):
   testPropertyHooksAreReadAsTheVisitorsReadThem`, both parsed for PHP 8.4 since the PHP 7.4 host lexer does not take
   the syntax).
 
-**Proof.** `Unit\Seam\Effects\SelectionDifferentialTest` runs the old visitors (kept in `tests/Unit/Seam/Effects/Legacy`
-until step 3b) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,371
+**Proof** (until step 3b, 2026-12-04, which deleted the visitors and the test). `Unit\Seam\Effects\SelectionDifferentialTest`
+ran the old visitors (kept in `tests/Unit/Seam/Effects/Legacy`) beside the selections over every PHP file of `tests`, `src` and the installed vendor directory: 4,371
 files (9 more do not parse), 4,385 bodies, 36,046 top-level statements, 421,155 decisions on PHP 8.4; 4,132 files
 (4,139 bodies, 34,517 statements, 402,292 decisions) with the PHP 7.4 profile's `vendor-php74` on PHP 7.4;
 **0 differences**. `SelectionEdgeCaseTest` adds 78 constructs the corpus lacks (the leftover cases, `$GLOBALS` in every
@@ -253,6 +253,8 @@ testParseStrOfOneArgumentWritesEveryVariableOnlyBelowPhp8`; the two arity cases 
 `SelectionEdgeCaseTest`. The differential corpus is parsed without a version: unchanged, 0 differences. The reference
 application is analysed for PHP 7.4: its summaries are unchanged.
 
+The worklist as it was before step 3b (the old answers; what PHP does in the last column):
+
 | Construct | `writtenAsPerFileFacts` (W-syn) | First | `readAsPerFileFacts` (R-values) | `assignedAsHeaderPlacement` | PHP |
 |---|---|---|---|---|---|
 | `$count = $count + 1` (A14) | write | write first (source order) | read | `count` | read first: the right side runs first |
@@ -274,3 +276,47 @@ application is analysed for PHP 7.4: its summaries are unchanged.
 | `compact('a', 'b', 'a')` | — | — | `a`, `b` in the old stack order (last literal first) | — | reads `a`, `b` (the core: in source order) |
 | `@var int $a` in a doc comment | — | — | a mention (R-names) | — | nothing (PHPStan's type assertion) |
 | a closure or arrow function inside a destructuring target | every variable it mentions is written | — | — | every variable it mentions | its own scope |
+
+## Step 3b: the corrections (done 2026-12-04)
+
+The owner confirmed the worklist and the recommendations on 2026-12-04 ("I generally agree with everything including
+your recommendations"). Each correction is one commit; the selections now give the core's answer, the visitors, the
+differential test (`SelectionDifferentialTest`, `SelectionComparison`, `ComparisonResult`), the 78 edge cases pinned
+against the visitors (`SelectionEdgeCaseTest`) and the quirk selections (`compactedNames()`'s stack order,
+`callsScopeFunction()`, `literalArgumentOps()`, `variablesIn()`/`bodyVariables()` of targets) are deleted.
+
+**Counted** against the old visitors (the differential harness, kept in scratch after its deletion, over the corpus of
+the PHP 8.4 suite: 4,417 files of `tests`, `src` and `vendor`, 36,500 top-level statements, 426,687 decisions, parsed
+without a PHP version as the test did): each row's changed answers, a difference being one file × facet (the whole
+file's write set, read set, one statement's write set or one statement's assigned names) whose answer changed, order
+ignored unless said. The reference application's standalone build (scratch `spaghetti/ref/digest.php`: its `content/`
+and `template/` with `phpVersion: 70400`, the core's and the package's configuration only, `scanDirectories` its
+`app/`) gives 122 summaries, md5 `b85b78128e93350e681bb3b31c9b2015`, identical before and after every commit; its
+include reach (`IncludeReach::toArray()`, which holds `readsFirst()`), md5 `6fd6c93d955cb7ef5e0b5d642d3a99b8`, changes
+once (the `unset()` row) to `94d08d7e052807bbb5260ad556a4d8a4`. Its per-file facts and the analysis itself (the header
+placement, the findings) are not measured: the build is the only part run there.
+
+| Row | Corrected truth | User-visible (fixture) | Corpus | Reference application |
+|---|---|---|---|---|
+| `compact('a', 'b', 'a')` | names in source order, as the core gives them (`compact('b', ['a', ['c']], 'd', 'b')` reads `b`, `a`, `c`, `d`) | none: only the order of the read set | 0 (no multi-name `compact()` at a top level) | unchanged |
+| `call_user_func('extract', …)`, `call_user_func_array(…)` of a literal scope-function name | the core's table: compiled as a direct call where PHP does (an unqualified call outside a namespace or a fully qualified one, a name without a leading `\`): `compact` reads its names, `assert` of no code nothing, `extract` writes and reads everything; otherwise a dynamic call, which reaches the variables only below PHP 7.1 | `HeaderReads/called.php` (`call_user_func('compact', 'named')`: `$other` is `headerVariableUnused`), `HeaderReads/dynamic.php` (`call_user_func('\extract', $row)`: `$missing` is reported); before, both read everything | 1 file (`Typing/Fixtures/ReadSet/call_user_func.php`: reads `unrelated`, not everything) | unchanged |
+| `f([$a][0])` | the literal is a temporary: `$a` read, not written | `TargetWrites/reads.php` (`count([$rows][0])`: `$rows` no longer "may be overwritten") | 0 | unchanged |
+| `[$rows[$i]] = $x`, a closure, arrow function or anonymous class in a destructuring target | the target writes `$rows`; `$i` and what the closure mentions are read (or the closure's own) | `TargetWrites/reads.php` (`[$list[$i]]`, `[$list[(fn () => $key)()]]`: only `$list` is reported, not `$i`, `$key`) | 0 | unchanged |
+| `$a[$i] = 1` (assigned names), `$$a = 1`, `$a::$b = 1`, `$GLOBALS[$k] = 1`, `$o->m()->p = 1` | the assignment assigns what its target writes (`a`; nothing for the rest) | `HeaderOnOffset` (a first statement `/** @var int $b */ $a[$b] = 1;`: the doc is the header, so the site passing a string gets `includedVariableType`; before, it stayed on the statement as PHPStan's inline `@var`, "PHPDoc tag @var with type int is not subtype of type 'x'.") | 1 (`vendor/nette/neon/examples/editing/removing.php`: `$doc->findItem(…)->nullable = true` assigns no `doc`) | unchanged (the build does not hold the placement) |
+| `unset($a)` as the first mention | no read | `FirstMention` (`clean.php`'s `unset($tmp)`: `$tmp` is no longer `variableDefinedByInclude` at `define.php`'s include) | 31 differences in 14 files, all fixtures | include reach changed: 8 files no longer read first what they first unset (`content/form_edit.php`, `form_edit_javascript.php`, `form_list.php`, `form_update.php`: `$subtraction_array`; `export_reporting_question.php`: `$filter_array`, `$total_form_count_filtered_array`; `export_overview_payments.php`: `$array`; `reporting_update.php`: `$category_array`; `user_info_show.php`: `$temp_array`) |
+| `$count = $count + 1` (A14) | the first mention in the order PHP evaluates the statement (the core's effects: the right side before the target): read first | `FirstMention` (`count.php`: `$count` is now `variableDefinedByInclude` at `define.php`'s include) | 33 differences in 18 files (2 in `vendor`: `phpunit/php-code-coverage`'s and `sebastian/resource-operations`' build scripts), and 125 more where only the order of the first mentions changed | unchanged |
+
+**Kept, the core agrees or the set means something else:**
+
+- `$o->p = 1` writes `$o` (W-syn): the core's `WRITE_THROUGH` of `$o` (below PHP 8.0 an empty `$o` even becomes an
+  object).
+- `f($a)` with a by-value parameter may write `$a` (W-syn): at the syntax tier the callee is not resolved; the core's
+  effect is the same `MAY_WRITE` (POSSIBLE). The analysis' attribution (the scope tier) already knows it is no write.
+- `$a = &$b` and `function () use (&$b) {}` read `$b` (R-values, First): the core binds (`BIND`, `EXPOSED`), but what is
+  read through the alias later is `$b`'s value; dropping the read would report a header variable read only through an
+  alias as `headerVariableUnused`. Until identity (the core's step 6) names the reads through an alias.
+- `isset($a)`, `$a ?? 1` read `$a` (R-values, First): the core's `GUARDED_READ`; the value must still reach the file
+  (the set is "what must flow in"), unlike the requirements, which skip guarded reads as PHPStan does.
+- `@var int $a` mentions `$a` (R-names): the includer's type flows in so that PHPStan checks the tag; it is no value
+  read (R-values), as before.
+

@@ -179,8 +179,8 @@ includes:
   `compact('name')`, a string, a closure's `use` or an arrow function, or passed by reference) and in a function or
   method through `global $x` or `$GLOBALS['x']`; only assigning, `unset()`ting or declaring a variable is not reading
   it, and a file included from a function does not see the top level. A file reading variables by name (`extract()`,
-  `$$name`, `get_defined_vars()`, `$GLOBALS` at the top level, `eval`, `call_user_func('extract', …)`, an include
-  whose path is not resolved) reads every variable.
+  `$$name`, `get_defined_vars()`, `$GLOBALS` at the top level, `eval`, `call_user_func('extract', …)` where PHP runs it
+  in the calling scope, an include whose path is not resolved) reads every variable.
 - A variable an include defines that the including code then reads is reported at the include, unless the include is
   a bootstrap include (`orisai.spaghetti.variableDefinedByInclude`: "Variable $filename read after the include is
   defined only by included file payments_to_xls.php."), once per include and variable. It is a weaker finding, a
