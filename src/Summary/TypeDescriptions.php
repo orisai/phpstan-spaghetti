@@ -78,6 +78,13 @@ final class TypeDescriptions
 				&& $read->isSuperTypeOf($type)->yes()
 				&& (string) $read->toPhpDocNode() === $printed
 			) {
+				// What the PHPDoc form reads back as is anonymous and describes in a form of its own.
+				$settled = $read->describe(VerbosityLevel::precise());
+				$again = $this->read($settled);
+				if ($again !== null && $again->isSuperTypeOf($type)->yes() && !$this->grows($settled, $again)) {
+					return $settled;
+				}
+
 				return $printed;
 			}
 

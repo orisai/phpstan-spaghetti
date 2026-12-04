@@ -11,6 +11,7 @@ use Tests\OriPhpstan\Spaghetti\Unit\Summary\Fixtures\Zoo\Model\Suit;
  * @template T of F
  * @param T $template
  * @param array<int, string> $map
+ * @phpstan-type Tree array<Tree>|ProjectFormFacade|null
  */
 function zoo($template, array $map, int $int): void
 {
@@ -59,6 +60,10 @@ function zoo($template, array $map, int $int): void
 	$mapped_this = (new Box())->self();
 	$mapped_static = Box::create();
 	$mapped_template = $template;
+	/** @var Tree $mapped_recursive */
+	$mapped_recursive = null;
+	/** @var list<Tree>|int $mapped_recursive_member */
+	$mapped_recursive_member = null;
 	$exact_map = $map;
 	capture();
 }

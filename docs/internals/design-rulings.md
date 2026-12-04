@@ -805,7 +805,7 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
 
 - **Descriptions stay stable for recursive types, which are not adopted** (2026-11-30, owner, the study's item for
   this package, `orisai/phpstan-trace` `docs/internals/recursive-types-study.md`; PHPStan's recursive types,
-  phpstan-src#7257, unreleased). Correct on today's PHPStan too: (i) a recursive alias describes as its body, so the
+  phpstan-src#7257, unreleased then, released in 2.4.0). Correct on the PHPStan of then too: (i) a recursive alias describes as its body, so the
   description read back describes one level deeper on each include hop: `TypeDescriptions::describe()` keeps the
   precise description unless its reading describes longer (or it does not read back), and then takes the type's
   printed PHPDoc node (`__recursive<…>`) when that reads back as a supertype and prints the same again (behind the
@@ -821,10 +821,18 @@ can supersede it. Read this before designing or reviewing a rule, a finding or a
   recursive reference, and `IncludePathResolver` asks `getConstantStrings()` once; (iv)
   `Summary\RecursiveAliasTest` (`Fixtures/Recursive`: a global `typeAliases` `Json` through a page's `@var`, a header
   `@var` and `@var-out` of `a.php`, `b.php` forwarding, `c.php`'s header) asserts the build finishes, the description
-  reads back as itself, is the same in the three files and each has one context; skipped unless
-  `class_exists('PHPStan\Type\RecursiveType')` (on 2.3.7 the alias is a circular definition, PHPStan's
-  `ShouldNotHappenException` from `FileTypeMapper`). Not run against the pull request here: no PHPStan with it is
-  installed.
+  reads back as itself, is the same in the three files and each has one context (on 2.3.7 the alias was a circular
+  definition, PHPStan's `ShouldNotHappenException` from `FileTypeMapper`, and the test was skipped).
+  **Run on PHPStan 2.4.0** (2026-12-04: #7257 is released in 2.4.0, the package's floor since): the build finishes
+  and every file has one context, but the description did not read back as itself. A named alias (`Json`, a
+  `RecursiveType`) describes as its body (`array<Json>|bool|…`, which reads back one level deeper), so the PHPDoc form
+  was taken, `__recursive<(array<__recursion> | bool | float | int | string | null)>`; that reads back as an anonymous
+  recursive type, whose own precise description is `__recursive<array<__recursion>|bool|float|int|string|null>`, so
+  describing what was read back gave another string. Fixed: where the PHPDoc form is taken, the description of what it
+  reads back as is used when that reads back as a supertype and does not grow (the form an anonymous recursive type
+  describes itself in); `TypeDescriptionsTest`'s zoo adds a local recursive alias (`@phpstan-type` above a function,
+  also new in 2.4.0) and a union holding one. `__recursive<…>` parses outside stubs (a `@var` of a user file,
+  checked with PHPStan 2.4.0 alone), and the package reads it back through `TypeStringResolver`, which takes it too.
 
 ## Traced facts across includes
 
