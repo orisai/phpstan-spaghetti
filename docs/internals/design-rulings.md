@@ -659,6 +659,18 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
 - **A later include reading a variable counts as a read** (2026-11-28, owner: "Count it."). For
   `variableDefinedByInclude`, a variable an include defines is read after it also when a later include of the same
   body has a target that may read it before writing it (transitively over that target's top-level includes).
+- **A later include reads first by the order PHP evaluates its statement** (2026-11-30, the core's variable effects,
+  migration step 3b; owner-confirmed 2026-12-04: "Keep it. We might reduce it to explicit in/out variables later to
+  stop reporting common patterns as the one with $i you have noted"). Whether a target "may read it before writing
+  it" compares the first mentions in the order PHP evaluates the statement (the right side of an assignment before
+  its target), not in source order: an included file doing `$count = $count + 1;` reads `$count` first, so
+  `variableDefinedByInclude` is reported at the earlier include that defined `$count` (`Rule\Fixtures\FirstMention`:
+  `define.php` defines it, `count.php` continues it; in source order the target came first and nothing was
+  reported). The reference application's include reach did not change by it (its counters are `$i++`, a read first in
+  either order): `content/form_edit.php` includes `form_edit_javascript.php` (line 799, a loop counter `$i = 0; …
+  $i++;`) and later `index_settings.php`, whose `$i++` (line 177, no write of `$i` before it) continues that counter:
+  reported at line 799, the "$i" of the owner's note. The possible reduction is a follow-up
+  ([follow-ups.md](follow-ups.md), item 24); no behaviour changes until the owner decides it.
 - **What one included file defines reaches a later include through an includer that never names it** (2026-11-28,
   owner's hypothesis, checked: no bug). Owner: "this is a case that might easily be a hidden bug. Main file includes
   A and B. We check variables from A in main and from main in A, but not variables from A in B. If they are not in
