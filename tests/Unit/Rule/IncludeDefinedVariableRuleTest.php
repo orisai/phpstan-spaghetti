@@ -101,8 +101,17 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/reads.php'];
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		// An array literal passed to a call is a temporary: count([$rows][0]) only reads $rows (until 2026-12-04 a write).
-		$this->analyse($files, []);
+		// An array literal passed to a call is a temporary: count([$rows][0]) only reads $rows; a destructuring target
+		// writes $list, not the offset $i it reads nor the $key of the arrow function in it (until 2026-12-04 each a
+		// write).
+		$this->analyse($files, [
+			[
+				'Variable $list read after the include may be overwritten by included file ' . $fixtures
+				. '/reads.php, which does not declare it as an output.',
+				6,
+				'Declare it with @var-out in the header of the included file, or assign it in the including file.',
+			],
+		]);
 	}
 
 	public static function getAdditionalConfigFiles(): array
