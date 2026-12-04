@@ -283,6 +283,9 @@ What is not built, in the order it should be built. Each item names what exists 
       operation reaches stated with the termination, which the package can decide with `ObjectType::isSuperTypeOf()`;
       a `finally` still run; and `exit` (no class) never caught (today a `Throwable` catch gives such a stopping point
       CERTAIN).
+    - **Decided** (owner, 2026-12-04): the core's extension (a class set per termination, per-catch edges, the
+      hierarchy resolved by the consumer) stays a follow-up until PHPStan can type an include's throws (the upstream
+      request "An extension cannot give an include a throw type" in [phpstan-upstream.md](phpstan-upstream.md)).
     - **Order.** Only both together: with the core alone the write before the include would stop reaching the end
       while PHPStan's type there still carries the catch path, so the finding would lose its line ("… given at the end
       of the file." with no write named).
