@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Variables of the include sites passed into the included file, unioned over the sites, possibly undefined when a
   site lacks them; forwarded types are PHPDoc types, as from a `@var` tag (native `mixed`)
 - Variables the included file assigns or unsets, its `return` value and whether it always ends the script applied to
-  the include statement
+  the include statement; for a file that always ends, how (an exit or the classes it throws)
 - File header `@var` tags as the included file's contract: inside the file the declared type, every include site
   checked against it at the include statement (`orisai.spaghetti.includedVariableType`, `includedVariableUndefined`,
   `includedVariablePossiblyUndefined`), and the file's own assignments of a declared variable checked against it at

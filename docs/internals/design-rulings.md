@@ -488,6 +488,30 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
   blamed at the end, "written here", line 17; now only line 15) and
   `…::testNothingAfterAnIncludeThatNeverReturnsIsJudged`, `IncludeRequirementRuleTest::testNoReadAfterAnIncludeThatNeverReturnsIsARequirement`
   (`ends.php`: `$after` read after `require 'die.php'` is no requirement, `$before` is).
+  **A file that always throws carries the thrown classes** (2026-12-04, owner: "Add it", to tell `try { require
+  'throws.php'; } catch (OtherException $e) {}` apart from a matching catch). The summary of a file whose top level
+  never returns (`includeType` `never`) records how every path ends, per context and for the file
+  (`FileSummary::$ends`, `Result['ends']`, `Typing\IncludeEnds`): `''` for an `exit`, a call PHPStan types as an
+  explicit `never` or a `require` of no file; otherwise each class a `throw` leaves the file with, as PHPStan types the
+  thrown expression (a rethrown caught variable keeps the catch's class; a union gives each class; a type with no
+  class, `Throwable` included, gives `Throwable`, i.e. any), less what an enclosing top-level catch of the file
+  accepts (`Includes\TopLevelTries`, PHPStan's catch decision as for the stopping points); through an include that
+  never returns, its targets' ends (several targets: it never returns only when none does, the ends are the union),
+  less the file's own catches around it. Over-approximation: PHPStan walks an `if` whose condition is always false, so
+  a throw there adds its class (`context.php` with `$flag` false keeps `LogicException`): a class too many, never one
+  too few. The collector states it to the core: `terminating($class)` where every path throws one class, else
+  `terminating(null)` (an exit, or several classes: the core takes one class). **What it changes: nothing yet, every
+  finding stays** (`HeaderOutputReachRuleTest::testACatchAroundAnIncludeThatAlwaysThrowsIsReachedWhateverItsClass`,
+  `IncludeRequirementRuleTest::…WhateverItsClass`, `IncludeDefinedVariableRuleTest::…WhateverItsClass`,
+  `Fixtures/ThrowingInclude`: a matching catch, a catch of a supertype, a non-matching one, `Throwable`, an exit-only
+  file, two targets of different classes, a transitive throw with a `finally`). Two things decide them and neither
+  can be told the class: PHPStan's `IncludeHandler` gives every include an implicit throw point, which reaches every
+  catch (also after `exits.php`), so a read in the catch is a requirement, a write there a closed output, and the
+  output's type at the end carries the catch path; and the core keeps the include's throw edge into every catch
+  whatever the class (`ControlFlow`: a termination replaces the block's successors, never its throw edge), using the
+  class only for the stopping point's `getCaught()` by name (exactly the class or `Throwable`: CERTAIN, any other
+  catch POSSIBLE, no hierarchy, so `catch (Exception)` around a `RuntimeException` is POSSIBLE). What each would need:
+  [follow-ups.md](follow-ups.md), item 25. Pinned by `Summary\IncludeEndsTest`.
   **A by-reference argument without an out type defines the variable** (2026-11-30, the core's step 5 default): after
   `getimagesize('x.png', $info);` no undefined value reaches (`Seam\WriteBackTest`: `$fresh` reaches the call only, a
   call in a branch `0, 60`). Every user-visible consequence checked: definedness at a stopping point stays PHPStan's

@@ -62,6 +62,23 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 			: $path;
 	}
 
+	public function testAReadInACatchAroundAnIncludeThatNeverReturnsIsARequirementWhateverItsClass(): void
+	{
+		// runtime.php throws RuntimeException, exits.php exits: PHPStan walks both catches all the same.
+		$dir = RuleFixtures::ThrowingInclude;
+		$files = [];
+		foreach (['page', 'writes', 'runtime', 'logic', 'exits', 'transitive'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$writes = self::relative($dir) . '/writes.php';
+		$this->analyse($files, [
+			['Included file ' . $writes . ' reads $needExited, which is not defined here.', 3, 'It is read in ' . $writes . ' on line 46.'],
+			['Included file ' . $writes . ' reads $needOther, which is not defined here.', 3, 'It is read in ' . $writes . ' on line 30.'],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

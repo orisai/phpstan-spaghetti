@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use function sprintf;
 
 /**
  * @extends RuleTestCase<IncludeDefinedVariableRule>
@@ -131,6 +132,25 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 				6,
 				'Declare it with @var-out in the header of the included file, or assign it in the including file.',
 			],
+		]);
+	}
+
+	public function testAWriteInACatchAroundAnIncludeThatNeverReturnsIsAClosedOutputWhateverItsClass(): void
+	{
+		// runtime.php throws RuntimeException, exits.php exits: PHPStan walks both catches all the same.
+		$dir = RuleFixtures::ThrowingInclude;
+		$files = [];
+		foreach (['page', 'writes', 'runtime', 'logic', 'exits', 'transitive'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$undeclared = 'Variable $%s read after the include is defined by included file ' . $dir
+			. '/writes.php, which does not declare it as an output.';
+		$tip = 'Declare it with @var-out in the header of the included file, or assign it in the including file.';
+		$this->analyse($files, [
+			[sprintf($undeclared, 'leakedExited'), 3, $tip],
+			[sprintf($undeclared, 'leakedOther'), 3, $tip],
 		]);
 	}
 

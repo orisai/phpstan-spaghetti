@@ -45,6 +45,8 @@ final class RuleFixtures
 
 	public const TerminatingInclude = __DIR__ . '/Fixtures/TerminatingInclude';
 
+	public const ThrowingInclude = __DIR__ . '/Fixtures/ThrowingInclude';
+
 	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
 
 	/**

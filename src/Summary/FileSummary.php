@@ -12,8 +12,8 @@ use function sha1;
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Requires array<string, array{bool, string, int}>
  * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
- * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines}
+ * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>}
  */
 final class FileSummary
 {
@@ -67,6 +67,9 @@ final class FileSummary
 	/** @var WriteLines */
 	public array $writeLines;
 
+	/** @var list<string> how the top level ends where it never returns (Typing\IncludeEnds) */
+	public array $ends;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -83,6 +86,7 @@ final class FileSummary
 	 * @param list<string> $optional
 	 * @param array<string, array{string, int, string}> $optionalTags
 	 * @param WriteLines $writeLines
+	 * @param list<string> $ends
 	 */
 	public function __construct(
 		array $entry,
@@ -101,10 +105,12 @@ final class FileSummary
 		array $requirements = [],
 		array $optional = [],
 		array $optionalTags = [],
-		array $writeLines = []
+		array $writeLines = [],
+		array $ends = []
 	)
 	{
 		$this->writeLines = $writeLines;
+		$this->ends = $ends;
 		$this->optional = $optional;
 		$this->optionalTags = $optionalTags;
 		$this->requires = $requires;
@@ -146,6 +152,7 @@ final class FileSummary
 			$data['optional'],
 			$data['optionalTags'],
 			$data['writeLines'],
+			$data['ends'],
 		);
 	}
 
@@ -173,7 +180,7 @@ final class FileSummary
 	{
 		return isset($this->contexts[$context])
 			? sha1(serialize($this->contexts[$context]))
-			: 'miss:' . sha1(serialize([$this->exit, $this->includeType, $this->requires]));
+			: 'miss:' . sha1(serialize([$this->exit, $this->includeType, $this->requires, $this->ends]));
 	}
 
 	/**
@@ -199,6 +206,7 @@ final class FileSummary
 			'optional' => $this->optional,
 			'optionalTags' => $this->optionalTags,
 			'writeLines' => $this->writeLines,
+			'ends' => $this->ends,
 		];
 	}
 

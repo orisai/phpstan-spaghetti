@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use OriPhpstan\Spaghetti\Typing\IncludeEnds;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedEffects;
@@ -24,7 +25,6 @@ use PHPStan\Node\UnreachableStatementNode;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\MixedType;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
@@ -60,6 +60,8 @@ final class HeaderOutputEndCollector implements Collector
 
 	private SeedEffects $effects;
 
+	private IncludeEnds $includeEnds;
+
 	private ?string $file = null;
 
 	/** @var list<array{Node, bool, list<Finding>}> */
@@ -70,9 +72,11 @@ final class HeaderOutputEndCollector implements Collector
 		TypeDescriptions $descriptions,
 		RuleLevelHelper $ruleLevelHelper,
 		OutputFlows $flows,
-		SeedEffects $effects
+		SeedEffects $effects,
+		IncludeEnds $includeEnds
 	)
 	{
+		$this->includeEnds = $includeEnds;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 		$this->ruleLevelHelper = $ruleLevelHelper;
@@ -95,11 +99,10 @@ final class HeaderOutputEndCollector implements Collector
 		$flow = $this->flows->of($scope->getFile());
 		if ($flow !== null && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 			$this->flows->feed($flow, $node, $scope);
-			// The package types an include that never returns as an explicit never (IncludeTypeExtension).
 			if ($node instanceof Include_) {
-				$type = $scope->getType($node);
-				if ($type instanceof NeverType && $type->isExplicit()) {
-					$flow->assumeTerminating($node);
+				$ends = $this->includeEnds->of($node, $scope);
+				if ($ends !== null) {
+					$flow->assumeTerminating($node, $ends);
 				}
 			}
 		}
