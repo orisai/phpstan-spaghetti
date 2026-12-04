@@ -286,8 +286,7 @@ which call it belongs to. The node itself is not covered by the backward compati
 is only passed by reference) are different facts for any rule about writes; today a rule has to resolve the callee
 again and ask the extensions itself.
 
-On 2.4.0 unchanged (`array<int>` and `list<int>` written back, the node still internal, now marked for the Turbo
-extension). New in 2.4.0 and `@api`: `Reflection\SideEffects` (a reflection's `getSideEffects()`), whose
+On 2.4.0 unchanged (`array<int>` and `list<int>` written back, the node still internal). New in 2.4.0 and `@api`: `Reflection\SideEffects` (a reflection's `getSideEffects()`), whose
 `writesParameter()` says whether a call may write a parameter (`writes-args($array)` for `sort()`, and also for
 `end()`, `reset()`, `next()`, `settype()`, which move or change their argument); it says "may write", not "promises
 an out type", so it does not answer the question either.

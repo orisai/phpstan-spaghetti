@@ -3,7 +3,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 # A hook in PHPStan for includes (design note)
 
 A note for the owner, not a proposal submitted anywhere. It describes what PHPStan would have to offer for this
-package to need no up-front build, how that maps onto PHPStan's internals as of 2.3.7, and the smallest part worth
+package to need no up-front build, how that maps onto PHPStan's internals as of 2.3.7 (unchanged in 2.4.0), and the smallest part worth
 proposing. Why the build exists is in [architecture.md](architecture.md#what-is-slow-in-plain-terms).
 
 ## What the package needs

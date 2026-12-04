@@ -61,8 +61,8 @@ final class TypeDescriptions
 		});
 
 		// What does not read back as the same type or a wider one degrades to a wider one, never to another type. A
-		// recursive type describes as its body, so what reads back describes one level deeper (or, anonymous, does not
-		// read back): its PHPDoc form (__recursive<…>) does not grow.
+		// recursive alias describes as its body, so what reads back describes one level deeper: its PHPDoc form
+		// (__recursive<…>) does not grow.
 		foreach ([$type, $type->generalize(GeneralizePrecision::lessSpecific())] as $candidate) {
 			$description = $candidate->describe(VerbosityLevel::precise());
 			$resolved = $this->read($description);
@@ -78,7 +78,7 @@ final class TypeDescriptions
 				&& $read->isSuperTypeOf($type)->yes()
 				&& (string) $read->toPhpDocNode() === $printed
 			) {
-				// What the PHPDoc form reads back as is anonymous and describes in a form of its own.
+				// What the PHPDoc form reads back as is anonymous and describes itself in a form of its own.
 				$settled = $read->describe(VerbosityLevel::precise());
 				$again = $this->read($settled);
 				if ($again !== null && $again->isSuperTypeOf($type)->yes() && !$this->grows($settled, $again)) {

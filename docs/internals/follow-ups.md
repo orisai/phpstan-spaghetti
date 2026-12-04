@@ -216,3 +216,6 @@ What is not built, in the order it should be built. Each item names what exists 
       it, to be compared when bleeding edge becomes the default.
     - `projectType: closed` (bleeding edge, for `--fix` of return types) is no closed top level: the "closed top level"
       of [phpstan-upstream.md](phpstan-upstream.md) is still to be proposed.
+    - The tracing core's `ScopeFeed::completeFile()` (core `9995192`, newer than the core this round was pinned to,
+      `0a37355`) can replace the package's own completion of a file's top level (the end marker's feeding); to adopt
+      with the next sibling update.
