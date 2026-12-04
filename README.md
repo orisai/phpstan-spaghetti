@@ -22,8 +22,8 @@ and an include statement continues with what the included file assigned, returne
 
 ## Installation
 
-Install the extension into the same Composer project as PHPStan itself, so that the autoloader PHPStan loads knows
-the extension's classes when it builds its container:
+Requires PHP 7.4 – 8.6 and PHPStan 2.4.0 or newer. Install the extension into the same Composer project as PHPStan
+itself, so that the autoloader PHPStan loads knows the extension's classes when it builds its container:
 
 ```sh
 composer require --dev orisai/phpstan-spaghetti:1.x-dev orisai/phpstan-trace:1.x-dev phpstan/extension-installer
@@ -247,7 +247,7 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
   only some branches at the top level this way. An optional input gets its declared type back after its default.
 - `isset($x) || $x = 1;` (and `or`, `!isset($x) && …`) leaves `$x` possibly undefined in PHPStan; for an optional
   input the package recognises it as a default.
-- A recursive type (PHPStan's recursive type aliases, once released) crosses an include as its PHPDoc form; an
+- A recursive type (PHPStan's recursive type aliases) crosses an include as its PHPDoc form; an
   anonymous one or a class-local alias that does not read back there becomes `mixed` in the included file or after
   the include.
 - `@phpstan-var-out` and `@phpstan-var-optional` are unknown tags to PHPStan; the package drops PHPStan's report of

@@ -1119,7 +1119,7 @@ final class SummaryBuilder
 			try {
 				$walked = $this->walk($file, $entry, $included);
 			} finally {
-				$consumed = array_values(array_pop($this->consuming));
+				$consumed = array_values(array_pop($this->consuming) ?? []);
 			}
 
 			$cache->put($file, $key, $consumed, $walked);

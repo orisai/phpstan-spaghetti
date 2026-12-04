@@ -4,7 +4,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 Every PHPStan symbol the package uses outside PHPStan's backward compatibility promise, why, and what would replace it.
 `Unit\PhpstanApi\ApiFreshnessTest` checks each one as the package uses it (signature and behaviour) and fails naming
-the PHPStan version and the symbol; the inference and CLI tests pin the whole. All of it is run on the floor (2.3.6)
+the PHPStan version and the symbol; the inference and CLI tests pin the whole. All of it is run on the floor (2.4.0 since 2026-12-04, 2.3.6 before)
 and the newest PHPStan, on PHP 7.4 and 8.4: `make tests-profiles` (`make tests`, `PROFILE=php74`, `PROFILE=lowest`,
 `PROFILE=php74-lowest`).
 
