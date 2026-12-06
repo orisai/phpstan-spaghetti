@@ -463,7 +463,7 @@ none), or an explicit throw point taken from what an expression type resolver st
 **Meanwhile.** The summaries keep how a file that never returns ends (`FileSummary::$ends`, the thrown classes or an
 exit; [design-rulings.md](design-rulings.md#typing-included-files), "A file that always throws carries the thrown
 classes"), and the analysis states a single class to the tracing core; every finding stays as PHPStan's walk gives it
-([follow-ups.md](follow-ups.md), item 25).
+([follow-ups.md](follow-ups.md#blocked-on-upstream), "A catch an always-throwing include does not reach").
 
 ## Not this package's: `clone` cannot be given a throw type by an extension
 
