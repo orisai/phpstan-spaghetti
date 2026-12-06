@@ -135,7 +135,7 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    2026-11-25 it took files from the queue too, one worker fewer). A worker first switches OPcache off for itself
    (`ini_set('opcache.enable', '0')`, the one OPcache switch that works at run time, as PHPStan's own forked workers
    do): PHPStan's restart enables OPcache on CLI, and on PHP 7.4 processes forked from one parent that populate its
-   shared memory at once corrupt their heaps (a PHP bug, [follow-ups.md](follow-ups.md), item 16); what the main
+   shared memory at once corrupt their heaps (a PHP bug, [below](#forked-workers-and-opcache-on-php-74)); what the main
    process cached before the fork stays in use, what a worker compiles stays its own. The main process stays out of
    the walks: walking, it would store into the shared memory while the workers read it, a combination not measured.
    Pinned by `Unit\Summary\WalkRunnerTest::testWorkersLeaveTheSharedOpcacheAlone`.
@@ -736,7 +736,7 @@ The summaries themselves come from PHPStan's own walk, not from the sibling's tr
 | `Tracing\Includes\IncludeResolver` (used), then `Frame`, `Forms\Tracing\TracedFormShapes` | Nette forms across includes: the exposure narrowed to what an include may reach (built), then the trace following an include in the including scope and an included file's form the join of the traces running it ([forms-bridge.md](forms-bridge.md)) | no (the hook is neutral; the forms domain consumes it) |
 | `Tracing\Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | no |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | no (generic, under the sibling's `Support`) |
-| `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | not used: `Summary\SummarySalt` salts the summaries with what they depend on (see [Cache](#overview) and the recommendation in [follow-ups.md](follow-ups.md)) | no (generic, under the sibling's `Support`) |
+| `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | not used: `Summary\SummarySalt` salts the summaries with what they depend on (see [Cache](#overview); the sibling's salt follows the same principles since) | no (generic, under the sibling's `Support`) |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | **yes**: lives in `Latte\Bridge`, uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | **yes**: Latte discovery types |
 
@@ -935,7 +935,7 @@ same page (`menu.php` after `header.php`), so the first walk of a page in a cold
 entries whatever the order (a top-down first pass walks the page with no exits at all, which gives the later sites
 the same provisional entries a bottom-up pass gives); levels walked top-down then bottom-up walk the pages as often.
 What would remove the page's second walk is walking it in segments, the included files between them (a page stops
-at an include, its entry is final once every site of it stopped there), see [follow-ups.md](follow-ups.md). Within
+at an include, its entry is final once every site of it stopped there), see [follow-ups.md](follow-ups.md#cost-and-cache-keys). Within
 those bounds the target of a cold build under 20 s with 8 workers on PHP 8.4 is met only at low load (11.6 s on the
 synthetic tree at load 9; 22.3 s on the reference application at load 14–17, 16.5 s on PHP 7.4).
 
@@ -966,3 +966,47 @@ of the reference application on PHP 7.4 and 8.4 (260 and 257 walks, other entrie
 some overview parts, the same `phpVersion: 70400`), which is why the salt keeps the runtime's minor version. What is
 left of an edit is the hashing of the universe, the salt and the container; a cold build still extracts every file's
 facts, now in the workers, then walks as before.
+
+## Forked workers and OPcache on PHP 7.4
+
+Forked summary workers crashed on PHP 7.4 (found 2026-11-25, resolved 2026-11-26: a worker switches OPcache off, see
+[Overview](#overview), "Workers"; the redo of a failed worker's files stays as the safety net). The evidence:
+
+- The cause is PHP 7.4's OPcache, enabled by PHPStan itself: PHPStan 2.3.6 and 2.3.7 restart the main process with
+  `opcache.enable_cli=1` and its own buffers (`Process\Restart\OpcacheSettings`, unless `PHPSTAN_RESTART` is set),
+  so the earlier ruling "opcache is off on CLI" read the php.ini, not the analysing process. Workers forked from it
+  share its OPcache memory (a `MAP_SHARED` mapping, `/dev/zero (deleted)` in the cores) and fill it at once.
+- Two forms, the same corruption: SIGSEGV in `_emalloc` → `zend_mm_alloc_small` popping a bin whose free-list head
+  is a pointer shifted by one byte (`heap->free_slot[15] = 0x1400007fb9d464d8`, the block was `0x7fb9d464d800`);
+  the PHP stack of every SIGSEGV core was PHPStan's `LazySourceLocator::lazyInitialize()` →
+  `DirectoryWalker::readDirectory()` → `implode()`, i.e. the first `hasClass()` of a worker (for
+  `OriPhpstan\Spaghetti\Typing\Seed`, from `SeedEffects::specify()`) building the Composer source locators and
+  compiling the classes the main process never loaded; and `Anonymous class wasn't preloaded` at
+  BetterReflection's `FindReflectionsInTree.php:41` (the anonymous class's key is missing from the class table).
+  Only the second and later workers ever failed (86 failures with 3 workers, none in worker 1): the first compiles
+  a class first, the later ones race it.
+- Bisect (stress: 4 analyses at once × 3 workers, load 5–20; a failure is a lost worker): the host's php.ini
+  19 of 324, 9 of 176; `php -n` with the six extensions PHPStan needs 0 of 388; those plus `opcache.so` 7 of 196;
+  every extension but `opcache.so` 0 of 264; the host's php.ini with `PHPSTAN_RESTART=manual` (no restart, OPcache
+  stays off) 0 of 268; the same with the restart's OPcache entries passed by hand 21 of 244.
+- It is PHP's bug, reproduced without PHPStan: a 40-line script forking 4 children that each autoload the same
+  3000 generated classes, every one with an anonymous class, lost a child in 59 % of the runs on PHP 7.4.33 with
+  `opcache.enable_cli=1` (the same SIGSEGV in `_emalloc`, under `zend_compile_class_decl()` of the anonymous class),
+  0 of 30 without OPcache, 0 of 30 with one child, 0 of 40 on PHP 8.4 and 8.5. It needs all of: siblings filling the
+  shared memory at once, anonymous classes (0 of 60 without), the shared interned strings
+  (`opcache.interned_strings_buffer=0`: 0 of 40), and siblings with the same compiler state: a child that first
+  declares as many throwaway anonymous classes as its number, so the siblings' `CG(rtd_key_counter)` differ,
+  never failed (0 of 60). PHP 7.4 names an anonymous class `class@anonymous\0<file>:<line>$<counter>` and interns
+  the name into the shared memory; siblings forked from one parent produce byte-identical names for the same class,
+  which one process can never do. `ini_set('opcache.enable', '0')` in each child: 0 of 80 (41 of 80 without).
+- After the fix (the real analyses, as above): 0 of 172 and 0 of 96 (2 at once × 6 workers) with `vendor-php74`,
+  0 of 164 with `vendor-php74-lowest` (6 of 176 just before without the fix). Ruled out on the way, besides
+  the earlier list (a shared file descriptor, PCRE's JIT, the cycle collector, the facts phase, signal handlers,
+  destructors): the other extensions of the host (mysqlnd, FFI, intl, …: 0 without `opcache.so`), PHPStan's turbo
+  extension (built for PHP 8.2+ only, not loaded on 7.4). PHPStan's forked analysis workers switch OPcache off the
+  same way (`Parallel\ForkedProcess`, for a map_ptr race it found on PHP 8). A one-process build
+  (`orisai.spaghetti.workers: 1`) or spawned workers are not needed for it.
+- Captured backtraces and the reproduction script: the round's scratch directory (`sp10/keep`), not kept in the
+  repository. Symbols for gdb without root: `apt-get download php7.4-cli-dbgsym php7.4-opcache-dbgsym` (Sury),
+  `dpkg-deb -x` each, `set debug-file-directory <dir>/usr/lib/debug` (debuginfod.debian.net does not serve Sury
+  builds).

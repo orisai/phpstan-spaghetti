@@ -101,7 +101,7 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
   pass a subtype. `orisai.spaghetti.headerPrecedence` and its `site` mode are removed (no alias: nothing is
   released). A header does not change what the including file sees afterwards unless the file writes the variable.
   Narrowing to the types really passed and dead code for types that never arrive are future work, for templates,
-  functions and methods alike ([follow-ups.md](follow-ups.md)).
+  functions and methods alike ([follow-ups.md](follow-ups.md#deferred-by-the-owner)).
 - **Variables no header declares are forwarded** (2026-11-24, unchanged by the ruling above). Every variable the
   header does not declare is forwarded with the type available at the include. Several includers give the union; a
   variable that does not exist at all sites is possibly undefined.
@@ -511,7 +511,7 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
   whatever the class (`ControlFlow`: a termination replaces the block's successors, never its throw edge), using the
   class only for the stopping point's `getCaught()` by name (exactly the class or `Throwable`: CERTAIN, any other
   catch POSSIBLE, no hierarchy, so `catch (Exception)` around a `RuntimeException` is POSSIBLE). What each would need:
-  [follow-ups.md](follow-ups.md), item 25. Pinned by `Summary\IncludeEndsTest`.
+  [follow-ups.md](follow-ups.md#blocked-on-upstream). Pinned by `Summary\IncludeEndsTest`.
   **A by-reference argument without an out type defines the variable** (2026-11-30, the core's step 5 default): after
   `getimagesize('x.png', $info);` no undefined value reaches (`Seam\WriteBackTest`: `$fresh` reaches the call only, a
   call in a branch `0, 60`). Every user-visible consequence checked: definedness at a stopping point stays PHPStan's
@@ -694,7 +694,7 @@ are owner rulings since 2026-12-04 (owner: "I generally agree with everything in
   either order): `content/form_edit.php` includes `form_edit_javascript.php` (line 799, a loop counter `$i = 0; …
   $i++;`) and later `index_settings.php`, whose `$i++` (line 177, no write of `$i` before it) continues that counter:
   reported at line 799, the "$i" of the owner's note. The possible reduction is a follow-up
-  ([follow-ups.md](follow-ups.md), item 24); no behaviour changes until the owner decides it.
+  ([follow-ups.md](follow-ups.md#deferred-by-the-owner)); no behaviour changes until the owner decides it.
 - **What one included file defines reaches a later include through an includer that never names it** (2026-11-28,
   owner's hypothesis, checked: no bug). Owner: "this is a case that might easily be a hidden bug. Main file includes
   A and B. We check variables from A in main and from main in A, but not variables from A in B. If they are not in
