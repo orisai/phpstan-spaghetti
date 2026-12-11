@@ -3,7 +3,9 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 # Architecture
 
 How the types of an include site reach PHPStan's analysis of the included file, and back. The decisions it follows
-are in [design-rulings.md](design-rulings.md); what is not built yet is in [follow-ups.md](follow-ups.md).
+are in [design-rulings.md](design-rulings.md); what is not built yet is in [follow-ups.md](follow-ups.md). Every
+`spl_object_id()` of the extension is classified in [object-identity.md](object-identity.md), under the core's
+[object identity guide](https://github.com/orisai/phpstan-trace/blob/v1.x/docs/internals/object-identity.md).
 
 ## Overview
 
