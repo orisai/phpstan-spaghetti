@@ -4,7 +4,6 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
-use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
 use ReflectionClass;
 use function count;
@@ -74,10 +73,7 @@ final class FileVariables
 			}
 		}
 
-		$effects = VariableEffects::of(
-			new Stmt\Function_(new Identifier('{main}'), ['stmts' => $stmts]),
-			$phpVersionId,
-		);
+		$effects = VariableEffects::ofStatements($stmts, $phpVersionId);
 		foreach ($effects->annotations() as $annotation) {
 			$node = $annotation->getPoint()->getNode();
 			$part = $byNode[spl_object_id($node)] ?? self::partAt($located, $node);

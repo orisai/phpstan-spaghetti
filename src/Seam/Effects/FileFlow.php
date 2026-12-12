@@ -15,7 +15,6 @@ use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
-use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt;
 use function count;
 use function is_string;
@@ -108,10 +107,7 @@ final class FileFlow
 
 	public function effects(): VariableEffects
 	{
-		return $this->effects ??= VariableEffects::of(
-			new Stmt\Function_(new Identifier('{main}'), ['stmts' => $this->stmts]),
-			$this->phpVersionId,
-		);
+		return $this->effects ??= VariableEffects::ofStatements($this->stmts, $this->phpVersionId);
 	}
 
 	/**
