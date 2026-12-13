@@ -137,10 +137,6 @@ services:
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-spaghetti/workers
 			label: orisai/phpstan-spaghetti
-			singleReflectionFile: %singleReflectionFile%
-			analysedPaths: %analysedPaths%
-			analysedPathsFromConfig: %analysedPathsFromConfig%
-			generateBaselineFile: %generateBaselineFile%
 			hierarchy: @orisai.trace.classHierarchy
 		autowired: false
 

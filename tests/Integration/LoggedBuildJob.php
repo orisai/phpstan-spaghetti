@@ -10,7 +10,6 @@ use function basename;
 use function explode;
 use function file_get_contents;
 use function file_put_contents;
-use function getenv;
 use function getmypid;
 use function is_file;
 use const FILE_APPEND;
@@ -69,7 +68,7 @@ final class LoggedBuildJob implements SpawnedJob
 	 */
 	public function run(string $job)
 	{
-		if (getenv(SpawnedRunner::ENVIRONMENT) !== false) {
+		if (SpawnedRunner::share() !== null) {
 			$origin = self::Spawned;
 		} elseif (getmypid() !== $this->createdIn) {
 			$origin = self::Forked;

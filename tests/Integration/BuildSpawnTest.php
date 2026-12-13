@@ -40,8 +40,9 @@ use function unserialize;
 use const PHP_BINARY;
 
 // The summary build runs its facts and walks in workers: forked where PHP can fork, spawned (SpawnedRunner) where it
-// cannot. Each file's job runs once, in a worker, and the findings and summaries are those of the main process alone;
-// a warm run, a project too small to be worth a spawned worker and a command line naming paths spawn nothing.
+// cannot, whether the configuration or the command line names the analysed paths. Each file's job runs once, in a
+// worker, and the findings and summaries are those of the main process alone; a warm run and a project too small to be
+// worth a spawned worker spawn nothing.
 final class BuildSpawnTest extends TestCase
 {
 
@@ -141,15 +142,47 @@ final class BuildSpawnTest extends TestCase
 		self::assertSame($this->analyse('alone', ['workers' => 1])['findings'], $run['findings']);
 	}
 
-	public function testPathsOnTheCommandLineSpawnNothing(): void
+	/**
+	 * @return iterable<string, array{list<string>}>
+	 */
+	public static function provideCommandLinePaths(): iterable
 	{
-		$log = $this->directory . '/workers.log';
-		$run = $this->analyse('paths', ['log' => $log, 'spawned' => true, 'paths' => true]);
-		$jobs = LoggedBuildJob::read($log);
+		yield 'the configured directory, relative to the working directory' => [['../tree']];
+		yield 'a single file' => [['../tree/page_0.php']];
+	}
 
-		self::assertNotSame([], $jobs, $run['errorOutput']);
-		foreach ($jobs as [$origin]) {
-			self::assertSame(LoggedBuildJob::Main, $origin, $run['errorOutput'] . print_r($jobs, true));
+	/**
+	 * @param list<string> $paths
+	 *
+	 * @dataProvider provideCommandLinePaths
+	 */
+	public function testPathsOnTheCommandLineSpawnAsPathsInTheConfiguration(array $paths): void
+	{
+		$alone = $this->analyse('alone', ['workers' => 1, 'paths' => $paths]);
+		$log = $this->directory . '/workers.log';
+		$run = $this->analyse('paths', ['log' => $log, 'spawned' => true, 'paths' => $paths]);
+		$jobs = LoggedBuildJob::read($log);
+		$dump = $run['errorOutput'] . print_r($jobs, true);
+
+		$byKind = [];
+		foreach ($jobs as [$origin, $kind, $file]) {
+			self::assertSame(LoggedBuildJob::Spawned, $origin, $dump);
+			$byKind[$kind][] = $file;
+		}
+
+		self::assertSame(self::universe(), self::sorted($byKind[BuildJob::Facts] ?? []), $dump);
+		$walks = array_count_values($byKind[BuildJob::Walk] ?? []);
+		for ($page = 0; $page < self::Pages; $page++) {
+			self::assertSame(1, $walks['page_' . $page . '.php'] ?? 0, $dump);
+		}
+
+		self::assertSame([1], array_keys(array_count_values($walks)), $dump);
+		self::assertSame($alone['findings'], $run['findings'], $dump);
+		self::assertSame($alone['summaries'], $run['summaries'], $dump);
+		$configured = $this->analyse('configured', ['log' => $this->directory . '/configured.log', 'spawned' => true]);
+		self::assertSame($configured['summaries'], $run['summaries'], $dump);
+		if ($paths === ['../tree']) {
+			self::assertSame($configured['findings'], $run['findings'], $dump);
 		}
 	}
 
@@ -215,7 +248,7 @@ final class BuildSpawnTest extends TestCase
 	}
 
 	/**
-	 * @param array{workers?: int, log?: string, spawned?: bool, thresholds?: bool, paths?: bool, fail?: string} $options
+	 * @param array{workers?: int, log?: string, spawned?: bool, thresholds?: bool, paths?: list<string>, fail?: string} $options
 	 * @return array{findings: array<string, list<string>>, summaries: string, errorOutput: string}
 	 */
 	private function analyse(string $name, array $options): array
@@ -265,7 +298,7 @@ final class BuildSpawnTest extends TestCase
 				'--error-format=json',
 				'-c',
 				$directory . '/phpstan.neon',
-				...($options['paths'] ?? false ? [$this->directory . '/tree/page_0.php'] : []),
+				...$options['paths'] ?? [],
 			],
 			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
 			$pipes,

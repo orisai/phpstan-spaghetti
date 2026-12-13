@@ -987,9 +987,13 @@ Jobs and results travel through files named by a digest; the class hierarchy's s
   (`SummaryStore::resume()`: the constant table, the include graph and `prepare()` again, from the facts store, about
   0.18 s) and runs its jobs as a forked worker would. A context's result does not depend on who computed it, and the
   walks share the walk cache, so the summaries are those of one process.
+- **The same container** as the main process's: a subprocess boots it whether the configuration or the command line
+  names the analysed paths, with a baseline generated and in editor mode, and refuses another, whose jobs the main
+  process runs (the core's [architecture.md](https://github.com/orisai/phpstan-trace/blob/v1.x/docs/internals/architecture.md#spawned-workers),
+  since 2026-12-13); the file universe (`paths` and the analysed paths), the excludes and the class hierarchy's
+  snapshot are the main process's.
 - **Nothing is spawned** on a warm run (no facts missing, every job answered by the walk cache), where a step has
-  fewer files than two workers are worth, where the command line names paths, a baseline is generated, in editor mode
-  (`--tmp-file`) or outside PHPStan's CLI (`SpawnedRunner::create()`), and with `workers: 1`.
+  fewer files than two workers are worth, outside PHPStan's CLI (`SpawnedRunner::create()`), and with `workers: 1`.
 - **A failed subprocess's** jobs are run again in the main process, with a note on stderr
   (`orisai/phpstan-spaghetti: a spawned worker failed (…)`).
 - **Thresholds** from measured costs: a subprocess costs about 1 s of CPU until its first job (a facts worker 0.93–1.0 s,
@@ -1000,7 +1004,9 @@ Jobs and results travel through files named by a digest; the class hierarchy's s
 
 Pinned by `Integration\BuildSpawnTest` in both modes (each file's facts and each page's job run once, in a worker
 forked or spawned, never in the main process; the findings and the summaries those of `workers: 1`; a warm run runs
-no job; a project below the thresholds and a command line naming a path spawn nothing; the jobs of a failed spawned
+no job; a project below the thresholds spawns nothing; paths on the command line, the configured directory relative
+to the working directory and a single file, spawn as the configured paths do, each job once in a subprocess, the
+findings and summaries those of `workers: 1` and of the configured paths; the jobs of a failed spawned
 worker run again in the main process) and `Unit\Seam\BuildWorkersTest`.
 
 Counted on phpstan-nette-benchmark (a scratch copy; phpstan-trace 14e7933, phpstan-nette 70b45774), first run,

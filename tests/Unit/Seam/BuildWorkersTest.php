@@ -122,7 +122,14 @@ final class BuildWorkersTest extends PHPStanTestCase
 
 		return new BuildWorkers(
 			new ForkedRunner($processes, 'auto', $cpuCoreCounter, $directory, 'orisai/phpstan-spaghetti'),
-			new SpawnedRunner($processes, 'auto', $cpuCoreCounter, $directory, 'orisai/phpstan-spaghetti', null),
+			SpawnedRunner::create(
+				$processes,
+				'auto',
+				$cpuCoreCounter,
+				$directory,
+				'orisai/phpstan-spaghetti',
+				self::getContainer(),
+			),
 			$job,
 			$directory,
 		);
