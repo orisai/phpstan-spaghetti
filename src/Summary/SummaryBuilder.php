@@ -12,6 +12,8 @@ use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Includes\TopLevelTries;
+use OriPhpstan\Spaghetti\Seam\BuildJob;
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
@@ -78,12 +80,13 @@ use const FNM_PATHNAME;
  *     factMisses: int,
  *     graphRounds: int,
  *     forks: int,
- *     workerPeak: int,
+ *     spawns: int,
  * }
  * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, lineTypes: array<string, array<int, string>>, requirements: list<string>, optional: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
+ * @phpstan-type State array{files: list<string>, scopeTargets: array<string, array<int, list<string>>>, salt: string, memo: array<string, array<string, Context>>, reaches: array<string, array<string, Reached>>, entries: array<string, Variables>|null}
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Exit from FileSummary
  * @phpstan-import-type Declared from FileSummary
@@ -115,7 +118,7 @@ final class SummaryBuilder
 
 	private ConstantTable $constants;
 
-	private WalkRunner $runner;
+	private BuildWorkers $workers;
 
 	private HeaderTypes $headerTypes;
 
@@ -177,6 +180,17 @@ final class SummaryBuilder
 
 	private bool $lookUpOnly = false;
 
+	/** @var list<string> */
+	private array $files = [];
+
+	/** @var array<string, array<int, list<string>>> */
+	private array $scopeTargets = [];
+
+	private string $salt = '';
+
+	/** @var array<string, Variables>|null the entries of the jobs of the included files, null: of the pages */
+	private ?array $jobEntries = null;
+
 	/** @var Statistics */
 	private array $statistics = [
 		'walks' => 0,
@@ -187,7 +201,7 @@ final class SummaryBuilder
 		'factMisses' => 0,
 		'graphRounds' => 0,
 		'forks' => 0,
-		'workerPeak' => 0,
+		'spawns' => 0,
 	];
 
 	/** @var array<string, array<string, true>|null> */
@@ -217,7 +231,7 @@ final class SummaryBuilder
 		TypeDescriptions $descriptions,
 		ConstantTableBuilder $constantTableBuilder,
 		ConstantTable $constants,
-		WalkRunner $runner,
+		BuildWorkers $workers,
 		HeaderTypes $headerTypes,
 		ComposerVendorDirectories $vendorDirectories,
 		WalkDependencies $dependencies,
@@ -252,7 +266,7 @@ final class SummaryBuilder
 		$this->descriptions = $descriptions;
 		$this->constantTableBuilder = $constantTableBuilder;
 		$this->constants = $constants;
-		$this->runner = $runner;
+		$this->workers = $workers;
 		$this->headerTypes = $headerTypes;
 		$this->vendorDirectories = $vendorDirectories;
 	}
@@ -274,27 +288,20 @@ final class SummaryBuilder
 		$this->cache = $cache;
 		$this->walks = [];
 		$this->hits = 0;
+		$this->files = $files;
+		$this->salt = $salt;
 		$this->dependencies->reset($files);
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		// Paths only the scope resolves (a variable holding a few strings) give edges the walks find; the graph is built
 		// again with them, so that they order the files and give their targets entries as the static ones do.
 		$scopeTargets = [];
-		$forks = $this->runner->getForks();
+		$forks = $this->workers->getForks();
+		$spawns = $this->workers->getSpawns();
 		$rounds = 0;
 		try {
 			do {
 				$rounds++;
-				$graph = $this->graphBuilder->build($files, $scopeTargets);
-				$order = $this->prepare($graph, $salt);
-				$store->useResolver(
-					fn (string $target, array $entry, string $context): ?array => $this->resolve(
-						$target,
-						$entry,
-						$context,
-					),
-					$this->reads,
-				);
-
+				[$graph, $order] = $this->startRound($scopeTargets);
 				$real = $this->walkPages($graph, $order);
 				$entries = $this->unionEntries($graph, $order, $real);
 				$this->walkUnions($order, $entries);
@@ -340,8 +347,8 @@ final class SummaryBuilder
 			'parses' => $this->sources->getParseCount(),
 			'factMisses' => $this->facts->getMissCount(),
 			'graphRounds' => $rounds,
-			'forks' => $this->runner->getForks() - $forks,
-			'workerPeak' => $this->runner->getWorkerPeak(),
+			'forks' => $this->workers->getForks() - $forks,
+			'spawns' => $this->workers->getSpawns() - $spawns,
 		];
 		$this->memo = [];
 		$this->reaches = [];
@@ -355,6 +362,89 @@ final class SummaryBuilder
 	public function getWalksPerFile(): array
 	{
 		return $this->walks;
+	}
+
+	// In a spawned worker: the build as the main process had it when it wrote the state (state()).
+
+	/**
+	 * @param array<mixed> $state
+	 */
+	public function resume(array $state, SummaryStore $store, string $walkDirectory): void
+	{
+		$salt = $state['salt'] ?? null;
+		assert(is_string($salt));
+		/** @var list<string> $files */
+		$files = $state['files'];
+		/** @var array<string, array<int, list<string>>> $scopeTargets */
+		$scopeTargets = $state['scopeTargets'];
+		/** @var array<string, array<string, Context>> $memo */
+		$memo = $state['memo'];
+		/** @var array<string, array<string, Reached>> $reaches */
+		$reaches = $state['reaches'];
+		/** @var array<string, Variables>|null $entries */
+		$entries = $state['entries'];
+		$this->store = $store;
+		$this->cache = new WalkCache($walkDirectory, $salt);
+		$this->walks = [];
+		$this->hits = 0;
+		$this->files = $files;
+		$this->salt = $salt;
+		$this->dependencies->reset($files);
+		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
+		$this->startRound($scopeTargets);
+		$this->memo = $memo;
+		$this->reaches = $reaches;
+		$this->jobEntries = $entries;
+	}
+
+	// The job of a page or, with the entries of the included files, of an included file.
+
+	/**
+	 * @return Job
+	 */
+	public function runJob(string $file): array
+	{
+		return $this->jobEntries === null
+			? $this->job($file, [], false)
+			: $this->job($file, $this->jobEntries[$file], true);
+	}
+
+	/**
+	 * @param array<string, array<int, list<string>>> $scopeTargets
+	 * @return array{IncludeGraph, list<string>}
+	 */
+	private function startRound(array $scopeTargets): array
+	{
+		$store = $this->store;
+		assert($store instanceof SummaryStore);
+		$this->scopeTargets = $scopeTargets;
+		$graph = $this->graphBuilder->build($this->files, $scopeTargets);
+		$order = $this->prepare($graph, $this->salt);
+		$store->useResolver(
+			fn (string $target, array $entry, string $context): ?array => $this->resolve($target, $entry, $context),
+			$this->reads,
+		);
+
+		return [$graph, $order];
+	}
+
+	// What a spawned worker needs to run the jobs as this process would.
+
+	/**
+	 * @return State
+	 */
+	private function state(): array
+	{
+		$this->facts->save();
+
+		return [
+			'files' => $this->files,
+			'scopeTargets' => $this->scopeTargets,
+			'salt' => $this->salt,
+			'memo' => $this->memo,
+			'reaches' => $this->reaches,
+			'entries' => $this->jobEntries,
+		];
 	}
 
 	/**
@@ -603,10 +693,7 @@ final class SummaryBuilder
 			}
 		}
 
-		$real = $this->collect($this->runJobs(
-			$pages,
-			fn (string $file): array => $this->job($file, [], false),
-		));
+		$real = $this->collect($this->runJobs($pages, null));
 		foreach ($order as $file) {
 			if (!$this->isIncludeOnly($graph, $file) || isset($real[$file])) {
 				continue;
@@ -670,22 +757,20 @@ final class SummaryBuilder
 			}
 		}
 
-		$this->collect($this->runJobs(
-			$files,
-			fn (string $file): array => $this->job($file, $entries[$file], true),
-		));
+		$this->collect($this->runJobs($files, $entries));
 	}
 
 	/**
-	 * The jobs the walk cache answers whole are done in the main process; the runner forks for the others only, no more
-	 * workers than there are of them.
+	 * The jobs the walk cache answers whole are done in the main process; the workers run the others only, no more of
+	 * them than there are of those.
 	 *
 	 * @param list<string> $files
-	 * @param callable(string): Job $job
+	 * @param array<string, Variables>|null $entries
 	 * @return array<string, Job>
 	 */
-	private function runJobs(array $files, callable $job): array
+	private function runJobs(array $files, ?array $entries): array
 	{
+		$this->jobEntries = $entries;
 		$cached = [];
 		$left = [];
 		$this->lookUpOnly = true;
@@ -693,7 +778,7 @@ final class SummaryBuilder
 			foreach ($files as $file) {
 				$hits = $this->hits;
 				try {
-					$cached[$file] = $job($file);
+					$cached[$file] = $this->runJob($file);
 				} catch (WalkNotCached $e) {
 					$this->hits = $hits;
 					$left[] = $file;
@@ -703,7 +788,8 @@ final class SummaryBuilder
 			$this->lookUpOnly = false;
 		}
 
-		$walked = $this->runner->run($left, $job);
+		/** @var array<string, Job> $walked */
+		$walked = $this->workers->run(BuildJob::Walk, $left, fn (): array => $this->state());
 		$jobs = [];
 		foreach ($files as $file) {
 			$jobs[$file] = $cached[$file] ?? $walked[$file];
@@ -985,7 +1071,7 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Walks a file in the process the runner gives it, and returns every context the walk reached.
+	 * Walks a file in the process the workers give it, and returns every context the walk reached.
 	 *
 	 * @param Variables $entry
 	 * @return Job

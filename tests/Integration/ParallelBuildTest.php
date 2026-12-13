@@ -139,7 +139,10 @@ final class ParallelBuildTest extends TestCase
 		self::assertGreaterThanOrEqual($failing['workerFailures'], $failing['redone']);
 		self::assertSame(
 			1,
-			preg_match_all('~(a summary worker|\\d+ summary workers) failed~', $failing['errorOutput']),
+			preg_match_all(
+				'~orisai/phpstan-spaghetti: (a forked worker|\\d+ forked workers) failed~',
+				$failing['errorOutput'],
+			),
 			$failing['errorOutput'],
 		);
 		self::assertSame([], glob($this->directory . '/failing/orisai-spaghetti/workers/*'));

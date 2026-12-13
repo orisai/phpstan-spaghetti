@@ -6,7 +6,9 @@ use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use PHPStan\DependencyInjection\Container;
+use RuntimeException;
 use function array_fill_keys;
 use function array_key_exists;
 use function array_keys;
@@ -25,6 +27,7 @@ use function rename;
 use function serialize;
 use function sha1;
 use function sha1_file;
+use function sprintf;
 use function substr;
 use function unlink;
 use function unserialize;
@@ -56,6 +59,8 @@ final class SummaryStore
 	private ?array $summaries = null;
 
 	private bool $building = false;
+
+	private ?string $resumed = null;
 
 	/** @var array<string, true> */
 	private array $noOpSites = [];
@@ -197,6 +202,26 @@ final class SummaryStore
 		} finally {
 			$this->building = false;
 		}
+	}
+
+	// In a spawned worker of the build: the build as the main process had it when it wrote the state (SummaryBuilder).
+	public function resume(string $state): void
+	{
+		if ($this->resumed === $state) {
+			return;
+		}
+
+		$data = @unserialize((string) @file_get_contents($state), ['allowed_classes' => false]);
+		if (!is_array($data)) {
+			throw new RuntimeException(sprintf('orisai/phpstan-spaghetti: no build state in %s.', $state));
+		}
+
+		$this->building = true;
+		$this->summaries = [];
+		$this->facts->useSalt($this->summarySalt->parse());
+		$this->runtime->prepare();
+		$this->container->getByType(SummaryBuilder::class)->resume($data, $this, $this->walkDirectory);
+		$this->resumed = $state;
 	}
 
 	/**
@@ -517,7 +542,7 @@ final class SummaryStore
 		$this->facts->useSalt($this->summarySalt->parse());
 		$files = $this->universe->getFiles();
 		$this->runtime->prepare();
-		$this->facts->prefetch($files, $this->container->getByType(WalkRunner::class));
+		$this->facts->prefetch($files, $this->container->getByType(BuildWorkers::class));
 		$names = [];
 		foreach ($files as $file) {
 			foreach ($this->facts->of($file)['names'] as $name) {

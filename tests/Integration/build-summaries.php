@@ -7,10 +7,10 @@
 // ends the first worker (all: every worker) at its first file of every run.
 
 use Composer\InstalledVersions;
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryResultCacheMeta;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
-use OriPhpstan\Spaghetti\Summary\WalkRunner;
 use PHPStan\DependencyInjection\ContainerFactory;
 use Tests\OriPhpstan\Spaghetti\Extension;
 
@@ -73,7 +73,7 @@ file_put_contents(
 	. ($workers !== '-' ? "\torisai:\n\t\tspaghetti:\n\t\t\tworkers: $workers\n" : ''),
 );
 $container = (new ContainerFactory((string) getcwd()))->create($tmpDir, [$config], $paths);
-$runner = $container->getByType(WalkRunner::class);
+$runner = $container->getByType(BuildWorkers::class);
 if ($fault !== null) {
 	$runner->injectWorkerFault(static function (string $file, int $worker, string $resultFile) use ($fault): void {
 		if ($fault !== 'all' && $worker !== 1) {

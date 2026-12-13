@@ -72,14 +72,10 @@ parameters:
 				- ../src/Rule/HeaderOutputAssignCollector.php
 				- ../src/Rule/HeaderVariableAssignTypeRule.php
 
-		# The summary build forks as many workers as PHPStan's own parallel analysis would use.
+		# The summary build runs in as many processes as PHPStan's own parallel analysis would use.
 		-
-			identifiers:
-				- phpstanApi.classConstant
-				- phpstanApi.method
-			paths:
-				- ../src/Summary/WalkRunner.php
-				- ../tests/Unit/Summary/WalkRunnerTest.php
+			identifier: phpstanApi.classConstant
+			path: ../tests/Unit/Seam/BuildWorkersTest.php
 
 		# The marker tests count the markers.
 		-

@@ -5,7 +5,7 @@ parameters:
 			workingDirectory: null
 			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
 			includePath: null
-			# How many processes walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel analysis may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: no forking. Without pcntl and posix the walks run in the main process.
+			# How many processes extract the facts and walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel analysis may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: the main process alone. Forked where PHP can fork, else spawned subprocesses booting the configuration when the build has enough to do for them.
 			workers: null
 			# The files whose includes are bootstrap includes: a variable such an include defines and the including file
 			# reads is not reported (orisai.spaghetti.variableDefinedByInclude). Paths relative to the working directory of
@@ -107,11 +107,42 @@ services:
 	- OriPhpstan\Spaghetti\Summary\WalkDependencies
 	- OriPhpstan\Spaghetti\Summary\InstalledPackages
 
-	-
-		class: OriPhpstan\Spaghetti\Summary\WalkRunner
+	# The processes of the summary build: forked where this process can fork, else spawned subprocesses booting this
+	# configuration, which run orisai.spaghetti.buildJob.
+	orisai.spaghetti.buildWorkers:
+		class: OriPhpstan\Spaghetti\Seam\BuildWorkers
+		arguments:
+			forked: @orisai.spaghetti.forkedRunner
+			spawned: @orisai.spaghetti.spawnedRunner
+			job: @orisai.spaghetti.buildJob
+			directory: %tmpDir%/orisai-spaghetti/workers
+
+	orisai.spaghetti.buildJob:
+		class: OriPhpstan\Spaghetti\Seam\BuildJob
+		autowired: false
+
+	orisai.spaghetti.forkedRunner:
+		class: OriPhpstan\Trace\Support\ForkedRunner
 		arguments:
 			workers: %orisai.spaghetti.workers%
-			cacheDirectory: %tmpDir%
+			maximumProcesses: %parallel.maximumNumberOfProcesses%
+			directory: %tmpDir%/orisai-spaghetti/workers
+			label: orisai/phpstan-spaghetti
+		autowired: false
+
+	orisai.spaghetti.spawnedRunner:
+		factory: OriPhpstan\Trace\Support\SpawnedRunner::create
+		arguments:
+			workers: %orisai.spaghetti.workers%
+			maximumProcesses: %parallel.maximumNumberOfProcesses%
+			directory: %tmpDir%/orisai-spaghetti/workers
+			label: orisai/phpstan-spaghetti
+			singleReflectionFile: %singleReflectionFile%
+			analysedPaths: %analysedPaths%
+			analysedPathsFromConfig: %analysedPathsFromConfig%
+			generateBaselineFile: %generateBaselineFile%
+			hierarchy: @orisai.trace.classHierarchy
+		autowired: false
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryValueExtension

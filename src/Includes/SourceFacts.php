@@ -2,8 +2,9 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use OriPhpstan\Spaghetti\Seam\BuildJob;
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
-use OriPhpstan\Spaghetti\Summary\WalkRunner;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
@@ -153,11 +154,11 @@ final class SourceFacts
 	}
 
 	/**
-	 * Extracts the facts of the files whose content changed, several at once in forked processes when they may.
+	 * Extracts the facts of the files whose content changed, several at once in worker processes when they may.
 	 *
 	 * @param list<string> $files
 	 */
-	public function prefetch(array $files, WalkRunner $runner): void
+	public function prefetch(array $files, BuildWorkers $workers): void
 	{
 		$missing = [];
 		$hashes = [];
@@ -182,7 +183,9 @@ final class SourceFacts
 			return;
 		}
 
-		foreach ($runner->run($missing, fn (string $file): array => $this->extract($file)) as $file => $facts) {
+		/** @var array<string, Facts> $extracted */
+		$extracted = $workers->run(BuildJob::Facts, $missing);
+		foreach ($extracted as $file => $facts) {
 			$this->misses++;
 			$this->changed = true;
 			$this->used[$file] = ['hash' => $hashes[$file], 'facts' => $facts];
@@ -196,9 +199,15 @@ final class SourceFacts
 
 	public function persist(): void
 	{
-		$used = $this->used;
+		$this->save();
 		// A later build hashes the files again.
 		$this->used = [];
+	}
+
+	// Writes the facts used so far, which a spawned worker of the build reads.
+	public function save(): void
+	{
+		$used = $this->used;
 		if ($this->salt === null || (!$this->changed && $used === $this->cached)) {
 			$this->changed = false;
 
@@ -269,7 +278,7 @@ final class SourceFacts
 	/**
 	 * @return Facts
 	 */
-	private function extract(string $file): array
+	public function extract(string $file): array
 	{
 		$nodes = $this->sources->parse($file);
 		$variables = FileVariables::of($nodes, $this->phpVersion->getVersionId());

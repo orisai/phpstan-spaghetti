@@ -58,9 +58,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   types are built incrementally and cached per file under the configuration, for the last four configurations
 - Fixes of other rules (`--fix`) work in scripts with includes; dead code after an include of a file that ends the
   script is reported
-- The types are computed in parallel forked processes (`workers`, by default as many as PHPStan's parallel analysis
-  may use); each page is inferred once, and each include site gets the exit of the variables it passes; the files of
-  a process that crashes are inferred again in the main process, with a note on stderr
+- The types are computed in parallel processes (`workers`, by default as many as PHPStan's parallel analysis may
+  use): forked, or where PHP cannot fork spawned subprocesses booting the configuration when there is enough to compute
+  for them; each page is inferred once, and each include site gets the exit of the variables it passes; the files of
+  a process that fails are inferred again in the main process, with a note on stderr
 - What the parse of a file gives the type build is cached per file, so a run after an edit parses only the edited file
   and the files walked; the cached types depend only on what changes them: an edit of a class, function or constant a
   script uses rebuilds what used it, while a baseline entry, `ignoreErrors`, reporting options, a PHP extension loaded
@@ -76,3 +77,5 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   a declared output's stopping points are the core's control flow of the top level, fed by the analysis with its calls,
   conditions and loops and asked once the whole top level is fed (no marker statements; dead branches as the project's
   `treatPhpDocTypesAsCertain` decides; an include that never returns stated to it as a terminating operation)
+- The summary build's workers are the tracing core's runners, `ForkedRunner` (replacing the package's own copy of it)
+  and `SpawnedRunner`

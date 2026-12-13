@@ -208,8 +208,9 @@ parameters:
 			# include_path the scripts run with; null: ['.']
 			includePath: null
 			# Processes walking the scripts when the types are computed; null: as many as PHPStan's parallel analysis
-			# may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: only the main process
-			# (also without the pcntl and posix extensions, e.g. on Windows)
+			# may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: only the main process.
+			# Forked where PHP can fork, else (without the pcntl and posix extensions, e.g. on Windows) subprocesses
+			# booting the configuration, when the build has enough to compute to be worth them
 			workers: null
 			# Files whose includes are bootstrap includes (relative to the working directory or absolute): a variable
 			# they define and the includer reads is not reported; null: the first include of the including code,

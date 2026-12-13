@@ -129,18 +129,21 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    Both sets are pinned per construct by `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by
    `Typing\ReadSetTypeInferenceTest`.
 
-   **Workers.** `WalkRunner` forks (`pcntl_fork`) up to `orisai.spaghetti.workers` processes (by default as many as
-   PHPStan's parallel analysis may use: `parallel.maximumNumberOfProcesses`, which is `auto` by default, CPU cores up to
-   20 as PHPStan's scheduler caps it; before 2026-11-25 `auto` resolved to one process on PHP 7.4, so the build ran
-   serially in the main process there) for step (1) and again for step (3); each takes the next file from a
-   lock-protected queue, the largest first. The main process walks nothing while they run, it waits for them (until
+   **Workers.** `Seam\BuildWorkers` forks (`pcntl_fork`, through the tracing core's `Support\ForkedRunner`, which
+   replaced the package's own copy of it, `WalkRunner`, on 2026-12-13) up to `orisai.spaghetti.workers` processes (by
+   default as many as PHPStan's parallel analysis may use: `parallel.maximumNumberOfProcesses`, which is `auto` by
+   default, CPU cores up to 20 as PHPStan's scheduler caps it; before 2026-11-25 `auto` resolved to one process on PHP
+   7.4, so the build ran serially in the main process there) for the facts of the changed files, step (1) and again for
+   step (3); each takes the next file from a lock-protected queue, the largest first. Each file is a job of
+   `Seam\BuildJob` (the facts of a file, or the builder's job of a page or of an included file). Where PHP cannot fork,
+   spawned subprocesses run them ([below](#spawned-workers-where-php-cannot-fork)). The main process walks nothing while they run, it waits for them (until
    2026-11-25 it took files from the queue too, one worker fewer). A worker first switches OPcache off for itself
    (`ini_set('opcache.enable', '0')`, the one OPcache switch that works at run time, as PHPStan's own forked workers
    do): PHPStan's restart enables OPcache on CLI, and on PHP 7.4 processes forked from one parent that populate its
    shared memory at once corrupt their heaps (a PHP bug, [below](#forked-workers-and-opcache-on-php-74)); what the main
    process cached before the fork stays in use, what a worker compiles stays its own. The main process stays out of
    the walks: walking, it would store into the shared memory while the workers read it, a combination not measured.
-   Pinned by `Unit\Summary\WalkRunnerTest::testWorkersLeaveTheSharedOpcacheAlone`.
+   Pinned by the core's `ForkedRunnerTest::testWorkersLeaveTheSharedOpcacheAlone`.
    Before forking, the main process runs each file's job as a lookup only (`SummaryBuilder::runJobs()`): a job the walk
    cache answers whole (the file's walk and every context it consumed are cached and still valid) is done there, and a
    job that would have to walk stops (`WalkNotCached`) and goes to the workers, no more of them than such jobs; the
@@ -163,18 +166,19 @@ are in [design-rulings.md](design-rulings.md); what is not built yet is in [foll
    not fail the build: every file no worker returned a result for is walked again in the main process, serially, after
    all workers are reaped, and the summaries are those of a one-process build (a context's result does not depend on
    who computed it; the walks the dead worker finished are found in the walk cache). Only a failure the main process
-   repeats surfaces, with its own exception. The failure is written once per run (per `WalkRunner`) to stderr, a line
-   naming each failed worker and how it ended, the way PHPStan writes its own notes there (an extension has no other
-   non-failing channel at that point, and the output format on stdout stays intact); `WalkRunner::getWorkerFailures()`
-   and `getRedone()` count them. A worker's result file and its temporary are deleted whatever the worker left, the
+   repeats surfaces, with its own exception. The failure is written once per run (per runner) to stderr, a line
+   naming each failed worker and how it ended (`orisai/phpstan-spaghetti: a forked worker failed (…)`), the way PHPStan
+   writes its own notes there (an extension has no other non-failing channel at that point, and the output format on
+   stdout stays intact); `BuildWorkers::getWorkerFailures()` and `getRedone()` count them. A worker's result file and its temporary are deleted whatever the worker left, the
    temporary walk files of a worker that died writing one are deleted by the next `WalkCache::finish()`, a lock a
    dead worker held is released by the kernel, and every child is reaped (`pcntl_waitpid` again on `EINTR`). There is
    no timeout: a worker that hangs would hang the one-process build too, and no limit tells a slow walk under load
-   from a stuck one. Pinned by `Unit\Summary\WalkRunnerTest` (SIGSEGV, SIGKILL, a non-zero exit, an exception, a
+   from a stuck one. Pinned by the core's `ForkedRunnerTest` (SIGSEGV, SIGKILL, a non-zero exit, an exception, a
    truncated result, every worker dying, a failure repeated by the main process) and
    `Integration\ParallelBuildTest::testTheMainProcessRedoesTheWalksOfAFailedWorker` (the whole build with a fault
-   injected through `WalkRunner::injectWorkerFault()`, compared with a one-process build). `workers: 1`, or a PHP
-   without `pcntl_fork`, `pcntl_waitpid` and `posix_kill`, walks in the main process.
+   injected through `BuildWorkers::injectWorkerFault()`, compared with a one-process build). `workers: 1` walks in the
+   main process; a PHP without `pcntl_fork`, `pcntl_waitpid` and `posix_kill` spawns its workers instead, or walks in
+   the main process where that is not worth it.
    **Per-file facts** (`Includes\SourceFacts`). What the rich parse of a file gives the build besides the walk: the
    constants it defines and the include sites with their path expressions (as plain arrays, `Includes\PathExpressions`,
    folded again each build, since a target depends on the constant table of the whole universe and on which files
@@ -810,7 +814,7 @@ instead of a few: the summaries were rebuilt, all 229 walks, serially in the mai
   build, cold or from the result-cache hook, walked serially in the main process. On PHP 8 the same expression gave
   every core, without PHPStan's cap. The 8.7 s of the measurements below were taken with 8 workers configured; a facts
   cache was not involved (it saves only the parse). `auto` now resolves as PHPStan's scheduler does: the CPU
-  cores, at most 20. Pinned by `Unit\Summary\WalkRunnerTest` and `Integration\ParallelBuildTest::testTheDefaultBuildForks`
+  cores, at most 20. Pinned by the core's `ForkedRunnerTest` and `Integration\ParallelBuildTest::testTheDefaultBuildForks`
   (the build through `SummaryResultCacheMeta::getHash()`, the restore path, without `workers`).
 
 Measured on the standalone build through the result-cache hook (`content/`, `template/`, `index.php`, `maintenance.php`
@@ -966,6 +970,76 @@ of the reference application on PHP 7.4 and 8.4 (260 and 257 walks, other entrie
 some parts of one page, the same `phpVersion: 70400`), which is why the salt keeps the runtime's minor version. What is
 left of an edit is the hashing of the universe, the salt and the container; a cold build still extracts every file's
 facts, now in the workers, then walks as before.
+
+## Spawned workers where PHP cannot fork
+
+Without `pcntl_fork` (stock PHP Docker images, Windows, a `disable_functions` list) the build ran serially in the main
+process. `Seam\BuildWorkers` hands the same jobs to the tracing core's `Support\SpawnedRunner` there (since
+2026-12-13): subprocesses running PHPStan's `diagnose` command, which boots the project's container, each running its
+share (every n-th job, the largest files first) with the container's `orisai.spaghetti.buildJob` (`Seam\BuildJob`).
+Jobs and results travel through files named by a digest; the class hierarchy's snapshot is named in their environment
+(the runner prepares it before spawning; PHPStan's main process builds it anyway), so no walk subprocess rebuilds it.
+
+- **The facts** of a file are its own: a subprocess extracts them as a forked worker does.
+- **A walk** needs the build as the main process has it. Before spawning, the main process writes the facts store
+  (`SourceFacts::save()`) and a state file (`SummaryBuilder::state()`: the universe, the round's scope targets, the walk
+  salt, the memo and the reached contexts, the entries of the included files' jobs); a subprocess resumes from it
+  (`SummaryStore::resume()`: the constant table, the include graph and `prepare()` again, from the facts store, about
+  0.18 s) and runs its jobs as a forked worker would. A context's result does not depend on who computed it, and the
+  walks share the walk cache, so the summaries are those of one process.
+- **Nothing is spawned** on a warm run (no facts missing, every job answered by the walk cache), where a step has
+  fewer files than two workers are worth, where the command line names paths, a baseline is generated, in editor mode
+  (`--tmp-file`) or outside PHPStan's CLI (`SpawnedRunner::create()`), and with `workers: 1`.
+- **A failed subprocess's** jobs are run again in the main process, with a note on stderr
+  (`orisai/phpstan-spaghetti: a spawned worker failed (…)`).
+- **Thresholds** from measured costs: a subprocess costs about 1 s of CPU until its first job (a facts worker 0.93–1.0 s,
+  a walk worker 1.1–1.3 s and its resume), the facts of a file 1.5 ms in one process and a page's job 45 ms (80 ms in a
+  subprocess, which warms its own reflection and phpstan-nette's traces). A subprocess is spawned for at least 512
+  files whose facts are missing and 32 pages to walk (`BuildWorkers` arguments `factsPerSpawnedWorker`,
+  `walksPerSpawnedWorker`).
+
+Pinned by `Integration\BuildSpawnTest` in both modes (each file's facts and each page's job run once, in a worker
+forked or spawned, never in the main process; the findings and the summaries those of `workers: 1`; a warm run runs
+no job; a project below the thresholds and a command line naming a path spawn nothing; the jobs of a failed spawned
+worker run again in the main process) and `Unit\Seam\BuildWorkersTest`.
+
+Counted on phpstan-nette-benchmark (a scratch copy; phpstan-trace 14e7933, phpstan-nette 70b45774), first run,
+8 processes, PHP 8.4: the main process's parses come from `SourceFiles::parse()` (the facts, whose parse the walks
+share) and PHPStan's reflection under the walks.
+
+| | forked, before and after | pcntl disabled, before | pcntl disabled, after |
+|---|---|---|---|
+| facts extracted | 3,664 in 8 forks (457–463 each), 1 in main | 3,665 in main | 3,664 in 7 subprocesses (523–524 each), 1 in main |
+| page jobs walked | 180 in 8 forks, 3 included files' jobs in 3 forks | 184 in main | 180 in 5 subprocesses, 4 in main |
+| walks | 456 in the forks, 2 in main | 458 in main | 453 in the subprocesses, 5 in main |
+| parses of the build | 4,728 in the forks, 5 in main (4,729 in all after) | 4,227 in main | 4,458 in the subprocesses, 13 in main |
+
+Nothing in it was repeated within a process: each file is parsed once per build process, each context walked once (the
+455 walk-cache hits in the main process are the second graph round's lookups, which find the first round's walks).
+The figure of 25,941 parses for this build that phpstan-nette's `performance.md` gives was not reproduced with these
+versions.
+
+Measured on the same copy, first run, A (`8ad28dc`) and B interleaved, two runs each, findings identical in every run
+of both modes (666), load 2.2–6.1 (32 cores). The benchmark passes the turbo extension's path under an ini name
+PHPStan 2.4.0 does not read (`phpstan_turbo.extension_path`, not `phpstan.turboExtensionPath`), so PHPStan's spawned
+workers and these subprocesses ran without the extension (A 80.4 s wall and 485 s user); the copy passes both names:
+
+| pcntl | | A | B |
+|---|---|---|---|
+| disabled | wall | 48.1 / 47.2 s | 40.3 / 40.0 s |
+| | user | 226.0 / 227.4 s | 239.6 / 239.9 s |
+| | peak | 3,171 / 3,171 MB | 948 / 988 MB |
+| forked | wall | 35.1 / 38.6 s | 39.2 / 34.9 s (35.2 / 36.0 s in a B, A, B, A run, A 35.8 / 36.1 s) |
+| | user | 208.1 / 209.3 s | 210.2 / 206.9 s |
+
+The build's own wall time without forks fell from 5.7 s (facts) and 8.8 s (walks) to 3.2 s (facts, the class hierarchy
+included, which the main process builds anyway) and 4.3 s; the user CPU grows by the 12 boots and the subprocesses'
+warming. Other thresholds, one run each (facts / walks per worker: wall, user): 512 / 16 40.2 s, 249.1 s; 512 / 32
+40.4 s, 241.5 s; 1024 / 32 41.2 s, 237.0 s; 512 / 64 43.3 s, 234.3 s. The peak falls because the main process no
+longer holds every file's syntax tree (the facts' parses, kept for the walks until the build ends). On a synthetic
+tree (`SyntheticTree`, 100 pages and 20 parts, 128 files, so only the walks spawn), `vendor/bin/phpstan`, pcntl
+disabled: 10.7 / 10.6 s wall and 11.9 / 11.8 s user before, 6.2 / 6.2 s and 10.4 / 10.4 s after; forked 3.0 / 3.0 s
+before and after.
 
 ## Forked workers and OPcache on PHP 7.4
 
