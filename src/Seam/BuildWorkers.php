@@ -25,8 +25,8 @@ use function unlink;
 final class BuildWorkers
 {
 
-	// What a spawned worker's boot costs (its container, about 1 s of CPU; for the walks also the include graph): about
-	// as many files of the step computed in this process (facts 1.5 ms, a page's walks 45 ms).
+	// What a spawned worker's boot costs (about 0.5 s of CPU; for the walks also the include graph), counting what a file
+	// costs more in a subprocess: facts 2.0 ms here and 2.3 ms in a subprocess, a page's walks 47 ms and 76 ms.
 	private const FactsPerSpawnedWorker = 512;
 
 	private const WalksPerSpawnedWorker = 32;

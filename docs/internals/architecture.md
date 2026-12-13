@@ -996,11 +996,15 @@ Jobs and results travel through files named by a digest; the class hierarchy's s
   fewer files than two workers are worth, outside PHPStan's CLI (`SpawnedRunner::create()`), and with `workers: 1`.
 - **A failed subprocess's** jobs are run again in the main process, with a note on stderr
   (`orisai/phpstan-spaghetti: a spawned worker failed (…)`).
-- **Thresholds** from measured costs: a subprocess costs about 1 s of CPU until its first job (a facts worker 0.93–1.0 s,
-  a walk worker 1.1–1.3 s and its resume), the facts of a file 1.5 ms in one process and a page's job 45 ms (80 ms in a
-  subprocess, which warms its own reflection and phpstan-nette's traces). A subprocess is spawned for at least 512
-  files whose facts are missing and 32 pages to walk (`BuildWorkers` arguments `factsPerSpawnedWorker`,
-  `walksPerSpawnedWorker`).
+- **Thresholds** from measured costs, turbo extension on (re-measured 2026-12-13): a subprocess costs 0.52 s of CPU
+  until its first job (0.46–0.58 s), the facts of a file 2.0 ms in the main process and 2.3 ms in a subprocess, a page's
+  job 47 ms and 76 ms (the subprocess warms its own reflection and phpstan-nette's traces). Its boot is worth 260 files'
+  facts and 11 pages computed in the main process, 300 and 29 counting what they cost more in it. A subprocess is
+  spawned for at least 512 files whose facts are missing and 32 pages to walk (`BuildWorkers` arguments
+  `factsPerSpawnedWorker`, `walksPerSpawnedWorker`): 256 and 16 (with phpstan-nette's 64 walked units) won no wall time
+  on the benchmark and cost 9–23 s of user CPU more (see below). The costs measured before were a boot of about 1 s,
+  which included a container compiled in each subprocess (its environment named its share), facts 1.5 ms and a page
+  45 ms (80 ms in a subprocess).
 
 Pinned by `Integration\BuildSpawnTest` in both modes (each file's facts and each page's job run once, in a worker
 forked or spawned, never in the main process; the findings and the summaries those of `workers: 1`; a warm run runs
@@ -1046,6 +1050,30 @@ longer holds every file's syntax tree (the facts' parses, kept for the walks unt
 tree (`SyntheticTree`, 100 pages and 20 parts, 128 files, so only the walks spawn), `vendor/bin/phpstan`, pcntl
 disabled: 10.7 / 10.6 s wall and 11.9 / 11.8 s user before, 6.2 / 6.2 s and 10.4 / 10.4 s after; forked 3.0 / 3.0 s
 before and after.
+
+Re-measured on 2026-12-13 on the same copy, first and cold run, A (phpstan-spaghetti `8ad28dc`, phpstan-nette
+`b3923b94`, phpstan-trace `c4d3373`), B0 (`cbe4031`, `5ea92daa`, `14e7933`) and B1 (B0 with the subprocesses booting
+the main process's container, also for paths on the command line) interleaved, two runs each, findings identical in
+every run (666), load 3.3–11.1 (32 cores; most of it the previous run's processes):
+
+| pcntl | run | | A | B0 | B1 |
+|---|---|---|---|---|---|
+| disabled | first | wall | 56.8 / 56.9 s | 44.0 / 41.8 s | 39.9 / 40.0 s |
+| | | user | 219.1 / 218.1 s | 252.5 / 249.7 s | 235.4 / 236.5 s |
+| | | peak | 3,390 / 3,389 MB | 938 / 942 MB | 935 / 943 MB |
+| | cold | wall | 22.0 / 23.0 s | 22.9 / 22.6 s | 22.4 / 22.1 s |
+| | | user | 146.9 / 153.5 s | 150.0 / 151.5 s | 145.3 / 144.3 s |
+| | | peak | 726 / 729 MB | 732 / 729 MB | 724 / 719 MB |
+| forked | first | wall | 39.2 / 37.1 s | 36.4 / 36.2 s | 37.3 / 35.6 s |
+| | | user | 227.6 / 223.3 s | 212.8 / 215.9 s | 218.6 / 212.2 s |
+| | cold | wall | 18.9 / 18.7 s | 18.2 / 18.0 s | 18.3 / 18.2 s |
+| | | user | 126.7 / 125.9 s | 121.7 / 120.5 s | 122.6 / 122.1 s |
+
+This A includes phpstan-nette's serial Latte build, so its first run is slower than the A above. B1's first run spends
+13–17 s of user CPU less than B0's, the container each of B0's 28 subprocesses compiled (0.43 s of CPU each). The
+thresholds checked, B1 (512 facts, 32 pages) and C (256, 16, with phpstan-nette's 64 walked units instead of 32)
+interleaved, pcntl disabled, first run, two runs each, load 4.7–6.6: 39.9 / 40.2 s wall and 234.6 / 236.2 s user for
+B1, 40.0 / 42.6 s and 243.8 / 259.5 s for C.
 
 ## Forked workers and OPcache on PHP 7.4
 
