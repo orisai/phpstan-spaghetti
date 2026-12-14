@@ -45,7 +45,9 @@ says whether a commit has a complete green record. A reviewer checks the record 
 CI (`.github/workflows/ci.yaml`) runs the same checks on every push, pull request and on Mondays, without the
 record: coding standard, lint on PHP 7.4 and 8.6, ShellCheck and the tooling's tests, PHPStan on the newest set on
 PHP 8.4, the tests with the newest set on PHP 8.4, 8.5 and 8.6 (above 8.4 without the dev tools' PHP requirement), and
-each profile on its PHP (`php74` and `php74-lowest` on 7.4, `lowest` on 8.4). Each job installs its dependencies
+each profile on its PHP (`php74` and `php74-lowest` on 7.4, `lowest` on 8.4). The floors of the development tools in
+`require-dev` follow their newest version that installs on every profile's PHP; the libraries the extension supports
+keep their real floors, which the `lowest` profiles test. Each job installs its dependencies
 fresh, orisai/phpstan-nette at the commit Packagist serves for `1.x-dev` then. The required test jobs leave out the
 group `sibling-output` (the sibling's exact findings on the form fixtures of `Integration\CombinedExtensionsTest`); the
 job `Sibling output` runs it against that newest sibling and no status check requires it, so a change of the sibling's
