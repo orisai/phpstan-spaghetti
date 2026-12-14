@@ -1,3 +1,3 @@
 <?php
-/** @var-out bool $flag */
+/** @orisai-spaghetti-var-out bool $flag */
 $flag = true;

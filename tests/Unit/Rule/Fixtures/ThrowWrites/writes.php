@@ -1,12 +1,12 @@
 <?php
 /**
  * @var string $input
- * @var-out DateTimeImmutable $row
- * @var-out int $a
- * @var-out int $b
- * @var-out int $m
- * @var-out int $t
- * @var-out int $c
+ * @orisai-spaghetti-var-out DateTimeImmutable $row
+ * @orisai-spaghetti-var-out int $a
+ * @orisai-spaghetti-var-out int $b
+ * @orisai-spaghetti-var-out int $m
+ * @orisai-spaghetti-var-out int $t
+ * @orisai-spaghetti-var-out int $c
  */
 $a = $b = $m = $t = $c = 0;
 $row = false;

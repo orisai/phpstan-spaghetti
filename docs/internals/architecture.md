@@ -339,9 +339,9 @@ the extension is classified in [object-identity.md](object-identity.md), under t
 
 ### Declared outputs
 
-`@var-out`, [design.md](design.md#typing-included-files). The per-file facts hold the header doc
+`@orisai-spaghetti-var-out`, [design.md](design.md#typing-included-files). The per-file facts hold the header doc
 (`SeedVisitor::header()`: the first doc comment before any statement but `declare`, inline HTML and imports) and its
-`@var-out`/`@phpstan-var-out` tags: PHPStan's PHPDoc parser (the `Lexer` and `PhpDocParser` services) gives them as
+`@orisai-spaghetti-var-out` tags: PHPStan's PHPDoc parser (the `Lexer` and `PhpDocParser` services) gives them as
 generic tags, each value is parsed again as `@var <value>` for its type and variable, and the type's text is kept with
 the tag's line (`outputs`); a value that does not parse to one named `@var` is kept as invalid (`invalidOutputs`,
 reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` resolves the types in the file's name scope
@@ -371,11 +371,11 @@ reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` reso
   `FileSummary::$writeLines` (the last top-level writes of each name an includer declares as output, reduced by
   `SummaryBuilder::writeLines()` from the facts' `writeLines` events). Collectors, so the decision sees the whole file
   and the result cache keeps all parts per file.
-- **Placement.** `HeaderTagPlacementRule` (on `FileNode`, every file) reports a `@var-out` or `@var-optional` tag
-  outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`); `SyntheticNodeIgnoreExtension` drops
-  PHPStan's `phpDoc.phpstanTag` for the `@phpstan-` spellings everywhere. A doc comment of `@var-out` tags only is
-  moved to the header statement like one with `@var` tags (`Integration\OutputTagTest`: no PHPDoc error on a header,
-  the package's `outputTagNotInHeader` on another statement, every profile).
+- **Placement.** `HeaderTagPlacementRule` (on `FileNode`, every file) reports an `@orisai-spaghetti-var-out` or
+  `@orisai-spaghetti-var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`). A doc
+  comment of `@orisai-spaghetti-var-out` tags only is moved to the header statement like one with `@var` tags
+  (`Integration\OutputTagTest`: no PHPDoc error on a header, the package's `outputTagNotInHeader` on another statement,
+  every profile).
 - **Undeclared outputs.** `IncludeDefinedVariableRule` reports the undeclared ones of a file with outputs
   (`undeclaredIncludeOutput`), new to the includer or overwritten: the summary keeps the file's own writes closed over
   its top-level includes (`FileSummary::$writes`: the write set without call arguments, plus its unsets, plus the
@@ -393,9 +393,9 @@ reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` reso
 
 ### Optional inputs
 
-`@var-optional`. `SourceFacts::tagged()` reads the `@var-optional` and `@phpstan-var-optional` tags as it reads
-`@var-out` (`optionals` in the per-file facts), `HeaderTypes::outputs()` resolves them, and the summary adds them to the
-header map (`FileSummary::$optional`, the raw tags `$optionalTags`, both in `header:<file>`).
+`@orisai-spaghetti-var-optional`. `SourceFacts::tagged()` reads the `@orisai-spaghetti-var-optional` tags as it reads
+`@orisai-spaghetti-var-out` (`optionals` in the per-file facts), `HeaderTypes::outputs()` resolves them, and the summary
+adds them to the header map (`FileSummary::$optional`, the raw tags `$optionalTags`, both in `header:<file>`).
 `SeedEffects::entryVariables()` enters them possibly defined with the declared type; `IncludeHeaderRule` checks only
 their type at a site that defines them; the requirement collection skips them. `Typing\OptionalDefaults` inserts a
 `Seed::Defaulted` marker after each top-level statement naming one, carrying per name the values the statement
@@ -438,13 +438,13 @@ context. The graph itself (ordering, the `_once` single-site rule) is unchanged.
 
 Every target of the graph's sites that is not in the universe gets its per-file facts like any file
 (`SourceFacts::of()`: whether it has PHP code, `token_get_all()` finding a token other than `T_INLINE_HTML`, its header
-doc and its raw `@var-out` tags), and in `prepare()` a "foreign" record: its content hash, the PHP flag, its `@var` and
-`@var-out` types (`Summary\HeaderTypes`, in the file's name scope). The records are kept with the summaries
-(`SummaryStore::getForeign()`); their hashes join the summaries' dependencies (an edit of such a file rebuilds), each
-includer's walk key holds its targets' records, and the `header:<file>` and `exit:<file>@…` values of such a file are
-the record's digest, so its includers are analysed again when it changes. Such a file is never walked:
-`SummaryStore::foreignResult()` is the include's result, the declared outputs (certain, the declared types, value
-`mixed`) or none. `IncludedFileNotAnalysedRule` reports an include of one with PHP code, but not of Composer's
+doc and its raw `@orisai-spaghetti-var-out` tags), and in `prepare()` a "foreign" record: its content hash, the PHP
+flag, its `@var` and `@orisai-spaghetti-var-out` types (`Summary\HeaderTypes`, in the file's name scope). The records
+are kept with the summaries (`SummaryStore::getForeign()`); their hashes join the summaries' dependencies (an edit of
+such a file rebuilds), each includer's walk key holds its targets' records, and the `header:<file>` and `exit:<file>@…`
+values of such a file are the record's digest, so its includers are analysed again when it changes. Such a file is never
+walked: `SummaryStore::foreignResult()` is the include's result, the declared outputs (certain, the declared types,
+value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include of one with PHP code, but not of Composer's
 `autoload.php` (the record's `autoload` flag, `Summary\ComposerVendorDirectories`); `IncludeHeaderRule` checks its
 `@var` tags at the site.
 
@@ -724,7 +724,7 @@ PHPStan hands the analysed AST, markers included, to more than the scope resolve
 | Template-argument inference (`StatementsHandler`, `TemplateArgumentResolver::locateStatement()`) | Binary search over the statements' start token positions; a `-1` of a marker breaks the order. | The same ranges, pinned by `MarkerPositionsTest`. |
 | `deadCode.unreachable` | After an include of a file that always ends the script, the first unreachable statement is a leave marker, so PHPStan's error is dropped with it. | `Typing\UnreachableAfterMarkerRule` reports the first real statement after the markers with PHPStan's message and identifier, only where PHPStan's rule is registered (level 4+); the ignore extension keeps it (metadata). Pinned by `UnreachableAfterMarkerRuleTest`, `CliFixTest`. |
 | PHPDoc name scope (`FileTypeMapper`) | The file's PHPDocs resolve names with the imports seen before its first statement that is not an import, a declare, inline HTML or an include statement. A marker before the imports (an enter marker, or the leave markers of a leading `require`) would freeze the scope without them: every `@var Foo` of a script with `use App\Foo` would become the global `Foo` (`class.notFound`, and `varTag.nativeType` against the real class), and such types would travel on to the included files. | The enter markers go after the leading imports, and imports that follow a leading include are repeated before its markers, inside an empty synthetic `declare` block (PHP-Parser's name resolution would reject a repeated import, and PHPStan's `use.nameInUse` check does not look into the block). Pinned by `Typing\ImportsTypeInferenceTest` and the trial fixture of `Integration\TrialTest`. |
-| Type descriptions (`Summary\TypeDescriptions`) | Types travel between files as PHPStan's precise description, read back in the global namespace. | Class names are fully qualified there; `static`/`$this` become their class, a template type its bound, a late-resolvable type (conditional, `key-of`, `value-of`) what it resolves to, an error or implicit `never` `mixed`; a description that does not read back as the type or a wider one is generalized, then `mixed`. A description whose reading describes longer (a recursive type, which describes as its body, one level deeper on each round trip) or that does not read back is replaced by the type's printed PHPDoc node (`__recursive<…>`) when that reads back as a supertype and prints the same again, so descriptions, context keys and walk keys stay the same over include hops; the exit's comparison of a variable with its entry asks `equals()` before the descriptions. Pinned over a type zoo with a declaring and a receiving namespace by `Summary\TypeDescriptionsTest`; a recursive alias through a header `@var`, a `@var-out` and three includes by `Summary\RecursiveAliasTest` (skipped without `PHPStan\Type\RecursiveType`). |
+| Type descriptions (`Summary\TypeDescriptions`) | Types travel between files as PHPStan's precise description, read back in the global namespace. | Class names are fully qualified there; `static`/`$this` become their class, a template type its bound, a late-resolvable type (conditional, `key-of`, `value-of`) what it resolves to, an error or implicit `never` `mixed`; a description that does not read back as the type or a wider one is generalized, then `mixed`. A description whose reading describes longer (a recursive type, which describes as its body, one level deeper on each round trip) or that does not read back is replaced by the type's printed PHPDoc node (`__recursive<…>`) when that reads back as a supertype and prints the same again, so descriptions, context keys and walk keys stay the same over include hops; the exit's comparison of a variable with its entry asks `equals()` before the descriptions. Pinned over a type zoo with a declaring and a receiving namespace by `Summary\TypeDescriptionsTest`; a recursive alias through a header `@var`, an `@orisai-spaghetti-var-out` and three includes by `Summary\RecursiveAliasTest` (skipped without `PHPStan\Type\RecursiveType`). |
 | Rules on the markers | Any rule may report on a node of a marker: bleeding edge's `staticMethod.internalClass` reports every `Seed::header()` call unless covered (the header statement keeps its errors). | Every node a marker consists of carries the synthetic attribute (the header's call, name and identifier too; the statement keeps its doc comment's errors), the ignore extension drops any error on such a node whatever the rule, and the `SeedStatement`s have no inner expressions for rules to see. Pinned by `Integration\MarkerLeakTest`: all fixtures at level max with strict and deprecation rules, bleeding edge, shipmonk/dead-code-detector (collectors over whole classes) and tomasvotruba/cognitive-complexity (thresholds 0, so it walks and reports every body), workers and `--debug`, on every profile (on PHP 7.4 without the two PHP 8 fixtures, whose parse errors would leave the result incomplete and skip the collector rules); no message names a marker. |
 | Printers (`ExprPrinter` keys, PHPStan's `Printer`, PHP-Parser's `Standard`, `NodeDumper`, `json_encode()`, `serialize()`, `CloningVisitor`) | PHPStan prints expressions for their keys, closures and anonymous classes with their bodies; printers dispatch on `getType()`. | Markers are a PHP-Parser class (`_ as;`), the header an empty statement and the repeated imports a `declare` block, so nothing prints marker text; the keys are a function of the marked source, the same in every walk and analysis. Pinned by `Typing\MarkerTortureTest` (every fixture file: both printers on every statement and expression, the file, the dumper, JSON, serialization, cloning) and `Integration\MarkerLeakTest` over `Fixtures/Positions` (includes at the top level, in every block, function, method, static method, generator, constructor closure, immediately called and nested closures, closures in arrays and arguments, an anonymous class, `match` (PHP 8), ternary, `&&`, `??`, an interpolated path), on which a marker class of its own crashes. |
 | PHPStan's AST cache | `CachedParser` keeps parsed files in memory only; the file cache (`FileCacheStorage`) never stores the rich parse. | Nothing persisted holds a marker. |
@@ -843,7 +843,7 @@ include order from the same summaries.
 - **Files outside the analysed paths** (not in the universe: `excludePaths`, `scanDirectories`, `vendor/`, an
   extension PHPStan does not analyse) are not followed: they are not walked, their value is PHPStan's own (`mixed`),
   and they change nothing but what their header declares: its `@var` tags are checked at the include sites, its
-  `@var-out` tags are the include's exit. An include of such a file with PHP code is reported
+  `@orisai-spaghetti-var-out` tags are the include's exit. An include of such a file with PHP code is reported
   (`IncludedFileNotAnalysedRule`); a file of inline HTML only is not
   ([design.md](design.md#traced-facts-across-includes)).
 - **Function scope.** An include in a function or method gets its local variables, `$this` included (as the class's
@@ -883,9 +883,9 @@ file its reach), so a worker answers from the summaries it loads:
   over the targets' top-level includes, not over includes in their functions; `this` where a target's top level
   mentions `$this`, holds a non-static closure or arrow function or calls `self::`/`static::`/`parent::`; null where a
   target or a file it includes at the top level reads or writes by name or has an unresolved top-level include; the
-  outputs a target's header declares (`@var-out`) are added to what its body writes. A target outside the analysed
-  paths reaches what its header names (its `@var` and `@var-out` variables), nothing without a header: only the header
-  of such a file counts;
+  outputs a target's header declares (`@orisai-spaghetti-var-out`) are added to what its body writes. A target outside
+  the analysed paths reaches what its header names (its `@var` and `@orisai-spaghetti-var-out` variables), nothing
+  without a header: only the header of such a file counts;
 - dependencies: the including file, the targets and every file they include at the top level, transitively, and the
   files defining the constants the path names (directly or through other constants), so a stored answer of the
   consumer is re-validated when any of them changes; a target outside the analysed paths is named too (its header is

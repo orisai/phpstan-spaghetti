@@ -20,8 +20,8 @@ use function sprintf;
 use function strpos;
 
 /**
- * A header's @var-out tag that does not name a type and a variable, or whose type is unresolvable or names an unknown
- * class.
+ * A header's @orisai-spaghetti-var-out or @orisai-spaghetti-var-optional tag that does not name a type and a variable,
+ * or whose type is unresolvable or names an unknown class.
  *
  * @implements Rule<FileNode>
  */
@@ -72,8 +72,8 @@ final class HeaderOutputTagRule implements Rule
 				->identifier('orisai.spaghetti.headerOutputInvalid')
 				->line($line)
 				->tip(strpos($tag, 'optional') !== false
-					? 'Declare an optional input of the included file as @var-optional Type $name.'
-					: 'Declare an output of the included file as @var-out Type $name.')
+					? 'Declare an optional input of the included file as @orisai-spaghetti-var-optional Type $name.'
+					: 'Declare an output of the included file as @orisai-spaghetti-var-out Type $name.')
 				->build();
 		}
 

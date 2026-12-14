@@ -1,7 +1,7 @@
 <?php
 /**
- * @var-out int $deep
- * @var-out int $many
+ * @orisai-spaghetti-var-out int $deep
+ * @orisai-spaghetti-var-out int $many
  */
 $deep = 1;
 include __DIR__ . '/outer.php';

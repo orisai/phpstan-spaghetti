@@ -150,14 +150,14 @@ final class HeaderInvalidationTest extends TestCase
 			. ' file src/out.php, which does not declare it as an output.',
 		];
 		$this->writeHeader('string');
-		$this->writeOutputs('/** @var-out int $n */');
+		$this->writeOutputs('/** @orisai-spaghetti-var-out int $n */');
 		self::assertSame($undeclared, $this->messages($options), 'cold');
 		self::assertSame($undeclared, $this->messages($options), 'warm');
 
-		$this->writeOutputs("/**\n * @var-out int \$n\n * @var-out int \$extra\n */");
+		$this->writeOutputs("/**\n * @orisai-spaghetti-var-out int \$n\n * @orisai-spaghetti-var-out int \$extra\n */");
 		self::assertSame([], $this->messages($options), 'the output is declared');
 
-		$this->writeOutputs('/** @var-out int $n */');
+		$this->writeOutputs('/** @orisai-spaghetti-var-out int $n */');
 		self::assertSame($undeclared, $this->messages($options), 'undeclared again');
 	}
 
@@ -171,7 +171,7 @@ final class HeaderInvalidationTest extends TestCase
 		file_put_contents($this->directory . '/src/page.php', "<?php\ninclude __DIR__ . '/row.php';\n");
 		file_put_contents(
 			$this->directory . '/src/row.php',
-			"<?php\n/** @var-out int \$row */\n\$row = rand(0, 1) === 1 ? 1 : null;\ninclude __DIR__ . '/part.php';\n",
+			"<?php\n/** @orisai-spaghetti-var-out int \$row */\n\$row = rand(0, 1) === 1 ? 1 : null;\ninclude __DIR__ . '/part.php';\n",
 		);
 		$possibly = [
 			'row.php:3 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'

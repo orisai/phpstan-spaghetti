@@ -1,9 +1,9 @@
 <?php
 /**
- * @var-out DateTime $row
- * @var-out int $id
- * @var-out string $label
- * @var-out int $count
+ * @orisai-spaghetti-var-out DateTime $row
+ * @orisai-spaghetti-var-out int $id
+ * @orisai-spaghetti-var-out string $label
+ * @orisai-spaghetti-var-out int $count
  */
 $row = DateTime::createFromFormat('Y', '2020');
 assert($row !== false);

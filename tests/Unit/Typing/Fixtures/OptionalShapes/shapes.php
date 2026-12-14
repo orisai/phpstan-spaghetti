@@ -5,27 +5,27 @@ use function PHPStan\Testing\assertType;
 use function PHPStan\Testing\assertVariableCertainty;
 
 /**
- * @var-optional int $coalesced
- * @var-optional string|null $coalescedAssign
- * @var-optional int $notSet
- * @var-optional int $orAssign
- * @var-optional int $orKeyword
- * @var-optional int $andAssign
- * @var-optional int $identicalFalse
- * @var-optional int $withoutBraces
- * @var-optional int $emptied
- * @var-optional int $ternary
- * @var-optional int $elseDefault
- * @var-optional int $first
- * @var-optional int $second
- * @var-optional int $only
- * @var-optional int $other
- * @var-optional string $shortTernary
- * @var-optional int $required
- * @var-optional int $keyExists
- * @var-optional int $extracted
- * @var-optional int $given
- * @var-optional int $overwritten
+ * @orisai-spaghetti-var-optional int $coalesced
+ * @orisai-spaghetti-var-optional string|null $coalescedAssign
+ * @orisai-spaghetti-var-optional int $notSet
+ * @orisai-spaghetti-var-optional int $orAssign
+ * @orisai-spaghetti-var-optional int $orKeyword
+ * @orisai-spaghetti-var-optional int $andAssign
+ * @orisai-spaghetti-var-optional int $identicalFalse
+ * @orisai-spaghetti-var-optional int $withoutBraces
+ * @orisai-spaghetti-var-optional int $emptied
+ * @orisai-spaghetti-var-optional int $ternary
+ * @orisai-spaghetti-var-optional int $elseDefault
+ * @orisai-spaghetti-var-optional int $first
+ * @orisai-spaghetti-var-optional int $second
+ * @orisai-spaghetti-var-optional int $only
+ * @orisai-spaghetti-var-optional int $other
+ * @orisai-spaghetti-var-optional string $shortTernary
+ * @orisai-spaghetti-var-optional int $required
+ * @orisai-spaghetti-var-optional int $keyExists
+ * @orisai-spaghetti-var-optional int $extracted
+ * @orisai-spaghetti-var-optional int $given
+ * @orisai-spaghetti-var-optional int $overwritten
  */
 $coalesced = $coalesced ?? 1;
 assertType('int', $coalesced);

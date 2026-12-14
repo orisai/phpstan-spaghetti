@@ -26,9 +26,9 @@ final class HeaderTagPlacementRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$message = 'PHPDoc tag @%s is only read in the file\'s header doc block; here it is ignored.';
 		$this->analyse($files, [
-			[sprintf($message, 'var-out'), 4],
-			[sprintf($message, 'phpstan-var-out'), 9],
-			[sprintf($message, 'var-optional'), 11],
+			[sprintf($message, 'orisai-spaghetti-var-out'), 4],
+			[sprintf($message, 'orisai-spaghetti-var-out'), 9],
+			[sprintf($message, 'orisai-spaghetti-var-optional'), 11],
 		]);
 	}
 

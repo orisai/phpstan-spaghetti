@@ -90,7 +90,7 @@ parameters:
   on some paths it maybe runs. A file with a single include site runs there.
 - **A file outside the analysed paths** (`excludePaths`, `scanDirectories`, `vendor/`, an extension PHPStan does not
   analyse) is not followed: its value is `mixed` and only its header counts (its `@var` tags are checked at the
-  include site, its `@var-out` tags are what the includer sees after it).
+  include site, its `@orisai-spaghetti-var-out` tags are what the includer sees after it).
 - **An include the extension cannot follow** (not discoverable, or naming no file) may define anything: the "not
   defined" findings after it are reported in their weaker tier (`includedVariablePossiblyUndefined`,
   `headerOutputPossiblyUndefined`).
@@ -107,20 +107,20 @@ A PHPDoc at the top of an included file is its contract, like the signature of a
 ```php
 <?php
 /**
- * @var Connection $connection     an input: every include site must pass it
- * @var-optional bool $requiresLogin an input a site may leave undefined
- * @var-out list<Row> $rows         an output: defined with this type wherever the file goes back to its includer
+ * @var Connection $connection                        an input: every include site must pass it
+ * @orisai-spaghetti-var-optional bool $requiresLogin an input a site may leave undefined
+ * @orisai-spaghetti-var-out list<Row> $rows          an output: defined with this type wherever the file goes back
  */
 ```
 
 - **`@var Type $name`**: inside the file the variable has the declared type; every include site must pass a subtype.
   The file's own top-level assignments of the variable must keep the declared type (narrowing and `unset()` are
   fine). A variable the header does not declare is forwarded with the include sites' type.
-- **`@var-optional Type $name`** (or `@phpstan-var-optional`): a site may leave it undefined; a site that defines it
+- **`@orisai-spaghetti-var-optional Type $name`**: a site may leave it undefined; a site that defines it
   must pass the declared type. Read it guarded or give it a default at the top level; after the default it is defined
   with the declared type joined with the default's:
 
-  | Default at the file's top level, with `@var-optional int $x` | `$x` afterwards |
+  | Default at the file's top level, with `@orisai-spaghetti-var-optional int $x` | `$x` afterwards |
   |---|---|
   | `$x = $x ?? 'd';`, `$x ??= 'd';`, `$x = isset($x) ? $x : 'd';` | `'d'\|int` |
   | `if (!isset($x)) { $x = 'd'; }`, `if (isset($x)) { … } else { $x = 'd'; }` | `'d'\|int` |
@@ -133,7 +133,7 @@ A PHPDoc at the top of an included file is its contract, like the signature of a
   Any other statement after which PHPStan has the variable certainly defined counts the same way; one that writes it
   by reference, with an operator, in a loop or a destructuring, or that may write variables by name, leaves PHPStan's
   type.
-- **`@var-out Type $name`** (or `@phpstan-var-out`), after PHPStan's `@param-out`: wherever the file goes back to the
+- **`@orisai-spaghetti-var-out Type $name`**, after PHPStan's `@param-out`: wherever the file goes back to the
   includer (each top-level `return`, each `throw` no top-level `catch` takes, also a `throw` expression such as
   `$id = $_GET['id'] ?? throw new NotFound();`, and the end of the file) the variable must be defined with the
   declared type, as PHPStan types it there (after `assert()`, an inline `@var` or a condition). A path ending in
@@ -146,7 +146,8 @@ A PHPDoc at the top of an included file is its contract, like the signature of a
   (`@param-out`, also a conditional or generic one). It is certain only where the callee promises the write (a
   `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a function PHPStan models such
   as `sort()`, `array_push()`, `shuffle()`; not `end()`, `reset()`, `settype()`).
-- `@var-out` and `@var-optional` are read only in the header doc block; in a file nobody includes the tags do nothing.
+- `@orisai-spaghetti-var-out` and `@orisai-spaghetti-var-optional` are read only in the header doc block; in a file
+  nobody includes the tags do nothing.
 
 ## Findings
 
@@ -160,16 +161,16 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `includedFileNotAnalysed` | The included file has PHP code but is outside the analysed paths: what it does is not followed. Composer's `autoload.php` and files of plain HTML are not reported. | Add the file to `paths`, or declare what it gives the includer with a header. |
 | `includeCycle` | The file is on a cycle of plain includes; its files are not followed. | Break the cycle, or use `include_once`/`require_once` for the back edge. |
 | `includedVariableType` | The include site passes a type the header's `@var` does not accept ("Variable $count of included file header.php expects int, string given."). | Pass the declared type, or widen the header. |
-| `includedVariableUndefined` | The site does not define a variable the header declares, or one the included file reads unguarded and never defines itself ("Included file row.php reads $item, which is not defined here."; the tip names the read). | Define the variable before the include, or declare it `@var-optional` and give it a default. |
+| `includedVariableUndefined` | The site does not define a variable the header declares, or one the included file reads unguarded and never defines itself ("Included file row.php reads $item, which is not defined here."; the tip names the read). | Define the variable before the include, or declare it `@orisai-spaghetti-var-optional` and give it a default. |
 | `includedVariablePossiblyUndefined` | The same, where the site may not define it, or after an include the extension cannot follow. | Define the variable on every path before the include. |
 | `headerVariableAssignType` | An assignment at the included file's top level gives a header variable a type the header does not accept ("Variable $count declared by the file header expects int, string assigned."). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, or widen the header. |
 | `headerVariableUnused` | Neither the file nor any file it includes at its top level reads the header variable. | Remove the tag; while it is there the include sites still have to pass the variable. |
-| `headerOutputUndefined`, `headerOutputPossiblyUndefined` | A declared output is (possibly) not defined where the file goes back to its includer. | Define it on every path, or remove the `@var-out` tag. |
+| `headerOutputUndefined`, `headerOutputPossiblyUndefined` | A declared output is (possibly) not defined where the file goes back to its includer. | Define it on every path, or remove the `@orisai-spaghetti-var-out` tag. |
 | `headerOutputType` | A declared output has a wrong type where the file goes back, reported at the writes that give it ("… expects string, string\|null given at the end of the file, written here."; "… written by included file fill.php on line 2."; "… bound here." for a reference binding). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, narrow it (`assert()`, a condition), or widen the tag. |
-| `headerOutputInvalid` | A `@var-out` tag that does not name a type and a variable; its type is checked as a `@var` type (`class.notFound`, `varTag.unresolvableType`). | Write `@var-out Type $name`. |
-| `outputTagNotInHeader`, `optionalTagNotInHeader` | A `@var-out` or `@var-optional` tag outside the file's header doc block; it is ignored. | Move it to the header. |
+| `headerOutputInvalid` | An `@orisai-spaghetti-var-out` tag that does not name a type and a variable; its type is checked as a `@var` type (`class.notFound`, `varTag.unresolvableType`). | Write `@orisai-spaghetti-var-out Type $name`. |
+| `outputTagNotInHeader`, `optionalTagNotInHeader` | An `@orisai-spaghetti-var-out` or `@orisai-spaghetti-var-optional` tag outside the file's header doc block; it is ignored. | Move it to the header. |
 | `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput` | A file with declared outputs defines, overwrites or unsets a variable it does not declare, and the includer reads it afterwards (possibly: only on some paths, through a by-reference argument the callee does not promise to write, or a closure's `use (&$x)`). | Declare the output, or stop writing the variable. |
-| `variableDefinedByInclude` | A variable only the include defines is read after it ("Variable $filename read after the include is defined only by included file export.php."): a hidden output. Not reported at a bootstrap include, the first include of the including code before which that code assigns only variables the included file reads, or a file of `bootstrapFiles`. | Define the variable before the include, declare it with `@var-out`, or list the file in `bootstrapFiles`. |
+| `variableDefinedByInclude` | A variable only the include defines is read after it ("Variable $filename read after the include is defined only by included file export.php."): a hidden output. Not reported at a bootstrap include, the first include of the including code before which that code assigns only variables the included file reads, or a file of `bootstrapFiles`. | Define the variable before the include, declare it with `@orisai-spaghetti-var-out`, or list the file in `bootstrapFiles`. |
 
 PHPStan's own "Variable $item might not be defined." on a read an include site is reported for is left out of the
 included file. A read of a variable the file defines itself on some paths only stays PHPStan's finding in the file.
@@ -197,8 +198,6 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
   back after its default.
 - A recursive type (PHPStan's recursive type aliases) crosses an include as its PHPDoc form; an anonymous one or a
   class-local alias that does not read back there becomes `mixed`.
-- `@phpstan-var-out` and `@phpstan-var-optional` are unknown tags to PHPStan; the extension drops PHPStan's report of
-  them.
 - A wrong output type at a `throw` expression is attributed to the writes that reach it, also those of the same
   statement made before it (`($row = fetch()) || throw new NotFound();`). In a `for` loop's header, a `throw` sees only
   the writes of its own expression list before it.

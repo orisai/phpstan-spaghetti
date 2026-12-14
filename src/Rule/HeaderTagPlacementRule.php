@@ -15,7 +15,8 @@ use function preg_match;
 use function sprintf;
 
 /**
- * A @var-out or @var-optional tag outside the file's header doc block, which the package does not read.
+ * An @orisai-spaghetti-var-out or @orisai-spaghetti-var-optional tag outside the file's header doc block, which the
+ * package does not read.
  *
  * @implements Rule<FileNode>
  */
@@ -44,7 +45,11 @@ final class HeaderTagPlacementRule implements Rule
 
 				$seen[$comment->getStartFilePos()] = true;
 				foreach (explode("\n", $comment->getText()) as $offset => $text) {
-					if (preg_match('~^\s*(?:/\*\*|\*)?\s*@((?:phpstan-)?var-(out|optional))\b~', $text, $match) !== 1) {
+					if (preg_match(
+						'~^\s*(?:/\*\*|\*)?\s*@(orisai-spaghetti-var-(out|optional))\b~',
+						$text,
+						$match,
+					) !== 1) {
 						continue;
 					}
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * @var string|null $input
- * @var-out int $label
+ * @orisai-spaghetti-var-out int $label
  */
 $label = 'first';
 $value = $input ?? throw new RuntimeException('No input.');

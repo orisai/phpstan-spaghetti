@@ -150,7 +150,7 @@
 		{
 			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputEndCollector::assumeInclude#86af857326",
 			"class": "missing-test",
-			"reason": "analysed script whose header declares only an invalid output (`/** @var-out $x */`, no type: SeedVisitor gives the FileFlow an output, the summary has none) and that includes another file",
+			"reason": "analysed script whose header declares only an invalid output (`/** @orisai-spaghetti-var-out $x */`, no type: SeedVisitor gives the FileFlow an output, the summary has none) and that includes another file",
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Rule/HeaderOutputEndCollector.php:227-227"
@@ -630,7 +630,7 @@
 		{
 			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::mark#8ab7019ae9",
 			"class": "missing-test",
-			"reason": "file with @var-optional and a top-level function or class declaration after the first statement (mark() skips declarations)",
+			"reason": "file with @orisai-spaghetti-var-optional and a top-level function or class declaration after the first statement (mark() skips declarations)",
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Typing/OptionalDefaults.php:68-68"

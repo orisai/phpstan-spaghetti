@@ -66,7 +66,8 @@ itself says: on the paths where it is defined it has the stored type.
 type at the first guarded read: `isset($a)`, `$a ?? D`, `empty($a)` give `mixed`, so the rest of the file is analysed
 with `mixed` (no `argument.type`, no method checks on it) unless `checkImplicitMixed` reports every use. Legacy code
 and plain-PHP templates are full of this shape. For this package, an optional input of an included file
-(`/** @var-optional int $limit */`, possibly defined with the declared type) reads as `mixed` before its default.
+(`/** @orisai-spaghetti-var-optional int $limit */`, possibly defined with the declared type) reads as `mixed` before
+its default.
 
 **Smallest change that would lift it.** One of:
 
@@ -230,29 +231,6 @@ would let every extension share it.
 
 **Meanwhile.** `Includes\IncludePathResolver` folds `__DIR__`, `__FILE__`, `dirname()` and constants itself and asks the
 scope only for the other parts.
-
-## Unknown `@phpstan-` tags of an extension are reported
-
-```php
-<?php // tags.php
-/**
- * @phpstan-var-out int $count
- * @phpstan-var-optional int $limit
- */
-$count = 1;
-// Unknown PHPDoc tag: @phpstan-var-out        (phpDoc.phpstanTag)
-// Unknown PHPDoc tag: @phpstan-var-optional   (phpDoc.phpstanTag)
-```
-
-**What happens.** `InvalidPHPStanDocTagRule` reports every `@phpstan-` tag not in its own list
-(`POSSIBLE_PHPSTAN_TAGS`); an extension cannot add tags it reads. The unprefixed `@var-out` and `@var-optional` are
-not reported.
-
-**Smallest change.** A parameter listing additional known tags (`additionalPhpDocTags`, or a service tag an extension
-registers its tag names with), read by `InvalidPHPStanDocTagRule`.
-
-**Meanwhile.** `Typing\SyntheticNodeIgnoreExtension` drops `phpDoc.phpstanTag` for the two tags everywhere; a misplaced
-tag gets the package's own finding (`outputTagNotInHeader`, `optionalTagNotInHeader`).
 
 ## A by-reference write-back does not say whether the callee promised it
 

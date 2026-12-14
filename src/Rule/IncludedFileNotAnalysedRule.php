@@ -25,7 +25,7 @@ final class IncludedFileNotAnalysedRule implements Rule
 {
 
 	private const Tip = 'Variables it reads or defines are not known here. Add the file to the analysed paths, or declare '
-		. 'what it reads (@var) and defines (@var-out) in its header.';
+		. 'what it reads (@var) and defines (@orisai-spaghetti-var-out) in its header.';
 
 	private SummaryStore $store;
 

@@ -4,9 +4,9 @@ use function PHPStan\Testing\assertType;
 
 /**
  * @var int $count
- * @var-out int $count
- * @phpstan-var-out non-empty-string $title
- * @var-out string $title
+ * @orisai-spaghetti-var-out int $count
+ * @orisai-spaghetti-var-out non-empty-string $title
+ *
  */
 assertType('int', $count);
 $title = 'Title ' . $count;

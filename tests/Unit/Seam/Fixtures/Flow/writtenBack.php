@@ -1,6 +1,6 @@
 <?php
 /**
- * @var-out mixed $sort
+ * @orisai-spaghetti-var-out mixed $sort
  */
 $sort = [3, 1];
 sort($sort);

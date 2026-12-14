@@ -1,9 +1,9 @@
 <?php
 /**
- * @var-out int $result
- * @var-out string $maybe
- * @var-out string $wrong
- * @var-out string $never
+ * @orisai-spaghetti-var-out int $result
+ * @orisai-spaghetti-var-out string $maybe
+ * @orisai-spaghetti-var-out string $wrong
+ * @orisai-spaghetti-var-out string $never
  */
 $result = 'one';
 $result = 1;

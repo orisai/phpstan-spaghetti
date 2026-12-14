@@ -202,7 +202,9 @@ final class IncludeDefinedVariableRule implements Rule
 			->identifier(
 				$certain ? 'orisai.spaghetti.undeclaredIncludeOutput' : 'orisai.spaghetti.possiblyUndeclaredIncludeOutput',
 			)
-			->tip('Declare it with @var-out in the header of the included file, or assign it in the including file.')
+			->tip(
+				'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.',
+			)
 			->build();
 	}
 

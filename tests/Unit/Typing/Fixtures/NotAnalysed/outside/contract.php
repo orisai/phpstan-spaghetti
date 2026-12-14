@@ -1,8 +1,8 @@
 <?php
 /**
  * @var int $kept
- * @phpstan-var-out non-empty-string $title
- * @var-out string $title
+ * @orisai-spaghetti-var-out non-empty-string $title
+ *
  */
 $title = 'x';
 $hidden = 1;

@@ -1,3 +1,3 @@
 <?php
-/** @var-optional string $title */
+/** @orisai-spaghetti-var-optional string $title */
 echo $title;

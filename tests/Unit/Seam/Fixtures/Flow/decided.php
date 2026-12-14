@@ -1,7 +1,7 @@
 <?php
 /**
  * @var string $s
- * @var-out int $total
+ * @orisai-spaghetti-var-out int $total
  */
 $total = 0;
 foreach ([1, 2] as $value) {

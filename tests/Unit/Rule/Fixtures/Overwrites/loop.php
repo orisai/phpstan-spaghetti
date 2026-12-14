@@ -5,8 +5,8 @@ use Tests\OriPhpstan\Spaghetti\Unit\Rule\Fixtures\Overwrites\PromisingFiller;
 
 /**
  * @var int $declared
- * @var-out int $declared
- * @var-out int $total
+ * @orisai-spaghetti-var-out int $declared
+ * @orisai-spaghetti-var-out int $total
  */
 include __DIR__ . '/reset.php';
 include_once __DIR__ . '/reset_once.php';

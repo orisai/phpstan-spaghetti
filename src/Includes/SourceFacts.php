@@ -297,8 +297,8 @@ final class SourceFacts
 		}
 
 		$header = SeedVisitor::header($nodes);
-		[$outputs, $invalidOutputs] = $this->tagged($header, ['@var-out', '@phpstan-var-out']);
-		[$optionals, $invalidOptionals] = $this->tagged($header, ['@var-optional', '@phpstan-var-optional']);
+		[$outputs, $invalidOutputs] = $this->tagged($header, '@orisai-spaghetti-var-out');
+		[$optionals, $invalidOptionals] = $this->tagged($header, '@orisai-spaghetti-var-optional');
 
 		return [
 			'constants' => self::constants($nodes),
@@ -345,14 +345,13 @@ final class SourceFacts
 	}
 
 	/**
-	 * The header's tags of a name (@var-out, @var-optional; the @phpstan- spelling taking precedence).
+	 * The header's tags of a name.
 	 *
 	 * @param array{string, int, array<string, true>}|null $header
-	 * @param array{string, string} $tagNames
 	 * @return array{array<string, array{string, int, string}>, list<array{string, string, int}>} the declared type of
 	 *     each variable by name, with the tag's line, and the tags that do not name a type and a variable
 	 */
-	private function tagged(?array $header, array $tagNames): array
+	private function tagged(?array $header, string $tagName): array
 	{
 		if ($header === null) {
 			return [[], []];
@@ -362,22 +361,20 @@ final class SourceFacts
 		$phpDoc = $this->phpDocParser->parse(new TokenIterator($this->phpDocLexer->tokenize($doc)));
 		$outputs = [];
 		$invalid = [];
-		foreach ($tagNames as $tagName) {
-			foreach ($phpDoc->getTagsByName($tagName) as $tag) {
-				$value = $tag->value instanceof GenericTagValueNode ? trim($tag->value->value) : '';
-				$startLine = $tag->getAttribute('startLine');
-				$tagLine = $line + (is_int($startLine) ? $startLine : 1) - 1;
-				$parsed = $this->phpDocParser->parse(
-					new TokenIterator($this->phpDocLexer->tokenize('/** @var ' . $value . ' */')),
-				)->getVarTagValues();
-				if (count($parsed) !== 1 || $parsed[0]->variableName === '') {
-					$invalid[] = [$tagName, $value, $tagLine];
+		foreach ($phpDoc->getTagsByName($tagName) as $tag) {
+			$value = $tag->value instanceof GenericTagValueNode ? trim($tag->value->value) : '';
+			$startLine = $tag->getAttribute('startLine');
+			$tagLine = $line + (is_int($startLine) ? $startLine : 1) - 1;
+			$parsed = $this->phpDocParser->parse(
+				new TokenIterator($this->phpDocLexer->tokenize('/** @var ' . $value . ' */')),
+			)->getVarTagValues();
+			if (count($parsed) !== 1 || $parsed[0]->variableName === '') {
+				$invalid[] = [$tagName, $value, $tagLine];
 
-					continue;
-				}
-
-				$outputs[substr($parsed[0]->variableName, 1)] = [(string) $parsed[0]->type, $tagLine, $tagName];
+				continue;
 			}
+
+			$outputs[substr($parsed[0]->variableName, 1)] = [(string) $parsed[0]->type, $tagLine, $tagName];
 		}
 
 		return [$outputs, $invalid];

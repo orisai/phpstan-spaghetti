@@ -1,6 +1,6 @@
 <?php
 /**
  * @var int $m
- * @var-out string $m
+ * @orisai-spaghetti-var-out string $m
  */
 echo $m;

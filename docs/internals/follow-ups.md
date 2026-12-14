@@ -134,12 +134,12 @@ The requests are in [phpstan-upstream.md](phpstan-upstream.md).
   consulted (a file declaring an output exempts what its header declares and reports the rest as
   `undeclaredIncludeOutput`).
   - **The change.** Hidden coupling is reported only for a variable neither file declares: the defining file's
-    `@var-out`, or the reading file's `@var`/`@var-optional` (for a later include, the target reading it first). A
-    declared variable is a contract checked by the header rules instead (`includedVariableType`/
-    `includedVariableUndefined` at the reader's site, `headerOutput*` at the definer's end). Variant A stops there: an
-    undeclared counter stays reported until one of the two files declares it. Variant B, which silences the common
-    patterns without an edit: a later include's first mention counts as a read only for a variable its header
-    declares, so an undeclared continuation is never reported.
+    `@orisai-spaghetti-var-out`, or the reading file's `@var`/`@orisai-spaghetti-var-optional` (for a later include, the
+    target reading it first). A declared variable is a contract checked by the header rules instead
+    (`includedVariableType`/`includedVariableUndefined` at the reader's site, `headerOutput*` at the definer's end).
+    Variant A stops there: an undeclared counter stays reported until one of the two files declares it. Variant B, which
+    silences the common patterns without an edit: a later include's first mention counts as a read only for a variable
+    its header declares, so an undeclared continuation is never reported.
   - **The patterns it silences**: a counter or accumulator continued by a later include (`$i++`, `$i += 1`, `$count =
     $count + 1` as in `Rule\Fixtures\FirstMention/count.php`, `$total += $x`, `$html .= …`). For example one include
     fills a JavaScript array with `$i = 0;` and `$i++` in a loop, a later include does `$i++` with no write before it;

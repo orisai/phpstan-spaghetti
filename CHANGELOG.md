@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Variables of the include sites passed into the included file, and what it assigns, unsets, returns or how it ends
   applied after the include
 - File header contract: `@var` inputs checked at the include sites and at the file's own assignments,
-  `@var-optional` inputs with defaults, `@var-out` outputs checked where the file goes back to its includer
+  `@orisai-spaghetti-var-optional` inputs with defaults, `@orisai-spaghetti-var-out` outputs checked where the file goes
+  back to its includer
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`,
   `includedFileNotAnalysed`, `includeCycle`, `includedVariableType`, `includedVariableUndefined`,
   `includedVariablePossiblyUndefined`, `headerVariableAssignType`, `headerVariableUnused`, `headerOutputUndefined`,

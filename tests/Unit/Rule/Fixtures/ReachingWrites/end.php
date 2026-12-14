@@ -1,6 +1,6 @@
 <?php
 /**
- * @var-out list<int> $pointed
+ * @orisai-spaghetti-var-out list<int> $pointed
  */
 $pointed = ['a'];
 end($pointed);

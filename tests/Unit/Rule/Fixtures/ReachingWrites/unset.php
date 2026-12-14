@@ -1,6 +1,6 @@
 <?php
 /**
- * @var-out string $gone
+ * @orisai-spaghetti-var-out string $gone
  */
 $gone = 1.5;
 unset($gone);

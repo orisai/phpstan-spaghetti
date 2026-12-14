@@ -1,9 +1,9 @@
 <?php
 /**
- * @var-out int $row
- * @var-out int $over
- * @var-out int $looped
- * @var-out int $passed
+ * @orisai-spaghetti-var-out int $row
+ * @orisai-spaghetti-var-out int $over
+ * @orisai-spaghetti-var-out int $looped
+ * @orisai-spaghetti-var-out int $passed
  */
 if (rand(0, 1) === 1) {
 	$row = null;

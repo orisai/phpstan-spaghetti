@@ -1,3 +1,3 @@
 <?php
-/** @var-optional $nothing */
+/** @orisai-spaghetti-var-optional $nothing */
 echo 1;

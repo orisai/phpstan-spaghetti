@@ -1,8 +1,8 @@
 <?php
 /**
- * @var-out int $row
- * @var-out int $maybe
- * @var-out int $either
+ * @orisai-spaghetti-var-out int $row
+ * @orisai-spaghetti-var-out int $maybe
+ * @orisai-spaghetti-var-out int $either
  */
 $row = null;
 include __DIR__ . '/fill.php';

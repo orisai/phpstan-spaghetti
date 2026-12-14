@@ -1,11 +1,11 @@
 <?php
 /**
- * @var-out list<int> $sorted
- * @var-out int $matched
- * @var-out int $info
- * @var-out int $promised
- * @var-out int $unpromised
- * @var-out int $ended
+ * @orisai-spaghetti-var-out list<int> $sorted
+ * @orisai-spaghetti-var-out int $matched
+ * @orisai-spaghetti-var-out int $info
+ * @orisai-spaghetti-var-out int $promised
+ * @orisai-spaghetti-var-out int $unpromised
+ * @orisai-spaghetti-var-out int $ended
  */
 $sorted = [3, 1];
 sort($sorted);

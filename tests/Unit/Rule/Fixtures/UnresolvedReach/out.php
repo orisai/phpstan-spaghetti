@@ -1,8 +1,8 @@
 <?php
 /**
  * @var string $path
- * @var-out int $row
- * @var-out int $kept
+ * @orisai-spaghetti-var-out int $row
+ * @orisai-spaghetti-var-out int $kept
  */
 $row = null;
 include $path;

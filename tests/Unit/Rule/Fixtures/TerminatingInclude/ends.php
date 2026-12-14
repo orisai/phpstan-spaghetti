@@ -1,6 +1,6 @@
 <?php
 /**
- * @var-out int $x
+ * @orisai-spaghetti-var-out int $x
  */
 echo $before;
 $x = 'early';

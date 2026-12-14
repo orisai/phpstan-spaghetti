@@ -40,7 +40,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 				'Variable $leaked read after the include is defined by included file ' . $fixtures
 				. '/out.php, which does not declare it as an output.',
 				3,
-				'Declare it with @var-out in the header of the included file, or assign it in the including file.',
+				'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.',
 			],
 			[
 				'Variable $opened read after the include is defined only by included file ' . $fixtures . '/open.php.',
@@ -61,7 +61,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$line = 33;
-		$tip = 'Declare it with @var-out in the header of the included file, or assign it in the including file.';
+		$tip = 'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.';
 		$message = static fn (string $name, string $how): string => 'Variable $' . $name . ' read after the include '
 			. $how . ' by included file ' . $fixtures . '/loop.php, which does not declare it as an output.';
 		$this->analyse($files, [
@@ -128,7 +128,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 				'Variable $list read after the include may be overwritten by included file ' . $fixtures
 				. '/reads.php, which does not declare it as an output.',
 				6,
-				'Declare it with @var-out in the header of the included file, or assign it in the including file.',
+				'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.',
 			],
 		]);
 	}
@@ -145,7 +145,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$undeclared = 'Variable $%s read after the include is defined by included file ' . $dir
 			. '/writes.php, which does not declare it as an output.';
-		$tip = 'Declare it with @var-out in the header of the included file, or assign it in the including file.';
+		$tip = 'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.';
 		$this->analyse($files, [
 			[sprintf($undeclared, 'leakedExited'), 3, $tip],
 			[sprintf($undeclared, 'leakedOther'), 3, $tip],

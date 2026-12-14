@@ -27,8 +27,8 @@ use function unlink;
 use const PHP_BINARY;
 
 /**
- * PHPStan's PHPDoc parser takes @var-out and @phpstan-var-out for generic tags; its check of unknown @phpstan- tags
- * would report the second on a header, where the package reads it.
+ * PHPStan's PHPDoc parser takes the package's tags for generic tags; it reports only unknown tags of its own prefix,
+ * which the package does not read.
  */
 final class OutputTagTest extends TestCase
 {
@@ -48,20 +48,31 @@ final class OutputTagTest extends TestCase
 		file_put_contents(
 			$this->directory . '/src/page.php',
 			"<?php\n\$count = 1;\ninclude __DIR__ . '/part.php';\ninclude __DIR__ . '/kept.php';\n"
-			. "echo \$title, \$label, \$kept;\n",
+			. "echo \$title, \$label, \$kept;\ninclude __DIR__ . '/optional.php';\n",
 		);
 		file_put_contents(
 			$this->directory . '/src/part.php',
-			"<?php\n/**\n * @var int \$count\n * @phpstan-var-out non-empty-string \$title\n * @var-out string \$label\n */\n"
-			. "\$title = 'T' . \$count;\n\$label = \$title;\n/** @phpstan-var-out int \$other */\n\$other = 1;\n",
+			"<?php\n/**\n * @var int \$count\n * @orisai-spaghetti-var-out non-empty-string \$title\n"
+			. " * @orisai-spaghetti-var-out string \$label\n */\n"
+			. "\$title = 'T' . \$count;\n\$label = \$title;\n/** @orisai-spaghetti-var-out int \$other */\n\$other = 1;\n",
 		);
 		file_put_contents(
 			$this->directory . '/src/kept.php',
-			"<?php\n/** @phpstan-var-out int \$kept */\n\$kept = 1;\n",
+			"<?php\n/** @orisai-spaghetti-var-out int \$kept */\n\$kept = 1;\n",
+		);
+		file_put_contents(
+			$this->directory . '/src/optional.php',
+			"<?php\n/**\n * @orisai-spaghetti-var-optional int \$first\n * @orisai-spaghetti-var-optional int \$second\n */\n"
+			. "if (!isset(\$first)) { \$first = 0; }\nif (!isset(\$second)) { \$second = 0; }\necho \$first + \$second;\n"
+			. "/** @orisai-spaghetti-var-optional int \$other */\n\$other = 1;\n",
+		);
+		file_put_contents(
+			$this->directory . '/src/foreign.php',
+			"<?php\n/**\n * @phpstan-var-out int \$foreign\n * @var-out int \$foreign\n */\n\$foreign = 1;\necho \$foreign;\n",
 		);
 		file_put_contents(
 			$this->directory . '/src/entry.php',
-			"<?php\n/** @phpstan-var-out int \$entry */\n\$entry = 1;\necho \$entry;\n",
+			"<?php\n/** @orisai-spaghetti-var-out int \$entry */\n\$entry = 1;\necho \$entry;\n",
 		);
 	}
 
@@ -84,11 +95,14 @@ final class OutputTagTest extends TestCase
 		rmdir($this->directory);
 	}
 
-	public function testTheTagsGiveNoPhpDocFindingOnAHeaderAndTheMisplacedOneIsReportedOnceByThePackage(): void
+	public function testThePackagesTagsGiveNoPhpDocFindingAndAMisplacedOneIsReportedOnceByThePackage(): void
 	{
 		self::assertSame([
-			'part.php:9 orisai.spaghetti.outputTagNotInHeader PHPDoc tag @phpstan-var-out is only read in the file\'s header'
-				. ' doc block; here it is ignored.',
+			'foreign.php:3 phpDoc.phpstanTag Unknown PHPDoc tag: @phpstan-var-out',
+			'optional.php:9 orisai.spaghetti.optionalTagNotInHeader PHPDoc tag @orisai-spaghetti-var-optional is only read'
+				. ' in the file\'s header doc block; here it is ignored.',
+			'part.php:9 orisai.spaghetti.outputTagNotInHeader PHPDoc tag @orisai-spaghetti-var-out is only read in the'
+				. ' file\'s header doc block; here it is ignored.',
 		], $this->messages([]));
 	}
 

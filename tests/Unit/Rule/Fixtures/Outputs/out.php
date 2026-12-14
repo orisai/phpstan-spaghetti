@@ -1,9 +1,9 @@
 <?php
 /**
  * @var int $count
- * @var-out int $count
- * @phpstan-var-out non-empty-string $title
- * @var-out string $title
+ * @orisai-spaghetti-var-out int $count
+ * @orisai-spaghetti-var-out non-empty-string $title
+ *
  */
 $title = 'Title ' . $count;
 $count = $count + 1;

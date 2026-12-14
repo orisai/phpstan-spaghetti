@@ -5,10 +5,10 @@ use function PHPStan\Testing\assertType;
 use function PHPStan\Testing\assertVariableCertainty;
 
 /**
- * @var-optional bool $requiresLogin
- * @var-optional int<1, 5> $limit
- * @var-optional string|null $title
- * @var-optional int $kept
+ * @orisai-spaghetti-var-optional bool $requiresLogin
+ * @orisai-spaghetti-var-optional int<1, 5> $limit
+ * @orisai-spaghetti-var-optional string|null $title
+ * @orisai-spaghetti-var-optional int $kept
  */
 assertVariableCertainty(TrinaryLogic::createMaybe(), $limit);
 assertType('mixed', $limit);

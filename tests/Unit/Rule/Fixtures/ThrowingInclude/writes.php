@@ -1,12 +1,12 @@
 <?php
 /**
- * @var-out int $matching
- * @var-out int $supertype
- * @var-out int $other
- * @var-out int $any
- * @var-out int $exited
- * @var-out int $two
- * @var-out int $transitive
+ * @orisai-spaghetti-var-out int $matching
+ * @orisai-spaghetti-var-out int $supertype
+ * @orisai-spaghetti-var-out int $other
+ * @orisai-spaghetti-var-out int $any
+ * @orisai-spaghetti-var-out int $exited
+ * @orisai-spaghetti-var-out int $two
+ * @orisai-spaghetti-var-out int $transitive
  */
 $matching = 1;
 try {

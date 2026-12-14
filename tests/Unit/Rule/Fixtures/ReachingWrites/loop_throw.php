@@ -1,6 +1,6 @@
 <?php
 /**
- * @var-out int $x
+ * @orisai-spaghetti-var-out int $x
  */
 $x = 'a';
 while (rand(0, 1) === 1) {

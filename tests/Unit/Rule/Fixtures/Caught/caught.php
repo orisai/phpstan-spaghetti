@@ -1,6 +1,6 @@
 <?php
 /**
- * @var-out int $late
+ * @orisai-spaghetti-var-out int $late
  */
 if (rand(0, 1) === 1) {
 	try {

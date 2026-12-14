@@ -9,8 +9,8 @@ use function preg_match;
 use function preg_quote;
 
 /**
- * The types a file's header declares: its inputs (`@var`) and its outputs (`@var-out`), resolved in the file's name
- * scope as PHPStan resolves the header's own tags.
+ * The types a file's header declares: its inputs (`@var`) and its outputs (`@orisai-spaghetti-var-out`), resolved in
+ * the file's name scope as PHPStan resolves the header's own tags.
  *
  * @phpstan-import-type Declared from FileSummary
  */

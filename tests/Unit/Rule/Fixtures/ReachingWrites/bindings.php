@@ -1,8 +1,8 @@
 <?php
 /**
- * @var-out string $bound
- * @var-out string $kept
- * @var-out string $shared
+ * @orisai-spaghetti-var-out string $bound
+ * @orisai-spaghetti-var-out string $kept
+ * @orisai-spaghetti-var-out string $shared
  */
 $bound = 'ok';
 $alias = &$bound;

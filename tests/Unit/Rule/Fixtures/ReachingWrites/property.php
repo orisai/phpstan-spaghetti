@@ -1,5 +1,5 @@
 <?php
 /**
- * @var-out stdClass $object
+ * @orisai-spaghetti-var-out stdClass $object
  */
 $object->property = 'x';

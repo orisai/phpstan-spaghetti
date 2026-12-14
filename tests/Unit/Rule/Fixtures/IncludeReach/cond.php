@@ -1,7 +1,7 @@
 <?php
 /**
- * @var-out int $cond
- * @var-out int $switched
+ * @orisai-spaghetti-var-out int $cond
+ * @orisai-spaghetti-var-out int $switched
  */
 $cond = 1;
 $switched = 1;

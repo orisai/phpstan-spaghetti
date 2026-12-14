@@ -255,7 +255,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 */
 	private static function declaredOutputs(string $header): array
 	{
-		preg_match_all('~@(?:phpstan-)?var-out\s[^\n]*?\$(\w+)~', $header, $matches);
+		preg_match_all('~@orisai-spaghetti-var-out\s[^\n]*?\$(\w+)~', $header, $matches);
 		$names = [];
 		foreach ($matches[1] as $name) {
 			$names[$name] = true;
@@ -279,7 +279,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			if (
 				!$comment instanceof Doc
 				|| preg_match_all(
-					'~@(?:phpstan-|psalm-)?var(?:-out|-optional)?\s([^\n]*)~',
+					'~@(?:(?:phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional))\s([^\n]*)~',
 					$comment->getText(),
 					$tags,
 				) === 0

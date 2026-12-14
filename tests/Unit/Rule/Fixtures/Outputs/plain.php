@@ -1,4 +1,4 @@
 <?php
-/** @var-out int $x */
+/** @orisai-spaghetti-var-out int $x */
 $x = 'not checked';
 include __DIR__ . '/open.php';

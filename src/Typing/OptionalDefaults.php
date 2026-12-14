@@ -38,7 +38,7 @@ final class OptionalDefaults
 	 */
 	public static function declaredIn(string $header): array
 	{
-		preg_match_all('~@(?:phpstan-)?var-optional\s[^\n]*?\$(\w+)~', $header, $matches);
+		preg_match_all('~@orisai-spaghetti-var-optional\s[^\n]*?\$(\w+)~', $header, $matches);
 		$names = [];
 		foreach ($matches[1] as $name) {
 			$names[$name] = true;

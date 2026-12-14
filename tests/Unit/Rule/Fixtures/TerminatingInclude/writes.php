@@ -1,9 +1,9 @@
 <?php
 /**
- * @var-out int $row
- * @var-out int $left
- * @var-out int $kept
- * @var-out int $caught
+ * @orisai-spaghetti-var-out int $row
+ * @orisai-spaghetti-var-out int $left
+ * @orisai-spaghetti-var-out int $kept
+ * @orisai-spaghetti-var-out int $caught
  */
 $row = rand(0, 1) === 1 ? 1 : str_repeat('x', rand(1, 3));
 if (rand(0, 1) === 1) {

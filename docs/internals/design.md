@@ -129,8 +129,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     (the walk of a context collects the requirements of the contexts it includes). The include site in such a file is
     not reported when the including file is itself include-only and reached, the site is at its top level and its entry
     does not certainly define the variable: the gap is reported at its own includers.
-  - Outputs of earlier includes and `@var-out` declarations define the variable (they are in the scope). Bootstrap
-    includes are not exempt: their exemption concerns `variableDefinedByInclude` only.
+  - Outputs of earlier includes and `@orisai-spaghetti-var-out` declarations define the variable (they are in the
+    scope). Bootstrap includes are not exempt: their exemption concerns `variableDefinedByInclude` only.
   - The walk of every included context records, at each top-level `Variable` node PHPStan's node callback gives, the
     unguarded reads of variables the context does not certainly define and the scope does not define
     (`SummaryBuilder::requireRead()`), and at each top-level include site the requirements of the target's context the
@@ -188,29 +188,30 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 
 ### Optional inputs
 
-- **An optional input is declared with `@var-optional`.** `@var-optional Type $name` (or `@phpstan-var-optional`, which
-  wins for the same variable) in the header declares an input the include sites need not define: a site that does not
-  define it is not reported (no `includedVariableUndefined` family); a site that defines it, certainly or possibly,
-  passes a type checked as for a mandatory input (`includedVariableType`). Inside the file the variable is possibly
-  defined with the declared type, whatever the sites pass: an unguarded read is PHPStan's own "Variable $x might not be
-  defined." (`variable.undefined`, kept: not a requirement, not dropped), a guarded read or a default (`$x = $x ??
-  false;`, `if (!isset($x)) { $x = …; }`) is clean and after it the variable is certainly defined. It may also be an
-  output (`@var-out`); it counts as a declared input for the closed outputs, for `headerVariableAssignType` and for
-  `headerVariableUnused`. A tag without a type and a variable is `headerOutputInvalid` ("PHPDoc tag @var-optional has
-  invalid value ($nothing): it needs a type and a variable.", tip "Declare an optional input of the included file as
-  @var-optional Type $name."), an unknown class or an unresolvable type `class.notFound`/`varTag.unresolvableType`, as
-  for `@var-out`. Not supported for a file outside the analysed paths (its header's `@var-optional` is ignored there).
+- **An optional input is declared with `@orisai-spaghetti-var-optional`.** `@orisai-spaghetti-var-optional Type $name`
+  in the header declares an input the include sites need not define: a site that does not define it is not reported (no
+  `includedVariableUndefined` family); a site that defines it, certainly or possibly, passes a type checked as for a
+  mandatory input (`includedVariableType`). Inside the file the variable is possibly defined with the declared type,
+  whatever the sites pass: an unguarded read is PHPStan's own "Variable $x might not be defined." (`variable.undefined`,
+  kept: not a requirement, not dropped), a guarded read or a default (`$x = $x ?? false;`, `if (!isset($x)) { $x = …;
+  }`) is clean and after it the variable is certainly defined. It may also be an output (`@orisai-spaghetti-var-out`);
+  it counts as a declared input for the closed outputs, for `headerVariableAssignType` and for `headerVariableUnused`. A
+  tag without a type and a variable is `headerOutputInvalid` ("PHPDoc tag @orisai-spaghetti-var-optional has invalid
+  value ($nothing): it needs a type and a variable.", tip "Declare an optional input of the included file as
+  @orisai-spaghetti-var-optional Type $name."), an unknown class or an unresolvable type
+  `class.notFound`/`varTag.unresolvableType`, as for `@orisai-spaghetti-var-out`. Not supported for a file outside the
+  analysed paths (its header's `@orisai-spaghetti-var-optional` is ignored there).
   - Why this syntax: a header doc of each candidate on a file read in an `echo` and a `??`, analysed by PHPStan alone at
-    level max (PHPStan 2.3.6 and 2.3.7, the same results on both):
+    level max (PHPStan 2.3.6 and 2.3.7, the same results on both; (c) in its current spelling on 2.4.0):
 
     | Candidate | PHPStan's own findings | How PHPStan types the variable | Package can read it | Mistaken for nullable |
     |---|---|---|---|---|
     | (a) `@var bool ?$name` | `varTag.noVariable` "PHPDoc tag @var does not specify variable name." (the parser reads `bool` with no variable and `?$name` as the description) | not declared: "might not be defined", `mixed` | only by its own text parsing, against PHPStan's reading | yes: `?` before a name reads as `?Type` |
     | (b) `@var bool $name?` | none | a plain `@var bool $name`: certainly defined, `bool` (`nullCoalesce.variable` "always exists and is not nullable" on `$name ?? …`); the `?` is silently a description | yes, but PHPStan without the package (and any other tool) reads the opposite: a mandatory, certainly defined variable; the package would have to undo PHPStan's own `@var` | less (array-shape `key?:`), but silent |
-    | (c) `@var-optional bool $name` / `@phpstan-var-optional bool $name` | none for `@var-optional` (an unknown generic tag); `phpDoc.phpstanTag` "Unknown PHPDoc tag: @phpstan-var-optional" for the prefixed spelling, which the package drops | not declared ("might not be defined", `mixed`) | yes, exactly as `@var-out`: PHPStan's PHPDoc parser gives a generic tag whose value is parsed again as `@var <value>` | no |
+    | (c) `@orisai-spaghetti-var-optional bool $name` | none (an unknown generic tag) | not declared ("might not be defined", `mixed`) | yes, exactly as `@orisai-spaghetti-var-out`: PHPStan's PHPDoc parser gives a generic tag whose value is parsed again as `@var <value>` | no |
 
-    (c), mirroring `@var-out`, is the only one that parses cleanly on the whole range, that PHPStan alone reads as "not
-    declared" (the conservative meaning) and that cannot be read as a nullable type.
+    (c), mirroring `@orisai-spaghetti-var-out`, is the only one that parses cleanly on the whole range, that PHPStan
+    alone reads as "not declared" (the conservative meaning) and that cannot be read as a nullable type.
   - `SourceFacts::tagged()` reads both tag families (`optionals` in the per-file facts), `HeaderTypes::outputs()`
     resolves them, the walk and the summary add them to the header map (`FileSummary::$optional` names them, the raw
     tags are `$optionalTags`, both in `header:<file>`), `SeedEffects::entryVariables()` enters them possibly defined
@@ -220,11 +221,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A defaulted optional input has its declared type joined with the default's.** After the file's default of an
   optional input at its top level the variable is certainly defined with the declared type without `null` (`??` and
   `isset()` replace `null` too) joined with the type of the default, and the includers continue with that:
-  `@var-optional int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>` in the file and after
-  the include, `@var-optional string|null $title` and `$title ??= 'none';` give `string`. At the file's entry the
-  variable stays possibly defined and, read there, `mixed`: PHPStan's `MutatingScope::getVariableType()` returns
-  `mixed` for any variable whose certainty is maybe while `canAnyVariableExist()` holds (the top level of a file, or
-  after `extract()`), whatever type the scope holds for it
+  `@orisai-spaghetti-var-optional int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>` in
+  the file and after the include, `@orisai-spaghetti-var-optional string|null $title` and `$title ??= 'none';` give
+  `string`. At the file's entry the variable stays possibly defined and, read there, `mixed`: PHPStan's
+  `MutatingScope::getVariableType()` returns `mixed` for any variable whose certainty is maybe while
+  `canAnyVariableExist()` holds (the top level of a file, or after `extract()`), whatever type the scope holds for it
   ([phpstan-upstream.md](phpstan-upstream.md#a-maybe-defined-variable-at-the-top-level-reads-as-mixed)).
 - **Every common shape of a default counts.** Derived from PHPStan's scope where it can: after each top-level statement
   naming an optional input, a marker asks PHPStan's scope whether the statement left the input certainly defined for
@@ -236,11 +237,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - So every shape PHPStan's scope understands counts: `$x = $x ?? D;`, `$x ??= D;`, `if (!isset($x)) { $x = D; }` with
     or without braces, `if (isset($x) === false)`, a default in the `else` of an `isset()` test, `$x = isset($x) ? $x :
     D;`, `isset($x) || exit;` (no default: the declared type without `null`), `if (empty($x)) { $x = D; }` and `$x = $x
-    ?: D;` (the declared type without its falsy values, joined with `D`'s: `@var-optional int` and `'d'` give
-    `'d'|int<min, -1>|int<1, max>`), several inputs in one `if (!isset($a, $b)) { $a = …; $b = …; }`. That last one is
-    sound only for the inputs the body assigns: it runs when any of them is not set, so an input it does not assign may
-    still be undefined afterwards, which PHPStan's scope says (it stays possibly undefined and `mixed`), and an input
-    that was set keeps its value, non-null.
+    ?: D;` (the declared type without its falsy values, joined with `D`'s: `@orisai-spaghetti-var-optional int` and
+    `'d'` give `'d'|int<min, -1>|int<1, max>`), several inputs in one `if (!isset($a, $b)) { $a = …; $b = …; }`. That
+    last one is sound only for the inputs the body assigns: it runs when any of them is not set, so an input it does not
+    assign may still be undefined afterwards, which PHPStan's scope says (it stays possibly undefined and `mixed`), and
+    an input that was set keeps its value, non-null.
   - The syntax decides only where the scope cannot: `isset($x) || $x = D;`, `isset($x) or $x = D;` and `!isset($x) &&
     $x = D;` (an expression statement's `||` merges the scope after its left operand, not its truthy one, so PHPStan
     keeps the variable possibly defined) are recognised as such and make it certainly defined.
@@ -261,9 +262,10 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   deliberate interface tightening what is allowed. Out of the box, every variable an included file writes is an output
   and only the surprising ones are reported, in the weaker tier (`variableDefinedByInclude`): a variable not defined in
   the includer before the include, which the includer reads afterwards, at an include that is not a bootstrap include.
-  Deliberately, a header may declare outputs after PHPStan's `@param-out` (`@var-out Type $name`): the file must leave
-  the variable with that type on every path back to the includer, the includer sees the declared type, and once a file
-  declares any output its outputs are closed (below). A file without `@var-out` keeps the automatic check.
+  Deliberately, a header may declare outputs after PHPStan's `@param-out` (`@orisai-spaghetti-var-out Type $name`): the
+  file must leave the variable with that type on every path back to the includer, the includer sees the declared type,
+  and once a file declares any output its outputs are closed (below). A file without `@orisai-spaghetti-var-out` keeps
+  the automatic check.
 - **Which includes are bootstrap includes.** The automatic criterion is the default: the site is the includer's first
   include and before it the includer assigns only variables the target reads. A parameter listing bootstrap files
   replaces it when set.
@@ -393,14 +395,13 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 
 ### Declared outputs
 
-- **Tags.** `@phpstan-var-out Type $name` or `@var-out Type $name` in the header doc block (the `@phpstan-` spelling
-  wins for the same variable, as everywhere in the package).
+- **Tag.** `@orisai-spaghetti-var-out Type $name` in the header doc block.
 - **The includer sees exactly the declared type**, certain, not the narrower inferred one (as a caller sees a
   `@param-out` type): the contract is stable when the file's body changes, at the cost of precision the declaration
   does not state.
-- **An input that is also an output** (`@var int $count` and `@var-out string $count`) has the in-type on entry and the
-  out type at the exit, as a by-reference parameter with `@param-out`; an input that is not an output keeps
-  `headerVariableAssignType` (an assignment checked against the declared type).
+- **An input that is also an output** (`@var int $count` and `@orisai-spaghetti-var-out string $count`) has the in-type
+  on entry and the out type at the exit, as a by-reference parameter with `@param-out`; an input that is not an output
+  keeps `headerVariableAssignType` (an assignment checked against the declared type).
 - **A declared output is checked where the file goes back to its includer, with PHPStan's type**, as a method's return
   type is checked at its `return` statements. The package does not invent another way of narrowing nor duplicate
   PHPStan's checks of inline `@var` and `assert()`.
@@ -413,9 +414,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     `checkExplicitMixed`/`checkImplicitMixed`, enabling mixed checks is up to the user (pinned at the stopping point
     with both settings by `Rule\HeaderOutputStopsRuleTest` and `HeaderOutputStopsExplicitMixedRuleTest`, `$id =
     $_GET['id'];`).
-  - An assignment of an output is not checked by itself: `$result = 'one'; $result = 1;` with `@var-out int $result`
-    is clean, and `$row = DateTime::createFromFormat(…); assert($row !== false);` with `@var-out DateTime $row` is
-    clean.
+  - An assignment of an output is not checked by itself: `$result = 'one'; $result = 1;` with `@orisai-spaghetti-var-out
+    int $result` is clean, and `$row = DateTime::createFromFormat(…); assert($row !== false);` with
+    `@orisai-spaghetti-var-out DateTime $row` is clean.
   - `headerOutputUndefined`, `headerOutputPossiblyUndefined` (weaker) and `headerOutputType` are reported in the
     included file. Undefined and possibly undefined outputs are reported at the stopping point, also at a `throw` ("…
     is not defined when the file throws.").
@@ -472,9 +473,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **The writes that reach a stopping point are the tracing core's control flow.** A write reaches a stopping point
   when some path from it gets there without another write of the variable: a write whose every path ends in
   `exit`/`die` or a call that never returns, or that is overwritten on every path before the stopping point, does not
-  reach it (`if ($c) { $row = null; exit; } $row = fetch();` with `@var-out Row $row` and `fetch(): ?Row` reports only
-  the line of `$row = fetch();`); a write after the stopping point in the source that reaches it on a later iteration
-  of a loop does (a `return` in a `foreach` body reached with the previous iteration's write).
+  reach it (`if ($c) { $row = null; exit; } $row = fetch();` with `@orisai-spaghetti-var-out Row $row` and `fetch():
+  ?Row` reports only the line of `$row = fetch();`); a write after the stopping point in the source that reaches it on a
+  later iteration of a loop does (a `return` in a `foreach` body reached with the previous iteration's write).
   - The reaching writes are `ControlFlow::reachingWrites($stop, $name, $assumptions, throughs: true)` of the file's top
     level at the scope tier, fed by the analysis' own walk (`ScopeFeed` in `HeaderOutputEndCollector`). PHPStan decides
     whether a stopping point is reached, the output's definedness and type there, and the assigned types of the writes.
@@ -527,14 +528,14 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **An include that writes an output is the last write.** `$row = null; include 'fill.php';` where `fill.php` assigns
   `$row`: a wrong type at a stopping point is attributed to the include, not to `$row = null`. The include site is a
   write of every output its targets (may) write: certainly written by every target on every path back to the includer
-  (the target's `certainWrites` or a declared `@var-out` of it, a target that certainly runs there, every target of the
-  site, no path string naming a missing file) it replaces the writes before; possibly written (some target may write
-  it: in its write set, or it writes by name) it is added to them, so both the earlier write and the include reach. The
-  type attributed to the site is the join of the targets' exits for the variable. `SeedEffects::includeWrites()` gives
-  the site's writes (with the scope before the include's effects, so a `_once` flag still says whether the target runs
-  there); `Rule\HeaderOutputIncludeCollector` records them (line, position, the exits' type, the targets) for
-  `HeaderOutputEndRule`. Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
-  (`Fixtures/IncludeReach`).
+  (the target's `certainWrites` or a declared `@orisai-spaghetti-var-out` of it, a target that certainly runs there,
+  every target of the site, no path string naming a missing file) it replaces the writes before; possibly written (some
+  target may write it: in its write set, or it writes by name) it is added to them, so both the earlier write and the
+  include reach. The type attributed to the site is the join of the targets' exits for the variable.
+  `SeedEffects::includeWrites()` gives the site's writes (with the scope before the include's effects, so a `_once` flag
+  still says whether the target runs there); `Rule\HeaderOutputIncludeCollector` records them (line, position, the
+  exits' type, the targets) for `HeaderOutputEndRule`. Pinned by
+  `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite` (`Fixtures/IncludeReach`).
 - **An include the package knows never returns ends its path.** Where the package types an include as an explicit
   `never` (`IncludeTypeExtension`: every target's top level certainly ends in `exit`, a `never` call or a throw on every
   path, its summary's `includeType` `never`; a `require` of no file), PHPStan's walk ends the path there (the statements
@@ -581,14 +582,14 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   the stopping point). `SeedEffects::includeWrites()` gives such a site every output name, possible, `mixed`, without
   targets (null), and `HeaderOutputIncludeCollector` records it.
 - **One finding for a write and an include the package cannot follow.** In `$row = null; include $path;` with
-  `@var-out int $row` only the write giving the type is reported, and the include is named in the finding's tip:
-  "Variable $row declared as output by the file header expects int, null given at the end of the file, written here."
-  with the tips "The header declares it on line 4; …" and "Includes the package cannot follow on lines 8, 10 may also
-  have written it." (one include: "An include the package cannot follow on line 8 may also have written it."). When no
-  write of the file explains the type and only such includes do, one finding stays, at the first of them ("… possibly
-  written by an include the package cannot follow.", the header's tip, the others in its tip). `HeaderOutputEndRule`
-  sets the includes the package cannot follow apart from the offending writes of a stopping point. Pinned by
-  `Rule\HeaderOutputReachRuleTest::testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput`
+  `@orisai-spaghetti-var-out int $row` only the write giving the type is reported, and the include is named in the
+  finding's tip: "Variable $row declared as output by the file header expects int, null given at the end of the file,
+  written here." with the tips "The header declares it on line 4; …" and "Includes the package cannot follow on lines 8,
+  10 may also have written it." (one include: "An include the package cannot follow on line 8 may also have written
+  it."). When no write of the file explains the type and only such includes do, one finding stays, at the first of them
+  ("… possibly written by an include the package cannot follow.", the header's tip, the others in its tip).
+  `HeaderOutputEndRule` sets the includes the package cannot follow apart from the offending writes of a stopping point.
+  Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput`
   (`Fixtures/UnresolvedReach`: a path not discoverable twice, a missing file, a file outside the analysed paths;
   `only.php`, an output given its type only on entry and two includes of `$path`: one finding, the second include in its
   tip).
@@ -604,8 +605,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     the order of the statements. A statement that assigns, unsets or declares global the variable directly, before any
     statement that may return, replaces the lines before (as an include statement there whose every target certainly
     writes it, not `_once`); any other write (in a branch, a loop, a condition, after a possible return) is added.
-  - Lines are kept per file only for what is needed: the names an includer declares as outputs (`@var-out`), and
-    transitively the names a file passing them on through a top-level include needs, for the files that may write them.
+  - Lines are kept per file only for what is needed: the names an includer declares as outputs
+    (`@orisai-spaghetti-var-out`), and transitively the names a file passing them on through a top-level include needs,
+    for the files that may write them.
   - The per-file facts keep the write events of the top level (`writeLines`: line, name or an include, whether it
     replaces; the write set's selection records the lines of its targets and the include lines);
     `SummaryBuilder::writeLines()` reduces them after the build into `FileSummary::$writeLines` (name: list of line and
@@ -628,12 +630,12 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `Fixtures/IncludeReach`: `hops.php` (`hop1.php` … `hop5.php`, cut after three includes) and `looped.php` (`loop1.php`
   and `loop2.php` including each other with `include_once`: the include back is not named, `loop2.php` line 4 is).
 - **Only the lines whose write carries the offending type are named.** For `partly.php` = `$part = 1; if ($c) { $part =
-  null; }` included by a file declaring `@var-out int $part`: "… expects int, int|null given at the end of the file,
-  written by included file partly.php on line 4." (line 2 assigns an `int`, which the declaration accepts). A line is
-  named when the type its write assigns is not accepted by the declaration and shares a part with what is given (the
-  given type without the declared one, as for the file's own writes); a line whose type is not decided (`mixed`, no
-  typed write there: `unset()`, `global`, `static`, a target that keeps no line such as a by-reference argument or a
-  write by name) is named only when no decided line is, and every line when neither is.
+  null; }` included by a file declaring `@orisai-spaghetti-var-out int $part`: "… expects int, int|null given at the end
+  of the file, written by included file partly.php on line 4." (line 2 assigns an `int`, which the declaration accepts).
+  A line is named when the type its write assigns is not accepted by the declaration and shares a part with what is
+  given (the given type without the declared one, as for the file's own writes); a line whose type is not decided
+  (`mixed`, no typed write there: `unset()`, `global`, `static`, a target that keeps no line such as a by-reference
+  argument or a write by name) is named only when no decided line is, and every line when neither is.
   - The walks record, for the names an includer declares as outputs (directly or through top-level includes,
     `SummaryBuilder::lineNames()`, part of the walk key), the union of the types PHPStan assigns on each line
     (`VariableAssignNode`, the variable's line), in the walk's `lineTypes` as guarded descriptions;
@@ -649,19 +651,23 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 
 ### Tags and their checks
 
-- **`@var-out` and `@var-optional` are header-only.** Either tag (also the `@phpstan-` spellings) in any doc block but
+- **Each tag of the package has one spelling, prefixed `orisai-spaghetti-`** like its configuration keys, so it cannot
+  collide with PHPStan's own tags, with a future standard PHPDoc tag or with another package's. PHPStan reports every
+  `@phpstan-` tag it does not know (`phpDoc.phpstanTag`) and no other unknown tag (`Integration\OutputTagTest`).
+- **`@orisai-spaghetti-var-out` and `@orisai-spaghetti-var-optional` are header-only.** Either tag in any doc block but
   the header (an inline doc on a later statement, inside a function, method or class) is reported on its line and
-  ignored: `orisai.spaghetti.outputTagNotInHeader` / `orisai.spaghetti.optionalTagNotInHeader`, "PHPDoc tag @var-out is
-  only read in the file's header doc block; here it is ignored." (`Rule\HeaderTagPlacementRule`, on `FileNode`, every
-  file, included or not; a tag is a line of the doc starting with it). PHPStan's own `phpDoc.phpstanTag` "Unknown
-  PHPDoc tag: @phpstan-var-out" (and `-var-optional`) is dropped everywhere, so a misplaced tag has one finding, the
-  package's, also on a header kept on a first `foreach`/`static`/`global` statement (`Integration\OutputTagTest`).
-- **A `@var-out` type is checked as PHPStan checks a `@var` type.** A header's `@var` tags are checked by PHPStan's own
-  `InvalidPhpDocVarTagTypeRule`, with its messages and identifiers; PHPStan does not read `@var-out`, so
-  `HeaderOutputTagRule` mirrors two of those checks with the same messages and identifiers: "PHPDoc tag @var-out for
-  variable $x contains unknown class Foo." (`class.notFound`, with PHPStan's tip) and "… contains unresolvable type."
-  (`varTag.unresolvableType`: an error type or an implicit `never` inside). Not mirrored: generics, missing iterable
-  value types, a trait as a type and class-name case, PHPStan's own helpers for them being outside its promise.
+  ignored: `orisai.spaghetti.outputTagNotInHeader` / `orisai.spaghetti.optionalTagNotInHeader`, "PHPDoc tag
+  @orisai-spaghetti-var-out is only read in the file's header doc block; here it is ignored."
+  (`Rule\HeaderTagPlacementRule`, on `FileNode`, every file, included or not; a tag is a line of the doc starting with
+  it). PHPStan reports nothing of its own on the tags, so a misplaced tag has one finding, the package's, also on a
+  header kept on a first `foreach`/`static`/`global` statement (`Integration\OutputTagTest`).
+- **An `@orisai-spaghetti-var-out` type is checked as PHPStan checks a `@var` type.** A header's `@var` tags are checked
+  by PHPStan's own `InvalidPhpDocVarTagTypeRule`, with its messages and identifiers; PHPStan does not read
+  `@orisai-spaghetti-var-out`, so `HeaderOutputTagRule` mirrors two of those checks with the same messages and
+  identifiers: "PHPDoc tag @orisai-spaghetti-var-out for variable $x contains unknown class Foo." (`class.notFound`,
+  with PHPStan's tip) and "… contains unresolvable type." (`varTag.unresolvableType`: an error type or an implicit
+  `never` inside). Not mirrored: generics, missing iterable value types, a trait as a type and class-name case,
+  PHPStan's own helpers for them being outside its promise.
 
 ### PHPStan's limits
 
@@ -699,8 +705,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     walks are `TypeTraverser::map()` in `TypeDescriptions::describe()` and `HeaderOutputTagRule::isUnresolvable()`,
     which stop at a recursive reference, and `IncludePathResolver` asks `getConstantStrings()` once. Keep it so.
   - Pinned by `Summary\RecursiveAliasTest` (`Fixtures/Recursive`: a global `typeAliases` `Json` through a page's `@var`,
-    a header `@var` and `@var-out` of `a.php`, `b.php` forwarding, `c.php`'s header: the build finishes, the
-    description reads back as itself, is the same in the three files and each has one context) and
+    a header `@var` and `@orisai-spaghetti-var-out` of `a.php`, `b.php` forwarding, `c.php`'s header: the build
+    finishes, the description reads back as itself, is the same in the three files and each has one context) and
     `TypeDescriptionsTest`'s zoo (a local recursive alias, `@phpstan-type` above a function, and a union holding one).
 
 ## Traced facts across includes
@@ -735,10 +741,11 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     not.
   - What such a file does is ignored: it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
     only its header contract counts: its `@var` tags are checked at the include site as for an analysed file (the
-    incoming contract), and its `@var-out` tags are what the includer sees after the include (exactly those, certain,
-    with the declared types); without `@var-out` the includer's variables are unchanged by it.
+    incoming contract), and its `@orisai-spaghetti-var-out` tags are what the includer sees after the include (exactly
+    those, certain, with the declared types); without `@orisai-spaghetti-var-out` the includer's variables are unchanged
+    by it.
   - The sibling's include resolver: such a target reaches no local, unless its header names variables (`@var` or
-    `@var-out`), then exactly those.
+    `@orisai-spaghetti-var-out`), then exactly those.
   - Only a target that contains PHP code is reported. A file of inline HTML only (a static `.html` or `.txt`) does
     nothing when included, by construction. "Contains PHP code" is decided by PHP's own lexer, `token_get_all()` of the
     file's content: a file whose every token is `T_INLINE_HTML` has none, any other token (`<?php`, `<?=`, and `<?`
