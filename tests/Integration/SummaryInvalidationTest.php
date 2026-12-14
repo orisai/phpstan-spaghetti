@@ -7,24 +7,32 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
+use function array_filter;
+use function array_keys;
 use function array_map;
+use function array_values;
 use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function implode;
+use function is_array;
 use function is_dir;
 use function is_resource;
+use function is_string;
 use function json_decode;
 use function mkdir;
 use function proc_close;
 use function proc_open;
 use function realpath;
 use function rmdir;
+use function serialize;
 use function sort;
 use function str_replace;
 use function stream_get_contents;
 use function strlen;
 use function substr;
 use function unlink;
+use function unserialize;
 use function var_export;
 use const PHP_BINARY;
 
@@ -161,6 +169,32 @@ final class SummaryInvalidationTest extends TestCase
 		$this->assertRebuiltAsCold($before);
 	}
 
+	public function testAChangedVersionOfAPackageAScriptUsesWalksTheScriptAgain(): void
+	{
+		file_put_contents(
+			$this->directory . '/scripts/vendor.php',
+			"<?php\n\$trimmed = \\Nette\\Utils\\Strings::trim(' a ');\ninclude __DIR__ . '/shown.php';\n",
+		);
+		file_put_contents($this->directory . '/scripts/shown.php', "<?php\necho \$trimmed;\n");
+		$before = $this->build(['--composer']);
+		self::assertSame(4, $before['statistics']['walks']);
+		self::assertSame(0, $this->build(['--composer'])['builds']);
+		$recorded = $this->recordedPackages();
+		self::assertCount(2, $recorded);
+		foreach ($recorded as $packages) {
+			self::assertSame(['nette/utils'], array_keys($packages));
+			self::assertNotSame('', $packages['nette/utils']);
+		}
+
+		$this->recordPackageVersion('nette/utils', 'stale');
+		$after = $this->build(['--composer']);
+		self::assertSame(1, $after['builds']);
+		self::assertSame(1, $after['statistics']['walks']);
+		self::assertSame(3, $after['statistics']['cacheHits']);
+		self::assertSame($before['summaries'], $after['summaries']);
+		self::assertSame($recorded, $this->recordedPackages());
+	}
+
 	public function testThePackageOfAnExtensionRebuilds(): void
 	{
 		$extension = '--package=acme/extension@1@' . $this->directory . '/ext';
@@ -174,8 +208,8 @@ final class SummaryInvalidationTest extends TestCase
 	}
 
 	/**
-	 * @param array{summaries: string, builds: int, statistics: array{walks: int}} $before
-	 * @return array{summaries: string, builds: int, statistics: array{walks: int}}
+	 * @param array{summaries: string, builds: int, statistics: array{walks: int, cacheHits: int}} $before
+	 * @return array{summaries: string, builds: int, statistics: array{walks: int, cacheHits: int}}
 	 */
 	private function assertRebuiltAsCold(array $before): array
 	{
@@ -308,8 +342,97 @@ final class SummaryInvalidationTest extends TestCase
 	}
 
 	/**
+	 * @return array<string, array<string, string>> the packages and versions each cache file records, by the file
+	 */
+	private function recordedPackages(): array
+	{
+		$recorded = [];
+		foreach ($this->serializedCacheFiles() as $file) {
+			$data = unserialize(
+				(string) file_get_contents($this->directory . '/tmp/orisai-spaghetti/' . $file),
+				['allowed_classes' => false],
+			);
+			$packages = self::packagesIn($data);
+			if ($packages !== []) {
+				$recorded[$file] = $packages;
+			}
+		}
+
+		return $recorded;
+	}
+
+	private function recordPackageVersion(string $package, string $version): void
+	{
+		foreach ($this->serializedCacheFiles() as $file) {
+			$path = $this->directory . '/tmp/orisai-spaghetti/' . $file;
+			$data = unserialize((string) file_get_contents($path), ['allowed_classes' => false]);
+			$changed = self::withPackageVersion($data, $package, $version);
+			if ($changed !== $data) {
+				file_put_contents($path, serialize($changed));
+			}
+		}
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function serializedCacheFiles(): array
+	{
+		return array_values(array_filter(
+			$this->cacheFiles(),
+			static fn (string $file): bool => substr($file, -4) === '.ser',
+		));
+	}
+
+	/**
+	 * @param mixed $data
+	 * @return array<string, string>
+	 */
+	private static function packagesIn($data): array
+	{
+		if (!is_array($data)) {
+			return [];
+		}
+
+		$found = [];
+		foreach ($data as $key => $value) {
+			if ($key === 'packages' && is_array($value)) {
+				foreach ($value as $package => $version) {
+					$found[(string) $package] = is_string($version) ? $version : '';
+				}
+			} else {
+				$found += self::packagesIn($value);
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * @param mixed $data
+	 * @return mixed
+	 */
+	private static function withPackageVersion($data, string $package, string $version)
+	{
+		if (!is_array($data)) {
+			return $data;
+		}
+
+		foreach ($data as $key => $value) {
+			if ($key === 'packages' && is_array($value) && isset($value[$package])) {
+				$value[$package] = $version;
+				$data[$key] = $value;
+			} else {
+				$data[$key] = self::withPackageVersion($value, $package, $version);
+			}
+		}
+
+		return $data;
+	}
+
+	/**
 	 * @param list<string> $options
-	 * @return array{summaries: string, builds: int, statistics: array{walks: int}}
+	 * @return array{summaries: string, builds: int, statistics: array{walks: int, cacheHits: int}}
 	 */
 	private function build(array $options = [], string $tmp = 'tmp'): array
 	{
@@ -338,7 +461,7 @@ final class SummaryInvalidationTest extends TestCase
 		fclose($pipes[2]);
 		self::assertSame(0, proc_close($process), $output . $errorOutput);
 
-		/** @var array{summaries: string, builds: int, statistics: array{walks: int}} $result */
+		/** @var array{summaries: string, builds: int, statistics: array{walks: int, cacheHits: int}} $result */
 		$result = json_decode(str_replace("\r", '', $output), true);
 
 		return $result;

@@ -304,22 +304,6 @@
 			"at": "src/Summary/WalkCache.php:214-214"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkDependencies::resolve#32e1f38874",
-			"class": "missing-test",
-			"reason": "walked script using a class or function of an installed Composer package (vendor) records a package dependency (WalkCacheTest / StoreReuseTest)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Summary/WalkDependencies.php:58-58"
-		},
-		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkDependencies::unchanged#17d938578a~2",
-			"class": "missing-test",
-			"reason": "StoreReuseTest: a walk depending on a package whose installed version changed since the cache was written (needs a fake InstalledPackages)",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Summary/WalkDependencies.php:84-84"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Typing\\IncludeEnds::escaping#44876796c6",
 			"class": "missing-test",
 			"reason": "top-level `throw fail();` with `function fail(): never` in an included file: escaping() gets a never type",

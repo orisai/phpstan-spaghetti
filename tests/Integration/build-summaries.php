@@ -1,10 +1,11 @@
 <?php declare(strict_types = 1);
 
-// php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>]
+// php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>] [--composer]
 //     [--package=<name>@<reference>[@<install path>]] [--fault=segv|kill|exit|truncate|all] <path>...
 // Builds the summaries standalone, from the result-cache meta hook as PHPStan's main process does, and prints their
-// digest; '-' leaves the workers default, --package adds an installed package as Composer would record it, --fault
-// ends the first worker (all: every worker) at its first file of every run.
+// digest; '-' leaves the workers default, --composer gives PHPStan the project's Composer autoloader as
+// `phpstan analyse` does (a vendor file is then a package dependency), --package adds an installed package as Composer
+// would record it, --fault ends the first worker (all: every worker) at its first file of every run.
 
 use Composer\InstalledVersions;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
@@ -22,11 +23,14 @@ $includes = [];
 $paths = [];
 $packages = [];
 $fault = null;
+$composer = [];
 foreach (array_slice($argv, 3) as $argument) {
 	if (strpos($argument, '--include=') === 0) {
 		$includes[] = substr($argument, strlen('--include='));
 	} elseif (strpos($argument, '--require=') === 0) {
 		require substr($argument, strlen('--require='));
+	} elseif ($argument === '--composer') {
+		$composer = [(string) getcwd()];
 	} elseif (strpos($argument, '--fault=') === 0) {
 		$fault = substr($argument, strlen('--fault='));
 	} elseif (strpos($argument, '--package=') === 0) {
@@ -72,7 +76,7 @@ file_put_contents(
 	. implode('', array_map(static fn (string $path): string => "\t\t- $path\n", $paths))
 	. ($workers !== '-' ? "\torisai:\n\t\tspaghetti:\n\t\t\tworkers: $workers\n" : ''),
 );
-$container = (new ContainerFactory((string) getcwd()))->create($tmpDir, [$config], $paths);
+$container = (new ContainerFactory((string) getcwd()))->create($tmpDir, [$config], $paths, $composer);
 $runner = $container->getByType(BuildWorkers::class);
 if ($fault !== null) {
 	$runner->injectWorkerFault(static function (string $file, int $worker, string $resultFile) use ($fault): void {
