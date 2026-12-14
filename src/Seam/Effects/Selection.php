@@ -660,10 +660,10 @@ final class Selection
 	}
 
 	/**
-	 * The names compact() reads in source order, as the core's effects at the call give them; null when it may read any.
+	 * The names compact() reads in source order, as the core's effects at the call give them.
 	 *
 	 * @param list<VariableEffect> $list
-	 * @return list<string>|null
+	 * @return list<string>|null null when it may read any
 	 */
 	private static function compactedNames(Expr\FuncCall $call, array $list): ?array
 	{
