@@ -30,7 +30,7 @@ use SebastianBergmann\CodeCoverage\StaticAnalysis\ParsingFileAnalyser;
 final class Gaps
 {
 
-	public const BaselineClasses = ['missing-test', 'dead', 'unclassified'];
+	public const BaselineClasses = ['missing-test', 'unclassified'];
 
 	/**
 	 * @param array<int, true> $executed

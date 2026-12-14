@@ -16,6 +16,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use function array_keys;
+use function assert;
 use function count;
 use function strlen;
 use function strpos;
@@ -70,9 +71,7 @@ final class HeaderOutputIncludeCollector implements Collector
 		}
 
 		$include = $node->getAttribute(SeedVisitor::IncludeAttribute);
-		if (!$include instanceof Include_) {
-			return null;
-		}
+		assert($include instanceof Include_);
 
 		$file = $scope->getFile();
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));

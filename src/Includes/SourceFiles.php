@@ -2,7 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
-use PhpParser\Node;
+use PhpParser\Node\Stmt;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 
@@ -14,7 +14,7 @@ final class SourceFiles
 
 	private Parser $parser;
 
-	/** @var array<string, array<Node>> */
+	/** @var array<string, array<Stmt>> */
 	private array $asts = [];
 
 	private int $parses = 0;
@@ -25,7 +25,7 @@ final class SourceFiles
 	}
 
 	/**
-	 * @return array<Node>
+	 * @return array<Stmt>
 	 */
 	public function parse(string $file): array
 	{

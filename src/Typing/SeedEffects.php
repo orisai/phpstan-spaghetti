@@ -136,10 +136,6 @@ final class SeedEffects
 	 */
 	public function defaulted(array $defaults, Scope $scope): ?SpecifiedTypes
 	{
-		if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
-			return null;
-		}
-
 		$file = $scope->getFile();
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$summary = $this->store->get($file);
@@ -285,10 +281,6 @@ final class SeedEffects
 	 */
 	private function entryVariables(Scope $scope): array
 	{
-		if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
-			return [];
-		}
-
 		$file = $scope->getFile();
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
@@ -330,10 +322,6 @@ final class SeedEffects
 		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
 		if ($targets === null || ($targets === [] && !$require)) {
 			return $unresolved;
-		}
-
-		if ($targets === []) {
-			return [];
 		}
 
 		$perTarget = [];

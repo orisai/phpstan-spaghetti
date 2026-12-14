@@ -14,6 +14,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_slice;
 use function arsort;
+use function assert;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
@@ -244,14 +245,6 @@ final class SummaryStore
 		unset($this->summaries[$file]);
 	}
 
-	/**
-	 * @param array<string, FileSummary> $summaries
-	 */
-	public function replace(array $summaries): void
-	{
-		$this->summaries = $summaries;
-	}
-
 	public function put(string $file, FileSummary $summary): void
 	{
 		$this->summaries[$file] = $summary;
@@ -352,8 +345,9 @@ final class SummaryStore
 	public function getIncludeReach(): IncludeReach
 	{
 		$this->ensureBuilt();
+		assert($this->includeReach !== null);
 
-		return $this->includeReach ?? IncludeReach::empty();
+		return $this->includeReach;
 	}
 
 	/**
@@ -474,7 +468,7 @@ final class SummaryStore
 		}
 
 		if (!is_dir($this->cacheDirectory)) {
-			@mkdir($this->cacheDirectory, 0777, true);
+			@mkdir($this->cacheDirectory, 0777, true); // @codeCoverageIgnore IO: the directory removed during the run
 		}
 
 		$cacheFile = $this->getCacheFile();

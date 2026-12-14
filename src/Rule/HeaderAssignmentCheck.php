@@ -14,8 +14,8 @@ use PHPStan\Type\Type;
 use function is_string;
 
 /**
- * An assignment at the top level of an included file giving a variable its header declares a type the declaration does
- * not accept: an output against its out type (as PHPStan checks a @param-out parameter), an input against its type.
+ * The top-level assignments of an included file to the variables its header declares: the writes of an output and an
+ * input's assignment of a type its declaration does not accept.
  */
 final class HeaderAssignmentCheck
 {
@@ -59,7 +59,7 @@ final class HeaderAssignmentCheck
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return array{name: string, output: bool, declared: Type, assigned: Type, line: int}|null
+	 * @return array{name: string, declared: Type, assigned: Type, line: int}|null
 	 */
 	public function violation(VariableAssignNode $node, Scope $scope): ?array
 	{
@@ -81,7 +81,6 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		$output = false;
 		[$description, $line] = $summary->header[$name];
 		$declared = $this->descriptions->resolve($description);
 		$assignedExpr = $node->getAssignedExpr();
@@ -100,7 +99,7 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		return ['name' => $name, 'output' => $output, 'declared' => $declared, 'assigned' => $assigned, 'line' => $line];
+		return ['name' => $name, 'declared' => $declared, 'assigned' => $assigned, 'line' => $line];
 	}
 
 }

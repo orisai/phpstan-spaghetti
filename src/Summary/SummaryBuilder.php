@@ -355,14 +355,6 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * @return array<string, int>
-	 */
-	public function getWalksPerFile(): array
-	{
-		return $this->walks;
-	}
-
-	/**
 	 * In a spawned worker: the build as the main process had it when it wrote the state (state()).
 	 *
 	 * @param array<mixed> $state
@@ -1867,10 +1859,6 @@ final class SummaryBuilder
 	 */
 	private function merge(array $sites): array
 	{
-		if ($sites === []) {
-			return [];
-		}
-
 		$merged = [];
 		foreach ($sites as [, , $variables]) {
 			foreach ($variables as $name => [$type, $certain]) {

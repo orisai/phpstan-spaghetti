@@ -68,7 +68,7 @@ final class SeedStatementHandler implements StmtHandler
 
 				$certainty = $applied->hasVariableType($expr->name);
 				if ($certainty->no()) {
-					continue;
+					continue; // @codeCoverageIgnore a sure type defines the variable
 				}
 
 				$applied = $applied->assignVariable(

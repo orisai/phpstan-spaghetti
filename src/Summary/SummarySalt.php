@@ -226,14 +226,6 @@ final class SummarySalt
 	/**
 	 * @return array<string, mixed>
 	 */
-	public function components(): array
-	{
-		return ['parse' => $this->parse()] + $this->configuration();
-	}
-
-	/**
-	 * @return array<string, mixed>
-	 */
 	private function configuration(): array
 	{
 		if ($this->configuration !== null) {
@@ -375,23 +367,15 @@ final class SummarySalt
 		$symbols = [];
 		foreach ($names as $name) {
 			$name = ltrim($name, '\\');
-			if ($name === '') {
-				continue;
+			if (function_exists($name) && (new ReflectionFunction($name))->isInternal()) {
+				$symbols['function ' . strtolower($name)] = true;
 			}
 
-			try {
-				if (function_exists($name) && (new ReflectionFunction($name))->isInternal()) {
-					$symbols['function ' . strtolower($name)] = true;
-				}
-
-				if (
-					(class_exists($name, false) || interface_exists($name, false) || trait_exists($name, false))
-					&& (new ReflectionClass($name))->isInternal()
-				) {
-					$symbols['class ' . strtolower($name)] = true;
-				}
-			} catch (Throwable $e) {
-				continue;
+			if (
+				(class_exists($name, false) || interface_exists($name, false) || trait_exists($name, false))
+				&& (new ReflectionClass($name))->isInternal()
+			) {
+				$symbols['class ' . strtolower($name)] = true;
 			}
 
 			if (isset($internalConstants[$name])) {

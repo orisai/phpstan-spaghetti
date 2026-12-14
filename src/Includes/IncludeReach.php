@@ -40,11 +40,6 @@ final class IncludeReach
 		$this->files = $files;
 	}
 
-	public static function empty(): self
-	{
-		return new self([], []);
-	}
-
 	/**
 	 * @param array<string, array{array<string, mixed>, array<string, mixed>}> $foreign the inputs and the outputs the
 	 *        header of each included file outside the analysed paths declares
@@ -229,10 +224,6 @@ final class IncludeReach
 
 		foreach ($targets as $target) {
 			$files[$target] = true;
-			if (!isset($this->files[$target])) {
-				continue;
-			}
-
 			[$reach, $reached] = $this->files[$target];
 			foreach ($reached as $reachedFile) {
 				$files[$reachedFile] = true;

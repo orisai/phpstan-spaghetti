@@ -39,24 +39,19 @@ final class HeaderVariableAssignTypeRule implements Rule
 			return [];
 		}
 
-		['name' => $name, 'output' => $output, 'declared' => $declared, 'assigned' => $assigned, 'line' => $line] = $violation;
+		['name' => $name, 'declared' => $declared, 'assigned' => $assigned, 'line' => $line] = $violation;
 		$verbosity = VerbosityLevel::getRecommendedLevelByType($declared, $assigned);
 
 		return [
 			RuleErrorBuilder::message(sprintf(
-				'Variable $%s declared %sby the file header expects %s, %s assigned.',
+				'Variable $%s declared by the file header expects %s, %s assigned.',
 				$name,
-				$output ? 'as output ' : '',
 				$declared->describe($verbosity),
 				$assigned->describe($verbosity),
 			))
-				->identifier(
-					$output ? 'orisai.spaghetti.headerOutputType' : 'orisai.spaghetti.headerVariableAssignType',
-				)
+				->identifier('orisai.spaghetti.headerVariableAssignType')
 				->tip(sprintf(
-					$output
-						? 'The header declares it on line %d; the include sites continue with the declared type.'
-						: 'The header declares it on line %d; the include sites continue with what the file assigns.',
+					'The header declares it on line %d; the include sites continue with what the file assigns.',
 					$line,
 				))
 				->build(),

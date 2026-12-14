@@ -5,7 +5,8 @@ namespace OriPhpstan\Spaghetti\Includes;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use function array_keys;
 use function array_merge;
-use function array_pop;
+use function array_reverse;
+use function array_splice;
 use function count;
 use function ksort;
 use function min;
@@ -263,6 +264,7 @@ final class IncludeGraph
 		$state['indexes'][$file] = $state['index'];
 		$state['lowLinks'][$file] = $state['index'];
 		$state['index']++;
+		$position = count($state['stack']);
 		$state['stack'][] = $file;
 		$state['onStack'][$file] = true;
 		foreach (array_keys($successors[$file] ?? []) as $target) {
@@ -278,16 +280,10 @@ final class IncludeGraph
 			return;
 		}
 
-		$component = [];
-		do {
-			$member = array_pop($state['stack']);
-			if ($member === null) {
-				break;
-			}
-
+		$component = array_reverse(array_splice($state['stack'], $position));
+		foreach ($component as $member) {
 			unset($state['onStack'][$member]);
-			$component[] = $member;
-		} while ($member !== $file);
+		}
 
 		$state['components'][] = $component;
 	}

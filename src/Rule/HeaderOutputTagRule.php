@@ -94,7 +94,7 @@ final class HeaderOutputTagRule implements Rule
 				'/** @var ' . $type . ' $' . $name . ' */',
 			)->getVarTags()[$name] ?? null;
 			if ($varTag === null) {
-				continue;
+				continue; // @codeCoverageIgnore the printed type always reads back
 			}
 
 			$described = sprintf('PHPDoc tag %s for variable $%s', $tag, $name);

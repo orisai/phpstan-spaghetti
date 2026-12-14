@@ -154,7 +154,7 @@ final class FileVariables
 			}
 		}
 
-		return null;
+		return null; // @codeCoverageIgnore every node is in a located part
 	}
 
 }

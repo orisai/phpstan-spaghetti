@@ -292,8 +292,8 @@ final class IncludeDefinedVariableRule implements Rule
 
 		try {
 			$nodes = $this->parser->parseFile($file);
-		} catch (ParserErrorsException $e) {
-			$nodes = [];
+		} catch (ParserErrorsException $e) { // @codeCoverageIgnore PHPStan parsed the file with this parser
+			$nodes = []; // @codeCoverageIgnore PHPStan parsed the file with this parser
 		}
 
 		$visitor = new class extends NodeVisitorAbstract {

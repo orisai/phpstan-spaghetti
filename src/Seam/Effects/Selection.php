@@ -257,7 +257,7 @@ final class Selection
 			} elseif ($reason->is(Reason::REFERENCED, 'arrayItem')) {
 				$item = $at instanceof Expr\Array_ ? self::itemOf($at, $variable) : null;
 				if ($item === null) {
-					continue;
+					continue; // @codeCoverageIgnore the point holds the item
 				}
 
 				$position = self::at($item);
@@ -270,7 +270,7 @@ final class Selection
 				}
 			} elseif ($reason->is(Reason::FOREACH)) {
 				if (!$at instanceof Stmt\Foreach_) {
-					continue;
+					continue; // @codeCoverageIgnore the point is the foreach
 				}
 
 				$sub = $reason->getDetail() === 'key' ? 1 : 0;
@@ -340,7 +340,7 @@ final class Selection
 			}
 		}
 
-		return true;
+		return true; // @codeCoverageIgnore the call has a scope effect
 	}
 
 	/**
@@ -378,7 +378,7 @@ final class Selection
 			return $at->var;
 		}
 
-		return null;
+		return null; // @codeCoverageIgnore the point is the write
 	}
 
 	private static function itemOf(Expr\Array_ $array, Expr\Variable $variable): ?Node\ArrayItem
@@ -389,7 +389,7 @@ final class Selection
 			}
 		}
 
-		return null;
+		return null; // @codeCoverageIgnore the point holds the item
 	}
 
 	/**
@@ -418,7 +418,7 @@ final class Selection
 			}
 		}
 
-		return null;
+		return null; // @codeCoverageIgnore the point holds the variable
 	}
 
 	private static function covers(Node $outer, Node $inner): bool
@@ -490,7 +490,7 @@ final class Selection
 		foreach ($calls as $call) {
 			$node = $call->getNode();
 			if ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name) {
-				self::callReads($node, $list, $index, $ops, $read);
+				self::callReads($node, $node->name, $list, $index, $ops, $read);
 			}
 		}
 
@@ -554,17 +554,13 @@ final class Selection
 	 */
 	private static function callReads(
 		Expr\FuncCall $call,
+		Node\Name $name,
 		array $list,
 		int $index,
 		array &$ops,
 		ReadVariables $read
 	): void
 	{
-		$name = $call->name;
-		if (!$name instanceof Node\Name) {
-			return;
-		}
-
 		$function = $name->toLowerString();
 		if ($function === 'compact') {
 			$names = self::compactedNames($call, $list);

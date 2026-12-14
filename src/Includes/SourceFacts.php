@@ -217,7 +217,7 @@ final class SourceFacts
 		}
 
 		if (!is_dir($this->directory)) {
-			@mkdir($this->directory, 0777, true);
+			@mkdir($this->directory, 0777, true); // @codeCoverageIgnore IO: the directory removed during the run
 		}
 
 		$path = $this->path();
@@ -442,7 +442,7 @@ final class SourceFacts
 	/**
 	 * The writes of the top level in the order of its statements.
 	 *
-	 * @param array<Node> $nodes
+	 * @param array<Stmt> $nodes
 	 * @return list<array{int, string|null, bool}> each write as [line, name, whether it replaces the writes before] (a
 	 *     statement assigning, unsetting or declaring global the variable directly, before any statement that may
 	 *     return), an include as [line, null, whether it is such a statement]
@@ -460,11 +460,7 @@ final class SourceFacts
 
 			$certain = $certain && !self::mayReturn($node);
 			$direct = $certain ? self::certainRegion([$node]) : ['writes' => [], 'includes' => []];
-			$writes = $node instanceof Stmt ? $variables->writtenIn($node) : null;
-			if ($writes === null) {
-				continue;
-			}
-
+			$writes = $variables->writtenIn($node);
 			foreach ($writes->includeLines as $line => $_) {
 				$lines[] = [$line, null, isset($direct['includes'][$line])];
 			}

@@ -19,8 +19,6 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	private const HeaderPrefix = 'header:';
 
-	private const Prefixes = [self::EntryPrefix, self::ExitPrefix, self::HeaderPrefix];
-
 	public const GraphKey = 'graph';
 
 	private SummaryStore $store;
@@ -111,13 +109,11 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	private static function prefixOf(string $key): string
 	{
-		foreach (self::Prefixes as $prefix) {
-			if (strpos($key, $prefix) === 0) {
-				return $prefix;
-			}
+		if (strpos($key, self::EntryPrefix) === 0) {
+			return self::EntryPrefix;
 		}
 
-		return self::ExitPrefix;
+		return strpos($key, self::HeaderPrefix) === 0 ? self::HeaderPrefix : self::ExitPrefix;
 	}
 
 }

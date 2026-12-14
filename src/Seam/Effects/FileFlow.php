@@ -84,11 +84,6 @@ final class FileFlow
 		}
 	}
 
-	public function includes(): Assumptions
-	{
-		return $this->includes;
-	}
-
 	/**
 	 * States that an include the package knows never returns (every target ends in exit, a never call or a throw on every
 	 * path, a require of no file) ends the path, as PHPStan ends it there.
@@ -156,7 +151,7 @@ final class FileFlow
 			}
 		}
 
-		return false;
+		return false; // @codeCoverageIgnore every body has an END stop
 	}
 
 	/**
@@ -173,7 +168,7 @@ final class FileFlow
 			}
 		}
 
-		return [];
+		return []; // @codeCoverageIgnore every body has an END stop
 	}
 
 	private function flow(): ControlFlow

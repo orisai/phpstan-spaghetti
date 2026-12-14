@@ -89,15 +89,6 @@ final class BuildWorkers
 	}
 
 	/**
-	 * @param callable(string): void $notify
-	 */
-	public function notifyWith(callable $notify): void
-	{
-		$this->forked->notifyWith($notify);
-		$this->spawned->notifyWith($notify);
-	}
-
-	/**
 	 * @param (callable(string $job, int $worker, string $resultFile): void)|null $fault
 	 */
 	public function injectWorkerFault(?callable $fault): void
