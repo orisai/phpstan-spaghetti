@@ -19,16 +19,21 @@ use function sha1;
 use function uksort;
 use function unlink;
 
-// Runs the files of a step of the summary build (BuildJob) in processes forked from this one (the tracing core's
-// ForkedRunner), or where this process cannot fork in subprocesses booting the configuration (SpawnedRunner), when
-// there are enough files to be worth their boots; otherwise here. The largest files go first.
+/**
+ * Runs the files of a step of the summary build (BuildJob), the largest first: in forked processes (ForkedRunner), in
+ * spawned subprocesses where this process cannot fork (SpawnedRunner), or here when too few for their boots.
+ */
 final class BuildWorkers
 {
 
-	// What a spawned worker's boot costs (about 0.5 s of CPU; for the walks also the include graph), counting what a file
-	// costs more in a subprocess: facts 2.0 ms here and 2.3 ms in a subprocess, a page's walks 47 ms and 76 ms.
+	/**
+	 * The fewest files with missing facts a spawned worker's boot is worth.
+	 */
 	private const FactsPerSpawnedWorker = 512;
 
+	/**
+	 * The fewest pages to walk a spawned worker's boot is worth.
+	 */
 	private const WalksPerSpawnedWorker = 32;
 
 	private ForkedRunner $forked;
@@ -100,14 +105,12 @@ final class BuildWorkers
 		$this->forked->injectWorkerFault($fault);
 	}
 
-	// The results of the files, in their order. A spawned worker starts from the state $state returns (BuildJob), which
-	// a forked one inherits.
-
 	/**
 	 * @param BuildJob::* $kind
 	 * @param list<string> $files
-	 * @param (callable(): array<mixed>)|null $state
-	 * @return array<string, mixed>
+	 * @param (callable(): array<mixed>)|null $state the state a spawned worker starts from (BuildJob), which a forked
+	 *     one inherits
+	 * @return array<string, mixed> the results of the files, in their order
 	 */
 	public function run(string $kind, array $files, ?callable $state = null): array
 	{

@@ -17,9 +17,8 @@ use PHPStan\Type\NeverType;
 use function is_string;
 
 /**
- * Applies the effects of a marker. A forwarded variable gets its type as a PHPDoc type, as a `@var` would give it:
- * PHP guarantees nothing about it natively, so its native type is mixed. Only the internal MutatingScope::assignVariable()
- * sets the two apart; a specifying extension's SpecifiedTypes always set both.
+ * Applies the effects of a marker. A forwarded variable gets its type as a PHPDoc type with the native type mixed, as
+ * a `@var` gives it.
  *
  * @implements StmtHandler<SeedStatement>
  */

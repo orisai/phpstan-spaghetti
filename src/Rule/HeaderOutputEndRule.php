@@ -239,12 +239,11 @@ final class HeaderOutputEndRule implements Rule
 	}
 
 	/**
-	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept;
-	 * without the reaching writes (a stopping point the top level's flow does not know), the writes before it in the
-	 * source.
+	 * The writes reaching the stopping point whose assigned type still carries what the declaration does not accept.
 	 *
 	 * @param list<array{int, int, Type, Places|''|'&'|null}> $writes
-	 * @param list<int>|null $reaching
+	 * @param list<int>|null $reaching the positions of the reaching writes; null for a stopping point the top level's
+	 *     flow does not know: the writes before it in the source
 	 * @return array<int, Places|''|'&'|null> the lines, each with where an include there writes ('' for the write itself,
 	 *     '&' for a binding, null for an include the package cannot follow)
 	 */

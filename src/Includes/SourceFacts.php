@@ -56,7 +56,7 @@ use const T_INLINE_HTML;
 
 /**
  * What the rich parse of a file gives the summary build besides the walk, cached per file under its content's hash and
- * what the parse depends on, so that a build parses only the files whose content changed (and the files it walks).
+ * what the parse depends on.
  *
  * @phpstan-type Facts array{
  *     constants: list<array{string, Encoded}>,
@@ -204,7 +204,9 @@ final class SourceFacts
 		$this->used = [];
 	}
 
-	// Writes the facts used so far, which a spawned worker of the build reads.
+	/**
+	 * Writes the facts used so far, which a spawned worker of the build reads.
+	 */
 	public function save(): void
 	{
 		$used = $this->used;
@@ -323,7 +325,9 @@ final class SourceFacts
 		];
 	}
 
-	// Whether PHP runs any code of the file: a file of inline HTML only (a static page) does nothing when included.
+	/**
+	 * Whether PHP runs any code of the file: a file of inline HTML only (a static page) does nothing when included.
+	 */
 	private static function hasCode(string $file): bool
 	{
 		$contents = @file_get_contents($file);
@@ -341,12 +345,12 @@ final class SourceFacts
 	}
 
 	/**
-	 * The header's tags of a name (@var-out, @var-optional; the @phpstan- spelling taking precedence): the declared type
-	 * of each variable by name, with the tag's line, and the tags that do not name a type and a variable.
+	 * The header's tags of a name (@var-out, @var-optional; the @phpstan- spelling taking precedence).
 	 *
 	 * @param array{string, int, array<string, true>}|null $header
 	 * @param array{string, string} $tagNames
-	 * @return array{array<string, array{string, int, string}>, list<array{string, string, int}>}
+	 * @return array{array<string, array{string, int, string}>, list<array{string, string, int}>} the declared type of
+	 *     each variable by name, with the tag's line, and the tags that do not name a type and a variable
 	 */
 	private function tagged(?array $header, array $tagNames): array
 	{
@@ -380,13 +384,13 @@ final class SourceFacts
 	}
 
 	/**
-	 * What the top level does on every path back to an includer, before the first statement that may return: the
-	 * variables a statement writes (an assignment, a destructuring, `unset()`, `global`), the lines of the include
-	 * statements, and the positions of the variables passed directly to a call that is a statement (or the value a
-	 * statement assigns), which PHPStan writes where the parameter is by reference.
+	 * What the top level does on every path back to an includer, before the first statement that may return.
 	 *
 	 * @param array<Node> $nodes
-	 * @return array{writes: array<string, true>, includes: array<int, true>, arguments: array<int, true>}
+	 * @return array{writes: array<string, true>, includes: array<int, true>, arguments: array<int, true>} the variables
+	 *     a statement writes (an assignment, a destructuring, `unset()`, `global`), the lines of the include
+	 *     statements, and the positions of the variables passed directly to a call that is a statement (or the value a
+	 *     statement assigns), which PHPStan writes where the parameter is by reference
 	 */
 	private static function certainRegion(array $nodes): array
 	{
@@ -439,12 +443,12 @@ final class SourceFacts
 	}
 
 	/**
-	 * The writes of the top level in the order of its statements, each [line, name, whether it replaces the writes
-	 * before] (a statement assigning, unsetting or declaring global the variable directly, before any statement that
-	 * may return), an include as [line, null, whether it is such a statement].
+	 * The writes of the top level in the order of its statements.
 	 *
 	 * @param array<Node> $nodes
-	 * @return list<array{int, string|null, bool}>
+	 * @return list<array{int, string|null, bool}> each write as [line, name, whether it replaces the writes before] (a
+	 *     statement assigning, unsetting or declaring global the variable directly, before any statement that may
+	 *     return), an include as [line, null, whether it is such a statement]
 	 */
 	private static function writeLines(array $nodes, FileVariables $variables): array
 	{

@@ -26,8 +26,10 @@ use function substr;
 use function unlink;
 use const PHP_BINARY;
 
-// PHPStan's PHPDoc parser takes @var-out and @phpstan-var-out for generic tags; its check of unknown @phpstan- tags
-// would report the second on a header, where the package reads it.
+/**
+ * PHPStan's PHPDoc parser takes @var-out and @phpstan-var-out for generic tags; its check of unknown @phpstan- tags
+ * would report the second on a header, where the package reads it.
+ */
 final class OutputTagTest extends TestCase
 {
 

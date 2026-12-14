@@ -401,7 +401,9 @@ final class ApiFreshnessTest extends PHPStanTestCase
 		);
 	}
 
-	// PHP 8.5 reflects self as the declaring class.
+	/**
+	 * PHP 8.5 reflects self as the declaring class.
+	 */
 	private static function typeName(?ReflectionType $type, ReflectionMethod $method): string
 	{
 		if (!$type instanceof ReflectionNamedType) {

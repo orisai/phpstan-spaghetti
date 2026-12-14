@@ -65,10 +65,8 @@ use function strpos;
 use const FNM_PATHNAME;
 
 /**
- * Walks each file once per context: the variables an include site passes it, restricted to what the file may read.
- * A page is walked once; at each include the walk asks for the included file's exit for the variables it passes
- * there, walking that file then and there unless the context was walked before (in this process, in another
- * worker or in an earlier build).
+ * Walks each file once per context: the variables an include site passes it, restricted to what the file may read. A
+ * page is walked once; at each include its walk gets the included file's exit for the context, walking it if needed.
  *
  * @phpstan-type TypedVariables array<string, array{Type, bool}>
  * @phpstan-type Statistics array{
@@ -364,9 +362,9 @@ final class SummaryBuilder
 		return $this->walks;
 	}
 
-	// In a spawned worker: the build as the main process had it when it wrote the state (state()).
-
 	/**
+	 * In a spawned worker: the build as the main process had it when it wrote the state (state()).
+	 *
 	 * @param array<mixed> $state
 	 */
 	public function resume(array $state, SummaryStore $store, string $walkDirectory): void
@@ -397,9 +395,9 @@ final class SummaryBuilder
 		$this->jobEntries = $entries;
 	}
 
-	// The job of a page or, with the entries of the included files, of an included file.
-
 	/**
+	 * The job of a page or, with the entries of the included files, of an included file.
+	 *
 	 * @return Job
 	 */
 	public function runJob(string $file): array
@@ -428,9 +426,9 @@ final class SummaryBuilder
 		return [$graph, $order];
 	}
 
-	// What a spawned worker needs to run the jobs as this process would.
-
 	/**
+	 * What a spawned worker needs to run the jobs as this process would.
+	 *
 	 * @return State
 	 */
 	private function state(): array
@@ -545,12 +543,13 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * What each file, or what it includes at its top level, writes: syntactically and as PHPStan's walks saw it (a
-	 * by-reference argument), and what it writes on every path back to its includer (closed over the include statements
-	 * before any possible return whose files certainly run there).
+	 * What each file, or what it includes at its top level, writes.
 	 *
 	 * @param list<string> $order
-	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>>}
+	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>>} what it may write,
+	 *     syntactically and as PHPStan's walks saw it (a by-reference argument), and what it writes on every path back
+	 *     to its includer (closed over the include statements before any possible return whose files certainly run
+	 *     there)
 	 */
 	private function writtenByFiles(IncludeGraph $graph, array $order): array
 	{
@@ -761,8 +760,8 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * The jobs the walk cache answers whole are done in the main process; the workers run the others only, no more of
-	 * them than there are of those.
+	 * Runs the jobs the walk cache answers whole in the main process, the others in workers, no more of them than there
+	 * are of those jobs.
 	 *
 	 * @param list<string> $files
 	 * @param array<string, Variables>|null $entries
@@ -911,7 +910,11 @@ final class SummaryBuilder
 		return $described;
 	}
 
-	// The type a file's walks assign a name on a line, in every context; null where no walk saw a typed write there.
+	/**
+	 * The type a file's walks assign a name on a line, in every context.
+	 *
+	 * @return string|null null where no walk saw a typed write there
+	 */
 	private function lineType(string $file, string $name, int $line): ?string
 	{
 		$types = [];
@@ -926,13 +929,14 @@ final class SummaryBuilder
 
 	/**
 	 * Where each file last writes, at its top level, the outputs its includers declare (transitively, for a file
-	 * included by such a file at its top level): per name the lines of the writes that may be the last on a path back
-	 * to the includer, each with the files an include there runs that may write it (none for the file's own write).
+	 * included by such a file at its top level).
 	 *
 	 * @param list<string> $order
 	 * @param array<string, array<string, true>|null> $writes
 	 * @param array<string, array<string, true>> $certainWrites
-	 * @return array<string, array<string, list<array{int, list<string>, string|null}>>>
+	 * @return array<string, array<string, list<array{int, list<string>, string|null}>>> per file and name the lines of
+	 *     the writes that may be the last on a path back to the includer, each with the files an include there runs
+	 *     that may write it (none for the file's own write)
 	 */
 	private function writeLines(IncludeGraph $graph, array $order, array $writes, array $certainWrites): array
 	{
@@ -1071,10 +1075,10 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Walks a file in the process the workers give it, and returns every context the walk reached.
+	 * Walks a file in the process the workers give it.
 	 *
 	 * @param Variables $entry
-	 * @return Job
+	 * @return Job every context the walk reached
 	 */
 	private function job(string $file, array $entry, bool $included): array
 	{
@@ -1634,7 +1638,10 @@ final class SummaryBuilder
 		}
 	}
 
-	// A configured entry script is analysed as accessed directly even where something includes it.
+	/**
+	 * Whether the file is analysed with its includers' contexts: a configured entry script is not, even where something
+	 * includes it.
+	 */
 	private function isIncludeOnly(IncludeGraph $graph, string $file): bool
 	{
 		if (!$graph->isIncludeOnly($file)) {

@@ -50,12 +50,8 @@ final class Selection
 	];
 
 	/**
-	 * W-syn and First of the per-file facts, as `WrittenVariablesVisitor` collected them: the targets of writes, unset()
-	 * and bindings (an offset or a property by its root, `$GLOBALS['k']` as `$k`, what a destructuring target writes,
-	 * not the offsets it reads or the closures in it), every argument of a call (an array literal passed by reference is a
-	 * temporary: nothing), everything for a write by name (a qualified `Foo\extract()` too);
-	 * whether a name's first mention in the order PHP evaluates the statement (the order of the core's effects: the right
-	 * side of an assignment before its target) is no direct target (`unset()` is none: it reads nothing).
+	 * The write set of the per-file facts (the targets of writes, unset() and bindings, every argument of a call, all for
+	 * a write by name) and whether each name's first mention, in PHP's order of evaluation, is no direct target.
 	 *
 	 * @param list<FilePart> $parts
 	 */
@@ -99,11 +95,8 @@ final class Selection
 	}
 
 	/**
-	 * R-names and R-values of the per-file facts, as `ReadVariablesVisitor` collected them: every name the top level
-	 * and its arrow functions mention (`@var` tags included), the values among them (not a direct target, not an
-	 * arrow function's parameter), a closure's `use`, `compact()` of literal names, a function's `global` and
-	 * `$GLOBALS['k']`; everything for `$GLOBALS`, a variable variable, `eval` and a function reading by name (`assert()`
-	 * of code included); `call_user_func()` of a scope function's literal name as the core's table of PHP versions says.
+	 * The read sets of the per-file facts: every name the top level and its arrow functions mention, and the values among
+	 * them with what a closure's `use` and a function's `global` and `$GLOBALS` read; all for a read by name.
 	 *
 	 * @param list<FilePart> $parts
 	 */
@@ -330,8 +323,7 @@ final class Selection
 
 	/**
 	 * Whether the call reaches the variables by name at the analysed PHP version, as the core's effect on every variable
-	 * at the call says (`parse_str()` of one argument and `assert()` of code: an error from PHP 8.0); without such an
-	 * effect, as the old sets took it.
+	 * at the call says (`parse_str()` of one argument and `assert()` of code: an error from PHP 8.0); without one, it does.
 	 *
 	 * @param list<VariableEffect> $list
 	 */
@@ -351,7 +343,11 @@ final class Selection
 		return true;
 	}
 
-	// The name a write of a place records: its root's, a literal string key's of `$GLOBALS`, null for every variable.
+	/**
+	 * The name a write of a place records.
+	 *
+	 * @return string|null its root's, a literal string key's of `$GLOBALS`; null for every variable
+	 */
 	private static function recordedName(Place $place): ?string
 	{
 		$first = $place->getSteps()[0] ?? null;
@@ -550,9 +546,8 @@ final class Selection
 	}
 
 	/**
-	 * What a call reads as the old read set took it, by its name (PHP's global function, as for a write): `compact()` its
-	 * literal names, a function reading by name everything (`assert()` of code included), `call_user_func()` of a scope
-	 * function's literal name what the core gives the function it calls.
+	 * What a call of PHP's global function reads, by its name: `compact()` its literal names, a function reading by name
+	 * everything, `call_user_func()` of a scope function's literal name what the core gives the function it calls.
 	 *
 	 * @param list<VariableEffect> $list
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
@@ -619,8 +614,7 @@ final class Selection
 
 	/**
 	 * The effects the core gives a scope function called by `call_user_func()` or `call_user_func_array()` of its literal
-	 * name, where PHP runs it in the caller's scope at the analysed version (compiled as a direct call, or a dynamic call
-	 * below PHP 7.1).
+	 * name, where PHP runs it in the caller's scope at the analysed version.
 	 *
 	 * @param list<VariableEffect> $list
 	 * @return list<VariableEffect>
@@ -805,7 +799,7 @@ final class Selection
 	}
 
 	/**
-	 * Where a node is in the order the replaced visitors met it: by its start, an enclosing node first.
+	 * Where a node is in source order: by its start, an enclosing node first.
 	 *
 	 * @return array{int, int}
 	 */

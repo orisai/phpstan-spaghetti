@@ -4,7 +4,9 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
 
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 
-// What several rule tests share; a test class never names another one (PHPUnit then cannot load the other's file).
+/**
+ * What several rule tests share.
+ */
 final class RuleFixtures
 {
 

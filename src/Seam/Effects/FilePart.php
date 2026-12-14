@@ -7,8 +7,10 @@ use OriPhpstan\Trace\Facts\Declaration;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use PhpParser\Node\Stmt;
 
-// A top-level statement of a file (a namespace's own line apart from its statements) with what the tracing core lists
-// of the file's top level inside it: the doc tags, the calls and the function-likes it declares.
+/**
+ * A top-level statement of a file (a namespace's own line apart from its statements) with what the tracing core lists
+ * of the file's top level inside it: the doc tags, the calls and the function-likes it declares.
+ */
 final class FilePart
 {
 

@@ -105,8 +105,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		// count.php's `$count = $count + 1;` reads $count before it writes it (until 2026-12-04 its first mention in the
-		// source, the target, counted); clean.php's unset($tmp) reads nothing (until 2026-12-04 a read, reporting $tmp).
+		// count.php's `$count = $count + 1;` reads $count before it writes it; clean.php's unset($tmp) reads nothing.
 		$this->analyse($files, [
 			[
 				'Variable $count read after the include is defined only by included file ' . $fixtures . '/define.php.',
@@ -123,8 +122,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		// An array literal passed to a call is a temporary: count([$rows][0]) only reads $rows; a destructuring target
-		// writes $list, not the offset $i it reads nor the $key of the arrow function in it (until 2026-12-04 each a
-		// write).
+		// writes $list, not the offset $i it reads nor the $key of the arrow function in it.
 		$this->analyse($files, [
 			[
 				'Variable $list read after the include may be overwritten by included file ' . $fixtures

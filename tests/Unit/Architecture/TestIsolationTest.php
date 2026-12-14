@@ -21,9 +21,10 @@ use function substr;
 use function token_get_all;
 use const T_STRING;
 
-// PHPUnit refuses a test file whose class is already declared when it loads it ("Class … could not be found"), and a
-// test naming another test class declares it through the autoloader, so the suite passed or failed by the order in
-// which paratest's workers got the files. Shared constants and helpers live in classes that are not tests.
+/**
+ * No file of the tests names a test class of another file: PHPUnit refuses to load a test file whose class the
+ * autoloader already declared. Shared constants and helpers live in classes that are not tests.
+ */
 final class TestIsolationTest extends TestCase
 {
 

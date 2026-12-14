@@ -18,11 +18,8 @@ use function preg_match_all;
 use function strtolower;
 
 /**
- * After each top-level statement that names an optional input, a marker: where PHPStan's scope says the statement left
- * the input certainly defined for the first time and, reading it as mixed (a possibly undefined variable at the top
- * level), cannot say with what, the marker gives it the declared type the statement kept (without null, or without
- * the falsy values where the statement tests it with empty(), ! or ?:) joined with the defaults it assigned. So every
- * shape of default PHPStan's scope understands counts, and the statement's syntax gives only the defaults.
+ * After each top-level statement that names an optional input, a marker giving the input the statement left certainly
+ * defined for the first time, which PHPStan reads as mixed, its declared type joined with the defaults it assigned.
  *
  * @phpstan-type Defaults array<string, array{list<Expr>, bool, bool}>
  */
@@ -88,12 +85,11 @@ final class OptionalDefaults
 	}
 
 	/**
-	 * The optional inputs a statement names, each with the values it may assign and whether it tests for a falsy value;
-	 * not those it writes in another way (by reference, an operator, a destructuring, a loop) or that an include or a
-	 * function writing by name may change.
+	 * The optional inputs a statement names, not those it writes in another way (by reference, an operator, a
+	 * destructuring, a loop) or that an include or a function writing by name may change.
 	 *
 	 * @param array<string, true> $names
-	 * @return Defaults
+	 * @return Defaults each with the values it may assign and whether it tests for a falsy value
 	 */
 	private static function defaultsOf(Stmt $stmt, array $names): array
 	{
@@ -266,8 +262,8 @@ final class OptionalDefaults
 	}
 
 	/**
-	 * `isset($x) || $x = D;`, `isset($x) or $x = D;`, `!isset($x) && $x = D;`: PHPStan merges the scope after an
-	 * expression statement's left operand, not its truthy one, so the variable stays possibly defined there.
+	 * The optional input a guarded assignment defaults (`isset($x) || $x = D;`, `isset($x) or $x = D;`,
+	 * `!isset($x) && $x = D;`), which PHPStan's scope leaves possibly defined after the statement.
 	 *
 	 * @param array<string, true> $names
 	 */

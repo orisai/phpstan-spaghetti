@@ -69,9 +69,8 @@ final class TrialTest extends TestCase
 	}
 
 	/**
-	 * An application of the shape of the trial on a large application: namespaced classes imported by scripts after
-	 * a leading require, a header in a file included by two pages, inline PHPDocs on forwarded variables, a header tag
-	 * the file never reads.
+	 * A legacy application: namespaced classes imported by scripts after a leading require, a header in a file included
+	 * by two pages, inline PHPDocs on forwarded variables, a header tag the file never reads.
 	 *
 	 * @param list<string> $options
 	 *

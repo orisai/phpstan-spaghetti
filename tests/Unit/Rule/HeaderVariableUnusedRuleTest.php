@@ -44,14 +44,12 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			['Variable $written declared by the file header is never read by the file or the files it includes.', 5, $tip],
 			['Variable $unset declared by the file header is never read by the file or the files it includes.', 7, $tip],
 			['Variable $absent declared by the file header is never read by the file or the files it includes.', 8, $tip],
-			// Foo\compact() and Bar\extract() are user functions, no access to the file's variables (until 2026-11-30
-			// judged by the last segment of the name: compact() read $compacted, extract() read everything).
+			// Foo\compact() and Bar\extract() are user functions, no access to the file's variables.
 			['Variable $compacted declared by the file header is never read by the file or the files it includes.', 3, $tip],
 			['Variable $extracted declared by the file header is never read by the file or the files it includes.', 4, $tip],
 			...$parsed,
 			// call_user_func() of a scope function's literal name is compiled as a direct call, compact('named') here;
-			// of '\extract' it is a dynamic call, which has no access to the variables since PHP 7.1 (until 2026-12-04
-			// both read everything).
+			// of '\extract' it is a dynamic call, which has no access to the variables since PHP 7.1.
 			['Variable $other declared by the file header is never read by the file or the files it includes.', 4, $tip],
 			['Variable $missing declared by the file header is never read by the file or the files it includes.', 4, $tip],
 		]);

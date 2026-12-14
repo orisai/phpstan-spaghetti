@@ -2,8 +2,10 @@
 
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
-// The variables the top level of a file writes (the targets of writes and by-reference bindings) and those it may write:
-// besides, every argument of a call, which may be passed by reference; all of them where the file writes by name.
+/**
+ * The variables the top level of a file writes (the targets of writes and by-reference bindings) and those it may write:
+ * besides, every argument of a call, which may be passed by reference; all of them where the file writes by name.
+ */
 final class WrittenVariables
 {
 

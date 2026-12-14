@@ -116,7 +116,9 @@ final class TypeDescriptions
 		return $this->resolved[$description];
 	}
 
-	// Whether what the description reads back as describes longer: a recursive type unfolded one level more.
+	/**
+	 * Whether what the description reads back as describes longer: a recursive type unfolded one level more.
+	 */
 	private function grows(string $description, Type $resolved): bool
 	{
 		return $this->grows[$description] ??= strlen(

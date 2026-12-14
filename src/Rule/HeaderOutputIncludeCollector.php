@@ -22,9 +22,7 @@ use function strpos;
 use function substr;
 
 /**
- * Every include at the top level of an included file whose targets write one of its outputs: the name, the line and
- * position of the include, the type the targets leave and where they write it (null for an include the package cannot
- * follow, which may write every output).
+ * Every include at the top level of an included file whose targets write one of its outputs.
  *
  * @implements Collector<Stmt, list<array{string, int, int, string, list<array{list<array{string, int}>, bool, string|null}>|null}>>
  */
@@ -62,6 +60,8 @@ final class HeaderOutputIncludeCollector implements Collector
 	/**
 	 * @param Scope&DependencyTracker $scope
 	 * @return list<array{string, int, int, string, list<array{list<array{string, int}>, bool, string|null}>|null}>|null
+	 *     per output the name, the line and position of the include, the type the targets leave and where they write it
+	 *     (null for an include the package cannot follow, which may write every output)
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
 	{
@@ -106,13 +106,14 @@ final class HeaderOutputIncludeCollector implements Collector
 
 	/**
 	 * Where the targets write the variable: each line a target keeps of its last writes, followed into the files an
-	 * include there runs, at most three includes deep (then marked as going deeper, as is an include back into a file
-	 * already followed), with the include lines it went through (the nearest first) and the type the line assigns
-	 * (null: not decided); a target that keeps no line (a by-reference argument, a write by name) without one (0).
+	 * include there runs, at most three includes deep.
 	 *
 	 * @param list<string> $targets
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<array{list<array{string, int}>, bool, string|null}>
+	 * @return list<array{list<array{string, int}>, bool, string|null}> each line with the include lines it went through
+	 *     (the nearest first), whether it goes deeper (past three includes, or back into a file already followed) and
+	 *     the type the line assigns (null: not decided); a target that keeps no line (a by-reference argument, a write
+	 *     by name) with line 0
 	 */
 	private function places(string $name, array $targets, Scope $scope): array
 	{

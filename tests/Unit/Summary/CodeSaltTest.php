@@ -13,8 +13,9 @@ use function sha1_file;
 use function sort;
 use const SORT_STRING;
 
-// The facts, the walks and the summaries are salted with every file of the package's code, so a stored summary never
-// outlives a change of what a file gives its includers.
+/**
+ * The facts, the walks and the summaries are salted with every file of the package's code.
+ */
 final class CodeSaltTest extends TestCase
 {
 

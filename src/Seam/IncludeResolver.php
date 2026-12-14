@@ -10,7 +10,9 @@ use OriPhpstan\Trace\Includes\IncludeSite;
 use function serialize;
 use function sha1;
 
-// The sibling's trace asks what an include may reach of the including scope; the answer is the include graph's.
+/**
+ * Answers the tracing core's question what an include may reach of the including scope, from the include graph.
+ */
 final class IncludeResolver implements TracingIncludeResolver
 {
 

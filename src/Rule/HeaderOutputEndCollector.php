@@ -34,14 +34,8 @@ use function sprintf;
 use const PHP_INT_MAX;
 
 /**
- * Where an included file returns to its includer (a top-level return, its end), each output its header declares must
- * be defined with the declared type, as PHPStan checks a @param-out parameter where a function returns; what is wrong
- * there, with the part of the type the declaration does not accept and the writes that may give it, for
- * HeaderOutputEndRule. A throw statement or expression at the top level is a stopping point too. The writes come from
- * the tracing core's control flow of the top level, fed by this walk (its calls, PHPStan's write-backs) and told what
- * each include writes, and asked once the walk has fed the whole top level: PHPStan's types are taken at each stopping
- * point, the findings of the file are collected where the walk ends (the end marker, or the unreachable statements
- * that hold it).
+ * What is wrong with each declared output where an included file goes back to its includer (a top-level return or
+ * throw, its end), for HeaderOutputEndRule: the part of the type not accepted and the writes that may give it.
  *
  * @phpstan-type Finding array{string, string, string, int, string, string|null, int, string, string, string, list<int>|null, string|null, list<array{int, int}>}
  *

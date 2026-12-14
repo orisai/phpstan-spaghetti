@@ -15,8 +15,10 @@ use function is_file;
 use const FILE_APPEND;
 use const LOCK_EX;
 
-// Logs which process ran each job of the summary build (the main process, a worker forked from it, or a subprocess
-// spawned by SpawnedRunner), and fails the spawned walk of one file when asked to.
+/**
+ * Logs which process ran each job of the summary build (the main process, a worker forked from it, or a subprocess
+ * spawned by SpawnedRunner), and fails the spawned walk of one file when asked to.
+ */
 final class LoggedBuildJob implements SpawnedJob
 {
 

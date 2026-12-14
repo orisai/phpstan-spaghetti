@@ -10,8 +10,10 @@ use function count;
 use function dirname;
 use function spl_object_id;
 
-// The read and write sets of a file's top level: the tracing core's variable effects of the top level, computed once
-// for the analysed PHP version, and its doc tags, calls and declarations by the statement they are in.
+/**
+ * The read and write sets of a file's top level: the tracing core's variable effects of the top level, computed once
+ * for the analysed PHP version, and its doc tags, calls and declarations by the statement they are in.
+ */
 final class FileVariables
 {
 
@@ -99,7 +101,9 @@ final class FileVariables
 		return new self($effects, $parts, $indexes);
 	}
 
-	// The directory of the tracing core's code the selections read, which salts what is stored from them.
+	/**
+	 * The directory of the tracing core's code the selections read, which salts what is stored from them.
+	 */
 	public static function effectsCode(): string
 	{
 		return dirname((string) (new ReflectionClass(VariableEffects::class))->getFileName());
@@ -110,7 +114,9 @@ final class FileVariables
 		return Selection::writtenAsPerFileFacts($this->effects, $this->parts);
 	}
 
-	// The write set of one statement of the top level (of a namespace's statements, one of them).
+	/**
+	 * The write set of one statement of the top level (of a namespace's statements, one of them).
+	 */
 	public function writtenIn(Stmt $stmt): WrittenVariables
 	{
 		$index = $this->indexes[spl_object_id($stmt)] ?? null;

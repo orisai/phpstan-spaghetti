@@ -7,8 +7,10 @@ use ReflectionClass;
 use function array_values;
 use function dirname;
 
-// The configuration a test container loads: the package's extension and, as PHPStan's extension installer includes it
-// in an analysis, the tracing core's.
+/**
+ * The configuration a test container loads: the package's extension and, as PHPStan's extension installer includes it
+ * in an analysis, the tracing core's.
+ */
 final class Extension
 {
 

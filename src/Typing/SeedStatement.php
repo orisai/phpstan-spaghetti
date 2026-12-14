@@ -6,9 +6,8 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\TraitUseAdaptation\Alias;
 
 /**
- * A marker. It is a statement class every PHP-Parser printer and PHPStan know, which prints as `_ as;`, which no
- * statement handler of PHPStan claims outside a trait use (so SeedStatementHandler gets it), and which PHPStan's
- * PHPDoc name scope does not count as the first statement of a file.
+ * A marker: a statement class every PHP-Parser printer and PHPStan know (it prints as `_ as;`), handled by
+ * SeedStatementHandler.
  *
  * @internal
  */

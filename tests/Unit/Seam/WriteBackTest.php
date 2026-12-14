@@ -31,7 +31,7 @@ final class WriteBackTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		// PHPStan writes back a by-reference argument it models itself (the sort family, array_push() and array_unshift()
 		// with a value to add, array_pop(), array_shift(), shuffle(), array_splice(), array_walk() with a closure taking the
-		// value by reference): a certain write by the package's ruling. Not end(), reset(), settype(): a possible one.
+		// value by reference): a certain write for the package. Not end(), reset(), settype(): a possible one.
 		$this->analyse($files, [
 			['sort($sort): readsArgument, write possible, written back, promised; reaching 6', 6],
 			['rsort($rsort): readsArgument, write possible, written back, promised; reaching 8', 8],

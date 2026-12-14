@@ -204,7 +204,9 @@ final class SummaryStore
 		}
 	}
 
-	// In a spawned worker of the build: the build as the main process had it when it wrote the state (SummaryBuilder).
+	/**
+	 * In a spawned worker of the build: the build as the main process had it when it wrote the state (SummaryBuilder).
+	 */
 	public function resume(string $state): void
 	{
 		if ($this->resumed === $state) {

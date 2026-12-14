@@ -10,8 +10,10 @@ use OriPhpstan\Trace\Support\SpawnedRunner;
 use PHPStan\DependencyInjection\Container;
 use function explode;
 
-// A file of a step of the summary build (BuildWorkers): its facts, or the walk of a job of the builder. A spawned worker
-// starts the build first from the state the main process wrote (SummaryStore::resume()).
+/**
+ * A file of a step of the summary build (BuildWorkers): its facts, or the walk of a job of the builder. A spawned worker
+ * starts the build first from the state the main process wrote (SummaryStore::resume()).
+ */
 final class BuildJob implements SpawnedJob
 {
 

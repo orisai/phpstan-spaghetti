@@ -39,10 +39,10 @@ use function unlink;
 use function unserialize;
 use const PHP_BINARY;
 
-// The summary build runs its facts and walks in workers: forked where PHP can fork, spawned (SpawnedRunner) where it
-// cannot, whether the configuration or the command line names the analysed paths. Each file's job runs once, in a
-// worker, and the findings and summaries are those of the main process alone; a warm run and a project too small to be
-// worth a spawned worker spawn nothing.
+/**
+ * The summary build runs its facts and walks in workers, forked or spawned (SpawnedRunner), whether the configuration
+ * or the command line names the analysed paths: each job once, in a worker, with the findings of the main process alone.
+ */
 final class BuildSpawnTest extends TestCase
 {
 

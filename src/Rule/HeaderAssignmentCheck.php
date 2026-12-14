@@ -34,11 +34,10 @@ final class HeaderAssignmentCheck
 	}
 
 	/**
-	 * A write at the top level of an included file of a variable its header declares as output: its name and the type
-	 * it assigns.
+	 * A write at the top level of an included file of a variable its header declares as output.
 	 *
 	 * @param Scope&DependencyTracker $scope
-	 * @return array{string, Type}|null
+	 * @return array{string, Type}|null the name and the type it assigns
 	 */
 	public function outputWrite(VariableAssignNode $node, Scope $scope): ?array
 	{

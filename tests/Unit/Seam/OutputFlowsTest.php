@@ -34,7 +34,7 @@ final class OutputFlowsTest extends RuleTestCase
 		$files = [self::Fixtures . '/byReference.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			// PHPStan's own model of sort() writes back without an out type: certain by the package's ruling.
+			// PHPStan's own model of sort() writes back without an out type: a certain write for the package.
 			['$sorted: 11', 25],
 			// An out type (the signature map's, a parameter-out extension's): certain at the scope tier.
 			['$matched: 13', 25],

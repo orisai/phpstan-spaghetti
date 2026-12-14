@@ -2,9 +2,10 @@
 
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
-// Names: every variable the top level of a file mentions (all of them for what reads by name), what flows into it.
-// Values: the variables whose value the file may read, at its top level or where it sees the top level (closure use,
-// global, $GLOBALS in a function).
+/**
+ * Names: every variable the top level of a file mentions, what flows into it (all of them for what reads by name).
+ * Values: the variables whose value the file may read, at its top level or where it sees it (closure use, global).
+ */
 final class ReadVariables
 {
 

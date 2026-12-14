@@ -26,8 +26,10 @@ use function substr;
 use function unlink;
 use const PHP_BINARY;
 
-// Which files are outside the analysed paths: what PHPStan's analyse file finder does not give for paths, run as a
-// project runs it.
+/**
+ * Which files are outside the analysed paths: what PHPStan's analyse file finder does not give for paths, run as a
+ * project runs it.
+ */
 final class NotAnalysedFilesTest extends TestCase
 {
 

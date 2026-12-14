@@ -46,8 +46,10 @@ use const SORT_STRING;
 final class SummarySalt
 {
 
-	// Besides PHPStan's own parametersNotInvalidatingCache (ignoreErrors, errorFormat, …): PHPStan reads them only in
-	// rules, the stub validation and the output, never in the inference of the walks (ReportingParametersTest).
+	/**
+	 * Parameters PHPStan reads only in rules, the stub validation and the output, never in the inference of the walks,
+	 * besides its own parametersNotInvalidatingCache.
+	 */
 	public const ReportingParameters = [
 		'checkAdvancedIsset',
 		'checkArgumentsPassedByReference',
@@ -291,7 +293,12 @@ final class SummarySalt
 		];
 	}
 
-	// The parameters are the container's, salted without those that change no summary.
+	/**
+	 * The digest of a configuration file without its includes and parameters, which are salted from the container
+	 * without those that change no summary.
+	 *
+	 * @return string|null '' for a missing file, null for a file holding nothing else
+	 */
 	private static function definitions(string $file): ?string
 	{
 		if (!is_file($file)) {

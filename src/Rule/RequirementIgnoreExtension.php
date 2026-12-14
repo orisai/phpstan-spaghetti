@@ -11,7 +11,10 @@ use PHPStan\Analyser\Scope;
 use function in_array;
 use function is_string;
 
-// A read of a variable the includers do not pass is reported at their include sites (IncludeHeaderRule).
+/**
+ * Drops PHPStan's variable.undefined of a requirement read in an included file: IncludeHeaderRule reports it at the
+ * include sites that do not pass the variable.
+ */
 final class RequirementIgnoreExtension implements IgnoreErrorExtension
 {
 

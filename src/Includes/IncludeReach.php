@@ -11,9 +11,10 @@ use function in_array;
 use function ltrim;
 use function sort;
 
-// What each include site may reach of the including scope: the files it may run and the locals they, and what they
-// include at their top level, may read or write (`this` for $this; null: any), with the files that decided it.
 /**
+ * What each include site may reach of the including scope: the files it may run and the locals they, and what they
+ * include at their top level, may read or write (`this` for $this; null: any), with the files that decided it.
+ *
  * @phpstan-type Sites array<string, array<int, array{list<string>|null, list<string>}>>
  * @phpstan-type Files array<string, array{list<string>|null, list<string>, list<string>}>
  * @phpstan-type ReachShape array{sites: Sites, files: Files}
@@ -190,7 +191,9 @@ final class IncludeReach
 		return ['sites' => $this->sites, 'files' => $this->files];
 	}
 
-	// Whether the file, or what it includes at its top level, may read the variable before writing it.
+	/**
+	 * Whether the file, or what it includes at its top level, may read the variable before writing it.
+	 */
 	public function readsFirst(string $file, string $name): bool
 	{
 		return isset($this->files[$file]) && in_array($name, $this->files[$file][2], true);
@@ -204,11 +207,11 @@ final class IncludeReach
 		return $this->sites[$file][$position][0] ?? null;
 	}
 
-	// The include at the byte offset of the file: its targets, the locals they may reach (null: any) and the files the
-	// answer depends on; null for a site not known or not resolved.
-
 	/**
-	 * @return array{list<string>, list<string>|null, list<string>}|null
+	 * The include at the byte offset of the file.
+	 *
+	 * @return array{list<string>, list<string>|null, list<string>}|null its targets, the locals they may reach (null:
+	 *     any) and the files the answer depends on; null for a site not known or not resolved
 	 */
 	public function at(string $file, int $position): ?array
 	{

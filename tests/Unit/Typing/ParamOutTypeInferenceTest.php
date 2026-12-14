@@ -6,7 +6,9 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
 
-// PHPStan resolves a conditional or generic @param-out for each call: what the package checks a by-reference write with.
+/**
+ * PHPStan resolves a conditional or generic @param-out for each call: what the package checks a by-reference write with.
+ */
 final class ParamOutTypeInferenceTest extends TypeInferenceTestCase
 {
 

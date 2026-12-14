@@ -15,7 +15,7 @@ final class SyntheticTree
 	private const Common = ['title', 'form_id', 'rows', 'filter', 'scripts', 'mode'];
 
 	/**
-	 * Pages including an init file, a header, a menu, a footer and content parts, the reference application's shape.
+	 * Pages including an init file, a header, a menu, a footer and content parts, the shape of a legacy application.
 	 */
 	public static function generate(string $directory, int $pages, int $parts): void
 	{

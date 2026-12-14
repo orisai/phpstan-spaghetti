@@ -22,9 +22,8 @@ use function strpos;
 use function trim;
 
 /**
- * The vendor directories of Composer whose autoload.php an included file may be: those of the class loaders the
- * running process registered, and under each project root (PHPStan's Composer projects and the working directory)
- * the one its composer.json configures (config.vendor-dir, `vendor` by default) and COMPOSER_VENDOR_DIR.
+ * The vendor directories of Composer whose autoload.php an included file may be: those of the registered class loaders,
+ * and under each project root (PHPStan's Composer projects, the working directory) the configured one.
  */
 final class ComposerVendorDirectories
 {
@@ -98,7 +97,9 @@ final class ComposerVendorDirectories
 		return false;
 	}
 
-	// The vendor directory composer.json (or the file COMPOSER names, as Composer and PHPStan read it) configures.
+	/**
+	 * The vendor directory composer.json (or the file COMPOSER names, as Composer and PHPStan read it) configures.
+	 */
 	private static function configured(string $root): string
 	{
 		$name = getenv('COMPOSER');

@@ -9,8 +9,10 @@ use PHPStan\Type\FunctionParameterOutTypeExtension;
 use ReflectionClass;
 use function array_map;
 
-// What PHPStan exposes for a by-reference parameter: how it is passed, its out type, the parameter-out extensions
-// claiming it; the tracing core's scope feed and FileFlow::promises() decide a certain write from these.
+/**
+ * What PHPStan exposes for a by-reference parameter: how it is passed, its out type, the parameter-out extensions
+ * claiming it; the tracing core's scope feed and FileFlow::promises() decide a certain write from these.
+ */
 final class ParameterOutTypeTest extends PHPStanTestCase
 {
 

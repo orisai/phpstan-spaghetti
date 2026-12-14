@@ -11,16 +11,16 @@ use PhpParser\NodeVisitorAbstract;
 use function array_pop;
 
 /**
- * The top-level throws (statements, and expressions in a top-level statement), and on request the includes, a top-level
- * try with a catch encloses, each with the classes the catches of the enclosing tries accept, the innermost try first:
- * what one of them catches goes on in the file.
+ * The top-level throws (statements, and expressions in a top-level statement), and on request the includes, that a
+ * top-level try with a catch encloses: what one of them catches goes on in the file.
  */
 final class TopLevelTries
 {
 
 	/**
 	 * @param array<Node> $stmts
-	 * @return list<array{int, list<list<string>>}>
+	 * @return list<array{int, list<list<string>>}> the position of each, with the classes the catches of the enclosing
+	 *     tries accept, the innermost try first
 	 */
 	public static function of(array $stmts, bool $includes = false): array
 	{

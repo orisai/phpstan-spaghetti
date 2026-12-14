@@ -60,9 +60,10 @@ final class SeedEffects
 	}
 
 	/**
-	 * The variables a marker assigns and removes; null for a marker without effects.
+	 * The variables a marker assigns and removes.
 	 *
 	 * @param Scope&DependencyTracker $scope
+	 * @return SpecifiedTypes|null null for a marker without effects
 	 */
 	public function specify(string $method, ?Include_ $include, Scope $scope): ?SpecifiedTypes
 	{
@@ -127,9 +128,8 @@ final class SeedEffects
 	}
 
 	/**
-	 * After a top-level statement naming optional inputs: an input the statement left certainly defined for the first
-	 * time, which PHPStan reads as mixed, has the declared type the statement kept (without null, or without the falsy
-	 * values for a statement testing it with empty(), ! or ?:) joined with the defaults it may assign.
+	 * After a top-level statement naming optional inputs: an input it left certainly defined for the first time, which
+	 * PHPStan reads as mixed, has the declared type it kept (without null or the falsy values) joined with its defaults.
 	 *
 	 * @param array<string, array{list<Expr>, bool, bool}> $defaults
 	 * @param Scope&DependencyTracker $scope
@@ -190,13 +190,13 @@ final class SeedEffects
 	}
 
 	/**
-	 * What an include writes of a file's outputs: per name whether every target writes it on every path back to the
-	 * includer, the type the targets leave it with, and the targets that may write it (null: an include the package
-	 * cannot follow, which may write each of them with anything).
+	 * What an include writes of a file's outputs.
 	 *
 	 * @param list<string> $names
 	 * @param Scope&DependencyTracker $scope
-	 * @return array<string, array{bool, Type|null, list<string>|null}>
+	 * @return array<string, array{bool, Type|null, list<string>|null}> per name whether every target writes it on every
+	 *     path back to the includer, the type the targets leave it with, and the targets that may write it (null: an
+	 *     include the package cannot follow, which may write each of them with anything)
 	 */
 	public function includeWrites(Include_ $include, array $names, Scope $scope): array
 	{

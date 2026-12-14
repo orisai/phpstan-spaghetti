@@ -64,8 +64,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		$fixtures = __DIR__ . '/Fixtures/HeaderOnOffset';
 		$files = [$fixtures . '/page.php', $fixtures . '/inc.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		// `$a[$b] = 1;` assigns $a, not $b: the doc naming $b is the header (until 2026-12-04 it stayed on the statement
-		// as PHPStan's inline @var, "PHPDoc tag @var with type int is not subtype of type 'x'." in inc.php).
+		// `$a[$b] = 1;` assigns $a, not $b: the doc naming $b is the header, not PHPStan's inline @var of the statement.
 		$this->analyse($files, [
 			[
 				'Variable $b of included file ' . self::relative($fixtures) . '/inc.php expects int, string given.',

@@ -20,13 +20,16 @@ use function token_get_all;
 use const T_CONSTANT_ENCAPSED_STRING;
 use const T_ENCAPSED_AND_WHITESPACE;
 
-// CI installs only the vendor directory of the profile under test and has no checkout of orisai/phpstan-nette beside
-// this one: a test or tool naming ./vendor or ../phpstan-nette passes locally only (COMPOSER_VENDOR_DIR names the
-// directory of the profile, the sibling is its orisai/phpstan-nette).
+/**
+ * No test or tool names ./vendor or ../phpstan-nette: CI installs only the vendor directory of the profile under test
+ * and has no checkout of orisai/phpstan-nette beside this one.
+ */
 final class ProfileVendorPathsTest extends TestCase
 {
 
-	// PHPStan's phar holds a /vendor/ of its own; the project a test generates has one.
+	/**
+	 * PHPStan's phar holds a /vendor/ of its own; the project a test generates has one.
+	 */
 	private const Allowed = [
 		'tests/Integration/NotAnalysedFilesTest.php',
 		'tests/Unit/PhpstanApi/ReportingParametersTest.php',

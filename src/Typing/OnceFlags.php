@@ -13,8 +13,10 @@ use function strlen;
 use function strpos;
 use function substr;
 
-// Whether a file was included on the path is the type of Seed::included('<file>') in the scope, and travels between
-// files as a variable of a name no PHP variable can have.
+/**
+ * Whether a file was included on the path is the type of Seed::included('<file>') in the scope, and travels between
+ * files as a variable of a name no PHP variable can have.
+ */
 final class OnceFlags
 {
 

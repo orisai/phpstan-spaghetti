@@ -64,8 +64,7 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 			[sprintf($message, 7), 6, $tip],
 			[sprintf($message, 9), 8, $tip],
 			[sprintf($message, 13), 12, $tip],
-			// Line 7 made $input non-null: the throw on line 25 never runs, PHPStan's walk visits it; no finding there
-			// (was line 23, "written here").
+			// Line 7 made $input non-null: the throw on line 25 never runs, PHPStan's walk visits it; no finding there.
 		]);
 	}
 

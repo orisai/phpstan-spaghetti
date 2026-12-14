@@ -6,7 +6,9 @@ use PhpParser\Node;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 
-// One rich parse of each file per build, shared by the constant table, the include graph and the walks.
+/**
+ * One rich parse of each file per build, shared by the constant table, the include graph and the walks.
+ */
 final class SourceFiles
 {
 

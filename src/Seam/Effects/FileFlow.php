@@ -20,9 +20,10 @@ use function count;
 use function is_string;
 use function spl_object_id;
 
-// The control flow of a file's top level as the tracing core gives it, for one parse of the file: its variable effects
-// (computed on first use, for the analysed PHP version), what a PHPStan walk of the file feeds them, and what the
-// package knows each top-level include writes of the declared outputs.
+/**
+ * The control flow of a file's top level as the tracing core gives it, for one parse of the file: its variable effects,
+ * what a PHPStan walk of the file feeds them and what each top-level include writes of the declared outputs.
+ */
 final class FileFlow
 {
 
@@ -58,7 +59,9 @@ final class FileFlow
 		$this->terminating = Assumptions::none();
 	}
 
-	// The same statements with nothing fed or assumed: one PHPStan walk's answers apart from another's.
+	/**
+	 * The same statements with nothing fed or assumed: one PHPStan walk's answers apart from another's.
+	 */
 	public function fresh(): self
 	{
 		return new self($this->stmts, $this->outputs, $this->phpVersionId);
@@ -69,7 +72,11 @@ final class FileFlow
 		return $this->outputs !== [];
 	}
 
-	// What an include statement writes of an output: on every path (it replaces what reached), possibly (it adds), or not.
+	/**
+	 * States what an include statement writes of an output.
+	 *
+	 * @param int $tier on every path (it replaces what reached), possibly (it adds), or not
+	 */
 	public function assumeInclude(Include_ $include, string $name, int $tier): void
 	{
 		if ($this->effects()->flow()->knows($include) && $this->includes->tierAt($include, $name) !== $tier) {
@@ -83,11 +90,11 @@ final class FileFlow
 	}
 
 	/**
-	 * An include the package knows never returns (every target ends in exit, a never call or a throw on every path, a
-	 * require of no file): it ends the path, as PHPStan ends it there. The core takes one thrown class: the class when
-	 * every path throws it, else none (an exit, several classes).
+	 * States that an include the package knows never returns (every target ends in exit, a never call or a throw on every
+	 * path, a require of no file) ends the path, as PHPStan ends it there.
 	 *
-	 * @param list<string> $ends Typing\IncludeEnds: '' an exit, otherwise a thrown class
+	 * @param list<string> $ends Typing\IncludeEnds: '' an exit, otherwise a thrown class; the core is given the class
+	 *     only when it is the only end
 	 */
 	public function assumeTerminating(Include_ $include, array $ends): void
 	{
@@ -99,7 +106,9 @@ final class FileFlow
 		}
 	}
 
-	// The walk has fed the whole top level.
+	/**
+	 * Tells the core the walk has fed the whole top level.
+	 */
 	public function complete(ScopeFeed $feed): void
 	{
 		$feed->completeFile($this->stmts, $this->effects());
@@ -111,16 +120,12 @@ final class FileFlow
 	}
 
 	/**
-	 * The writes of an output that may be the last before the node runs, with the package's knowledge: what the scope
-	 * tier was fed (a decision only PHPDoc types make removes its dead edges only when the project takes them as
-	 * certain, as PHPStan's own constant-condition rules take them), the includes as assumed, an include that never
-	 * returns ending its path, a by-reference argument PHPStan's own model writes back without an out type
-	 * (`sort()`) as a certain write; a write through an offset or property besides the write it modifies. Each as its
-	 * position (the variable's, an include's; 0: the value the file started with) and whether it binds the variable
-	 * (`=&`, `static`, `global`, a closure's `use (&$x)`: no assigned type of its own); null when the node is not of the
-	 * top level.
+	 * The writes of an output that may be the last before the node runs: the scope tier's as fed, with the includes as
+	 * assumed and a by-reference argument PHPStan's own model writes back without an out type (`sort()`) as certain.
 	 *
-	 * @return list<array{int, int, bool}>|null position, line, binding
+	 * @return list<array{int, int, bool}>|null position (the variable's, an include's; 0: the value the file started
+	 *     with), line and whether the write binds the variable (`=&`, `static`, `global`, a closure's `use (&$x)`: no
+	 *     assigned type of its own); null when the node is not of the top level
 	 */
 	public function reaching(Node $at, string $name): ?array
 	{
@@ -132,8 +137,12 @@ final class FileFlow
 		return $this->positions($flow->reachingWrites($at, $name, $this->assumptions($name), true));
 	}
 
-	// Whether the facts prove the stopping point never runs (a throw in an arm PHPStan decides is dead), though PHPStan's
-	// walk visits it; the end when $at is null.
+	/**
+	 * Whether the facts prove the stopping point never runs (a throw in an arm PHPStan decides is dead), though PHPStan's
+	 * walk visits it.
+	 *
+	 * @param Node|null $at the stopping point; null: the end
+	 */
 	public function neverRuns(?Node $at): bool
 	{
 		$flow = $this->flow();
@@ -261,9 +270,10 @@ final class FileFlow
 		return $names;
 	}
 
-	// Whether the callee promises the by-reference write of the argument PHPStan wrote back: an out type, `@param-out`, a
-	// parameter-out extension (a certain write of the scope tier), or PHPStan's own model of a by-reference parameter
-	// that reads the variable (`sort()`, `array_push()`; not `end()`, `settype()`, which PHPStan does not write back).
+	/**
+	 * Whether the callee promises the by-reference write of the argument PHPStan wrote back: a certain write of the scope
+	 * tier (an out type, `@param-out`, a parameter-out extension) or a parameter PHPStan models as reading it (`sort()`).
+	 */
 	public static function promises(ArgumentScope $argument): bool
 	{
 		return $argument->isWrittenBack()

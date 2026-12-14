@@ -105,8 +105,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	public function testTheWritesReachingAThrowInALoopAreAskedOnceTheWholeLoopIsFed(): void
 	{
 		// The throw on line 8 runs before strlen() and the include on lines 12 and 13 in the walk; asked once the walk
-		// is done, the include certainly writes $x, so line 11's 'a' never reaches the throw: only line 5's (asked at the
-		// throw, before the walk fed them, strlen() might write and the include possibly writes: line 11 was blamed too).
+		// is done, the include certainly writes $x, so line 11's 'a' never reaches the throw: only line 5's.
 		$files = self::reachingWrites('loop_throw');
 		$files[] = RuleFixtures::ReachingWrites . '/loop_throw_inner.php';
 		self::getContainer()->getByType(SummaryStore::class)->build($files);

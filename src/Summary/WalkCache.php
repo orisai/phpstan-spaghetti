@@ -42,13 +42,8 @@ use const LOCK_EX;
 use const LOCK_UN;
 
 /**
- * The walks of earlier builds and of the other workers of this one: a file per file and walk key, written whole
- * (rename), each key under a lock while it is looked up and walked, so that a context is walked once however many
- * workers reach it. A directory per walk salt (a generation): a walk of another salt can never be reused, so only the
- * generations of the last few configurations are kept. No file is shared between builds: each walked file's directory
- * names its file and each generation holds the time of its last build, both created whole (a directory renamed into
- * place with its name file), so the directories are the index and pruning reads them without a lock. A temporary is
- * another process's write in progress until it is an hour old.
+ * The walks of earlier builds and of the other workers of this one: a file per walked file and walk key, in a directory
+ * per walk salt (a generation), each key locked while it is looked up and walked.
  *
  * @phpstan-type Entry array{consumed: list<array{string, Variables, string, string}>, walk: Context}
  * @phpstan-import-type Variables from FileSummary
@@ -163,9 +158,8 @@ final class WalkCache
 	}
 
 	/**
-	 * Deletes the generations of all but the last few walk salts, the walks of files that no longer exist and the
-	 * oldest walks no build used lately, the locks and the temporaries of processes that died writing one. Each step is
-	 * idempotent, so builds sharing the directory may run it at once.
+	 * Deletes the generations of all but the last few walk salts, the walks of files that no longer exist, the oldest
+	 * walks no build used lately, the locks and the temporaries of processes that died writing one.
 	 */
 	public function finish(): void
 	{

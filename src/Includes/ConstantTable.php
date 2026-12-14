@@ -41,7 +41,9 @@ final class ConstantTable
 	}
 
 	/**
-	 * The key of a class constant of a named class (or of self or static inside $class) in the table.
+	 * The key of a class constant of a named class in the table.
+	 *
+	 * @param string|null $class the class self and static name
 	 */
 	public static function classConstantName(Expr $expr, ?string $class): ?string
 	{

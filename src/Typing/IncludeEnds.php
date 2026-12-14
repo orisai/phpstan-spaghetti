@@ -38,11 +38,9 @@ final class IncludeEnds
 	}
 
 	/**
-	 * Null when the include may return: a target that may, one the package cannot follow or that may not run, an include
-	 * of a path that may name no file.
-	 *
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<string>|null
+	 * @return list<string>|null null when the include may return: a target that may, one the package cannot follow or
+	 *     that may not run, an include of a path that may name no file
 	 */
 	public function of(Include_ $include, Scope $scope): ?array
 	{

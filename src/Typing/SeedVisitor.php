@@ -85,9 +85,8 @@ final class SeedVisitor extends NodeVisitorAbstract
 	}
 
 	/**
-	 * PHPStan resolves the names of a file's PHPDocs with the imports before its first statement other than an
-	 * import, a declare, inline HTML or an include. A marker after a leading include would come first, so the imports
-	 * after it are repeated before it, in an empty declare block; this runs after PHP-Parser's name resolution, which would reject the repetition.
+	 * Repeats the imports after a leading include before its markers, in an empty declare block, for PHPStan's PHPDoc
+	 * name scope; after PHP-Parser's name resolution, which would reject the repetition.
 	 *
 	 * @param array<Stmt> $stmts
 	 * @return array<Stmt>
