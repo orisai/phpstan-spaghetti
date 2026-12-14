@@ -71,8 +71,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Internal
 
 - Tests: `make tests` runs every process with its temporary files in the directory of the run, removed at its end,
-  and keeps the PHPStan test containers from run to run (`tools/tests/run.php`); tests create their temporary paths
-  through `Toolkit\TempDirectory`, removed when the process ends
+  with the turbo extension, where PHPStan ships it, loaded by ini instead of PHPStan's restart, and keeps the PHPStan
+  test containers from run to run (`tools/tests/run.php`); tests create their temporary paths through
+  `Toolkit\TempDirectory`, removed when the process ends
 - Code coverage (`make coverage`, `tools/coverage/`) records every PHP process of the tests with pcov (or turbocov),
   spawned PHPStan processes, their workers and the core's `diagnose` subprocesses included, merged over the CI
   profiles; `make coverage-gaps` (CI's job `Coverage gaps`) fails on uncovered code of `src/` that
