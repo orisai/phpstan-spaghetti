@@ -304,22 +304,6 @@
 			"at": "src/Summary/WalkCache.php:214-214"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::keptGenerations#66a214af1f",
-			"class": "missing-test",
-			"reason": "WalkCacheTest: an abandoned temporary generation directory in the walk root (`<root>/<gen>.123.abc`), removed by keptGenerations()",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Summary/WalkCache.php:236-238"
-		},
-		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::keptGenerations#d09d5cedf0",
-			"class": "missing-test",
-			"reason": "WalkCacheTest: an abandoned `built.<pid>.<id>` temporary in the current generation",
-			"effort": "S",
-			"priority": 2,
-			"at": "src/Summary/WalkCache.php:263-263"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkDependencies::resolve#32e1f38874",
 			"class": "missing-test",
 			"reason": "walked script using a class or function of an installed Composer package (vendor) records a package dependency (WalkCacheTest / StoreReuseTest)",

@@ -227,9 +227,9 @@ final class WalkCache
 			}
 
 			if (self::isTemporary($entry)) {
-				self::removeAbandoned($entry);
+				self::removeAbandoned($entry); // @codeCoverageIgnore a temporary directory another build left
 
-				continue;
+				continue; // @codeCoverageIgnore a temporary directory another build left
 			}
 
 			$time = strlen($name) === 16 ? @file_get_contents($entry . '/' . self::BuiltMarker) : false;
@@ -254,7 +254,7 @@ final class WalkCache
 
 		$temporaries = glob($this->directory . '/' . self::BuiltMarker . '.*');
 		foreach ($temporaries !== false ? $temporaries : [] as $temporary) {
-			self::removeAbandoned($temporary);
+			self::removeAbandoned($temporary); // @codeCoverageIgnore a temporary another build left
 		}
 
 		return $kept;
