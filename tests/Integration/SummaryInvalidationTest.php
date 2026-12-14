@@ -8,12 +8,14 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_filter;
-use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
+use function basename;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
+use function getenv;
 use function implode;
 use function is_array;
 use function is_dir;
@@ -25,7 +27,6 @@ use function proc_close;
 use function proc_open;
 use function realpath;
 use function rmdir;
-use function serialize;
 use function sort;
 use function str_replace;
 use function stream_get_contents;
@@ -35,6 +36,7 @@ use function unlink;
 use function unserialize;
 use function var_export;
 use const PHP_BINARY;
+use const SORT_REGULAR;
 
 /**
  * The summaries are rebuilt exactly when something that can change them changes, and a warm build then gives what a
@@ -169,30 +171,25 @@ final class SummaryInvalidationTest extends TestCase
 		$this->assertRebuiltAsCold($before);
 	}
 
-	public function testAChangedVersionOfAPackageAScriptUsesWalksTheScriptAgain(): void
+	public function testAChangedVersionOfAPackageTheScriptsUseWalksThemAgain(): void
 	{
-		file_put_contents(
-			$this->directory . '/scripts/vendor.php',
-			"<?php\n\$trimmed = \\Nette\\Utils\\Strings::trim(' a ');\ninclude __DIR__ . '/shown.php';\n",
-		);
-		file_put_contents($this->directory . '/scripts/shown.php', "<?php\necho \$trimmed;\n");
-		$before = $this->build(['--composer']);
-		self::assertSame(4, $before['statistics']['walks']);
-		self::assertSame(0, $this->build(['--composer'])['builds']);
+		$this->writeComposerProject('acme/lib', $this->directory . '/lib');
+		$composer = '--composer=' . $this->directory . '/project';
+		$before = $this->build([$composer, '--package=acme/lib@1@' . $this->directory . '/lib']);
+		self::assertSame(2, $before['statistics']['walks']);
+		self::assertSame(0, $this->build([$composer, '--package=acme/lib@1@' . $this->directory . '/lib'])['builds']);
 		$recorded = $this->recordedPackages();
-		self::assertCount(2, $recorded);
-		foreach ($recorded as $packages) {
-			self::assertSame(['nette/utils'], array_keys($packages));
-			self::assertNotSame('', $packages['nette/utils']);
-		}
+		self::assertCount(3, $recorded);
+		self::assertSame([['acme/lib' => '1']], array_values(array_unique($recorded, SORT_REGULAR)));
 
-		$this->recordPackageVersion('nette/utils', 'stale');
-		$after = $this->build(['--composer']);
+		$after = $this->build([$composer, '--package=acme/lib@2@' . $this->directory . '/lib']);
 		self::assertSame(1, $after['builds']);
-		self::assertSame(1, $after['statistics']['walks']);
-		self::assertSame(3, $after['statistics']['cacheHits']);
+		self::assertSame(2, $after['statistics']['walks']);
+		self::assertSame(0, $after['statistics']['cacheHits']);
 		self::assertSame($before['summaries'], $after['summaries']);
-		self::assertSame($recorded, $this->recordedPackages());
+		$recorded = $this->recordedPackages();
+		self::assertCount(3, $recorded);
+		self::assertSame([['acme/lib' => '2']], array_values(array_unique($recorded, SORT_REGULAR)));
 	}
 
 	public function testThePackageOfAnExtensionRebuilds(): void
@@ -361,16 +358,19 @@ final class SummaryInvalidationTest extends TestCase
 		return $recorded;
 	}
 
-	private function recordPackageVersion(string $package, string $version): void
+	private function writeComposerProject(string $package, string $installPath): void
 	{
-		foreach ($this->serializedCacheFiles() as $file) {
-			$path = $this->directory . '/tmp/orisai-spaghetti/' . $file;
-			$data = unserialize((string) file_get_contents($path), ['allowed_classes' => false]);
-			$changed = self::withPackageVersion($data, $package, $version);
-			if ($changed !== $data) {
-				file_put_contents($path, serialize($changed));
-			}
-		}
+		@mkdir($this->directory . '/project/vendor/composer', 0777, true);
+		$composer = getenv('COMPOSER');
+		file_put_contents(
+			$this->directory . '/project/' . basename(is_string($composer) ? $composer : 'composer.json'),
+			"{}\n",
+		);
+		file_put_contents(
+			$this->directory . '/project/vendor/composer/installed.php',
+			"<?php\nreturn ['root' => ['name' => 'acme/project'], 'versions' => [" . var_export($package, true)
+			. " => ['install_path' => " . var_export($installPath, true) . "]]];\n",
+		);
 	}
 
 	/**
@@ -406,28 +406,6 @@ final class SummaryInvalidationTest extends TestCase
 		}
 
 		return $found;
-	}
-
-	/**
-	 * @param mixed $data
-	 * @return mixed
-	 */
-	private static function withPackageVersion($data, string $package, string $version)
-	{
-		if (!is_array($data)) {
-			return $data;
-		}
-
-		foreach ($data as $key => $value) {
-			if ($key === 'packages' && is_array($value) && isset($value[$package])) {
-				$value[$package] = $version;
-				$data[$key] = $value;
-			} else {
-				$data[$key] = self::withPackageVersion($value, $package, $version);
-			}
-		}
-
-		return $data;
 	}
 
 	/**

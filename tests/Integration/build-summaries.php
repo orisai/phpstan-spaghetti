@@ -1,10 +1,10 @@
 <?php declare(strict_types = 1);
 
-// php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>] [--composer]
+// php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>] [--composer=<root>]
 //     [--package=<name>@<reference>[@<install path>]] [--fault=segv|kill|exit|truncate|all] <path>...
 // Builds the summaries standalone, from the result-cache meta hook as PHPStan's main process does, and prints their
-// digest; '-' leaves the workers default, --composer gives PHPStan the project's Composer autoloader as
-// `phpstan analyse` does (a vendor file is then a package dependency), --package adds an installed package as Composer
+// digest; '-' leaves the workers default, --composer gives PHPStan the Composer project of <root> as
+// `phpstan analyse` does with the project's (a file of its installed packages is then a package dependency), --package adds an installed package as Composer
 // would record it, --fault ends the first worker (all: every worker) at its first file of every run.
 
 use Composer\InstalledVersions;
@@ -29,8 +29,8 @@ foreach (array_slice($argv, 3) as $argument) {
 		$includes[] = substr($argument, strlen('--include='));
 	} elseif (strpos($argument, '--require=') === 0) {
 		require substr($argument, strlen('--require='));
-	} elseif ($argument === '--composer') {
-		$composer = [(string) getcwd()];
+	} elseif (strpos($argument, '--composer=') === 0) {
+		$composer = [substr($argument, strlen('--composer='))];
 	} elseif (strpos($argument, '--fault=') === 0) {
 		$fault = substr($argument, strlen('--fault='));
 	} elseif (strpos($argument, '--package=') === 0) {
