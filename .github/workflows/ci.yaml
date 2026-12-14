@@ -197,6 +197,14 @@ jobs:
           command: "make tests ARGS=--exclude-group=sibling-output"
           cache-path: "var/tools/PHPUnit"
 
+      - name: "Upload the output of a failed run"
+        if: "failure()"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "Failed run - ${{ github.job }} ${{ strategy.job-index }}"
+          path: "var/tests/failed"
+          if-no-files-found: "ignore"
+
   tests-profile:
     name: "Tests - ${{ matrix.profile }}"
     runs-on: "${{ matrix.operating-system }}"
@@ -242,6 +250,14 @@ jobs:
           command: "make tests ARGS=--exclude-group=sibling-output PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
           cache-path: "var/tools/PHPUnit"
 
+      - name: "Upload the output of a failed run"
+        if: "failure()"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "Failed run - ${{ github.job }} ${{ strategy.job-index }}"
+          path: "var/tests/failed"
+          if-no-files-found: "ignore"
+
   # The exact findings of orisai/phpstan-nette on the form fixtures (CombinedExtensionsTest), against the newest
   # 1.x-dev Packagist serves: a change of the sibling's output fails this job, which no status check requires.
   sibling-output:
@@ -279,6 +295,14 @@ jobs:
         with:
           command: "make tests ARGS='--group=sibling-output'"
           cache-path: "var/tools/PHPUnit"
+
+      - name: "Upload the output of a failed run"
+        if: "failure()"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "Failed run - ${{ github.job }} ${{ strategy.job-index }}"
+          path: "var/tests/failed"
+          if-no-files-found: "ignore"
 
   status-check:
     name: "Status check - ${{ github.workflow }}"
