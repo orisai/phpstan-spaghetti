@@ -554,7 +554,8 @@
 			"class": "defensive",
 			"reason": "IO/concurrency: mkdir, marker write or rename of the temporary fails (another build renamed the same directory into place first, permissions)",
 			"priority": 2,
-			"at": "src/Summary/WalkCache.php:284-286"
+			"at": "src/Summary/WalkCache.php:284-286",
+			"nondeterministic": "parallel processes sharing one walk cache race on its directories"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::finish#8770973a89",
@@ -594,7 +595,8 @@
 			"class": "defensive",
 			"reason": "IO failure: fopen() of the lock file fails (permissions, directory removed)",
 			"priority": 2,
-			"at": "src/Summary/WalkCache.php:109-109"
+			"at": "src/Summary/WalkCache.php:109-109",
+			"nondeterministic": "parallel processes sharing one walk cache race on its directories"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::lock#f4fe654853",
@@ -602,14 +604,16 @@
 			"reason": "WalkCacheTest: a walked file's directory created without its file marker (as a killed process leaves it), then lock() writes the marker",
 			"effort": "S",
 			"priority": 2,
-			"at": "src/Summary/WalkCache.php:104-104"
+			"at": "src/Summary/WalkCache.php:104-104",
+			"nondeterministic": "parallel processes sharing one walk cache race on its directories"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::unlock#a2796a8bc0",
 			"class": "defensive",
 			"reason": "reached only with the null handle lock() returns when fopen() fails (IO)",
 			"priority": 2,
-			"at": "src/Summary/WalkCache.php:123-123"
+			"at": "src/Summary/WalkCache.php:123-123",
+			"nondeterministic": "parallel processes sharing one walk cache race on its directories"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::write#8bdf15790a",
