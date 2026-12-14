@@ -73,6 +73,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Tests: `make tests` runs every process with its temporary files in the directory of the run, removed at its end,
   and keeps the PHPStan test containers from run to run (`tools/tests/run.php`); tests create their temporary paths
   through `Toolkit\TempDirectory`, removed when the process ends
+- Code coverage (`make coverage`, `tools/coverage/`) records every PHP process of the tests with pcov (or turbocov),
+  spawned PHPStan processes, their workers and the core's `diagnose` subprocesses included, merged over the CI
+  profiles; `make coverage-gaps` (CI's job `Coverage gaps`) fails on uncovered code of `src/` that
+  `tools/coverage/gaps.json` does not justify, the baseline of the existing gaps only shrinking
+  ([coverage-gaps.md](docs/internals/coverage-gaps.md)); `make coverage-report` writes the clover CI uploads to Coveralls
+  and an HTML report
 - The per-file read and write sets are selections over orisai/phpstan-trace's variable effects (steps 2 and 3 of its
   general semantics migration), for the analysed PHP version, with no syntax walk of the package's own; they answer as
   the package's own syntax visitors did, except where PHP does otherwise (a qualified `Foo\extract()` is a user

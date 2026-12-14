@@ -169,12 +169,15 @@ jobs:
           - operating-system: "ubuntu-latest"
             php-version: "8.4"
             composer-args: ""
+            coverage-id: "default"
           - operating-system: "ubuntu-latest"
             php-version: "8.5"
             composer-args: "--ignore-platform-req=php"
+            coverage-id: "default-8.5"
           - operating-system: "ubuntu-latest"
             php-version: "8.6"
             composer-args: "--ignore-platform-req=php"
+            coverage-id: ""
 
     steps:
       - name: "Checkout"
@@ -184,6 +187,7 @@ jobs:
         uses: "orisai/github-workflows/.github/actions/setup-php@v1"
         with:
           version: "${{ matrix.php-version }}"
+          coverage: "${{ matrix.coverage-id != '' && 'pcov' || 'none' }}"
           token: "${{ secrets.GITHUB_TOKEN }}"
 
       - name: "Composer"
@@ -191,11 +195,33 @@ jobs:
         with:
           command: "make update ARGS='${{ matrix.composer-args }}'"
 
+      # The runs with pcov record the lines the tests execute, the coverage job checks their merge.
       - name: "PHPUnit"
         uses: "orisai/github-workflows/.github/actions/phpunit@v1"
         with:
-          command: "make tests ARGS='--exclude-group=sibling-output'"
+          command: "${{ matrix.coverage-id != '' && format('make coverage COVERAGE_ID={0}', matrix.coverage-id) || 'make tests ARGS=--exclude-group=sibling-output' }}"
           cache-path: "var/tools/PHPUnit"
+
+      - name: "Upload coverage"
+        if: "${{ matrix.coverage-id != '' }}"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "coverage-${{ matrix.coverage-id }}"
+          path: "var/coverage/executed-${{ matrix.coverage-id }}.json"
+          if-no-files-found: "error"
+
+      - name: "Clover"
+        if: "${{ matrix.coverage-id != '' }}"
+        run: 'make coverage-report COVERAGE_RUNS="$(echo var/coverage/executed-*.json)"'
+
+      # Needs the repository enabled on coveralls.io; until then the upload fails without failing the job.
+      - name: "Coveralls"
+        if: "${{ matrix.coverage-id != '' }}"
+        continue-on-error: true
+        uses: "orisai/github-workflows/.github/actions/coveralls-php-upload@v1"
+        with:
+          config: "tools/.coveralls.yml"
+          token: "${{ secrets.GITHUB_TOKEN }}"
 
   tests-profile:
     name: "Tests - ${{ matrix.profile }}"
@@ -229,6 +255,7 @@ jobs:
         uses: "orisai/github-workflows/.github/actions/setup-php@v1"
         with:
           version: "${{ matrix.php-version }}"
+          coverage: "pcov"
           token: "${{ secrets.GITHUB_TOKEN }}"
 
       - name: "Composer"
@@ -239,8 +266,15 @@ jobs:
       - name: "PHPUnit"
         uses: "orisai/github-workflows/.github/actions/phpunit@v1"
         with:
-          command: "make tests PROFILE=${{ matrix.profile }} PROFILE_PHP=php ARGS='--exclude-group=sibling-output'"
+          command: "make coverage PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
           cache-path: "var/tools/PHPUnit"
+
+      - name: "Upload coverage"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "coverage-${{ matrix.profile }}"
+          path: "var/coverage/executed-${{ matrix.profile }}.json"
+          if-no-files-found: "error"
 
   # The exact findings of orisai/phpstan-nette on the form fixtures (CombinedExtensionsTest), against the newest
   # 1.x-dev Packagist serves: a change of the sibling's output fails this job, which no status check requires.
@@ -280,10 +314,99 @@ jobs:
           command: "make tests ARGS='--group=sibling-output'"
           cache-path: "var/tools/PHPUnit"
 
+  coverage:
+    name: "Coverage gaps"
+    runs-on: "${{ matrix.operating-system }}"
+    needs: [ "tests", "tests-profile" ]
+
+    if: |
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - operating-system: "ubuntu-latest"
+            php-version: "8.4"
+
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@v7"
+        with:
+          fetch-depth: 0
+
+      - name: "PHP"
+        uses: "orisai/github-workflows/.github/actions/setup-php@v1"
+        with:
+          version: "${{ matrix.php-version }}"
+          coverage: "pcov"
+          token: "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: "Composer"
+        uses: "orisai/github-workflows/.github/actions/setup-composer@v1"
+        with:
+          command: "make update PRE_PHP=php"
+
+      - name: "Tool tests"
+        run: "make tests-coverage-tool"
+
+      - name: "Download coverage"
+        uses: "actions/download-artifact@v8"
+        with:
+          pattern: "coverage-*"
+          path: "var/coverage"
+          merge-multiple: true
+
+      # The baseline of tools/coverage/gaps.json only shrinks: against the PR's base, v1.x's previous head, a branch's merge base with v1.x.
+      - name: "Check"
+        run: >-
+          make coverage-gaps
+          COVERAGE_RUNS="$(echo var/coverage/executed-*.json)"
+          BASE="${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.ref == 'refs/heads/v1.x' && github.event.before || '') }}"
+
+      - name: "Report"
+        if: "${{ always() }}"
+        run: 'make coverage-report COVERAGE_RUNS="$(echo var/coverage/executed-*.json)"'
+
+      - name: "Upload report"
+        if: "${{ always() }}"
+        uses: "actions/upload-artifact@v7"
+        with:
+          name: "Coverage report"
+          path: |
+            var/coverage/gaps.json
+            var/coverage/clover.xml
+            var/coverage/executed-*.json
+          if-no-files-found: "ignore"
+
+  coverage-finish:
+    name: "Code coverage finish"
+    needs: "tests"
+    runs-on: "${{ matrix.operating-system }}"
+    continue-on-error: true
+
+    if: |
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - operating-system: "ubuntu-latest"
+            php-version: "8.4"
+
+    steps:
+      - name: "Coveralls"
+        uses: "orisai/github-workflows/.github/actions/coveralls-finish@v1"
+        with:
+          token: "${{ secrets.GITHUB_TOKEN }}"
+
   status-check:
     name: "Status check - ${{ github.workflow }}"
     runs-on: "ubuntu-latest"
-    needs: [ "coding-standard", "lint", "tooling", "static-analysis", "tests", "tests-profile" ]
+    needs: [ "coding-standard", "lint", "tooling", "static-analysis", "tests", "tests-profile", "coverage" ]
 
     if: "${{ always() }}"
 

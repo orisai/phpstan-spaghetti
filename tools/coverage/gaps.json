@@ -1,0 +1,874 @@
+{
+	"gaps": [
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\ConstantTable::classConstantName#9a1266b070",
+			"class": "missing-test",
+			"reason": "`include parent::DIR . '/x.php';` in a child class method (IncludePathResolverTest / PathExpressions fixture) reaches the parent branch of classConstantName()",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/ConstantTable.php:60-60"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\ConstantTable::get#040f28a0f2",
+			"class": "missing-test",
+			"reason": "first include resolved through a constant (`include APP_DIR . '/x.php'`) in a fresh container/worker before any summary lookup, e.g. inside a method of a declarations-only file (no Enter seed loads the store) - get() then builds lazily",
+			"effort": "M",
+			"priority": 2,
+			"at": "src/Includes/ConstantTable.php:72-72"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludeGraph::connect#d2819d5744",
+			"class": "dead",
+			"reason": "Tarjan invariant: connect() pushes $file on entry and only its own frame pops down to it, so the stack holds $file until $member === $file; array_pop() never returns null here",
+			"priority": 1,
+			"at": "src/Includes/IncludeGraph.php:285-285"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludeGraph::walk#9d29a4a069",
+			"class": "covered-on",
+			"profiles": [
+				"php74",
+				"php74-lowest"
+			],
+			"at": "src/Includes/IncludeGraph.php:387-387"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::branches#86f8c94c66",
+			"class": "missing-test",
+			"reason": "`include $unknown ?: 'b.php';` (short ternary whose condition does not fold) in IncludePathResolverTest",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:249-249"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::branches#ecc7095b8d",
+			"class": "missing-test",
+			"reason": "ternary include whose condition the scope types as always false but whose whole expression is not constant strings, e.g. `include PHP_INT_SIZE < 0 ? 'a.php' : SOME_DEFINED_DIR . '/b.php'` - mirror of the covered always-true fixture",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:268-268"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::candidates#6fd99448f8",
+			"class": "missing-test",
+			"reason": "IncludePathResolver with a relative include_path entry (`new IncludePathResolver(null, ['lib'], ...)`), as testTheIncludePathComesBeforeTheIncludingFilesDirectory does with an absolute one",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:319-319"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::candidates#9f430f461f",
+			"class": "missing-test",
+			"reason": "`include '';` (empty literal path) in IncludePathResolverTest",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:302-302"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::fold#9953ced70c",
+			"class": "missing-test",
+			"reason": "interpolated include path whose parts each have several constant strings so the product exceeds MaxCandidates (32), e.g. \"{$a}{$b}\" with $a, $b typed as 6-string unions (IncludePathResolverTest)",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:143-143"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::fold#9953ced70c~2",
+			"class": "missing-test",
+			"reason": "`include dirname(...);` (first-class callable syntax: args[0] is a VariadicPlaceholder) in IncludePathResolverTest::testResolve",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:153-153"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::fold#9953ced70c~3",
+			"class": "missing-test",
+			"reason": "`include dirname($unknown) . '/x.php';` without a scope (IncludePathResolverTest data provider) folds the inner argument to null",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:168-168"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::normalize#17904a2a83",
+			"class": "missing-test",
+			"reason": "include of a stream-wrapper path (`include 'phar://' . __DIR__ . '/a.phar/x.php'` or `file://...`) so normalize() splits the scheme",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:336-337"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludePathResolver::product#40855ff399",
+			"class": "missing-test",
+			"reason": "concat of two ternaries with 6+ string branches each (`include ($a ? ... : ...) . ($b ? ... : ...)`) so product() exceeds MaxCandidates",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludePathResolver.php:377-377"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludeReach::at#6055152e60",
+			"class": "dead",
+			"reason": "SummaryBuilder::foreign() makes every site target outside the graph files foreign and IncludeReach::build() lists graph files + foreign keys in $files, so every target of a recorded site is in $this->files",
+			"priority": 2,
+			"at": "src/Includes/IncludeReach.php:230-230"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludeReach::build#7e4cea4956",
+			"class": "missing-test",
+			"reason": "include path through two constants whose definitions both reference a third (`define('A', C . '/a'); define('B', C . '/b'); include A . B;`) so C is wanted again after it was seen",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Includes/IncludeReach.php:156-156"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludeReach::empty#de6ed623b2",
+			"class": "dead",
+			"reason": "SummaryStore::getIncludeReach() falls back to empty() only when includeReach is null after ensureBuilt(); load() (fromArray) and every prepare() (build rounds, resume via startRound) set it before anything reads it - drop the fallback and empty()",
+			"priority": 2,
+			"at": "src/Includes/IncludeReach.php:44-44"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFacts::hasCode#4607201200",
+			"class": "defensive",
+			"reason": "IO failure: an include target that is_file() but cannot be read (permissions, deleted between resolution and reading)",
+			"priority": 2,
+			"at": "src/Includes/SourceFacts.php:331-331"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFacts::prefetch#ddcd7c920d",
+			"class": "missing-test",
+			"reason": "SourceFacts::of() of a file before the store first computes its salt (e.g. IncludeGraphBuilder::build() in ConditionalTypeInferenceTest, then a summary lookup in the same container) so prefetch() skips the already-used file",
+			"effort": "M",
+			"priority": 2,
+			"at": "src/Includes/SourceFacts.php:167-167"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFacts::save#4f10c5c928",
+			"class": "defensive",
+			"reason": "IO failure writing or renaming the facts cache file (full disk, permissions, concurrent rename)",
+			"priority": 2,
+			"at": "src/Includes/SourceFacts.php:227-227"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFacts::save#744e9139d4",
+			"class": "dead",
+			"reason": "save() runs only after SummaryStore::build() constructed WalkCache, whose constructor mkdirs <tmp>/orisai-spaghetti/walks recursively, or after load() read the cache file inside the directory; the directory always exists (only an external delete mid-run removes it)",
+			"priority": 2,
+			"at": "src/Includes/SourceFacts.php:218-218"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFacts::sites#c9ab1cfce4",
+			"class": "missing-test",
+			"reason": "included file with a `goto` and an include site (fixture for SourceFactsTest / an include-in-loop assertion) marks every site as in a loop",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Includes/SourceFacts.php:698-699"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFacts::writeLines#e866cb5e9f",
+			"class": "dead",
+			"reason": "writeLines() gets the parsed top-level nodes (always Stmt) and FileVariables::writtenIn() never returns null, so $writes is null only for a non-Stmt node, which a parsed file never has at the top level",
+			"priority": 2,
+			"at": "src/Includes/SourceFacts.php:464-464"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFiles::parse#e0c0158db5",
+			"class": "covered-on",
+			"profiles": [
+				"php74",
+				"php74-lowest"
+			],
+			"at": "src/Includes/SourceFiles.php:34-35"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputEndCollector::assumeInclude#86af857326",
+			"class": "missing-test",
+			"reason": "analysed script whose header declares only an invalid output (`/** @var-out $x */`, no type: SeedVisitor gives the FileFlow an output, the summary has none) and that includes another file",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Rule/HeaderOutputEndCollector.php:227-227"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputEndCollector::stop#19ed62f1c4",
+			"class": "missing-test",
+			"reason": "included file with two namespaces: header + declarations only in the first (no Enter seed, no flow), `return;` in the second, so stop() finds an error but no flow",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Rule/HeaderOutputEndCollector.php:372-372"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputIncludeCollector::descend#765962dbb5",
+			"class": "missing-test",
+			"reason": "target writes the output only via a by-reference call or extract() (no write line kept) with a wrong type: HeaderOutputEndRuleTest fixture",
+			"effort": "S",
+			"priority": 3,
+			"at": "src/Rule/HeaderOutputIncludeCollector.php:146-148"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputIncludeCollector::processNode#347d7e3959",
+			"class": "dead",
+			"reason": "every Seed::Leave statement comes from SeedVisitor::leaveNode(), which passes the Include_ it follows as IncludeAttribute, so the attribute is always an Include_",
+			"priority": 2,
+			"at": "src/Rule/HeaderOutputIncludeCollector.php:74-74"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputIncludeCollector::processNode#74c0594248",
+			"class": "missing-test",
+			"reason": "output-declaring included file that includes a target declaring the output but whose every path exits (exit context null, so includeWrites() gives no type)",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Rule/HeaderOutputIncludeCollector.php:92-92"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputTagRule::processNode#bcbf8ff35b",
+			"class": "dead",
+			"reason": "outputTags holds only tags SourceFacts::tagged() parsed as exactly one type + variable with the container PhpDocParser; the printed type re-read as `@var Type $name` by FileTypeMapper always yields that var tag",
+			"priority": 3,
+			"at": "src/Rule/HeaderOutputTagRule.php:97-97"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\IncludeDefinedVariableRule::indexOf#62bb2a3a64",
+			"class": "dead",
+			"reason": "PHPStan runs the rule only on files it parsed with the same currentPhpVersionRichParser, so re-parsing the scope file cannot throw ParserErrorsException",
+			"priority": 2,
+			"at": "src/Rule/IncludeDefinedVariableRule.php:293-294"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Rule\\IncludeDefinedVariableRule::processNode#a68d89b1f2",
+			"class": "missing-test",
+			"reason": "an include inside a trait method used by a class in another file: scope->getFile() is the class file, the Include_ position is the trait file's, so the index has no such site (and may match a wrong one - worth a test)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Rule/IncludeDefinedVariableRule.php:113-113"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\BuildWorkers::notifyWith#3081418258",
+			"class": "dead",
+			"reason": "BuildWorkers::notifyWith() has no caller in any of the three repositories (src or tests); nette calls its own runner's notifyWith()",
+			"priority": 3,
+			"at": "src/Seam/BuildWorkers.php:91-92"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\BuildWorkers::spawn#d86b867a69",
+			"class": "missing-test",
+			"reason": "spawned walk build (BuildSpawnTest) in a fresh tmpDir whose facts all came from cache, so no earlier spawn created orisai-spaghetti/workers",
+			"effort": "M",
+			"priority": 3,
+			"at": "src/Seam/BuildWorkers.php:156-156"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\FileFlow::assumptions#793b879cec",
+			"class": "missing-test",
+			"reason": "output-declaring script with a call PHPStan never visits (a call after a top-level `return;`/`exit;`, unreachable) so callAt() returns null",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Seam/Effects/FileFlow.php:182-182"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\FileFlow::includes#51b377be00",
+			"class": "dead",
+			"reason": "FileFlow::includes() has no caller in any repository (src or tests)",
+			"priority": 1,
+			"at": "src/Seam/Effects/FileFlow.php:82-82"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\FileFlow::neverRuns#98ef77bf9e",
+			"class": "dead",
+			"reason": "the flow of a file is VariableEffects::ofStatements() over a synthetic Function_, and VariableEffectsBuilder always records an END stop for it (stops survive flow() derivation), so the loop always returns",
+			"priority": 1,
+			"at": "src/Seam/Effects/FileFlow.php:150-150"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\FileFlow::reaching#5151f1fba1",
+			"class": "missing-test",
+			"reason": "output-declaring script with a second namespace block holding a top-level `return;`/`throw` the FileFlow (first namespace only) does not know",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Seam/Effects/FileFlow.php:129-129"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\FileFlow::reachingAtEnd#e34733f927",
+			"class": "dead",
+			"reason": "same invariant: every top-level flow has an END stopping point (VariableEffectsBuilder), so reachingAtEnd() always returns from the loop",
+			"priority": 1,
+			"at": "src/Seam/Effects/FileFlow.php:167-167"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\FileVariables::partAt#8f822b8d29",
+			"class": "dead",
+			"reason": "effect nodes of VariableEffects::ofStatements() over parsed statements always lie within a located top-level part (the parts themselves resolve through $byNode); no positionless synthetic node is annotated by the core",
+			"priority": 2,
+			"at": "src/Seam/Effects/FileVariables.php:151-151"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::callReads#f7f6a09906",
+			"class": "dead",
+			"reason": "the only caller readOps() calls callReads() only when $node->name instanceof Node\\Name",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:570-570"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::coveringOf#3a8d8ae92d",
+			"class": "dead",
+			"reason": "callers pass the Unset_ vars or the call arguments the effect's variable was taken from, so one of them always covers it",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:425-425"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::globalReads#906747a58e",
+			"class": "missing-test",
+			"reason": "a function declared in an included file with `global $$name;` (ReadVariablesSelectionTest) gives a GLOBAL effect without a name",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:761-761"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::itemOf#13c619d310",
+			"class": "dead",
+			"reason": "its only caller (writeOps 265) passes the Array_ of the REFERENCED/arrayItem effect (VariableEffectsBuilder), which holds the by-ref item covering the variable",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:396-396"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::reachesTheScope#a7137b388d",
+			"class": "dead",
+			"reason": "a direct parse_str()/mb_parse_str() call with a Name always gets a scope effect from VariableEffectsBuilder::scopeFunction() in the same effect list, so the loop returns before",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:351-351"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::readOps#4f42530d36",
+			"class": "missing-test",
+			"reason": "`eval('...');` at the top level in ReadVariablesSelectionTest (the written-variables test has the eval case, the read one not)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:522-523"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::targetOf#38383235aa",
+			"class": "dead",
+			"reason": "Reason ASSIGN/ASSIGN_OPERATOR/INCREMENT/REFERENCE effects are emitted with the Assign/AssignOp/AssignRef/Inc/Dec node itself as point (VariableEffectsBuilder), which targetOf() always matches",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:385-385"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::writeOps#4f8f3e1a1e",
+			"class": "dead",
+			"reason": "the only REFERENCED/arrayItem effect (VariableEffectsBuilder) is emitted at the Array_ for a by-ref item whose value contains the variable, so itemOf() always finds it",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:267-267"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::writeOps#4f8f3e1a1e~2",
+			"class": "dead",
+			"reason": "Reason::FOREACH is emitted only by assignTo(..., $stmt) at VariableEffectsBuilder/679 with the Foreach_ as point (list targets get Reason::LIST)",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:280-280"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::writeOps#6a468b6535",
+			"class": "missing-test",
+			"reason": "top-level `call_user_func_array('extract', $args);` (non-literal array: core scopeByName emits MAY_WRITE of every name via CALL_USER_FUNC) in WrittenVariablesSelectionTest",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Seam/Effects/Selection.php:195-197"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\InstalledPackages::versionOf#42e5da02c3",
+			"class": "missing-test",
+			"reason": "walked script using a built-in symbol of an extension PHPStan records as a versioned package (PackageDependencyResolver::getVersionedExtensionSymbols()), recording an ext-<name> package dependency",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Summary/InstalledPackages.php:25-25"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::build#7921df68b7",
+			"class": "dead",
+			"reason": "summarized only grows across graph rounds (prepare(): isIncludeOnly or has sites; scopeTargets accumulate in foundTargets(), sites are fixed) and walk() restores or removes its temporary summary, so every stored file stays summarized",
+			"priority": 2,
+			"at": "src/Summary/SummaryBuilder.php:320-320"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::context#04176fa50c",
+			"class": "missing-test",
+			"reason": "include whose path only the scope resolves closing a cycle the first-round graph does not know (a.php includes $next = 'b.php', b.php includes a.php)",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1146-1146"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::demandSets#0deeaca8f0",
+			"class": "missing-test",
+			"reason": "plain include cycle (a.php <-> b.php) where a cycle file also includes a non-cycle file: cycle files are not in the order, so their site has no needs entry",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Summary/SummaryBuilder.php:1744-1744"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::getWalksPerFile#e0127fa45b",
+			"class": "dead",
+			"reason": "SummaryBuilder::getWalksPerFile() has no caller in any repository (src or tests)",
+			"priority": 3,
+			"at": "src/Summary/SummaryBuilder.php:364-364"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::lineNames#4da068b224",
+			"class": "missing-test",
+			"reason": "output-declaring (or output-needed) file with an include inside a function: lineNames() skips the in-function site",
+			"effort": "S",
+			"priority": 3,
+			"at": "src/Summary/SummaryBuilder.php:878-878"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::merge#ed136a86d9",
+			"class": "dead",
+			"reason": "merge() gets one site per context of $real[$file] in unionEntries() (collect() adds only files with a context) and a non-empty $ends in exit(); never []",
+			"priority": 2,
+			"at": "src/Summary/SummaryBuilder.php:1864-1864"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::passOnRequirements#86b9a1d89c",
+			"class": "missing-test",
+			"reason": "chain a.php defines $x, includes b.php, which includes c.php reading $x first: b's entry has $x certain so c's requirement is not passed on",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummaryBuilder.php:1627-1627"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::resume#bc18fa00a0",
+			"class": "missing-test",
+			"reason": "needs seam: resume() runs only in spawned build workers, whose command line (SpawnedRunner::subprocessCommand) loads php.ini without the parent's zend.assertions, so the assert compiles to nothing; call SummaryStore::resume() in-process from a test with a state file",
+			"effort": "M",
+			"priority": 3,
+			"at": "src/Summary/SummaryBuilder.php:375-375"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::writeLines#1bb3f74e34",
+			"class": "missing-test",
+			"reason": "same fixture: output-declaring file with an include inside a function, writeLines() skips the site",
+			"effort": "S",
+			"priority": 3,
+			"at": "src/Summary/SummaryBuilder.php:950-950"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::components#b23322508b",
+			"class": "dead",
+			"reason": "SummarySalt::components() has no caller in any repository (trace's PhpstanConfigSalt::components() is its own private method)",
+			"priority": 3,
+			"at": "src/Summary/SummarySalt.php:229-229"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::definitions#1e7aa20b88",
+			"class": "missing-test",
+			"reason": "configuration file with another extension, the common `phpstan.neon.dist` (pathinfo gives \"dist\"), hashed whole (SummarySaltTest)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/SummarySalt.php:315-315"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::definitions#2bb303b4a2",
+			"class": "defensive",
+			"reason": "IO: a file in PHPStan's allConfigFiles deleted after PHPStan loaded it",
+			"priority": 1,
+			"at": "src/Summary/SummarySalt.php:298-298"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::definitions#98b32904bb",
+			"class": "defensive",
+			"reason": "external config content: a .neon/.php config file that throws when read again (NeonAdapter or require of a PHP config throwing)",
+			"priority": 1,
+			"at": "src/Summary/SummarySalt.php:310-311"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::internalSymbols#868ad14ad8",
+			"class": "dead",
+			"reason": "function_exists()/class_exists(..., false) never throw for a name string, and ReflectionFunction/ReflectionClass are built only for symbols just found to exist",
+			"priority": 1,
+			"at": "src/Summary/SummarySalt.php:386-387"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::internalSymbols#cd9c0bb954",
+			"class": "dead",
+			"reason": "names come from Name nodes of parsed files (SourceFacts::extract), whose toString() is never empty or only backslashes",
+			"priority": 1,
+			"at": "src/Summary/SummarySalt.php:372-372"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::services#a72a28b68b",
+			"class": "defensive",
+			"reason": "PHPStan/vendor internals: a tagged extension service whose construction throws when getServicesByTag() instantiates it",
+			"priority": 1,
+			"at": "src/Summary/SummarySalt.php:411-412"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryStore::persist#095945c1fb",
+			"class": "dead",
+			"reason": "persist() is called only after build() (load()), whose WalkCache constructor created <tmp>/orisai-spaghetti/walks recursively, so the cache directory exists",
+			"priority": 2,
+			"at": "src/Summary/SummaryStore.php:475-475"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryStore::persist#0d5362368c",
+			"class": "defensive",
+			"reason": "IO failure writing or renaming the summary cache file",
+			"priority": 2,
+			"at": "src/Summary/SummaryStore.php:493-493"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryStore::replace#5373ec0041",
+			"class": "dead",
+			"reason": "SummaryStore::replace() has no caller in any repository (src or tests)",
+			"priority": 2,
+			"at": "src/Summary/SummaryStore.php:250-250"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryStore::resume#afa2b018d7",
+			"class": "missing-test",
+			"reason": "SummaryStore::resume() of a missing or corrupt state file in a unit test throws the RuntimeException",
+			"effort": "S",
+			"priority": 3,
+			"at": "src/Summary/SummaryStore.php:216-216"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryValueExtension::prefixOf#49783aa08f",
+			"class": "dead",
+			"reason": "every key comes from entryKey/exitKey/headerKey (prefixed) or GraphKey, and keyFromResultCache() keeps the prefix, so prefixOf() always matches",
+			"priority": 1,
+			"at": "src/Summary/SummaryValueExtension.php:120-120"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\TypeDescriptions::describe#493bf5bec3",
+			"class": "missing-test",
+			"reason": "type whose PHPDoc form reads back but whose settled description does not (or grows), e.g. a recursive alias variant in RecursiveAliasTest/TypeDescriptionsTest",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Summary/TypeDescriptions.php:88-88"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\TypeDescriptions::describe#daf7e91677",
+			"class": "missing-test",
+			"reason": "type whose description reads back soundly but grows and whose PHPDoc form does not read back (recursive alias), TypeDescriptionsTest",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Summary/TypeDescriptions.php:92-92"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::create#00ffaad6af",
+			"class": "defensive",
+			"reason": "IO/concurrency: mkdir, marker write or rename of the temporary fails (another build renamed the same directory into place first, permissions)",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:284-286"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::finish#8770973a89",
+			"class": "missing-test",
+			"reason": "WalkCacheTest: more than 64 walk keys of one file not used by this build (old mtime), finish() deletes the oldest",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:214-214"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::finish#ee60577744",
+			"class": "missing-test",
+			"reason": "WalkCacheTest: an abandoned temporary directory (`<generation>/<sha1>.123.abc`, mtime older than an hour) inside a kept generation, removed by finish()",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:181-183",
+			"nondeterministic": "a temporary directory another build leaves behind, which some runs meet and others not"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::keptGenerations#66a214af1f",
+			"class": "missing-test",
+			"reason": "WalkCacheTest: an abandoned temporary generation directory in the walk root (`<root>/<gen>.123.abc`), removed by keptGenerations()",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:236-238"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::keptGenerations#d09d5cedf0",
+			"class": "missing-test",
+			"reason": "WalkCacheTest: an abandoned `built.<pid>.<id>` temporary in the current generation",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:263-263"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::lock#2776ba7960",
+			"class": "defensive",
+			"reason": "IO failure: fopen() of the lock file fails (permissions, directory removed)",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:109-109"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::lock#f4fe654853",
+			"class": "missing-test",
+			"reason": "WalkCacheTest: a walked file's directory created without its file marker (as a killed process leaves it), then lock() writes the marker",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:104-104"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::unlock#a2796a8bc0",
+			"class": "defensive",
+			"reason": "reached only with the null handle lock() returns when fopen() fails (IO)",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:123-123"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkCache::write#8bdf15790a",
+			"class": "defensive",
+			"reason": "IO failure writing or renaming a walk or marker file",
+			"priority": 2,
+			"at": "src/Summary/WalkCache.php:296-296",
+			"nondeterministic": "a parallel writer renaming over the same path first, which some runs do and others not"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkDependencies::resolve#32e1f38874",
+			"class": "missing-test",
+			"reason": "walked script using a class or function of an installed Composer package (vendor) records a package dependency (WalkCacheTest / StoreReuseTest)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Summary/WalkDependencies.php:58-58"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkDependencies::unchanged#17d938578a",
+			"class": "defensive",
+			"reason": "malformed dependencies in an unserialized cache file (summary cache or walk entry written by other code under the same salt); trivially unit-testable with unchanged(null)",
+			"priority": 1,
+			"at": "src/Summary/WalkDependencies.php:73-73"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Summary\\WalkDependencies::unchanged#17d938578a~2",
+			"class": "missing-test",
+			"reason": "StoreReuseTest: a walk depending on a package whose installed version changed since the cache was written (needs a fake InstalledPackages)",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Summary/WalkDependencies.php:84-84"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\IncludeEnds::escaping#44876796c6",
+			"class": "missing-test",
+			"reason": "top-level `throw fail();` with `function fail(): never` in an included file: escaping() gets a never type",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/IncludeEnds.php:108-108"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\IncludeEnds::of#115e3d123c",
+			"class": "missing-test",
+			"reason": "`include $c ? __DIR__ . '/exits.php' : __DIR__ . '/missing.php';` (non-require, every existing target never returns, one path names no file)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/IncludeEnds.php:77-77"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\IncludeRuns::of#ecda80867d",
+			"class": "missing-test",
+			"reason": "include_once/include mixed cycle where the DFS meets the plain include as the back edge (a.php include_once b.php, b.php include a.php, a first): IncludeGraph::walk marks it unfollowed",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Typing/IncludeRuns.php:40-40"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\IncludeTypeExtension::getType#48540a77d4",
+			"class": "missing-test",
+			"reason": "same mixed once/plain cycle fixture: IncludeTypeExtension types the unfollowed target as mixed",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Typing/IncludeTypeExtension.php:68-70"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::defaultOf#5c687dce1d",
+			"class": "missing-test",
+			"reason": "optional default written as `$opt = $cond ? D : $opt;` (else names the variable)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:224-225"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#053ad80120",
+			"class": "missing-test",
+			"reason": "statement naming an optional input with a closure/arrow function/class inside (`$x = $x ?? fn () => 1;`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:129-129"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#49ea2107dd",
+			"class": "missing-test",
+			"reason": "optional input written as a foreach key or value (`foreach ($list as $k => $opt)`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:183-185"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#67d165dc42",
+			"class": "missing-test",
+			"reason": "optional input written by an operator or increment (`$opt .= 'x';`, `$opt++;`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:181-181"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#67d165dc42~2",
+			"class": "missing-test",
+			"reason": "optional input caught as the exception variable (`try {} catch (E $opt) {}`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:188-188"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#727dff0d11",
+			"class": "missing-test",
+			"reason": "optional input in `global $opt;`, `static $opt;` or `unset($opt);`",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:194-195"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#d30dd4b50b",
+			"class": "missing-test",
+			"reason": "optional input written by destructuring (`[$opt] = $pair;`)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:156-158"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::unknownTarget#b3a1679e9c",
+			"class": "missing-test",
+			"reason": "any of the optional-input fixtures writing it another way (destructuring, operator, foreach, catch, unset) reaches unknownTarget()",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:234-240"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::mark#8ab7019ae9",
+			"class": "missing-test",
+			"reason": "file with @var-optional and a top-level function or class declaration after the first statement (mark() skips declarations)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/OptionalDefaults.php:68-68"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\Seed::included#42c3649522",
+			"class": "unreachable-in-tests",
+			"reason": "reflection-only target: OnceFlags::expression() builds a synthetic StaticCall to it for PHPStan to type; no PHP code ever calls it (a direct call in a test would cover it without asserting anything)",
+			"priority": 3,
+			"at": "src/Typing/Seed.php:34-34"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\Seed::optional#46ccfaea79",
+			"class": "unreachable-in-tests",
+			"reason": "reflection-only target: OptionalDefaults::expression() builds a synthetic StaticCall to it for PHPStan to type; no PHP code ever calls it",
+			"priority": 3,
+			"at": "src/Typing/Seed.php:42-42"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::defaulted#f0663f9031",
+			"class": "dead",
+			"reason": "defaulted() runs only for Seed::Defaulted statements, which OptionalDefaults::mark() places among the top-level statements only, where the scope is never in a function or closure",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:140-140"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::entryVariables#555af57660",
+			"class": "dead",
+			"reason": "entryVariables() runs only for Enter/EnterMaybe seeds (include === null), which SeedVisitor::seedScript() places at the top level only",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:289-289"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::exitVariables#6f0026b37a",
+			"class": "missing-test",
+			"reason": "mixed once/plain cycle fixture (unfollowed site): exitVariables() skips the unfollowed target",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:343-343"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::exitVariables#ab7eecd448",
+			"class": "dead",
+			"reason": "a require of no file is typed explicit never by IncludeTypeExtension, so the Leave seeds after it are unreachable and SeedStatementHandler never processes them",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:336-336"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::includeWrites#772862875e",
+			"class": "missing-test",
+			"reason": "output-declaring included file including a file outside the analysed paths whose header declares the output (NotAnalysedFilesTest fixture)",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:252-252"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::includeWrites#829d33b913",
+			"class": "missing-test",
+			"reason": "output-declaring included file with an include inside a function: HeaderOutputIncludeCollector hands the Leave seed in function scope to includeWrites()",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:204-204"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::includeWrites#829d33b913~2",
+			"class": "missing-test",
+			"reason": "output-declaring included file with an unresolvable include (`include $path;`) in a project with no unresolved include, so no Unresolved once target",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:217-217"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::includeWrites#aa31efe58c",
+			"class": "missing-test",
+			"reason": "output-declaring included file with an include_once of a target already included (NoOp) or an unfollowed target",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:233-235"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::mergeTargets#99b7e5ddf7",
+			"class": "missing-test",
+			"reason": "include whose only target is unfollowed (mixed once/plain cycle fixture), so no target contributes and mergeTargets() gets []",
+			"effort": "M",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:399-399"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::mergeTargets#e762a15694",
+			"class": "missing-test",
+			"reason": "include of two targets (`$c ? 'a.php' : 'b.php'`): one unsets $x, the other does not mention it",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:420-422"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::union#01797f880c",
+			"class": "missing-test",
+			"reason": "include of two targets: one unsets $x, the other assigns it",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:456-456"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::union#92c4f1acc1",
+			"class": "missing-test",
+			"reason": "include of two targets that both unset the same variable",
+			"effort": "S",
+			"priority": 1,
+			"at": "src/Typing/SeedEffects.php:452-452"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedStatementHandler::processStmt#21876ba8a3",
+			"class": "dead",
+			"reason": "a sure type that is a Variable with a non-never type makes applySpecifiedTypes() define the variable (certainty yes); only never-typed sure types (skipped above) remove one",
+			"priority": 2,
+			"at": "src/Typing/SeedStatementHandler.php:72-72"
+		},
+		{
+			"key": "OriPhpstan\\Spaghetti\\Typing\\SyntheticNodeIgnoreExtension::shouldIgnore#799ec117d9",
+			"class": "missing-test",
+			"reason": "included file whose header `@var int $x` contradicts the native type the include site passes (`$x = 'a'; include ...`) at a level reporting varTag.nativeType: the error on the header node is ignored",
+			"effort": "S",
+			"priority": 2,
+			"at": "src/Typing/SyntheticNodeIgnoreExtension.php:21-21"
+		}
+	]
+}
