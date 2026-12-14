@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Behaviour;
 use OrisaiSpaghettiDeclaredClass;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_key_exists;
 use function array_keys;
 use function assert;
@@ -13,7 +14,6 @@ use function copy;
 use function fclose;
 use function function_exists;
 use function get_defined_vars;
-use function getmypid;
 use function gettype;
 use function is_int;
 use function is_resource;
@@ -25,7 +25,6 @@ use function proc_open;
 use function restore_error_handler;
 use function set_error_handler;
 use function stream_get_contents;
-use function sys_get_temp_dir;
 use function unlink;
 use const E_NOTICE;
 use const E_WARNING;
@@ -36,6 +35,8 @@ final class IncludeBehaviourTest extends TestCase
 {
 
 	private const Fixtures = __DIR__ . '/Fixtures';
+
+	private static ?string $copies = null;
 
 	public function testVariablesFlowIntoTheIncludedFile(): void
 	{
@@ -356,7 +357,7 @@ final class IncludeBehaviourTest extends TestCase
 
 	private function copy(string $fixture, string $name): string
 	{
-		$directory = sys_get_temp_dir() . '/orisai-spaghetti-' . getmypid();
+		$directory = self::$copies ??= TempDirectory::path('include-behaviour');
 		@mkdir($directory);
 		$copy = $directory . '/' . $name . '.php';
 		copy(self::Fixtures . '/' . $fixture, $copy);

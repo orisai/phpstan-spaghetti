@@ -6,10 +6,10 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function fclose;
 use function file_put_contents;
 use function getenv;
-use function getmypid;
 use function is_array;
 use function is_dir;
 use function is_resource;
@@ -39,14 +39,14 @@ final class NotAnalysedFilesTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/not-analysed-' . getmypid();
+		$this->directory = TempDirectory::inProject('not-analysed');
 		foreach (['src/excluded', 'scanned', 'vendor/lib'] as $directory) {
 			@mkdir($this->directory . '/' . $directory, 0777, true);
 		}
 
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- ../../../extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n"
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n"
 			. "\texcludePaths:\n\t\t- src/excluded\n\tscanDirectories:\n\t\t- scanned\n",
 		);
 		file_put_contents(
@@ -128,7 +128,7 @@ final class NotAnalysedFilesTest extends TestCase
 
 		file_put_contents(
 			$project . '/phpstan.neon',
-			"includes:\n\t- ../../../../extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
 		);
 		file_put_contents($project . '/composer.json', '{"config": {"vendor-dir": "libs/deps"}}');
 		file_put_contents(

@@ -8,6 +8,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_count_values;
 use function array_keys;
 use function basename;
@@ -16,7 +17,6 @@ use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function getenv;
-use function getmypid;
 use function glob;
 use function is_array;
 use function is_dir;
@@ -56,7 +56,7 @@ final class BuildSpawnTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/spawn-' . getmypid();
+		$this->directory = TempDirectory::inProject('spawn');
 		@mkdir($this->directory, 0777, true);
 		$this->directory = (string) realpath($this->directory);
 		SyntheticTree::generate($this->directory . '/tree', self::Pages, self::Parts);

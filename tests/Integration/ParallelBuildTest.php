@@ -6,11 +6,11 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_map;
 use function fclose;
 use function file_put_contents;
 use function function_exists;
-use function getmypid;
 use function glob;
 use function is_dir;
 use function is_resource;
@@ -44,7 +44,7 @@ final class ParallelBuildTest extends TestCase
 			self::markTestSkipped('Forking needs the pcntl and posix extensions.');
 		}
 
-		$this->directory = self::Root . '/var/tests/parallel-' . getmypid();
+		$this->directory = TempDirectory::inProject('parallel');
 	}
 
 	protected function tearDown(): void

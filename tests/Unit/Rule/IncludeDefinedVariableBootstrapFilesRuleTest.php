@@ -12,7 +12,6 @@ use function getmypid;
 use function is_file;
 use function rename;
 use function sha1;
-use function sys_get_temp_dir;
 
 /**
  * @extends RuleTestCase<IncludeDefinedVariableRule>
@@ -42,10 +41,9 @@ final class IncludeDefinedVariableBootstrapFilesRuleTest extends RuleTestCase
 
 	public static function getAdditionalConfigFiles(): array
 	{
-		// Outside var/, which the gates empty between runs: named by its content, written whole, never removed.
 		$contents = "parameters:\n\torisai:\n\t\tspaghetti:\n\t\t\tbootstrapFiles:\n\t\t\t\t- "
 			. RuleFixtures::Defined . "/counter.php\n";
-		$configuration = sys_get_temp_dir() . '/orisai-spaghetti-bootstrap-files-' . sha1($contents) . '.neon';
+		$configuration = __DIR__ . '/../../../var/tests/bootstrap-files-' . sha1($contents) . '.neon';
 		if (!is_file($configuration)) {
 			$temporary = $configuration . '.' . getmypid();
 			file_put_contents($temporary, $contents);

@@ -6,10 +6,10 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function fclose;
 use function file_put_contents;
 use function getenv;
-use function getmypid;
 use function glob;
 use function implode;
 use function is_array;
@@ -42,7 +42,7 @@ final class MarkerLeakTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/leak-' . getmypid();
+		$this->directory = TempDirectory::inProject('leak');
 		@mkdir($this->directory, 0777, true);
 	}
 
@@ -94,7 +94,7 @@ final class MarkerLeakTest extends TestCase
 
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- ../../../extension.neon\n"
+			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- " . self::Root . "/extension.neon\n"
 			. "\t- $vendor/shipmonk/dead-code-detector/rules.neon\n"
 			. "\t- $vendor/tomasvotruba/cognitive-complexity/config/extension.neon\n\n"
 			. "parameters:\n\tlevel: max\n\ttmpDir: tmp\n\treportAnyTypeWideningInVarTag: true\n"

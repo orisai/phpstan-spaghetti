@@ -6,11 +6,11 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function basename;
 use function fclose;
 use function file_put_contents;
 use function getenv;
-use function getmypid;
 use function is_array;
 use function is_dir;
 use function is_resource;
@@ -36,12 +36,12 @@ final class CliAnalysisTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/cli-' . getmypid();
+		$this->directory = TempDirectory::inProject('cli');
 		@mkdir($this->directory, 0777, true);
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- ../../../extension.neon\n\nparameters:\n\tlevel: max\n\tphpVersion: 80200\n\ttmpDir: tmp\n"
-			. "\tpaths:\n\t\t- ../../../tests/Integration/Fixtures/Cli\n",
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\tphpVersion: 80200\n\ttmpDir: tmp\n"
+			. "\tpaths:\n\t\t- " . self::Root . "/tests/Integration/Fixtures/Cli\n",
 		);
 	}
 

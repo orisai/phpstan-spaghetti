@@ -6,10 +6,10 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_map;
 use function fclose;
 use function file_put_contents;
-use function getmypid;
 use function implode;
 use function is_dir;
 use function is_resource;
@@ -35,13 +35,11 @@ use const PHP_BINARY;
 final class SummaryInvalidationTest extends TestCase
 {
 
-	private const Root = __DIR__ . '/../..';
-
 	private string $directory;
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/invalidation-' . getmypid();
+		$this->directory = TempDirectory::inProject('invalidation');
 		@mkdir($this->directory . '/scripts', 0777, true);
 		@mkdir($this->directory . '/lib', 0777, true);
 		@mkdir($this->directory . '/ext', 0777, true);

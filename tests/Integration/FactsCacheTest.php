@@ -6,11 +6,11 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_map;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
-use function getmypid;
 use function glob;
 use function is_dir;
 use function is_resource;
@@ -35,7 +35,7 @@ final class FactsCacheTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/facts-' . getmypid();
+		$this->directory = TempDirectory::inProject('facts');
 	}
 
 	protected function tearDown(): void

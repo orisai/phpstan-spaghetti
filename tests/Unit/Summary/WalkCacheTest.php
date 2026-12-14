@@ -11,6 +11,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_values;
 use function count;
 use function file_put_contents;
@@ -49,7 +50,7 @@ final class WalkCacheTest extends PHPStanTestCase
 	protected function setUp(): void
 	{
 		parent::setUp();
-		$directory = __DIR__ . '/../../../var/tests/walks-' . getmypid();
+		$directory = TempDirectory::inProject('walks');
 		if (!is_dir($directory)) {
 			mkdir($directory, 0777, true);
 		}

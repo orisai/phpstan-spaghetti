@@ -70,6 +70,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Internal
 
+- Tests: `make tests` runs every process with its temporary files in the directory of the run, removed at its end,
+  and keeps the PHPStan test containers from run to run (`tools/tests/run.php`); tests create their temporary paths
+  through `Toolkit\TempDirectory`, removed when the process ends
 - The per-file read and write sets are selections over orisai/phpstan-trace's variable effects (steps 2 and 3 of its
   general semantics migration), for the analysed PHP version, with no syntax walk of the package's own; they answer as
   the package's own syntax visitors did, except where PHP does otherwise (a qualified `Foo\extract()` is a user

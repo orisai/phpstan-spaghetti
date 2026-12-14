@@ -8,9 +8,9 @@ use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function copy;
 use function file_put_contents;
-use function getmypid;
 use function ini_get;
 use function mkdir;
 use function realpath;
@@ -65,7 +65,7 @@ final class IncludedFileNotAnalysedRuleTest extends RuleTestCase
 
 	public function testAFileWithoutCodeDoesNothingUntilCodeIsAddedToIt(): void
 	{
-		$directory = __DIR__ . '/../../../var/tests/not-analysed-' . getmypid();
+		$directory = TempDirectory::inProject('not-analysed');
 		@mkdir($directory . '/app', 0777, true);
 		@mkdir($directory . '/outside', 0777, true);
 		foreach (self::Copied as $file) {

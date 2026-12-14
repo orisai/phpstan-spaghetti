@@ -6,13 +6,13 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use Tests\OriPhpstan\Spaghetti\Unit\Typing\FixtureFixRule;
 use function basename;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function getenv;
-use function getmypid;
 use function glob;
 use function is_array;
 use function is_dir;
@@ -41,7 +41,7 @@ final class CliFixTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/cli-fix-' . getmypid();
+		$this->directory = TempDirectory::inProject('cli-fix');
 		@mkdir($this->directory . '/src', 0777, true);
 		foreach (self::sources(self::Fixtures . '/src') as $name => $contents) {
 			file_put_contents($this->directory . '/src/' . $name, $contents);
@@ -49,7 +49,7 @@ final class CliFixTest extends TestCase
 
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- ../../../extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n\n"
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n\n"
 			. "services:\n\t-\n\t\tclass: " . FixtureFixRule::class . "\n\t\ttags: [phpstan.rules.rule]\n",
 		);
 	}

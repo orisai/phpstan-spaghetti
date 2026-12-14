@@ -6,12 +6,12 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function copy;
 use function dirname;
 use function fclose;
 use function file_put_contents;
 use function getenv;
-use function getmypid;
 use function implode;
 use function is_array;
 use function is_dir;
@@ -53,7 +53,7 @@ final class CombinedExtensionsTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/combined-' . getmypid();
+		$this->directory = TempDirectory::inProject('combined');
 		$iterator = new RecursiveIteratorIterator(
 			new RecursiveDirectoryIterator(self::Fixture, RecursiveDirectoryIterator::SKIP_DOTS),
 		);

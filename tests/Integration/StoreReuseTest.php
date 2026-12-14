@@ -6,6 +6,7 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_diff;
 use function array_slice;
 use function array_values;
@@ -14,7 +15,6 @@ use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
-use function getmypid;
 use function glob;
 use function is_array;
 use function is_dir;
@@ -44,13 +44,11 @@ use const PHP_BINARY;
 final class StoreReuseTest extends TestCase
 {
 
-	private const Root = __DIR__ . '/../..';
-
 	private string $directory;
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/store-reuse-' . getmypid();
+		$this->directory = TempDirectory::inProject('store-reuse');
 		@mkdir($this->directory . '/tree', 0777, true);
 		@mkdir($this->directory . '/code', 0777, true);
 		$this->directory = (string) realpath($this->directory);

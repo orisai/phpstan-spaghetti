@@ -9,13 +9,13 @@ use OriPhpstan\Trace\Support\SpawnedJob;
 use OriPhpstan\Trace\Support\SpawnedRunner;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function basename;
 use function explode;
 use function function_exists;
 use function getmypid;
 use function is_dir;
 use function rmdir;
-use function uniqid;
 
 final class BuildWorkersTest extends PHPStanTestCase
 {
@@ -31,7 +31,7 @@ final class BuildWorkersTest extends PHPStanTestCase
 	protected function setUp(): void
 	{
 		parent::setUp();
-		$this->directory = __DIR__ . '/../../../var/tests/build-workers-' . getmypid() . '-' . uniqid();
+		$this->directory = TempDirectory::inProject('build-workers');
 	}
 
 	protected function tearDown(): void

@@ -6,10 +6,10 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function exec;
 use function fclose;
 use function file_put_contents;
-use function getmypid;
 use function glob;
 use function is_dir;
 use function is_resource;
@@ -30,8 +30,6 @@ use const PHP_BINARY;
 final class SummarySaltTest extends TestCase
 {
 
-	private const Root = __DIR__ . '/../..';
-
 	private string $directory;
 
 	protected function setUp(): void
@@ -45,7 +43,7 @@ final class SummarySaltTest extends TestCase
 			self::markTestSkipped('The spx extension is not installed.');
 		}
 
-		$this->directory = self::Root . '/var/tests/salt-' . getmypid();
+		$this->directory = TempDirectory::inProject('salt');
 		@mkdir($this->directory . '/scripts', 0777, true);
 		file_put_contents($this->directory . '/scripts/page.php', "<?php\n\$x = 1;\ninclude __DIR__ . '/part.php';\n");
 		file_put_contents($this->directory . '/scripts/part.php', "<?php\n\$y = \$x + 1;\n");

@@ -6,10 +6,10 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function fclose;
 use function file_put_contents;
 use function getenv;
-use function getmypid;
 use function is_array;
 use function is_dir;
 use function is_resource;
@@ -36,7 +36,7 @@ final class TrialTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->directory = self::Root . '/var/tests/trial-' . getmypid();
+		$this->directory = TempDirectory::inProject('trial');
 		@mkdir($this->directory, 0777, true);
 	}
 
@@ -81,9 +81,9 @@ final class TrialTest extends TestCase
 	{
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- ../../../extension.neon\n\n"
+			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- " . self::Root . "/extension.neon\n\n"
 			. "parameters:\n\tlevel: max\n\ttmpDir: tmp\n"
-			. "\tpaths:\n\t\t- ../../../tests/Integration/Fixtures/Trial\n",
+			. "\tpaths:\n\t\t- " . self::Root . "/tests/Integration/Fixtures/Trial\n",
 		);
 
 		self::assertSame(
