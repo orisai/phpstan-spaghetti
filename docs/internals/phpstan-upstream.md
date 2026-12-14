@@ -2,14 +2,14 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 
 # Limitations to raise with PHPStan
 
-What this package works around in PHPStan (or reports as PHPStan's scope says), each written to be handed to a PHPStan developer as it is: a reproduction
-with PHPStan alone (no extension, no configuration but the level), what PHPStan infers and what one would want, why
-it matters, the smallest change that would lift it, and what the package does meanwhile. Verified on PHPStan 2.3.7
-and again on 2.4.0 (2026-12-04, the floor and the newest of every dependency profile since; each reproduction run with
-the released `phpstan.phar` alone, each entry unchanged) at level max; the source locations name 2.4.0's files.
-Nothing here is submitted yet (owner, 2026-11-30: "Document it as a known limitation so we can later pass it up to
-phpstan devs."). The internal symbols the package relies on are listed one by one in
-[phpstan-internals.md](phpstan-internals.md); the last entry here groups what public API would replace them.
+What this package works around in PHPStan (or reports as PHPStan's scope says), each written to be handed to a
+PHPStan developer as it is: a reproduction with PHPStan alone (no extension, no configuration but the level), what
+PHPStan infers and what one would want, why it matters, the smallest change that would lift it, and what the package
+does meanwhile. Each reproduction gives the same on PHPStan 2.3.7 and 2.4.0 at level max, run with the released
+`phpstan.phar` alone; the source locations name 2.4.0's files. The entries are known limitations, none is filed with
+PHPStan ([follow-ups.md](follow-ups.md#blocked-on-upstream)). The internal symbols the package relies on are listed one
+by one in [phpstan-internals.md](phpstan-internals.md); [Other internal API](#other-internal-api) groups what public
+API would replace them.
 
 ## A maybe-defined variable at the top level reads as `mixed`
 
@@ -54,7 +54,7 @@ $this->afterExtractCall`: the top level of every file, and anything after `extra
 `afterExtractCall()`). The scope does hold the type assigned on the paths that define the variable (`1` above), but no
 public method reads it back, and every read goes through `getVariableType()`: `ExprHandler\VariableHandler`'s type
 callback calls `$readScope->getVariableType($expr->name)` directly, so no `ExpressionTypeResolverExtension` is asked,
-and since 2.3.6 `isset()`, `??` and comparisons narrow from that same state, so a resolver that types the read cannot
+and from 2.3.6 `isset()`, `??` and comparisons narrow from that same state, so a resolver that types the read cannot
 type the narrowed one either. A type-specifying extension or a statement handler can store any type for the variable;
 the read still says `mixed` while its certainty is maybe.
 
@@ -85,14 +85,11 @@ and plain-PHP templates are full of this shape. For this package, an optional in
 Option 1 is the smallest and keeps PHPStan's default; it is also what a host project with a closed set of entry
 scripts would set for all its scripts.
 
-On 2.4.0 the reproduction gives the same (`mixed`, `mixed~null`, `1|null`, `1`, `mixed~null`); `canAnyVariableExist()`
-is unchanged.
-
 **Meanwhile.** Inside an included file a possibly defined variable stays `mixed` (README, "Known limitations"). An
 optional input gets its type back after its default: `Typing\OptionalDefaults` puts a marker after each top-level
 statement naming it, and where PHPStan's scope says the statement left it certainly defined (then
 `getVariableType()` returns the holder), the marker sets the declared type joined with the default's
-([design-rulings.md](design-rulings.md#typing-included-files), "Every common shape of a default counts").
+([design.md](design.md#optional-inputs), "Every common shape of a default counts").
 
 ## An `||` or `&&` expression statement does not define its right side's variable
 
@@ -135,8 +132,6 @@ gives a false "might not be defined" on every later read.
 operand's truthy scope (falsey for `&&`) with the scope after the right operand, as `if` does, when the result is not
 used (an expression statement), or always (the left result scope only matters when the right side does not run).
 
-On 2.4.0 unchanged (`1|2` and the error in `orStatement()`).
-
 **Meanwhile.** For an optional input the package recognises the three shapes by their syntax and makes the variable
 certainly defined there (`OptionalDefaults::guardedAssignment()`); elsewhere PHPStan's report stays.
 
@@ -175,7 +170,7 @@ function nativeOr(int $n): void
 truthy scope) with the scope after `B`. Where `A` is always false the truthy side is dead, yet the scope after `A`
 keeps `$c = 'early'`; where the whole `||` is always true the right side never runs, yet its write is joined in. The
 rule reporting the condition and the scope disagree; an `if` gives the answer the rule implies. Native types alone
-(`nativeOr()`) do the same, so it is not about `treatPhpDocTypesAsCertain`. Checked on 2.3.7 and 2.4.0: the same.
+(`nativeOr()`) do the same, so it is not about `treatPhpDocTypesAsCertain`.
 
 **Why it matters.** A type after such a statement includes a value no path can have; for this package, a declared
 output's type at the end of a file is checked against PHPStan's scope while the tracing core, which removes the dead
@@ -186,8 +181,8 @@ right operand; a never-truthy left operand then contributes nothing, and a right
 joined.
 
 **Meanwhile.** The package reports the type PHPStan's scope gives at the stopping point, with no write named ("…
-given at the end of the file."; owner, 2026-12-04: keep it), [design-rulings.md](design-rulings.md#typing-included-files),
-`ThrowWrites/writes.php` line 26.
+given at the end of the file."),
+[design.md](design.md#which-writes-are-blamed-for-a-declared-output), `ThrowWrites/writes.php` line 26.
 
 ## An include gives its includer nothing of what the file does
 
@@ -207,12 +202,12 @@ included file in the including scope, and the included file is analysed on its o
 did nothing: wrong types after an include, and in the included file every variable from the includer is undefined.
 
 **Smallest change.** An extension point asked at an `Include_` PHPStan can resolve to files, returning the scope after
-it (and the include's value), with `null` keeping today's behaviour; the design note
-[phpstan-hook-proposal.md](phpstan-hook-proposal.md) describes it and the entry direction (analysing an include-only
-file with the union of its includers' scopes). Registering an own `phpstan.exprHandler` for `Include_` does not work:
-handlers are matched by node class in registration order and the core `IncludeHandler` is asked first (tried on
-2.3.7: never called). On 2.4.0 unchanged (`1`, `mixed`): `IncludeHandler` still ends with `afterExtractCall()`, now
-followed by `invalidateVolatileExpressions()`; the prototype was not run again.
+it (and the include's value), with `null` keeping PHPStan's behaviour;
+[A hook in PHPStan for includes](#a-hook-in-phpstan-for-includes) describes it and the entry direction (analysing an
+include-only file with the union of its includers' scopes). Registering an own `phpstan.exprHandler` for `Include_`
+does not work: handlers are matched by node class in registration order and the core `IncludeHandler` is asked first
+(a prototype on 2.3.7: never called). In 2.4.0 `IncludeHandler` ends with `afterExtractCall()` followed by
+`invalidateVolatileExpressions()`.
 
 **Meanwhile.** The package's up-front build walks every file in its includers' scopes (`Summary\SummaryBuilder`) and
 inserts marker statements after each include whose statement handler applies the included file's exit
@@ -233,8 +228,6 @@ that results do not depend on where the project lives). An extension resolving i
 possible files, as `RequireFileExistsRule` does internally (it folds `__DIR__`, `__FILE__` and `dirname()` itself),
 would let every extension share it.
 
-On 2.4.0 unchanged.
-
 **Meanwhile.** `Includes\IncludePathResolver` folds `__DIR__`, `__FILE__`, `dirname()` and constants itself and asks the
 scope only for the other parts.
 
@@ -252,8 +245,8 @@ $count = 1;
 ```
 
 **What happens.** `InvalidPHPStanDocTagRule` reports every `@phpstan-` tag not in its own list
-(`POSSIBLE_PHPSTAN_TAGS`); an extension cannot add tags it reads. On 2.4.0 unchanged; the unprefixed `@var-out` and
-`@var-optional` are not reported, as before.
+(`POSSIBLE_PHPSTAN_TAGS`); an extension cannot add tags it reads. The unprefixed `@var-out` and `@var-optional` are
+not reported.
 
 **Smallest change.** A parameter listing additional known tags (`additionalPhpDocTags`, or a service tag an extension
 registers its tag names with), read by `InvalidPHPStanDocTagRule`.
@@ -283,40 +276,38 @@ fill($other);      // VariableAssignNode for $other, list<int>: the @param-out t
 which call it belongs to. The node itself is not covered by the backward compatibility promise.
 
 **Why it matters.** "Does this call certainly write the variable?" (a promised out type) and "may it?" (the parameter
-is only passed by reference) are different facts for any rule about writes; today a rule has to resolve the callee
-again and ask the extensions itself.
+is only passed by reference) are different facts for any rule about writes; a rule has to resolve the callee again
+and ask the extensions itself.
 
-On 2.4.0 unchanged (`array<int>` and `list<int>` written back, the node still internal). New in 2.4.0 and `@api`: `Reflection\SideEffects` (a reflection's `getSideEffects()`), whose
+`Reflection\SideEffects` (`@api` from 2.4.0, a reflection's `getSideEffects()`) does not answer it either: its
 `writesParameter()` says whether a call may write a parameter (`writes-args($array)` for `sort()`, and also for
-`end()`, `reset()`, `next()`, `settype()`, which move or change their argument); it says "may write", not "promises
-an out type", so it does not answer the question either.
+`end()`, `reset()`, `next()`, `settype()`, which move or change their argument), "may write", not "promises an out
+type".
 
 **Smallest change.** Make `VariableAssignNode` `@api` and give the virtual one the call and the source of its type
 (`isPromised(): bool`, or the `ParameterReflection` and whether an out type or an extension supplied it).
 
-**Meanwhile.** The tracing core's scope feed (`ScopeFeed`, fed by the package's walk; `Summary\ByReferencePromise`
-until 2026-11-30) resolves the callee again, once per call, and asks the parameter-out extensions of the call's kind
-(`is*Supported()`). Whether PHPStan wrote an argument back is the core's `ArgumentScope::isWrittenBack()` since
-2026-11-30 (its one adapter, `Facts\WriteBackAdapter`, reads the virtual node and pairs it with the call's argument by
-node identity); the package hands the node to the core's feed and no longer pairs it with its call itself. The
-package's own reliance on `VariableAssignNode` stays for the assigned types (what a finding blames, the walks' typed
-writes) ([design-rulings.md](design-rulings.md#typing-included-files), "A by-reference argument is a certain
-write only where the callee promises it").
+**Meanwhile.** The tracing core's scope feed (`ScopeFeed`, fed by the package's walk) resolves the callee again, once
+per call, and asks the parameter-out extensions of the call's kind (`is*Supported()`). Whether PHPStan wrote an
+argument back is the core's `ArgumentScope::isWrittenBack()` (its one adapter, `Facts\WriteBackAdapter`, reads the
+virtual node and pairs it with the call's argument by node identity); the package hands the node to the core's feed.
+The package itself reads `VariableAssignNode` for the assigned types (what a finding blames, the walks' typed writes)
+([design.md](design.md#closed-outputs), "A by-reference argument is a certain write only where the callee promises
+it").
 
 ## A statement-level effect with a PHPDoc type separate from the native type needs internal API
 
 **What happens.** A `StaticMethodTypeSpecifyingExtension` (public) can give a variable a type, but its
 `SpecifiedTypes` with `setAlwaysOverwriteTypes()` set the native type too, so PHPStan then believes PHP itself
-guarantees the type. Reproduction (the package's first design, before 2026-11-24): a marker call whose extension
-specifies the type an includer passes makes the variable's native type that type, and PHPStan's checks of inline
-`@var` tags against native types report correct tags; on a large application that was hundreds of false
-`varTag.nativeType`/`varTag.type` findings ([architecture.md](architecture.md#the-spike-how-site-types-reach-phpstan)).
-Only `MutatingScope::assignVariable(string,
-Type $type, Type $nativeType, TrinaryLogic)` keeps them apart, reachable from an internal `StmtHandler`
-(`phpstan.stmtHandler`) returning an internal `InternalStatementResult`.
+guarantees the type. Reproduction: a marker call whose extension specifies the type an includer passes makes the
+variable's native type that type, and PHPStan's checks of inline `@var` tags against native types report correct tags
+as false `varTag.nativeType`/`varTag.type` findings, many on a real-world application
+([architecture.md](architecture.md#the-spike-how-site-types-reach-phpstan)). Only
+`MutatingScope::assignVariable(string, Type $type, Type $nativeType, TrinaryLogic)` keeps them apart, reachable from an
+internal `StmtHandler` (`phpstan.stmtHandler`) returning an internal `InternalStatementResult`.
 
 **Smallest change.** A flag on `SpecifiedTypes` (or `TypeSpecifier::create()`) to specify the PHPDoc type only, leaving
-the native type as it is. On 2.4.0 unchanged: `SpecifiedTypes` has no such flag.
+the native type as it is.
 
 **Meanwhile.** `Typing\SeedStatementHandler` handles the marker statements (a PHP-Parser class no core handler claims,
 `Stmt\TraitUseAdaptation\Alias`), and the consequences of markers in the AST are handled one by one
@@ -328,7 +319,7 @@ the native type as it is. On 2.4.0 unchanged: `SpecifiedTypes` has no such flag.
 runs once in the main process, before the files go to the workers, is the deprecated `ResultCacheMetaExtension`.
 
 **Smallest change.** An `@api` "before analysis" extension in the main process (with the analysed files), whose result
-the workers can read. On 2.4.0 unchanged: no new hook (the new service tags are the side effects extensions only).
+the workers can read.
 
 **Meanwhile.** `Summary\SummaryResultCacheMeta` builds the summaries in `getHash()`; a worker that finds none builds
 them itself (correct, slower).
@@ -461,24 +452,24 @@ Scope): ?Type`, `null` keeping the implicit throw point, an explicit throw point
 none), or an explicit throw point taken from what an expression type resolver states with the include's type.
 
 **Meanwhile.** The summaries keep how a file that never returns ends (`FileSummary::$ends`, the thrown classes or an
-exit; [design-rulings.md](design-rulings.md#typing-included-files), "A file that always throws carries the thrown
-classes"), and the analysis states a single class to the tracing core; every finding stays as PHPStan's walk gives it
-([follow-ups.md](follow-ups.md#blocked-on-upstream), "A catch an always-throwing include does not reach").
+exit; [design.md](design.md#which-writes-are-blamed-for-a-declared-output), "A file that always throws carries the
+thrown classes"), and the analysis states a single class to the tracing core; every finding stays as PHPStan's walk
+gives it ([follow-ups.md](follow-ups.md#blocked-on-upstream), "A catch an always-throwing include does not reach").
 
 ## Not this package's: `clone` cannot be given a throw type by an extension
 
-From orisai/phpstan-nette (its `docs/internals/phpstan-workarounds.md`, item 13: `ExprHandler\CloneHandler` passes
+From orisai/phpstan-nette (its `docs/internals/phpstan-workarounds.md`, "Upstream wishlist", item 13: `ExprHandler\CloneHandler` passes
 on only the throw points of the cloned expression, and the dynamic throw-type extensions are asked for calls only, so
 a `catch` around `clone $form` of a class whose `__clone()` always throws is `catch.neverThrown`). It does not concern
 this package: an exception a `clone`, a call or an include throws is no stopping point of a declared output (only a
-`throw` is, [design-rulings.md](design-rulings.md#typing-included-files)), and no package rule reads a clone's throw
+`throw` is, [design.md](design.md#declared-outputs)), and no package rule reads a clone's throw
 points. Listed here only so that the two packages' lists point at each other.
 
 ## Other internal API
 
 Listed with the fallback for each in [phpstan-internals.md](phpstan-internals.md) and checked by
-`Unit\PhpstanApi\ApiFreshnessTest` on the oldest and the newest supported PHPStan (on 2.4.0 every symbol is unchanged;
-none became `@api`). What public API would replace each:
+`Unit\PhpstanApi\ApiFreshnessTest` on the oldest and the newest supported PHPStan (none is `@api` in 2.4.0). What
+public API would replace each:
 
 - the files and packages a walk reflected (`NodeScopeResolver::processFileNodes()`, `DependencyResolver::
   resolveFileDependencies()`, `ResolvedDependencies`): a public "dependencies of this analysis" result of
@@ -495,3 +486,90 @@ none became `@api`). What public API would replace each:
   (`Internal\ComposerHelper::getPhpStanVersion()`), for the package's cache salts: `@api` accessors;
 - whether a core rule is registered (`UnreachableStatementRule`, to mirror `deadCode.unreachable` past the markers):
   not needed with a statement hook that does not put nodes into the AST.
+
+## A hook in PHPStan for includes
+
+What PHPStan would have to offer for this package to need no up-front build, how it maps onto PHPStan 2.4.0's
+internals, and the smallest part worth raising. Why the build exists is in
+[architecture.md](architecture.md#what-is-slow-in-plain-terms).
+
+### What the package needs
+
+Two directions, which PHPStan's model of "every file analysed on its own, in any order, in any worker" cannot give:
+
+1. **Return** (the including file). At `include $path`, continue with the scope the included file leaves when it runs
+   with the current scope, and type the expression with its `return`. This is local: everything needed is the current
+   scope and the included file's statements.
+2. **Entry** (the included file). Analyse an include-only file with the union of the scopes of its include sites. This
+   is global: it needs every includer inferred up to its site before the file's own analysis starts.
+
+### The hook
+
+1. **An include extension point**, asked by the analyser when it meets an `Include_` expression it can resolve:
+
+   ```php
+   interface IncludeExpressionExtension
+   {
+       /** null: PHPStan's default (mixed, afterExtractCall()) */
+       public function processInclude(Include_ $include, string $file, MutatingScope $scope, IncludeProcessor $processor): ?IncludeResult;
+   }
+
+   interface IncludeProcessor
+   {
+       /** Runs $file's statements in $scope: the resulting scope, the return type, whether it always terminates. */
+       public function process(string $file, MutatingScope $scope): IncludeResult;
+   }
+   ```
+
+   The default implementation of the processor is what PHP does: parse the file, run
+   `NodeScopeResolver::processStmtNodes()` over its statements with the given scope (its functions and classes are
+   global, its `return` statements give the value), and hand back the merged exit scope. The extension decides
+   whether and how (`_once` state, memoising per entry restricted to what the file reads, cycles), as this package's
+   builder does.
+
+   Mapping: `ExprHandler\IncludeHandler::processExpr()` processes the path, calls `afterExtractCall()` and returns
+   `mixed`; it would ask the registered extensions first and use the returned scope and type. Rules must not run on
+   the included file's nodes during the includer's analysis (the node callback would be a no-op wrapper, as the
+   build's walks use), and the included file's errors stay with the included file. Re-entering `processNodes()` from
+   an extension works (it suspends the running walk's gatherers), so the processor is mostly plumbing.
+
+   Result cache: the includer's result depends on the included file's content (and, transitively, on what that file
+   includes). `IncludeHandler` records the included files as dependencies (`Dependencies::create(...,
+   $includedFiles)`), so an edit of the included file re-analyses the includers; the extension could add value
+   dependencies for anything else it reads.
+
+   Parallelism: none lost; each worker infers what its own files include, memoised in memory. A cache shared between
+   workers (a file per entry digest) would avoid inferring a shared template in every worker.
+
+2. **An initial-scope provider for the entry direction**, fed by a project-wide pre-pass:
+
+   ```php
+   interface FileScopeProvider
+   {
+       /** Called once in the main process, before the files go to the workers. */
+       public function prepare(list<string> $analysedFiles): void;
+
+       /** The scope a file's analysis starts with; null: an empty scope. */
+       public function initialScope(string $file, MutatingScope $empty): ?MutatingScope;
+   }
+   ```
+
+   `prepare()` takes the place of the deprecated `ResultCacheMetaExtension` the package uses
+   ([No public hook runs once in the main process before the workers](#no-public-hook-runs-once-in-the-main-process-before-the-workers));
+   `initialScope()` replaces the entry markers. Mapping: `FileAnalyser::analyseFile()` creates the file's scope with
+   `ScopeFactory::create(ScopeContext::create($file))`; it would ask the providers first. With the include extension
+   point, `prepare()` reduces to inferring each entry point up to its last include site and taking the scopes there,
+   one pass over the entry scripts, which is what the build does, minus the return direction's walks it would no
+   longer have to persist.
+
+   The alternative, a way to declare "analyse B after A, with data from A's analysis", would need the parallel
+   scheduler (`ParallelAnalyser`, which hands out files in batches) to order batches and pass data between workers,
+   and the result cache to invalidate B when A's data changes; a much larger change for the same effect.
+
+### The smallest part worth raising
+
+The include extension point alone (1), with the default processor. It is local, keeps PHPStan's model of independent
+files, and is useful beyond this package (any project with `require`d configuration or templates that return values).
+It removes the walks of the return direction and the markers' leave statements; the entry direction would still need
+the pre-pass, which PHPStan could later offer as (2), or which a project avoids with headers declaring every variable
+an include-only file reads (the header is then the entry, and nothing global remains).
