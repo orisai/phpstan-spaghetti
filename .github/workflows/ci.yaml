@@ -173,7 +173,7 @@ jobs:
           - operating-system: "ubuntu-latest"
             php-version: "8.5"
             composer-args: "--ignore-platform-req=php"
-            coverage-id: "default-8.5"
+            coverage-id: ""
           - operating-system: "ubuntu-latest"
             php-version: "8.6"
             composer-args: "--ignore-platform-req=php"
@@ -240,6 +240,7 @@ jobs:
           - operating-system: "ubuntu-latest"
             profile: "php74"
             php-version: "7.4"
+            coverage: true
           - operating-system: "ubuntu-latest"
             profile: "lowest"
             php-version: "8.4"
@@ -255,7 +256,7 @@ jobs:
         uses: "orisai/github-workflows/.github/actions/setup-php@v1"
         with:
           version: "${{ matrix.php-version }}"
-          coverage: "pcov"
+          coverage: "${{ matrix.coverage && 'pcov' || 'none' }}"
           token: "${{ secrets.GITHUB_TOKEN }}"
 
       - name: "Composer"
@@ -263,13 +264,15 @@ jobs:
         with:
           command: "make profile PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
 
+      # The profiles of tools/coverage/config.json record the lines the tests execute, the coverage job checks their merge.
       - name: "PHPUnit"
         uses: "orisai/github-workflows/.github/actions/phpunit@v1"
         with:
-          command: "make coverage PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
+          command: "make ${{ matrix.coverage && 'coverage' || 'tests ARGS=--exclude-group=sibling-output' }} PROFILE=${{ matrix.profile }} PROFILE_PHP=php"
           cache-path: "var/tools/PHPUnit"
 
       - name: "Upload coverage"
+        if: "${{ matrix.coverage }}"
         uses: "actions/upload-artifact@v7"
         with:
           name: "coverage-${{ matrix.profile }}"

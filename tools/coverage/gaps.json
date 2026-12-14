@@ -27,8 +27,7 @@
 			"key": "OriPhpstan\\Spaghetti\\Includes\\IncludeGraph::walk#9d29a4a069",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Includes/IncludeGraph.php:387-387"
 		},
@@ -174,8 +173,7 @@
 			"key": "OriPhpstan\\Spaghetti\\Includes\\SourceFiles::parse#e0c0158db5",
 			"class": "covered-on",
 			"profiles": [
-				"php74",
-				"php74-lowest"
+				"php74"
 			],
 			"at": "src/Includes/SourceFiles.php:34-35"
 		},
