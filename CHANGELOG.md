@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - `make tests` runs every process with its temporary files in the directory of the run and keeps the PHPStan test
   containers between runs (`tools/tests/run.php`); tests create temporary paths through `Toolkit\TempDirectory`
-- `make coverage` records every PHP process of the tests; `make coverage-gaps` fails on uncovered code of `src/` that
-  `tools/coverage/gaps.json` does not justify ([development.md](docs/internals/development.md#coverage-gaps))
+- `make coverage` records every PHP process of the tests; the weekly `Coverage` workflow and `make coverage-check` fail
+  on uncovered code of `src/` that is neither marked untestable nor in the backlog `tools/coverage/gaps.json`
+  ([development.md](docs/internals/development.md#coverage-gaps))
 - `make gates` records the checks of a tree ([development.md](docs/internals/development.md#gates))

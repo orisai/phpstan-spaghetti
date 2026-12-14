@@ -302,7 +302,7 @@ final class SummarySalt
 	private static function definitions(string $file): ?string
 	{
 		if (!is_file($file)) {
-			return '';
+			return ''; // @codeCoverageIgnore IO: a config file deleted after PHPStan loaded it
 		}
 
 		try {
@@ -314,8 +314,8 @@ final class SummarySalt
 			} else {
 				$content = null;
 			}
-		} catch (Throwable $e) {
-			$content = null;
+		} catch (Throwable $e) { // @codeCoverageIgnore a config file that throws when read again
+			$content = null; // @codeCoverageIgnore a config file that throws when read again
 		}
 
 		if (!is_array($content)) {
@@ -415,8 +415,8 @@ final class SummarySalt
 		foreach ($tags as $tag) {
 			try {
 				$services = $this->container->getServicesByTag($tag);
-			} catch (Throwable $e) {
-				continue;
+			} catch (Throwable $e) { // @codeCoverageIgnore a tagged service whose construction throws
+				continue; // @codeCoverageIgnore a tagged service whose construction throws
 			}
 
 			foreach ($services as $service) {

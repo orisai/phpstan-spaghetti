@@ -96,12 +96,12 @@ final class WalkCache
 		$directory = $this->directoryOf($file);
 		if (!is_file($directory . '/' . self::FileMarker) && !self::create($directory, self::FileMarker, $file)) {
 			// Created by another process meanwhile, or by one killed before it named the file.
-			self::write($directory . '/' . self::FileMarker, $file);
+			self::write($directory . '/' . self::FileMarker, $file); // @codeCoverageIgnore a race with another process
 		}
 
 		$handle = @fopen($directory . '/' . $key . '.lock', 'c');
 		if ($handle === false) {
-			return null;
+			return null; // @codeCoverageIgnore IO: the lock file cannot be opened
 		}
 
 		flock($handle, LOCK_EX);
@@ -115,7 +115,7 @@ final class WalkCache
 	public function unlock($handle): void
 	{
 		if ($handle === null) {
-			return;
+			return; // @codeCoverageIgnore only after lock() could not open the lock file
 		}
 
 		flock($handle, LOCK_UN);
@@ -172,9 +172,9 @@ final class WalkCache
 
 		foreach ($directories as $directory) {
 			if (self::isTemporary($directory)) {
-				self::removeAbandoned($directory);
+				self::removeAbandoned($directory); // @codeCoverageIgnore a temporary directory another build left
 
-				continue;
+				continue; // @codeCoverageIgnore a temporary directory another build left
 			}
 
 			$file = @file_get_contents($directory . '/' . self::FileMarker);
@@ -275,9 +275,9 @@ final class WalkCache
 			|| @file_put_contents($temporary . '/' . $marker, $contents) === false
 			|| !@rename($temporary, $directory)
 		) {
-			self::remove($temporary);
+			self::remove($temporary); // @codeCoverageIgnore another build renamed its directory into place first
 
-			return false;
+			return false; // @codeCoverageIgnore another build renamed its directory into place first
 		}
 
 		return true;
@@ -287,7 +287,7 @@ final class WalkCache
 	{
 		$temporary = $path . '.' . getmypid() . '.' . uniqid();
 		if (@file_put_contents($temporary, $contents) === false || !@rename($temporary, $path)) {
-			@unlink($temporary);
+			@unlink($temporary); // @codeCoverageIgnore IO or a race: writing or renaming the file failed
 		}
 	}
 

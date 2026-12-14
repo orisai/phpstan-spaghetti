@@ -70,7 +70,7 @@ final class WalkDependencies
 	public function unchanged($recorded): bool
 	{
 		if (!is_array($recorded) || !is_array($recorded['files'] ?? null) || !is_array($recorded['packages'] ?? null)) {
-			return false;
+			return false; // @codeCoverageIgnore malformed dependencies in a cache file
 		}
 
 		foreach ($recorded['files'] as $file => $hash) {

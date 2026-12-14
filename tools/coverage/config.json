@@ -2,6 +2,5 @@
 	"source": "src",
 	"package": "orisai/phpstan-spaghetti",
 	"tempDirectory": "Tests\\OriPhpstan\\Spaghetti\\Toolkit\\TempDirectory",
-	"primary": "default",
 	"profiles": ["default", "php74"]
 }

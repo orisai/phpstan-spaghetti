@@ -28,6 +28,8 @@ final class Seed
 
 	/**
 	 * @phpstan-pure
+	 *
+	 * @codeCoverageIgnore only PHPStan types it, through a synthetic call
 	 */
 	public static function included(string $file): bool
 	{
@@ -36,6 +38,8 @@ final class Seed
 
 	/**
 	 * @phpstan-pure
+	 *
+	 * @codeCoverageIgnore only PHPStan types it, through a synthetic call
 	 */
 	public static function optional(string $name): bool
 	{

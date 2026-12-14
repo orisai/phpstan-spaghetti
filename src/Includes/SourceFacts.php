@@ -226,7 +226,7 @@ final class SourceFacts
 			@file_put_contents($temporary, serialize(['salt' => $this->salt, 'files' => $used])) === false
 			|| !@rename($temporary, $path)
 		) {
-			@unlink($temporary);
+			@unlink($temporary); // @codeCoverageIgnore IO: writing or renaming the facts cache failed
 		}
 
 		$this->cached = $used;
@@ -332,7 +332,7 @@ final class SourceFacts
 	{
 		$contents = @file_get_contents($file);
 		if ($contents === false) {
-			return false;
+			return false; // @codeCoverageIgnore IO: a file is_file() but cannot be read
 		}
 
 		foreach (token_get_all($contents) as $token) {

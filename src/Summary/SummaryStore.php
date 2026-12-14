@@ -492,7 +492,7 @@ final class SummaryStore
 			'constants' => $this->constants->all(),
 			'dependencies' => $this->dependencies,
 		])) === false || !@rename($temporary, $cacheFile)) {
-			@unlink($temporary);
+			@unlink($temporary); // @codeCoverageIgnore IO: writing or renaming the summary cache failed
 		}
 
 		// The temporaries of the processes killed writing one.
