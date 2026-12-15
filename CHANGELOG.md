@@ -38,3 +38,5 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   ([development.md](docs/internals/development.md#coverage-gaps)); CI fails on a backlog that grows
   (`make coverage-shrink`)
 - `make gates` records the checks of a tree ([development.md](docs/internals/development.md#gates))
+- `make text` checks comments and docs against mechanical text rules, with a baseline that only shrinks; CI runs it on
+  every push ([development.md](docs/internals/development.md#text-rules))

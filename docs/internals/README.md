@@ -13,5 +13,5 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 - [phpstan-upstream.md](phpstan-upstream.md): PHPStan limitations to raise upstream, each with a reproduction and the
   change that would lift it.
 - [object-identity.md](object-identity.md): every `spl_object_id()` of the package and what keeps its object alive.
-- [development.md](development.md): the tests, the gates and the coverage check.
+- [development.md](development.md): the tests, the gates, the coverage check and the text rules.
 - [follow-ups.md](follow-ups.md): open work.
