@@ -129,6 +129,29 @@ final class SeedEffects
 	}
 
 	/**
+	 * The markers of the optional inputs of an included file that keep the value they entered it with.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function entered(Scope $scope): ?SpecifiedTypes
+	{
+		$sure = [];
+		foreach ($this->optionalInputs($scope) as $name => $declared) {
+			$entered = $this->typeSpecifier->create(
+				OptionalDefaults::entered($name),
+				$declared,
+				TypeSpecifierContext::createTrue(),
+				$scope,
+			);
+			foreach ($entered->getSureTypes() as $key => $sureType) {
+				$sure[$key] = $sureType;
+			}
+		}
+
+		return $sure !== [] ? (new SpecifiedTypes($sure, []))->setAlwaysOverwriteTypes() : null;
+	}
+
+	/**
 	 * After a top-level statement naming optional inputs: an input it left certainly defined for the first time, which
 	 * PHPStan reads as mixed, has the declared type it kept (without null or the falsy values) joined with its defaults.
 	 *
@@ -300,11 +323,32 @@ final class SeedEffects
 		}
 
 		// An optional input is possibly defined, with the declared type, whatever the include sites pass.
-		foreach ($summary->optional as $name) {
-			$variables[$name] = [$this->descriptions->resolve($summary->header[$name][0]), false, false];
+		foreach ($this->optionalInputs($scope) as $name => $declared) {
+			$variables[$name] = [$declared, false, false];
 		}
 
 		return $variables;
+	}
+
+	/**
+	 * @param Scope&DependencyTracker $scope
+	 * @return array<string, Type> the declared types of the optional inputs of an included file
+	 */
+	private function optionalInputs(Scope $scope): array
+	{
+		$file = SiteFile::of($scope);
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
+		$summary = $this->store->get($file);
+		if ($summary === null || !$summary->included) {
+			return [];
+		}
+
+		$inputs = [];
+		foreach ($summary->optional as $name) {
+			$inputs[$name] = $this->descriptions->resolve($summary->header[$name][0]);
+		}
+
+		return $inputs;
 	}
 
 	/**

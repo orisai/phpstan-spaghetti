@@ -196,8 +196,8 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
 [docs/internals/phpstan-upstream.md](docs/internals/phpstan-upstream.md).
 
 - A variable which is possibly undefined at the top level of a script is `mixed` in PHPStan, whatever its type at the
-  include sites, and stays `mixed` (without `null`) after `isset()` or `??`. An optional input gets its declared type
-  back after its default.
+  include sites, and stays `mixed` (without `null`) after `isset()` or `??`. An optional input has its declared type
+  in a guarded read and after its default.
 - A recursive type (PHPStan's recursive type aliases) crosses an include as its PHPDoc form; an anonymous one or a
   class-local alias that does not read back there becomes `mixed`.
 - A wrong output type at a `throw` expression is attributed to the writes that reach it, also those of the same

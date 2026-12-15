@@ -230,14 +230,22 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   the file and after the include, `@orisai-spaghetti-var-optional string|null $title` and `$title ??= 'none';` give
   `string`. The default statement is checked as an assignment of that type (`headerVariableAssignType`): `$x = $x ?? D;`,
   `$x = $x ?: D;` and the `isset()`/`empty()` ternaries assign the declared type without `null` (without the falsy
-  values for `?:` and `empty()`) joined with `D`'s, not the `mixed` PHPStan gives the right side
-  (`HeaderAssignmentCheck`, `OptionalDefaults::defaultIn()`; pinned by `Rule\HeaderVariableAssignTypeImplicitMixedRuleTest`),
-  so a default the declared type does not accept is reported and one it accepts is not, as for `$x ??= D;` and `if
-  (!isset($x)) { $x = D; }`. A plain `@var` input is certainly defined: `$x = $x ?? D;` is PHPStan's own
-  `nullCoalesce.variable`. At the file's entry the variable stays possibly defined and, read there, `mixed`: PHPStan's
-  `MutatingScope::getVariableType()` returns `mixed` for any variable whose certainty is maybe while
-  `canAnyVariableExist()` holds (the top level of a file, or after `extract()`), whatever type the scope holds for it
+  values for `?:` and `empty()`) joined with `D`'s, the type of the right side in a guarded read (below; pinned by
+  `Rule\HeaderVariableAssignTypeImplicitMixedRuleTest`), so a default the declared type does not accept is reported and
+  one it accepts is not, as for `$x ??= D;` and `if (!isset($x)) { $x = D; }`. A plain `@var` input is certainly
+  defined: `$x = $x ?? D;` is PHPStan's own `nullCoalesce.variable`. At the file's entry the variable stays possibly
+  defined and, read there, `mixed`: PHPStan's `MutatingScope::getVariableType()` returns `mixed` for any variable whose
+  certainty is maybe while `canAnyVariableExist()` holds (the top level of a file, or after `extract()`), whatever type
+  the scope holds for it
   ([phpstan-upstream.md](phpstan-upstream.md#a-maybe-defined-variable-at-the-top-level-reads-as-mixed)).
+- **A guarded read has the declared type.** Every rule sees it, as the type of the expression in the scope
+  (`Typing\OptionalReadTypeExtension`, pinned by `Integration\GuardedReadTest`): a variable a guard left certainly
+  defined (`isset($x)`, `!empty($x)`) has the declared type narrowed as the guard narrowed it, and the forms of
+  `OptionalDefaults::defaultIn()` (`$x ?? D`, `$x ?: D`, the `isset()`/`empty()` ternaries) have the declared type
+  without `null` (without the falsy values for `?:` and `empty()`) joined with `D`'s. It holds while the input keeps the
+  value it entered the file with: at the entry a marker `Seed::entered($x)` is tracked with the declared type, and
+  PHPStan drops it at any write of the variable (also on one path only: the merged marker is then not certain). An
+  unguarded read stays `mixed` and possibly undefined.
 - **Every common shape of a default counts.** Derived from PHPStan's scope where it can: after each top-level statement
   naming an optional input, a marker asks PHPStan's scope whether the statement left the input certainly defined for
   the first time (a pending flag, `Seed::optional('<name>')`, is `false` once it was) and still reads it as `mixed`;

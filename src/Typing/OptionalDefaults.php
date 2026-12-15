@@ -34,6 +34,19 @@ final class OptionalDefaults
 	}
 
 	/**
+	 * Tracked with the declared type of an optional input while the input keeps the value it entered the file with:
+	 * a write of the variable drops it.
+	 */
+	public static function entered(string $name): Expr
+	{
+		return new Expr\StaticCall(
+			new FullyQualified(Seed::class),
+			Seed::Entered,
+			[new Arg(new Expr\Variable($name))],
+		);
+	}
+
+	/**
 	 * @return array<string, true>
 	 */
 	public static function declaredIn(string $header): array
@@ -48,16 +61,20 @@ final class OptionalDefaults
 	}
 
 	/**
-	 * The default an expression gives an optional input that is not set, and whether it keeps a set input only when it is
-	 * truthy: `$x ?? D`, `$x ?: D`, `isset($x) ? $x : D`, `!isset($x) ? D : $x`, `empty($x) ? D : $x`.
+	 * The variable an expression gives a default when it is not set, the default, and whether it keeps a set variable
+	 * only when it is truthy: `$x ?? D`, `$x ?: D`, `isset($x) ? $x : D`, `!isset($x) ? D : $x`, `empty($x) ? D : $x`.
 	 *
-	 * @return array{Expr, bool}|null
+	 * @return array{string, Expr, bool}|null
 	 */
-	public static function defaultIn(Expr $expr, string $name): ?array
+	public static function defaultIn(Expr $expr): ?array
 	{
-		$named = static fn (?Node $node): bool => $node instanceof Expr\Variable && $node->name === $name;
-		if ($expr instanceof Expr\BinaryOp\Coalesce && $named($expr->left)) {
-			return [$expr->right, false];
+		$nameOf = static fn (?Node $node): ?string => $node instanceof Expr\Variable && is_string($node->name)
+			? $node->name
+			: null;
+		if ($expr instanceof Expr\BinaryOp\Coalesce) {
+			$name = $nameOf($expr->left);
+
+			return $name !== null ? [$name, $expr->right, false] : null;
 		}
 
 		if (!$expr instanceof Expr\Ternary) {
@@ -66,25 +83,36 @@ final class OptionalDefaults
 
 		$cond = $expr->cond;
 		if ($expr->if === null) {
-			return $named($cond) ? [$expr->else, true] : null;
+			$name = $nameOf($cond);
+
+			return $name !== null ? [$name, $expr->else, true] : null;
 		}
 
-		$set = $cond instanceof Expr\Isset_ && count($cond->vars) === 1 && $named($cond->vars[0]);
-		if ($set && $named($expr->if)) {
-			return [$expr->else, false];
+		$name = $nameOf($expr->if);
+		if (
+			$name !== null
+			&& $cond instanceof Expr\Isset_
+			&& count($cond->vars) === 1
+			&& $nameOf($cond->vars[0]) === $name
+		) {
+			return [$name, $expr->else, false];
 		}
 
-		$notSet = $cond instanceof Expr\BooleanNot
+		$name = $nameOf($expr->else);
+		if ($name === null) {
+			return null;
+		}
+
+		if (
+			$cond instanceof Expr\BooleanNot
 			&& $cond->expr instanceof Expr\Isset_
 			&& count($cond->expr->vars) === 1
-			&& $named($cond->expr->vars[0]);
-		if ($notSet && $named($expr->else)) {
-			return [$expr->if, false];
+			&& $nameOf($cond->expr->vars[0]) === $name
+		) {
+			return [$name, $expr->if, false];
 		}
 
-		$empty = $cond instanceof Expr\Empty_ && $named($cond->expr);
-
-		return $empty && $named($expr->else) ? [$expr->if, true] : null;
+		return $cond instanceof Expr\Empty_ && $nameOf($cond->expr) === $name ? [$name, $expr->if, true] : null;
 	}
 
 	/**

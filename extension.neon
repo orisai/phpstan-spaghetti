@@ -177,6 +177,11 @@ services:
 			- phpstan.broker.expressionTypeResolverExtension
 
 	-
+		class: OriPhpstan\Spaghetti\Typing\OptionalReadTypeExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension
+
+	-
 		class: OriPhpstan\Spaghetti\Typing\UnreachableAfterMarkerRule
 		tags:
 			- phpstan.rules.rule

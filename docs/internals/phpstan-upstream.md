@@ -66,8 +66,8 @@ itself says: on the paths where it is defined it has the stored type.
 type at the first guarded read: `isset($a)`, `$a ?? D`, `empty($a)` give `mixed`, so the rest of the file is analysed
 with `mixed` (no `argument.type`, no method checks on it) unless `checkImplicitMixed` reports every use. Legacy code
 and plain-PHP templates are full of this shape. For this package, an optional input of an included file
-(`/** @orisai-spaghetti-var-optional int $limit */`, possibly defined with the declared type) reads as `mixed` before
-its default.
+(`/** @orisai-spaghetti-var-optional int $limit */`, possibly defined with the declared type) reads as `mixed`
+unguarded and, without the package's own typing, also guarded.
 
 **Smallest change that would lift it.** One of:
 
@@ -90,7 +90,10 @@ scripts would set for all its scripts.
 optional input gets its type back after its default: `Typing\OptionalDefaults` puts a marker after each top-level
 statement naming it, and where PHPStan's scope says the statement left it certainly defined (then
 `getVariableType()` returns the holder), the marker sets the declared type joined with the default's
-([design.md](design.md#optional-inputs), "Every common shape of a default counts").
+([design.md](design.md#optional-inputs), "Every common shape of a default counts"). A guarded read before it gets
+the declared type from `Typing\OptionalReadTypeExtension`, which types the narrowed variable and the guarded forms
+themselves while a marker says the input keeps the value it entered the file with ("A guarded read has the declared
+type").
 
 ## An `||` or `&&` expression statement does not define its right side's variable
 

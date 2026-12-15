@@ -26,6 +26,8 @@ final class Seed
 
 	public const Optional = 'optional';
 
+	public const Entered = 'entered';
+
 	/**
 	 * @phpstan-pure
 	 *
@@ -44,6 +46,18 @@ final class Seed
 	public static function optional(string $name): bool
 	{
 		return $name !== '';
+	}
+
+	/**
+	 * @param mixed $value
+	 *
+	 * @phpstan-pure
+	 *
+	 * @codeCoverageIgnore only PHPStan types it, through a synthetic call
+	 */
+	public static function entered($value): bool
+	{
+		return $value !== null;
 	}
 
 }

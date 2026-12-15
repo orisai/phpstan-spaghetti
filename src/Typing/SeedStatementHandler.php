@@ -85,6 +85,11 @@ final class SeedStatementHandler implements StmtHandler
 				: $applied;
 		}
 
+		$entered = $stmt->seed === Seed::EnterMaybe ? $this->effects->entered($scope) : null;
+		if ($entered !== null) {
+			$scope = $scope->applySpecifiedTypes($entered);
+		}
+
 		return new InternalStatementResult($scope, false, false, [], [], []);
 	}
 
