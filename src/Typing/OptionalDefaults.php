@@ -48,6 +48,46 @@ final class OptionalDefaults
 	}
 
 	/**
+	 * The default an expression gives an optional input that is not set, and whether it keeps a set input only when it is
+	 * truthy: `$x ?? D`, `$x ?: D`, `isset($x) ? $x : D`, `!isset($x) ? D : $x`, `empty($x) ? D : $x`.
+	 *
+	 * @return array{Expr, bool}|null
+	 */
+	public static function defaultIn(Expr $expr, string $name): ?array
+	{
+		$named = static fn (?Node $node): bool => $node instanceof Expr\Variable && $node->name === $name;
+		if ($expr instanceof Expr\BinaryOp\Coalesce && $named($expr->left)) {
+			return [$expr->right, false];
+		}
+
+		if (!$expr instanceof Expr\Ternary) {
+			return null;
+		}
+
+		$cond = $expr->cond;
+		if ($expr->if === null) {
+			return $named($cond) ? [$expr->else, true] : null;
+		}
+
+		$set = $cond instanceof Expr\Isset_ && count($cond->vars) === 1 && $named($cond->vars[0]);
+		if ($set && $named($expr->if)) {
+			return [$expr->else, false];
+		}
+
+		$notSet = $cond instanceof Expr\BooleanNot
+			&& $cond->expr instanceof Expr\Isset_
+			&& count($cond->expr->vars) === 1
+			&& $named($cond->expr->vars[0]);
+		if ($notSet && $named($expr->else)) {
+			return [$expr->if, false];
+		}
+
+		$empty = $cond instanceof Expr\Empty_ && $named($cond->expr);
+
+		return $empty && $named($expr->else) ? [$expr->if, true] : null;
+	}
+
+	/**
 	 * @param array<Stmt> $stmts
 	 * @param array<string, true> $names
 	 * @return array<Stmt>

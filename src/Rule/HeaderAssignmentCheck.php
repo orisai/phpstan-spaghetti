@@ -6,12 +6,15 @@ use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use OriPhpstan\Spaghetti\Typing\OptionalDefaults;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
+use function in_array;
 use function is_string;
 
 /**
@@ -85,17 +88,30 @@ final class HeaderAssignmentCheck
 		[$description, $line] = $summary->header[$name];
 		$declared = $this->descriptions->resolve($description);
 		$assignedExpr = $node->getAssignedExpr();
-		$found = $this->ruleLevelHelper->findTypeToCheck(
-			$scope,
-			$assignedExpr,
-			'',
-			static fn (Type $type): bool => $declared->isSuperTypeOf($type)->yes(),
-		);
-		if ($found->getType() instanceof ErrorType) {
-			return null;
+		$default = in_array($name, $summary->optional, true) && !$scope->hasVariableType($name)->yes()
+			? OptionalDefaults::defaultIn($assignedExpr, $name)
+			: null;
+		if ($default !== null) {
+			// PHPStan reads the possibly defined input as mixed; a set one has the declared type.
+			[$value, $truthy] = $default;
+			$assigned = TypeCombinator::union(
+				$truthy ? TypeCombinator::removeFalsey($declared) : TypeCombinator::removeNull($declared),
+				$scope->getType($value),
+			);
+		} else {
+			$found = $this->ruleLevelHelper->findTypeToCheck(
+				$scope,
+				$assignedExpr,
+				'',
+				static fn (Type $type): bool => $declared->isSuperTypeOf($type)->yes(),
+			);
+			if ($found->getType() instanceof ErrorType) {
+				return null;
+			}
+
+			$assigned = $scope->getType($assignedExpr);
 		}
 
-		$assigned = $scope->getType($assignedExpr);
 		if ($declared->isSuperTypeOf($assigned)->yes()) {
 			return null;
 		}

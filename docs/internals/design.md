@@ -228,7 +228,13 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `isset()` replace `null` too) joined with the type of the default, and the includers continue with that:
   `@orisai-spaghetti-var-optional int<1, 5> $limit` and `if (!isset($limit)) { $limit = 10; }` give `10|int<1, 5>` in
   the file and after the include, `@orisai-spaghetti-var-optional string|null $title` and `$title ??= 'none';` give
-  `string`. At the file's entry the variable stays possibly defined and, read there, `mixed`: PHPStan's
+  `string`. The default statement is checked as an assignment of that type (`headerVariableAssignType`): `$x = $x ?? D;`,
+  `$x = $x ?: D;` and the `isset()`/`empty()` ternaries assign the declared type without `null` (without the falsy
+  values for `?:` and `empty()`) joined with `D`'s, not the `mixed` PHPStan gives the right side
+  (`HeaderAssignmentCheck`, `OptionalDefaults::defaultIn()`; pinned by `Rule\HeaderVariableAssignTypeImplicitMixedRuleTest`),
+  so a default the declared type does not accept is reported and one it accepts is not, as for `$x ??= D;` and `if
+  (!isset($x)) { $x = D; }`. A plain `@var` input is certainly defined: `$x = $x ?? D;` is PHPStan's own
+  `nullCoalesce.variable`. At the file's entry the variable stays possibly defined and, read there, `mixed`: PHPStan's
   `MutatingScope::getVariableType()` returns `mixed` for any variable whose certainty is maybe while
   `canAnyVariableExist()` holds (the top level of a file, or after `extract()`), whatever type the scope holds for it
   ([phpstan-upstream.md](phpstan-upstream.md#a-maybe-defined-variable-at-the-top-level-reads-as-mixed)).

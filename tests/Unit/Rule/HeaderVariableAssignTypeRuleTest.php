@@ -76,6 +76,27 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testTheDefaultOfAnOptionalInputAssignsTheDeclaredTypeJoinedWithTheDefault(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/OptionalDefaults';
+		$files = [$fixtures . '/page.php', $fixtures . '/defaults.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Variable $wrongCoalesce declared by the file header expects int, int|string assigned.', 22, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				9,
+			)],
+			['Variable $wrongTernary declared by the file header expects int, int|string assigned.', 23, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				10,
+			)],
+			['Variable $wrongAssignOp declared by the file header expects int, string assigned.', 24, sprintf(
+				RuleFixtures::HeaderAssignTip,
+				11,
+			)],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

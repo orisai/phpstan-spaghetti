@@ -133,6 +133,8 @@ A PHPDoc at the top of an included file is its contract, like the signature of a
   Any other statement after which PHPStan has the variable certainly defined counts the same way; one that writes it
   by reference, with an operator, in a loop or a destructuring, or that may write variables by name, leaves PHPStan's
   type.
+  A default the declared type does not accept (`'d'` above) is reported (`headerVariableAssignType`), as any assignment
+  of the variable is.
 - **`@orisai-spaghetti-var-out Type $name`**, after PHPStan's `@param-out`: wherever the file goes back to the
   includer (each top-level `return`, each `throw` no top-level `catch` takes, also a `throw` expression such as
   `$id = $_GET['id'] ?? throw new NotFound();`, and the end of the file) the variable must be defined with the

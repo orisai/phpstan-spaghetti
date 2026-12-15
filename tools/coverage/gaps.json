@@ -336,14 +336,6 @@
 			"at": "src/Typing/IncludeTypeExtension.php:68-70"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::defaultOf#5c687dce1d",
-			"class": "missing-test",
-			"reason": "optional default written as `$opt = $cond ? D : $opt;` (else names the variable)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Typing/OptionalDefaults.php:224-225"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Typing\\OptionalDefaults::defaultsOf/class@anonymous::enterNode#053ad80120",
 			"class": "missing-test",
 			"reason": "statement naming an optional input with a closure/arrow function/class inside (`$x = $x ?? fn () => 1;`)",
