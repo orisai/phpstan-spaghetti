@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -136,7 +137,7 @@ final class SeedEffects
 	 */
 	public function defaulted(array $defaults, Scope $scope): ?SpecifiedTypes
 	{
-		$file = $scope->getFile();
+		$file = SiteFile::of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$summary = $this->store->get($file);
 		if ($summary === null || !$summary->included) {
@@ -200,7 +201,7 @@ final class SeedEffects
 			return [];
 		}
 
-		$file = $scope->getFile();
+		$file = SiteFile::of($scope);
 		$targets = $this->pathResolver->resolve($include->expr, $file, $scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
@@ -281,7 +282,7 @@ final class SeedEffects
 	 */
 	private function entryVariables(Scope $scope): array
 	{
-		$file = $scope->getFile();
+		$file = SiteFile::of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$summary = $this->store->get($file);
@@ -312,7 +313,7 @@ final class SeedEffects
 	 */
 	private function exitVariables(Include_ $include, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($include->expr, $scope->getFile(), $scope);
+		$targets = $this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope);
 		$onceTargets = $this->store->getOnceTargets();
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		// An include the package cannot follow may define or overwrite anything; later findings are not certain.
@@ -369,7 +370,7 @@ final class SeedEffects
 		if (
 			$perTarget !== []
 			&& !$require
-			&& $this->pathResolver->missing($include->expr, $scope->getFile(), $scope) !== []
+			&& $this->pathResolver->missing($include->expr, SiteFile::of($scope), $scope) !== []
 		) {
 			$perTarget[] = $unresolved;
 		}

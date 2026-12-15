@@ -9,6 +9,7 @@ use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\PathExpressions;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Includes\TopLevelTries;
@@ -1610,7 +1611,7 @@ final class SummaryBuilder
 	 */
 	private function passOnRequirements(Include_ $include, Scope $scope, array $entry, array &$requires): void
 	{
-		foreach ($this->pathResolver->resolve($include->expr, $scope->getFile(), $scope) ?? [] as $target) {
+		foreach ($this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope) ?? [] as $target) {
 			$runs = $this->runs->of($include, $target, $scope);
 			if ($runs === IncludeRuns::NoOp || $runs === IncludeRuns::Unfollowed) {
 				continue;

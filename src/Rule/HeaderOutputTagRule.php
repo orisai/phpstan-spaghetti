@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PhpParser\Node;
@@ -55,7 +56,7 @@ final class HeaderOutputTagRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$file = $scope->getFile();
+		$file = SiteFile::of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$summary = $this->store->get($file);
 		if ($summary === null) {

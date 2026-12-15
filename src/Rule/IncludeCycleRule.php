@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PhpParser\Node;
@@ -48,8 +49,10 @@ final class IncludeCycleRule implements Rule
 	{
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$errors = [];
-		foreach ($this->pathResolver->resolve($node->expr, $scope->getFile(), $scope) ?? [] as $target) {
-			$cycle = $this->store->getCycle(IncludeGraph::siteKey($scope->getFile(), $node->getStartLine(), $target));
+		foreach ($this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope) ?? [] as $target) {
+			$cycle = $this->store->getCycle(
+				IncludeGraph::siteKey(SiteFile::of($scope), $node->getStartLine(), $target),
+			);
 			if ($cycle === null) {
 				continue;
 			}

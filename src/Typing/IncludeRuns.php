@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\Scope;
@@ -31,7 +32,7 @@ final class IncludeRuns
 	 */
 	public function of(Include_ $include, string $target, Scope $scope): string
 	{
-		$key = IncludeGraph::siteKey($scope->getFile(), $include->getStartLine(), $target);
+		$key = IncludeGraph::siteKey(SiteFile::of($scope), $include->getStartLine(), $target);
 		if ($this->store->isNoOpSite($key)) {
 			return self::NoOp;
 		}

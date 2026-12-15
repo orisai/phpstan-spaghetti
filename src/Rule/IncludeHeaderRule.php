@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -70,7 +71,7 @@ final class IncludeHeaderRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, $scope->getFile(), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
 		if ($targets === null || $targets === []) {
 			return [];
 		}
@@ -162,7 +163,7 @@ final class IncludeHeaderRule implements Rule
 		}
 
 		$includer = $scope->getFunction() === null && !$scope->isInAnonymousFunction()
-			? $this->store->get($scope->getFile())
+			? $this->store->get(SiteFile::of($scope))
 			: null;
 		if ($includer !== null && !$includer->included) {
 			$includer = null;

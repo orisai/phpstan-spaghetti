@@ -12,6 +12,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   assignment, new variable and `unset()` in the included file is visible at the include site afterwards. An include
   inside a function or method uses that function's local scope, a top-level include the global one. Functions and
   classes the included file declares are global.
+- **An include in a trait's body is a site of the trait's file.** Its relative paths start at the trait's directory,
+  as PHP compiles `__DIR__` and resolves a relative path there, whichever class uses the trait (`Includes\SiteFile`;
+  PHPStan's scope names the using class's file). PHPStan analyses the body once per using class, so the site's findings
+  are reported once per using class, as PHPStan reports the trait body's other errors; a changed trait file is
+  analysed again in every using class (`Integration\TraitIncludeTest`).
 - **Include paths.** Constant-foldable paths (`__DIR__ . '/x.php'`, constants, literal concatenation) resolve
   statically. A variable in the path holding a finite set of constant strings resolves each string, and the result is
   their union. A path that cannot be resolved to specific files is reported as not discoverable

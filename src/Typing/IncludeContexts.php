@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\FileSummary;
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
@@ -47,7 +48,7 @@ final class IncludeContexts
 	public function at(Include_ $include, string $target, Scope $scope): ?array
 	{
 		$context = $this->derive($target, $scope);
-		$this->atSites[self::siteKey($scope->getFile(), $include)][$target] = $context;
+		$this->atSites[self::siteKey(SiteFile::of($scope), $include)][$target] = $context;
 
 		return $this->result($target, $context[0], $context[1], $scope);
 	}
@@ -60,7 +61,7 @@ final class IncludeContexts
 	 */
 	public function after(Include_ $include, string $target, Scope $scope): ?array
 	{
-		$context = $this->atSites[self::siteKey($scope->getFile(), $include)][$target]
+		$context = $this->atSites[self::siteKey(SiteFile::of($scope), $include)][$target]
 			?? $this->derive($target, $scope);
 
 		return $this->result($target, $context[0], $context[1], $scope);

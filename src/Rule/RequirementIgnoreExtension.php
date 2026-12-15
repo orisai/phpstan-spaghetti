@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Variable;
@@ -37,7 +38,7 @@ final class RequirementIgnoreExtension implements IgnoreErrorExtension
 			return false;
 		}
 
-		$summary = $this->store->get($scope->getFile());
+		$summary = $this->store->get(SiteFile::of($scope));
 
 		return $summary !== null && $summary->included && in_array($node->name, $summary->requirements, true);
 	}

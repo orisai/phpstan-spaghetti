@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PhpParser\Node\Expr;
@@ -49,7 +50,7 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 			return null;
 		}
 
-		$targets = $this->pathResolver->resolve($expr->expr, $scope->getFile(), $scope);
+		$targets = $this->pathResolver->resolve($expr->expr, SiteFile::of($scope), $scope);
 		if ($targets === null) {
 			return null;
 		}
@@ -92,7 +93,7 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 		if (
 			$expr->type !== Include_::TYPE_REQUIRE
 			&& $expr->type !== Include_::TYPE_REQUIRE_ONCE
-			&& $this->pathResolver->missing($expr->expr, $scope->getFile(), $scope) !== []
+			&& $this->pathResolver->missing($expr->expr, SiteFile::of($scope), $scope) !== []
 		) {
 			$types[] = new ConstantBooleanType(false);
 		}

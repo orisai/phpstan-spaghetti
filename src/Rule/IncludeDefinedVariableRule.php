@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
@@ -101,13 +102,13 @@ final class IncludeDefinedVariableRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, $scope->getFile(), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
 		if ($targets === null || $targets === []) {
 			return [];
 		}
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
-		$index = $this->indexOf($scope->getFile());
+		$index = $this->indexOf(SiteFile::of($scope));
 		$site = $index['includes'][$node->getStartFilePos()] ?? null;
 		if ($site === null) {
 			return [];
@@ -150,7 +151,7 @@ final class IncludeDefinedVariableRule implements Rule
 						true,
 					)))
 					|| !$this->readsAfter(
-						$scope->getFile(),
+						SiteFile::of($scope),
 						$name,
 						$reads[$name] ?? [],
 						$assigns[$name] ?? [],

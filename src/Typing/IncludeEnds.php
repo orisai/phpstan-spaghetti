@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\DependencyTracker;
@@ -45,7 +46,7 @@ final class IncludeEnds
 	public function of(Include_ $include, Scope $scope): ?array
 	{
 		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
-		$targets = $this->pathResolver->resolve($include->expr, $scope->getFile(), $scope);
+		$targets = $this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope);
 		if ($targets === null) {
 			return null;
 		}
@@ -71,7 +72,7 @@ final class IncludeEnds
 			}
 		}
 
-		if (!$require && $this->pathResolver->missing($include->expr, $scope->getFile(), $scope) !== []) {
+		if (!$require && $this->pathResolver->missing($include->expr, SiteFile::of($scope), $scope) !== []) {
 			return null;
 		}
 

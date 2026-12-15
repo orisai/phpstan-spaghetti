@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\Scope;
@@ -35,13 +36,13 @@ final class IncludedFileNotFoundRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, $scope->getFile(), $scope);
-		$missing = $targets === null ? [] : $this->pathResolver->missing($node->expr, $scope->getFile(), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
+		$missing = $targets === null ? [] : $this->pathResolver->missing($node->expr, SiteFile::of($scope), $scope);
 		if ($missing === []) {
 			return [];
 		}
 
-		$directory = dirname($scope->getFile()) . '/';
+		$directory = dirname(SiteFile::of($scope)) . '/';
 		$paths = [];
 		foreach ($missing as $path) {
 			$paths[] = strpos($path, $directory) === 0 ? substr($path, strlen($directory)) : $path;

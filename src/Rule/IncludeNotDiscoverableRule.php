@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\SiteFile;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\Scope;
@@ -32,7 +33,7 @@ final class IncludeNotDiscoverableRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		if ($this->pathResolver->resolve($node->expr, $scope->getFile(), $scope) !== null) {
+		if ($this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope) !== null) {
 			return [];
 		}
 
