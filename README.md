@@ -214,3 +214,7 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
   class, the includer does not see the fields the included file adds, and after an include of a file that may touch
   the form variable a name the form lacks is only possibly missing. An include of a file that never touches the
   variable leaves the form as it was.
+
+## Development
+
+The maintainer documentation is in [docs/internals](docs/internals/README.md).
