@@ -203,9 +203,13 @@ the extension is classified in [object-identity.md](object-identity.md), under t
      three last written others (another configuration or version of this package switched back to finds its own), and
      deletes the temporaries of processes killed writing one.
    - The walks alike, per generation: a walk key holds the walk salt, so a walk of another salt can never be reused,
-     and the walks of each salt are a directory of their own; a build keeps its own and the three generations built
-     last before it and deletes every other generation whole, so a change of this package's code or of a
-     type-affecting configuration does not add a full set for good. Every kept summaries file's walks are among them:
+     and the walks of each salt are a directory of their own; a build keeps its own, the three generations built
+     last before it and those built within the last hour, eight generations at most, and deletes every other
+     generation whole, so a change of this package's code or of a type-affecting configuration does not add a full set
+     for good, and a build running beside builds of other configurations on one `tmpDir` (an editor and a command
+     line, the test classes of other configurations) does not lose its generation mid-build. A generation is about
+     18 KB per walked file (3.8 MB for the benchmark's 207 walked scripts), so eight bound the cache at about 150 MB
+     for a project of 1,000 walked scripts. Every kept summaries file's walks are among them:
      a salt built after the oldest kept summaries file was written wrote one of the kept files.
    - No file of the walk cache is shared between builds: a walked file's directory names its file (`<sha1>/file`), and
      a generation holds the time its last build started (`<generation>/built`, rewritten by rename when a build

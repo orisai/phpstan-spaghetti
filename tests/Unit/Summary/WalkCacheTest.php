@@ -12,7 +12,9 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Extension;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
+use function array_map;
 use function array_values;
+use function basename;
 use function count;
 use function file_put_contents;
 use function function_exists;
@@ -28,7 +30,9 @@ use function realpath;
 use function rmdir;
 use function sha1;
 use function sort;
+use function sprintf;
 use function str_repeat;
+use function str_split;
 use function substr;
 use function time;
 use function touch;
@@ -197,6 +201,25 @@ final class WalkCacheTest extends PHPStanTestCase
 		self::assertSame(self::directories($root, $salt, [1]), self::listed($root));
 	}
 
+	public function testABuildKeepsTheGenerationsBuiltWithinTheLastHourBesidesTheNewestFourUpToEight(): void
+	{
+		$root = $this->directory . '/walks';
+		$ages = ['a' => 7_200, 'b' => 1_800, 'c' => 60, 'd' => 50, 'e' => 40, 'f' => 30];
+		foreach ($ages as $letter => $age) {
+			new WalkCache($root, str_repeat($letter, 40));
+			file_put_contents($root . '/' . str_repeat($letter, 16) . '/built', sprintf('%.6F', time() - $age));
+		}
+
+		(new WalkCache($root, str_repeat('g', 40)))->finish();
+		self::assertSame(self::generations('bcdefg'), self::generationsIn($root), 'the one older than an hour goes');
+
+		foreach (['h', 'i', 'j'] as $letter) {
+			(new WalkCache($root, str_repeat($letter, 40)))->finish();
+		}
+
+		self::assertSame(self::generations('cdefghij'), self::generationsIn($root), 'eight at most, the oldest go');
+	}
+
 	public function testParallelBuildsInOneDirectoryLoseNoWalkAndKeepNoStaleOne(): void
 	{
 		if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
@@ -361,6 +384,32 @@ final class WalkCacheTest extends PHPStanTestCase
 		sort($directories);
 
 		return $directories;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function generations(string $letters): array
+	{
+		$generations = [];
+		foreach (str_split($letters) as $letter) {
+			$generations[] = str_repeat($letter, 16);
+		}
+
+		return $generations;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function generationsIn(string $root): array
+	{
+		$directories = glob($root . '/*', GLOB_ONLYDIR);
+		self::assertNotFalse($directories);
+		$generations = array_map(static fn (string $directory): string => basename($directory), $directories);
+		sort($generations);
+
+		return $generations;
 	}
 
 	private static function walkDirectory(string $tmpDir, string $file): string

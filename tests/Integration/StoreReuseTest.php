@@ -29,6 +29,7 @@ use function realpath;
 use function rmdir;
 use function sha1;
 use function sort;
+use function sprintf;
 use function stream_get_contents;
 use function strlen;
 use function substr;
@@ -189,6 +190,12 @@ final class StoreReuseTest extends TestCase
 			}
 
 			$before = $this->glob($store . '/walks/*', GLOB_ONLYDIR);
+			// Built over an hour ago: a build keeps only the newest four of those.
+			foreach ($before as $generation) {
+				$built = $generation . '/built';
+				file_put_contents($built, sprintf('%.6F', (float) file_get_contents($built) - 3_601));
+			}
+
 			$this->build('code', '1', true);
 			$after = $this->glob($store . '/walks/*', GLOB_ONLYDIR);
 			$generations = [...$generations, ...array_values(array_diff($after, $before))];

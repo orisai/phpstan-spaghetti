@@ -40,6 +40,13 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **The return direction.** References created by the included file are not linked at the include site; an include
   inside a larger expression (`if ((include 'x.php') === false)`) applies its value only.
 - `assert($string)` of a variable holding code (PHP 7 evaluates it) is not read by name.
+- **A by-reference argument of the project's own function.** `variableDefinedByInclude` does not count
+  `bump($result)` with `function bump(&$value)` as a read, as the callee may only write it (an out parameter); before
+  the core decided argument passing it did. The callee's body decides: its parameter is read when the value it enters
+  with reaches a read, the core's `VariableEffects::of($callee)->flow()->reachingWrites()` at the parameter's reads
+  (the entry binding among the writes). Start in `Seam\Effects\IncludedValueReads::reachRead()`, where an argument
+  `ArgumentPassing::declared()` takes by reference is skipped: find the callee's node from the declaration it read
+  (the core's method and function summaries), ask the flow, and track the callee's file as a dependency.
 - **Fixer and ordering** (not required by the design): if wanted as documentation of the contract, generate or update
   the header from the summaries, in include order, as a PHPStan fixable error on the header.
 

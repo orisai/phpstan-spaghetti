@@ -58,6 +58,10 @@ final class WalkCache
 
 	private const KeptGenerations = 4;
 
+	private const RecentGenerations = 8;
+
+	private const RecentLifetime = 3_600;
+
 	private const FileMarker = 'file';
 
 	private const BuiltMarker = 'built';
@@ -158,8 +162,8 @@ final class WalkCache
 	}
 
 	/**
-	 * Deletes the generations of all but the last few walk salts, the walks of files that no longer exist, the oldest
-	 * walks no build used lately, the locks and the temporaries of processes that died writing one.
+	 * Deletes the generations no build uses any more (keptGenerations()), the walks of files that no longer exist, the
+	 * oldest walks no build used lately, the locks and the temporaries of processes that died writing one.
 	 */
 	public function finish(): void
 	{
@@ -211,8 +215,8 @@ final class WalkCache
 	}
 
 	/**
-	 * The generations of the last walk salts, this build's first, by the time of their last build; deletes the others
-	 * and whatever else the directory holds.
+	 * The generations of the last walk salts and of those built within the last hour, at most a few more, this build's
+	 * first, by the time of their last build; deletes the others and whatever else the directory holds.
 	 *
 	 * @return list<string>
 	 */
@@ -244,8 +248,11 @@ final class WalkCache
 
 		rsort($built);
 		$kept = [$this->generation];
-		foreach ($built as [, $generation]) {
-			if (count($kept) < self::KeptGenerations) {
+		foreach ($built as [$time, $generation]) {
+			if (
+				count($kept) < self::KeptGenerations
+				|| ($time >= $this->started - self::RecentLifetime && count($kept) < self::RecentGenerations)
+			) {
 				$kept[] = $generation;
 			} else {
 				self::remove($this->root . '/' . $generation);
