@@ -293,9 +293,14 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   read, a guarded read, an update, a write through it or a capture (an arrow function, a closure's `use`) that the
   include's write may reach on some path counts. A branch, a `catch`, a `foreach` that may run no time and an early
   `return` leave a path that keeps the included value; a read before the include in a loop sees it from the next
-  iteration. A path is kept only without an effect the package cannot know: an `extract()`, `parse_str()`, `eval`, a
-  call that may take the variable by reference or an include of a file whose writes it does not know replaces the
-  value as far as the check goes, a reference to the variable or a `goto` makes the answer open, and open is not
+  iteration. An argument counts as a read unless the callee's declaration takes it by reference
+  (`Dispatch\ArgumentPassing` of the tracing core, the declaring files tracked as result-cache dependencies): an out
+  parameter (`preg_match($p, $s, $x)`) and a by-reference parameter of the project's own function (`&$x`, which may
+  read and may write) are not reported, as no certain answer is possible there; an argument of a callee the core does
+  not know (a method of an object of unknown class) counts, as a value is passed. A path is kept only without an effect
+  the package cannot know: an `extract()`, `parse_str()`, `eval`, a call that may take the variable by reference (its
+  callee's declaration says so, or the callee is not known) or an include of a file whose writes it does not know
+  replaces the value as far as the check goes, a reference to the variable or a `goto` makes the answer open, and open is not
   reported. A later include of a file the package knows keeps the value unless the file surely writes it. Pinned by
   `Rule\IncludeDefinedVariableRuleTest` (`Rule\Fixtures\ValueReads`).
 - **A later include reading a variable counts as a read.** For `variableDefinedByInclude`, a variable an include

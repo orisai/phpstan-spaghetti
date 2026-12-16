@@ -20,6 +20,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Php\PhpVersion;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -65,6 +66,8 @@ final class IncludeDefinedVariableRule implements Rule
 
 	private PhpVersion $phpVersion;
 
+	private ReflectionProvider $reflectionProvider;
+
 	/**
 	 * @param list<string>|null $bootstrapFiles
 	 */
@@ -75,11 +78,13 @@ final class IncludeDefinedVariableRule implements Rule
 		IncludeContexts $contexts,
 		Parser $parser,
 		PhpVersion $phpVersion,
+		ReflectionProvider $reflectionProvider,
 		string $currentWorkingDirectory,
 		?array $bootstrapFiles
 	)
 	{
 		$this->phpVersion = $phpVersion;
+		$this->reflectionProvider = $reflectionProvider;
 		$this->store = $store;
 		$this->pathResolver = $pathResolver;
 		$this->runs = $runs;
@@ -156,7 +161,7 @@ final class IncludeDefinedVariableRule implements Rule
 						$summary->writes,
 						true,
 					)))
-					|| !$this->readsAfter($file, $bodyReads, $include, $name)
+					|| !$this->readsAfter($file, $bodyReads, $include, $name, $scope)
 				) {
 					continue;
 				}
@@ -234,7 +239,16 @@ final class IncludeDefinedVariableRule implements Rule
 		return true;
 	}
 
-	private function readsAfter(string $file, IncludedValueReads $bodyReads, Include_ $include, string $name): bool
+	/**
+	 * @param Scope&DependencyTracker $scope
+	 */
+	private function readsAfter(
+		string $file,
+		IncludedValueReads $bodyReads,
+		Include_ $include,
+		string $name,
+		Scope $scope
+	): bool
 	{
 		$reach = $this->store->getIncludeReach();
 
@@ -250,6 +264,10 @@ final class IncludeDefinedVariableRule implements Rule
 				}
 
 				return false;
+			},
+			$scope->getClassReflection(),
+			static function (string $declaration) use ($scope): void {
+				$scope->trackFileDependency($declaration);
 			},
 		);
 	}
@@ -397,8 +415,16 @@ final class IncludeDefinedVariableRule implements Rule
 		foreach ($visitor->sites as $position => [$include, $function]) {
 			$key = $function !== null ? $function->getStartFilePos() : -1;
 			$bodies[$key] ??= $function !== null
-				? IncludedValueReads::ofFunction($function, $this->phpVersion->getVersionId())
-				: IncludedValueReads::ofStatements($nodes, $this->phpVersion->getVersionId());
+				? IncludedValueReads::ofFunction(
+					$function,
+					$this->phpVersion->getVersionId(),
+					$this->reflectionProvider,
+				)
+				: IncludedValueReads::ofStatements(
+					$nodes,
+					$this->phpVersion->getVersionId(),
+					$this->reflectionProvider,
+				);
 			$sites[$position] = [$include, $bodies[$key]];
 		}
 

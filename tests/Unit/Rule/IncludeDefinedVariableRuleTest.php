@@ -194,6 +194,43 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnArgumentIsAReadUnlessItsCalleeTakesItByReference(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/ArgumentReads';
+		require_once $fixtures . '/functions.php';
+		$files = [];
+		foreach ([
+			'function',
+			'internal',
+			'vendor',
+			'static',
+			'new',
+			'named',
+			'unpacked',
+			'unknown',
+			'outparam',
+			'byref',
+			'functions',
+			'part',
+		] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$defined = 'Variable $result read after the include is defined only by included file ' . $fixtures . '/part.php.';
+		$this->analyse($files, [
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 37, RuleFixtures::DefinedTip],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();
