@@ -197,7 +197,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 	public function testAnArgumentIsAReadUnlessItsCalleeTakesItByReference(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/ArgumentReads';
-		require_once $fixtures . '/functions.php';
+		require_once __DIR__ . '/Fixtures/ArgumentReads/functions.php';
 		$files = [];
 		foreach ([
 			'function',
