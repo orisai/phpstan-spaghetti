@@ -49,8 +49,7 @@ final class IncludedValueReads
 
 	/**
 	 * Whether a read of the body, or a later include whose files read the variable first, may read the value the
-	 * include leaves it with: on a path from the include no write and no unknown effect (`extract()`, a call taking it
-	 * by reference) replaces it.
+	 * include leaves it with, on a path no write and no unknown effect replaces it on.
 	 *
 	 * @param Closure(Include_): (bool|null) $writes whether another include of the body surely writes the variable
 	 *     (true), may write it (null) or never does (false)

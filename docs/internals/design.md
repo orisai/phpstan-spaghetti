@@ -288,6 +288,16 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **Which includes are bootstrap includes.** The automatic criterion is the default: the site is the includer's first
   include and before it the includer assigns only variables the target reads. A parameter listing bootstrap files
   replaces it when set.
+- **Read afterwards means the included value may reach the read.** The tracing core's reaching writes of the body
+  holding the include decide (`Seam\Effects\IncludedValueReads`), with the include assumed to write the variable: a
+  read, a guarded read, an update, a write through it or a capture (an arrow function, a closure's `use`) that the
+  include's write may reach on some path counts. A branch, a `catch`, a `foreach` that may run no time and an early
+  `return` leave a path that keeps the included value; a read before the include in a loop sees it from the next
+  iteration. A path is kept only without an effect the package cannot know: an `extract()`, `parse_str()`, `eval`, a
+  call that may take the variable by reference or an include of a file whose writes it does not know replaces the
+  value as far as the check goes, a reference to the variable or a `goto` makes the answer open, and open is not
+  reported. A later include of a file the package knows keeps the value unless the file surely writes it. Pinned by
+  `Rule\IncludeDefinedVariableRuleTest` (`Rule\Fixtures\ValueReads`).
 - **A later include reading a variable counts as a read.** For `variableDefinedByInclude`, a variable an include
   defines is read after it also when a later include of the same body has a target that may read it before writing it
   (transitively over that target's top-level includes).
