@@ -295,6 +295,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 			'append',
 			'late',
 			'twice',
+			'other',
 			'unset',
 			'assign',
 			'assignglobals',
@@ -309,6 +310,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 			'goto',
 			'deep',
 			'localthenglobals',
+			'constructed',
 			'functions',
 			'part',
 		] as $name) {
@@ -318,7 +320,7 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$defined = 'Variable $result read after the include is defined only by included file ' . $fixtures . '/part.php.';
 		$expected = [];
-		for ($i = 0; $i < 9; $i++) {
+		for ($i = 0; $i < 10; $i++) {
 			$expected[] = [$defined, 3, RuleFixtures::DefinedTip];
 		}
 

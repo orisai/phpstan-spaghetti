@@ -177,3 +177,26 @@ function globalReadsLocalThenGlobals(): void
 	$result = 1;
 	echo $GLOBALS['result'];
 }
+
+function globalReadsOther(): void
+{
+	global $title;
+	echo $title;
+	$GLOBALS['title'] = 'y';
+}
+
+final class GlobalReadsConstructed
+{
+
+	public function __construct()
+	{
+		$this->assign();
+	}
+
+	private function assign(): void
+	{
+		global $result;
+		$result = 1;
+	}
+
+}
