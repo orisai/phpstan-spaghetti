@@ -152,6 +152,48 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAReadAfterTheIncludeIsReportedWhenTheIncludedValueMayReachIt(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/ValueReads';
+		$files = [];
+		foreach ([
+			'catch',
+			'foreach',
+			'extract',
+			'arrow',
+			'use',
+			'closure',
+			'conditional',
+			'returned',
+			'rebound',
+			'loop',
+			'later',
+			'part',
+			'closed',
+			'reader',
+		] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$defined = 'Variable $result read after the include is defined only by included file ' . $fixtures . '/part.php.';
+		$this->analyse($files, [
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[
+				'Variable $result read after the include is overwritten by included file ' . $fixtures
+				. '/closed.php, which does not declare it as an output.',
+				6,
+				'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.',
+			],
+			[$defined, 3, RuleFixtures::DefinedTip],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

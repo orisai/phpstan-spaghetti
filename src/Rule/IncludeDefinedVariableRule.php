@@ -9,6 +9,12 @@ use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
+use OriPhpstan\Trace\Facts\Assumptions;
+use OriPhpstan\Trace\Facts\ControlFlow;
+use OriPhpstan\Trace\Facts\ReachingWrites;
+use OriPhpstan\Trace\Facts\Tier;
+use OriPhpstan\Trace\Facts\VariableEffect;
+use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
@@ -18,6 +24,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
+use PHPStan\Php\PhpVersion;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -35,7 +42,7 @@ use function substr;
 /**
  * A variable an include defines and the including code then reads, where the include is not a bootstrap include.
  *
- * @phpstan-type Index array{reads: array<int, array<string, list<int>>>, assigns: array<int, array<string, list<int>>>, includes: array<int, array{int, bool, array<string, true>}>}
+ * @phpstan-type Index array{includes: array<int, array{int, bool, array<string, true>}>, sites: array<int, array{Include_, VariableEffects}>}
  *
  * @implements Rule<Include_>
  */
@@ -60,7 +67,12 @@ final class IncludeDefinedVariableRule implements Rule
 	private ?string $indexedFile = null;
 
 	/** @var Index */
-	private array $index = ['reads' => [], 'assigns' => [], 'includes' => []];
+	private array $index = ['includes' => [], 'sites' => []];
+
+	/** @var array<int, ControlFlow> */
+	private array $flows = [];
+
+	private PhpVersion $phpVersion;
 
 	/**
 	 * @param list<string>|null $bootstrapFiles
@@ -71,10 +83,12 @@ final class IncludeDefinedVariableRule implements Rule
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
 		Parser $parser,
+		PhpVersion $phpVersion,
 		string $currentWorkingDirectory,
 		?array $bootstrapFiles
 	)
 	{
+		$this->phpVersion = $phpVersion;
 		$this->store = $store;
 		$this->pathResolver = $pathResolver;
 		$this->runs = $runs;
@@ -108,15 +122,16 @@ final class IncludeDefinedVariableRule implements Rule
 		}
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
-		$index = $this->indexOf(SiteFile::of($scope));
+		$file = SiteFile::of($scope);
+		$index = $this->indexOf($file);
 		$site = $index['includes'][$node->getStartFilePos()] ?? null;
-		if ($site === null) {
+		$parsed = $index['sites'][$node->getStartFilePos()] ?? null;
+		if ($site === null || $parsed === null) {
 			return [];
 		}
 
-		[$body, $first, $assignedBefore] = $site;
-		$reads = $index['reads'][$body] ?? [];
-		$assigns = $index['assigns'][$body] ?? [];
+		[, $first, $assignedBefore] = $site;
+		[$include, $effects] = $parsed;
 		$errors = [];
 		foreach ($targets as $target) {
 			if ($this->runs->of($node, $target, $scope) === IncludeRuns::NoOp) {
@@ -150,15 +165,7 @@ final class IncludeDefinedVariableRule implements Rule
 						$summary->writes,
 						true,
 					)))
-					|| !$this->readsAfter(
-						SiteFile::of($scope),
-						$name,
-						$reads[$name] ?? [],
-						$assigns[$name] ?? [],
-						$index['includes'],
-						$body,
-						$node->getEndFilePos(),
-					)
+					|| !$this->readsAfter($file, $effects, $include, $name)
 				) {
 					continue;
 				}
@@ -237,49 +244,112 @@ final class IncludeDefinedVariableRule implements Rule
 	}
 
 	/**
-	 * Whether the code after the include, or a file it includes later, reads the variable before it is assigned again.
-	 *
-	 * @param list<int> $reads
-	 * @param list<int> $assigns
-	 * @param array<int, array{int, bool, array<string, true>}> $includes
+	 * Whether a read of the body, or a file it includes, may read the value the include leaves the variable with: on a
+	 * path from the include no write and no unknown effect (`extract()`, a call taking it by reference) replaces it.
 	 */
-	private function readsAfter(
-		string $file,
-		string $name,
-		array $reads,
-		array $assigns,
-		array $includes,
-		int $body,
-		int $end
-	): bool
+	private function readsAfter(string $file, VariableEffects $effects, Include_ $include, string $name): bool
 	{
-		$assigned = null;
-		foreach ($assigns as $position) {
-			if ($position > $end && ($assigned === null || $position < $assigned)) {
-				$assigned = $position;
+		$flow = $this->flows[spl_object_id($effects)] ??= $effects->flow();
+		if ($flow->isOpen()) {
+			return false;
+		}
+
+		$assumptions = Assumptions::none()->with($include, $name, Tier::CERTAIN);
+		$reach = $this->store->getIncludeReach();
+		$includes = [];
+		$reads = [];
+		foreach ($effects->effectsOn($name) as $effect) {
+			$kind = $effect->getKind();
+			if (
+				$kind === VariableEffect::READ
+				|| $kind === VariableEffect::GUARDED_READ
+				|| $kind === VariableEffect::EXPOSED
+				|| $kind === VariableEffect::UPDATE
+				|| $kind === VariableEffect::WRITE_THROUGH
+			) {
+				$reads[] = $effect;
+
+				continue;
+			}
+
+			$operation = $effect->getPoint()->getNode();
+			if ($kind !== VariableEffect::MAY_WRITE || $operation === $include) {
+				continue;
+			}
+
+			if ($operation instanceof Include_) {
+				$targets = $reach->targetsAt($file, $operation->getStartFilePos());
+				$includes[] = [$operation, $targets ?? []];
+				$assumptions = $assumptions->with($operation, $name, $this->writeTier($targets, $name));
+			} elseif ($operation instanceof Expr\CallLike || $operation instanceof Expr\Eval_) {
+				$assumptions = $assumptions->with($operation, $name, Tier::CERTAIN);
 			}
 		}
 
-		foreach ($reads as $position) {
-			if ($position > $end && ($assigned === null || $position < $assigned)) {
+		foreach ($reads as $read) {
+			if ($this->reaches($flow->reachingWrites($read->getPoint(), $name, $assumptions), $include)) {
 				return true;
 			}
 		}
 
-		foreach ($includes as $position => [$includeBody]) {
-			if ($includeBody !== $body || $position <= $end || ($assigned !== null && $position > $assigned)) {
-				continue;
-			}
-
-			$reach = $this->store->getIncludeReach();
-			foreach ($reach->targetsAt($file, $position) ?? [] as $target) {
-				if ($reach->readsFirst($target, $name)) {
+		foreach ($includes as [$later, $targets]) {
+			foreach ($targets as $target) {
+				if (
+					$reach->readsFirst($target, $name)
+					&& $this->reaches($flow->reachingWrites($later, $name, $assumptions), $include)
+				) {
 					return true;
 				}
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * How surely an include writes the variable: an include the package cannot follow, or a file with writes it does
+	 * not know, surely, as it may replace it.
+	 *
+	 * @param list<string>|null $targets
+	 */
+	private function writeTier(?array $targets, string $name): int
+	{
+		if ($targets === null || $targets === []) {
+			return Tier::CERTAIN;
+		}
+
+		$tier = Tier::NEVER;
+		foreach ($targets as $target) {
+			$summary = $this->store->get($target);
+			if ($summary === null || $summary->writes === null || in_array($name, $summary->certainWrites, true)) {
+				return Tier::CERTAIN;
+			}
+
+			if (in_array($name, $summary->writes, true)) {
+				$tier = Tier::POSSIBLE;
+			}
+		}
+
+		return $tier;
+	}
+
+	private function reaches(ReachingWrites $writes, Include_ $include): bool
+	{
+		if ($writes->getPartial() !== []) {
+			return false;
+		}
+
+		$reached = false;
+		foreach ($writes->getWrites() as $write) {
+			$effect = $write->getEffect();
+			if ($write->getAssumedAt() === $include) {
+				$reached = true;
+			} elseif ($effect !== null && $effect->getKind() === VariableEffect::MAY_WRITE) {
+				return false;
+			}
+		}
+
+		return $reached;
 	}
 
 	/**
@@ -299,23 +369,20 @@ final class IncludeDefinedVariableRule implements Rule
 
 		$visitor = new class extends NodeVisitorAbstract {
 
-			/** @var array<int, array<string, list<int>>> */
-			public array $reads = [];
-
-			/** @var array<int, array<string, list<int>>> */
-			public array $assigns = [];
-
 			/** @var array<int, array{int, bool, array<string, true>}> */
 			public array $includes = [];
+
+			/** @var array<int, array{Include_, Node\Stmt\ClassMethod|Node\Stmt\Function_|Expr\Closure|Expr\ArrowFunction|null}> */
+			public array $sites = [];
 
 			/** @var list<int> */
 			private array $bodies = [-1];
 
+			/** @var list<Node\Stmt\ClassMethod|Node\Stmt\Function_|Expr\Closure|Expr\ArrowFunction|null> */
+			private array $functions = [];
+
 			/** @var array<int, array<string, true>> */
 			private array $assigned = [];
-
-			/** @var array<int, true> */
-			private array $targets = [];
 
 			/** @var array<int, true> */
 			private array $firstSeen = [];
@@ -325,20 +392,26 @@ final class IncludeDefinedVariableRule implements Rule
 				$body = $this->bodies[count($this->bodies) - 1];
 				if ($node instanceof Node\FunctionLike) {
 					$this->bodies[] = $node->getStartFilePos();
+					$this->functions[] = $node instanceof Node\Stmt\ClassMethod
+						|| $node instanceof Node\Stmt\Function_
+						|| $node instanceof Expr\Closure
+						|| $node instanceof Expr\ArrowFunction
+						? $node
+						: null;
 
 					return null;
 				}
 
 				if ($node instanceof Expr\Assign || $node instanceof Expr\AssignRef) {
-					$this->written($body, [$node->var], $node->getEndFilePos());
+					$this->written($body, [$node->var]);
 				} elseif ($node instanceof Node\Stmt\Foreach_) {
-					$this->written($body, [$node->keyVar, $node->valueVar], $node->valueVar->getEndFilePos());
+					$this->written($body, [$node->keyVar, $node->valueVar]);
 				} elseif ($node instanceof Node\Stmt\Catch_) {
-					$this->written($body, [$node->var], $node->getStartFilePos());
+					$this->written($body, [$node->var]);
 				} elseif ($node instanceof Node\StaticVar) {
-					$this->written($body, [$node->var], $node->getEndFilePos());
+					$this->written($body, [$node->var]);
 				} elseif ($node instanceof Node\Stmt\Global_) {
-					$this->written($body, $node->vars, $node->getEndFilePos());
+					$this->written($body, $node->vars);
 				} elseif ($node instanceof Include_) {
 					$this->includes[$node->getStartFilePos()] = [
 						$body,
@@ -346,13 +419,10 @@ final class IncludeDefinedVariableRule implements Rule
 						$this->assigned[$body] ?? [],
 					];
 					$this->firstSeen[$body] = true;
-				} elseif (
-					$node instanceof Expr\Variable
-					&& is_string($node->name)
-					&& !isset($this->targets[spl_object_id($node)])
-					&& $node->getStartFilePos() >= 0
-				) {
-					$this->reads[$body][$node->name][] = $node->getStartFilePos();
+					$this->sites[$node->getStartFilePos()] = [
+						$node,
+						$this->functions !== [] ? $this->functions[count($this->functions) - 1] : null,
+					];
 				}
 
 				return null;
@@ -361,14 +431,12 @@ final class IncludeDefinedVariableRule implements Rule
 			/**
 			 * @param array<Expr|null> $targets
 			 */
-			private function written(int $body, array $targets, int $position): void
+			private function written(int $body, array $targets): void
 			{
 				while ($targets !== []) {
 					$target = array_pop($targets);
 					if ($target instanceof Expr\Variable && is_string($target->name)) {
-						$this->targets[spl_object_id($target)] = true;
 						$this->assigned[$body][$target->name] = true;
-						$this->assigns[$body][$target->name][] = $position;
 					} elseif ($target instanceof Expr\List_ || $target instanceof Expr\Array_) {
 						foreach ($target->items as $item) {
 							if ($item !== null) {
@@ -383,6 +451,7 @@ final class IncludeDefinedVariableRule implements Rule
 			{
 				if ($node instanceof Node\FunctionLike) {
 					array_pop($this->bodies);
+					array_pop($this->functions);
 				}
 
 				return null;
@@ -394,8 +463,18 @@ final class IncludeDefinedVariableRule implements Rule
 		$traverser->traverse($nodes);
 
 		$this->indexedFile = $file;
+		$this->flows = [];
+		$bodies = [];
+		$sites = [];
+		foreach ($visitor->sites as $position => [$include, $function]) {
+			$key = $function !== null ? spl_object_id($function) : 0;
+			$bodies[$key] ??= $function !== null
+				? VariableEffects::of($function, $this->phpVersion->getVersionId())
+				: VariableEffects::ofStatements($nodes, $this->phpVersion->getVersionId());
+			$sites[$position] = [$include, $bodies[$key]];
+		}
 
-		return $this->index = ['reads' => $visitor->reads, 'assigns' => $visitor->assigns, 'includes' => $visitor->includes];
+		return $this->index = ['includes' => $visitor->includes, 'sites' => $sites];
 	}
 
 	private function relative(string $file): string
