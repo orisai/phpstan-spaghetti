@@ -227,7 +227,50 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 			[$defined, 3, RuleFixtures::DefinedTip],
 			[$defined, 3, RuleFixtures::DefinedTip],
 			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
 			[$defined, 37, RuleFixtures::DefinedTip],
+		]);
+	}
+
+	public function testAByReferenceArgumentIsAReadWhereTheCalleeMayReadTheValueItEntersWith(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/ReferenceReads';
+		require_once __DIR__ . '/Fixtures/ReferenceReads/functions.php';
+		$files = [];
+		foreach ([
+			'out',
+			'trim',
+			'some',
+			'somequiet',
+			'pathread',
+			'forward',
+			'forwardout',
+			'cycle',
+			'each',
+			'append',
+			'suffix',
+			'chain',
+			'staticout',
+			'staticread',
+			'functions',
+			'part',
+		] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$defined = 'Variable $result read after the include is defined only by included file ' . $fixtures . '/part.php.';
+		$this->analyse($files, [
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 3, RuleFixtures::DefinedTip],
+			[$defined, 126, RuleFixtures::DefinedTip],
 		]);
 	}
 
