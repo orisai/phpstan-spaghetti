@@ -124,7 +124,7 @@ final class ParallelBuildTest extends TestCase
 	/**
 	 * @dataProvider provideFaults
 	 */
-	public function testTheMainProcessRedoesTheWalksOfAFailedWorker(string $fault): void
+	public function testTheWalksOfAFailedWorkerRunInAnotherAndThenInTheMainProcess(string $fault): void
 	{
 		$fixtures = glob(self::Root . '/tests/{Unit/*,Integration}/Fixtures', GLOB_BRACE | GLOB_ONLYDIR);
 		self::assertNotFalse($fixtures);
@@ -136,7 +136,8 @@ final class ParallelBuildTest extends TestCase
 		self::assertSame($sequential['statistics']['contexts'], $failing['statistics']['contexts']);
 		self::assertGreaterThan(0, $failing['statistics']['forks']);
 		self::assertGreaterThan(0, $failing['workerFailures']);
-		self::assertGreaterThanOrEqual($failing['workerFailures'], $failing['redone']);
+		self::assertStringContainsString('ran again in 1 worker(s)', $failing['errorOutput']);
+		self::assertSame($fault === 'all', $failing['redone'] > 0);
 		self::assertSame(
 			1,
 			preg_match_all(
