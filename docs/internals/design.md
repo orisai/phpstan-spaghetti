@@ -298,10 +298,17 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   (`Dispatch\ArgumentPassing`), the callee's body decides (`Summary\MethodSummaries::bodyOf()`,
   `Seam\Effects\ReferenceArguments`): the argument counts as a read when the value the parameter enters with may reach
   a read of the body (a `foreach` over it, `$x[] = …` and `$x .= …` read it), passing it on by reference counting as
-  that callee's body says, at most `ReferenceArguments::Depth` bodies deep (deeper counts as a read) and a parameter
-  met again on the way reading nothing more. The call surely replaces the variable when the entered value reaches no
-  end of the body, else it may keep it. A callee without a body to read (an internal function, an abstract method)
-  keeps the out-parameter reading: no read, a sure write (`preg_match($p, $s, $x)`). The declaring files and the bodies'
+  that callee's body says. The call surely replaces the variable when the entered value reaches no end of the body,
+  else it may keep it. Where the body cannot prove a read, the argument keeps the out-parameter reading, no read and a
+  sure write, as open is not reported: a body more than `ReferenceArguments::Depth` bodies deep, a parameter met again
+  on the way, a body with a `goto`, a variable variable, a scope read by name or another reference to the parameter,
+  and a method call that may run an override (a method neither private nor final, called on `$this` or through
+  `static::` in a class that is not final), whose own body is not claimed. An answer depends only on the body, the
+  parameter and the depth it is asked at, never on which call of the file asked first. A callee without a body to read
+  (an internal function, an abstract method) takes the out-parameter reading too, except an internal one whose PHPStan
+  signature says it reads the argument (`sort()`, `array_push()`, `end()`, `settype()`): a read that may keep the
+  value. PHPStan marks every by-reference parameter of code as creating the variable, so only internal signatures
+  tell; `preg_match($p, $s, $x)` creates it. The declaring files and the bodies'
   files are result-cache dependencies. A path is kept only without an effect
   the package cannot know: an `extract()`, `parse_str()`, `eval`, a call that may take the variable by reference and
   surely replaces it, a call of a callee the core does not know or an include of a file whose writes it does not know

@@ -6,6 +6,7 @@ use Closure;
 use OriPhpstan\Trace\Dispatch\ArgumentPassing;
 use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\ReachingWrites;
+use OriPhpstan\Trace\Facts\Reason;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
@@ -13,10 +14,15 @@ use OriPhpstan\Trace\Summary\MethodSummaries;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\NullsafeMethodCall;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use SplObjectStorage;
@@ -44,7 +50,7 @@ final class ReferenceArguments
 	/** @var SplObjectStorage<Function_|ClassMethod, VariableEffects> */
 	private SplObjectStorage $effects;
 
-	/** @var SplObjectStorage<Function_|ClassMethod, array<string, array{bool, int, list<string>}>> */
+	/** @var SplObjectStorage<Function_|ClassMethod, array<string, array{bool, int, list<string>}>> by parameter and depth */
 	private SplObjectStorage $answers;
 
 	/** @var SplObjectStorage<VariableEffects, SplObjectStorage<Variable, array{CallLike, int}>> */
@@ -242,9 +248,16 @@ final class ReferenceArguments
 		}
 
 		$parameter = $this->passing->parameter($call, $position, $effects, $lexicalClass, $receiverOf, $read);
-		$body = $parameter === null ? null : $this->summaries->bodyOf($parameter[0]);
-		if ($parameter === null || $body === null) {
+		if ($parameter === null) {
 			return [false, Tier::CERTAIN];
+		}
+
+		$body = self::overridable($call, $parameter[0], $lexicalClass) ? null : $this->summaries->bodyOf($parameter[0]);
+		if ($body === null) {
+			return self::declaredReading(
+				$parameter[0],
+				$parameter[1],
+			) ? [true, Tier::POSSIBLE] : [false, Tier::CERTAIN];
 		}
 
 		[$declaration, $name] = $parameter;
@@ -257,17 +270,18 @@ final class ReferenceArguments
 			return [false, Tier::CERTAIN];
 		}
 
-		$known = $this->answers->contains($node) ? $this->answers[$node][$name] ?? null : null;
+		if (count($stack) >= self::Depth) {
+			return [false, Tier::CERTAIN];
+		}
+
+		$memo = $name . '@' . count($stack);
+		$known = $this->answers->contains($node) ? $this->answers[$node][$memo] ?? null : null;
 		if ($known !== null) {
 			foreach ($known[2] as $dependency) {
 				$read($dependency);
 			}
 
 			return [$known[0], $known[1]];
-		}
-
-		if (count($stack) >= self::Depth) {
-			return [true, Tier::CERTAIN];
 		}
 
 		$files = [];
@@ -288,7 +302,7 @@ final class ReferenceArguments
 			$cut = true;
 		} else {
 			$answers = $this->answers->contains($node) ? $this->answers[$node] : [];
-			$answers[$name] = [$reads, $writes, array_keys($files)];
+			$answers[$memo] = [$reads, $writes, array_keys($files)];
 			$this->answers[$node] = $answers;
 		}
 
@@ -333,8 +347,8 @@ final class ReferenceArguments
 			}
 		}
 
-		if ($flow->isOpen() || $entry === null) {
-			return [true, Tier::POSSIBLE];
+		if ($flow->isOpen() || $entry === null || self::opaque($effects, $name, $entry)) {
+			return [false, Tier::CERTAIN];
 		}
 
 		$assumptions = Assumptions::none();
@@ -368,6 +382,77 @@ final class ReferenceArguments
 			$readsEntry,
 			self::holds($flow->reachingWritesAtExit($name, $assumptions), $entry) ? Tier::POSSIBLE : Tier::CERTAIN,
 		];
+	}
+
+	/**
+	 * Whether the body may reach the parameter in a way its effects do not name: a variable variable, a function reading
+	 * the scope by name, another reference to it.
+	 */
+	private static function opaque(VariableEffects $effects, string $name, VariableEffect $entry): bool
+	{
+		foreach ($effects->effectsOn($name) as $effect) {
+			$reason = $effect->getReason();
+			if (
+				$effect->getName() === null
+				|| ($effect->getKind() === VariableEffect::BIND && $effect !== $entry)
+				|| (
+					$effect->getKind() === VariableEffect::EXPOSED
+					&& (
+						$reason->is(Reason::GLOBAL)
+						|| $reason->is(Reason::STATIC)
+						|| $reason->is(Reason::CLOSURE_USE, Reason::BY_REFERENCE)
+					)
+				)
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a method call may run an override of the declaration instead of its body.
+	 *
+	 * @param FunctionReflection|ExtendedMethodReflection $declaration
+	 */
+	private static function overridable(CallLike $call, $declaration, ?ClassReflection $lexicalClass): bool
+	{
+		if ($declaration instanceof FunctionReflection || $declaration->isPrivate() || $declaration->isFinal()->yes()) {
+			return false;
+		}
+
+		$virtual = $call instanceof MethodCall
+			|| $call instanceof NullsafeMethodCall
+			|| ($call instanceof StaticCall && $call->class instanceof Name && $call->class->toLowerString() === 'static');
+
+		return $virtual && ($lexicalClass === null || !$lexicalClass->isFinal());
+	}
+
+	/**
+	 * Whether an internal declaration reads the value of the variable its parameter takes by reference, as PHPStan's
+	 * signatures tell it; a declaration of code is never known to.
+	 *
+	 * @param FunctionReflection|ExtendedMethodReflection $declaration
+	 */
+	private static function declaredReading($declaration, string $name): bool
+	{
+		$internal = $declaration instanceof FunctionReflection
+			? $declaration->isBuiltin()
+			: $declaration->getDeclaringClass()->isBuiltin();
+		if (!$internal) {
+			return false;
+		}
+
+		foreach ($declaration->getVariants() as $variant) {
+			foreach ($variant->getParameters() as $parameter) {
+				if ($parameter->getName() === $name && !$parameter->passedByReference()->createsNewVariable()) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private static function holds(ReachingWrites $writes, VariableEffect $entry): bool
