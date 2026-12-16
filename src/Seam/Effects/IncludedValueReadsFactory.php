@@ -20,7 +20,11 @@ final class IncludedValueReadsFactory
 
 	private PhpVersion $phpVersion;
 
-	public function __construct(ReflectionProvider $reflectionProvider, MethodSummaries $summaries, PhpVersion $phpVersion)
+	public function __construct(
+		ReflectionProvider $reflectionProvider,
+		MethodSummaries $summaries,
+		PhpVersion $phpVersion
+	)
 	{
 		$this->reflectionProvider = $reflectionProvider;
 		$this->summaries = $summaries;

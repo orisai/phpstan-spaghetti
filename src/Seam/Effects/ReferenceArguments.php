@@ -64,9 +64,7 @@ final class ReferenceArguments
 	}
 
 	/**
-	 * Whether the call may read the value of the variable it takes as a whole argument at the position: a callee not
-	 * known and one taking it by value read it, one taking it by reference where its body may read the value the
-	 * parameter enters with or where the body cannot be followed.
+	 * Whether the call may read the value of the variable it takes as a whole argument at the position.
 	 *
 	 * @param VariableEffects $effects the facts of the body making the call
 	 * @param ClassReflection|null $lexicalClass the class whose code the body is, null for a function or a top level
@@ -86,9 +84,7 @@ final class ReferenceArguments
 	}
 
 	/**
-	 * How surely the call replaces the variable it may write: never where its callee's declaration takes every
-	 * argument naming it by value, possibly where the callee's body may leave a parameter taking it by reference as it
-	 * entered, else surely.
+	 * How surely the call replaces the variable it may write.
 	 *
 	 * @param ClassReflection|null $lexicalClass as for reads()
 	 * @param Closure(string): void $read
