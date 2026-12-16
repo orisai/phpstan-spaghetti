@@ -41,8 +41,8 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   inside a larger expression (`if ((include 'x.php') === false)`) applies its value only.
 - `assert($string)` of a variable holding code (PHP 7 evaluates it) is not read by name.
 - **A by-reference argument of the project's own function.** `variableDefinedByInclude` does not count
-  `bump($result)` with `function bump(&$value)` as a read, as the callee may only write it (an out parameter); before
-  the core decided argument passing it did. The callee's body decides: its parameter is read when the value it enters
+  `bump($result)` with `function bump(&$value)` as a read, as the callee may only write it (an out parameter).
+  The callee's body decides: its parameter is read when the value it enters
   with reaches a read, the core's `VariableEffects::of($callee)->flow()->reachingWrites()` at the parameter's reads
   (the entry binding among the writes). Start in `Seam\Effects\IncludedValueReads::reachRead()`, where an argument
   `ArgumentPassing::declared()` takes by reference is skipped: find the callee's node from the declaration it read
