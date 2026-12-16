@@ -4,17 +4,12 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReads;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
-use OriPhpstan\Trace\Facts\Assumptions;
-use OriPhpstan\Trace\Facts\ControlFlow;
-use OriPhpstan\Trace\Facts\ReachingWrites;
-use OriPhpstan\Trace\Facts\Tier;
-use OriPhpstan\Trace\Facts\VariableEffect;
-use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
@@ -33,7 +28,6 @@ use function count;
 use function in_array;
 use function is_string;
 use function realpath;
-use function spl_object_id;
 use function sprintf;
 use function strlen;
 use function strpos;
@@ -42,7 +36,7 @@ use function substr;
 /**
  * A variable an include defines and the including code then reads, where the include is not a bootstrap include.
  *
- * @phpstan-type Index array{includes: array<int, array{int, bool, array<string, true>}>, sites: array<int, array{Include_, VariableEffects}>}
+ * @phpstan-type Index array{includes: array<int, array{int, bool, array<string, true>}>, sites: array<int, array{Include_, IncludedValueReads}>}
  *
  * @implements Rule<Include_>
  */
@@ -68,9 +62,6 @@ final class IncludeDefinedVariableRule implements Rule
 
 	/** @var Index */
 	private array $index = ['includes' => [], 'sites' => []];
-
-	/** @var array<int, ControlFlow> */
-	private array $flows = [];
 
 	private PhpVersion $phpVersion;
 
@@ -131,7 +122,7 @@ final class IncludeDefinedVariableRule implements Rule
 		}
 
 		[, $first, $assignedBefore] = $site;
-		[$include, $effects] = $parsed;
+		[$include, $bodyReads] = $parsed;
 		$errors = [];
 		foreach ($targets as $target) {
 			if ($this->runs->of($node, $target, $scope) === IncludeRuns::NoOp) {
@@ -165,7 +156,7 @@ final class IncludeDefinedVariableRule implements Rule
 						$summary->writes,
 						true,
 					)))
-					|| !$this->readsAfter($file, $effects, $include, $name)
+					|| !$this->readsAfter($file, $bodyReads, $include, $name)
 				) {
 					continue;
 				}
@@ -243,113 +234,51 @@ final class IncludeDefinedVariableRule implements Rule
 		return true;
 	}
 
-	/**
-	 * Whether a read of the body, or a file it includes, may read the value the include leaves the variable with: on a
-	 * path from the include no write and no unknown effect (`extract()`, a call taking it by reference) replaces it.
-	 */
-	private function readsAfter(string $file, VariableEffects $effects, Include_ $include, string $name): bool
+	private function readsAfter(string $file, IncludedValueReads $bodyReads, Include_ $include, string $name): bool
 	{
-		$flow = $this->flows[spl_object_id($effects)] ??= $effects->flow();
-		if ($flow->isOpen()) {
-			return false;
-		}
-
-		$assumptions = Assumptions::none()->with($include, $name, Tier::CERTAIN);
 		$reach = $this->store->getIncludeReach();
-		$includes = [];
-		$reads = [];
-		foreach ($effects->effectsOn($name) as $effect) {
-			$kind = $effect->getKind();
-			if (
-				$kind === VariableEffect::READ
-				|| $kind === VariableEffect::GUARDED_READ
-				|| $kind === VariableEffect::EXPOSED
-				|| $kind === VariableEffect::UPDATE
-				|| $kind === VariableEffect::WRITE_THROUGH
-			) {
-				$reads[] = $effect;
 
-				continue;
-			}
-
-			$operation = $effect->getPoint()->getNode();
-			if ($kind !== VariableEffect::MAY_WRITE || $operation === $include) {
-				continue;
-			}
-
-			if ($operation instanceof Include_) {
-				$targets = $reach->targetsAt($file, $operation->getStartFilePos());
-				$includes[] = [$operation, $targets ?? []];
-				$assumptions = $assumptions->with($operation, $name, $this->writeTier($targets, $name));
-			} elseif ($operation instanceof Expr\CallLike || $operation instanceof Expr\Eval_) {
-				$assumptions = $assumptions->with($operation, $name, Tier::CERTAIN);
-			}
-		}
-
-		foreach ($reads as $read) {
-			if ($this->reaches($flow->reachingWrites($read->getPoint(), $name, $assumptions), $include)) {
-				return true;
-			}
-		}
-
-		foreach ($includes as [$later, $targets]) {
-			foreach ($targets as $target) {
-				if (
-					$reach->readsFirst($target, $name)
-					&& $this->reaches($flow->reachingWrites($later, $name, $assumptions), $include)
-				) {
-					return true;
+		return $bodyReads->reachRead(
+			$include,
+			$name,
+			fn (Include_ $later): ?bool => $this->writes($reach->targetsAt($file, $later->getStartFilePos()), $name),
+			static function (Include_ $later) use ($reach, $file, $name): bool {
+				foreach ($reach->targetsAt($file, $later->getStartFilePos()) ?? [] as $target) {
+					if ($reach->readsFirst($target, $name)) {
+						return true;
+					}
 				}
-			}
-		}
 
-		return false;
+				return false;
+			},
+		);
 	}
 
 	/**
-	 * How surely an include writes the variable: an include the package cannot follow, or a file with writes it does
-	 * not know, surely, as it may replace it.
+	 * Whether an include surely writes the variable (true), may write it (null) or never does (false): one the package
+	 * cannot follow, or of a file whose writes it does not know, surely, as it may replace it.
 	 *
 	 * @param list<string>|null $targets
 	 */
-	private function writeTier(?array $targets, string $name): int
+	private function writes(?array $targets, string $name): ?bool
 	{
 		if ($targets === null || $targets === []) {
-			return Tier::CERTAIN;
+			return true;
 		}
 
-		$tier = Tier::NEVER;
+		$writes = false;
 		foreach ($targets as $target) {
 			$summary = $this->store->get($target);
 			if ($summary === null || $summary->writes === null || in_array($name, $summary->certainWrites, true)) {
-				return Tier::CERTAIN;
+				return true;
 			}
 
 			if (in_array($name, $summary->writes, true)) {
-				$tier = Tier::POSSIBLE;
+				$writes = null;
 			}
 		}
 
-		return $tier;
-	}
-
-	private function reaches(ReachingWrites $writes, Include_ $include): bool
-	{
-		if ($writes->getPartial() !== []) {
-			return false;
-		}
-
-		$reached = false;
-		foreach ($writes->getWrites() as $write) {
-			$effect = $write->getEffect();
-			if ($write->getAssumedAt() === $include) {
-				$reached = true;
-			} elseif ($effect !== null && $effect->getKind() === VariableEffect::MAY_WRITE) {
-				return false;
-			}
-		}
-
-		return $reached;
+		return $writes;
 	}
 
 	/**
@@ -463,14 +392,13 @@ final class IncludeDefinedVariableRule implements Rule
 		$traverser->traverse($nodes);
 
 		$this->indexedFile = $file;
-		$this->flows = [];
 		$bodies = [];
 		$sites = [];
 		foreach ($visitor->sites as $position => [$include, $function]) {
-			$key = $function !== null ? spl_object_id($function) : 0;
+			$key = $function !== null ? $function->getStartFilePos() : -1;
 			$bodies[$key] ??= $function !== null
-				? VariableEffects::of($function, $this->phpVersion->getVersionId())
-				: VariableEffects::ofStatements($nodes, $this->phpVersion->getVersionId());
+				? IncludedValueReads::ofFunction($function, $this->phpVersion->getVersionId())
+				: IncludedValueReads::ofStatements($nodes, $this->phpVersion->getVersionId());
 			$sites[$position] = [$include, $bodies[$key]];
 		}
 

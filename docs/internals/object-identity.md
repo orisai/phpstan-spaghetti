@@ -17,7 +17,6 @@ and fails on a call not listed (or listed and gone) and on any `spl_object_hash(
 | `Seam/Effects/FileFlow::assumptions`, `positions` | a call of the file's top level | the `FileFlow`, an attribute of the file's node | b: its statements (`$stmts`, and the facts of the body over them) |
 | `Seam/Effects/FileVariables::of` ×2, `writtenIn` | a top-level statement | the `FileVariables` | b: `$parts` (each part keeps its statement) |
 | `Seam/Effects/FileVariables::of` ×2 | a part's node, an annotation's node | one call | c |
-| `Rule/IncludeDefinedVariableRule` (the index visitor's `enterNode`, `written`) | a written variable | one traversal of the parsed file | b: the nodes traversed |
 | `Seam/Effects/Selection::assignedAsHeaderPlacement`, `mentions`, `readOps`, `globalReads` | a variable of the body's facts | one call | c: dedup, iterated in insertion order (`assignedAsHeaderPlacement` sorts by position) |
 
 Counts: 13 calls; b 7, c 6; no a, no d, no e. No id orders output or leaves the process: the persisted summaries

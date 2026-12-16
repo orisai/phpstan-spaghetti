@@ -125,7 +125,6 @@ final class ObjectIdentityTest extends TestCase
 	private static function classified(): array
 	{
 		return [
-			'Rule/IncludeDefinedVariableRule.php' => ['enterNode' => 'b', 'written' => 'b'],
 			'Seam/Effects/FileFlow.php' => ['assumptions' => 'b', 'positions' => 'b'],
 			'Seam/Effects/FileVariables.php' => ['of' => 'bbcc', 'writtenIn' => 'b'],
 			'Seam/Effects/Selection.php' => [
