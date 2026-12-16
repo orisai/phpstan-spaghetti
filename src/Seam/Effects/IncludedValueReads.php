@@ -3,22 +3,17 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use Closure;
-use OriPhpstan\Trace\Dispatch\ArgumentPassing;
 use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
-use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
-use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PHPStan\Reflection\ClassReflection;
-use PHPStan\Reflection\ReflectionProvider;
-use SplObjectStorage;
 
 /**
  * Whether a read of a body may read the value an include of the body leaves a variable with, by the tracing core's
@@ -29,35 +24,40 @@ final class IncludedValueReads
 
 	private VariableEffects $effects;
 
-	private ArgumentPassing $passing;
+	private ReferenceArguments $arguments;
 
 	private ?ControlFlow $flow = null;
 
-	/** @var SplObjectStorage<Variable, array{CallLike, int}>|null */
-	private ?SplObjectStorage $arguments = null;
-
-	private function __construct(VariableEffects $effects, ReflectionProvider $reflectionProvider)
+	private function __construct(VariableEffects $effects, ReferenceArguments $arguments)
 	{
 		$this->effects = $effects;
-		$this->passing = new ArgumentPassing($reflectionProvider);
+		$this->arguments = $arguments;
 	}
 
 	/**
 	 * @param Stmt\ClassMethod|Stmt\Function_|Expr\Closure|Expr\ArrowFunction $function
 	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format)
 	 */
-	public static function ofFunction($function, ?int $phpVersionId, ReflectionProvider $reflectionProvider): self
+	public static function ofFunction(
+		$function,
+		?int $phpVersionId,
+		ReferenceArguments $arguments
+	): self
 	{
-		return new self(VariableEffects::of($function, $phpVersionId), $reflectionProvider);
+		return new self(VariableEffects::of($function, $phpVersionId), $arguments);
 	}
 
 	/**
 	 * @param array<Stmt> $stmts a file's top level
 	 * @param int|null $phpVersionId the analysed PHP version (`PHP_VERSION_ID` format)
 	 */
-	public static function ofStatements(array $stmts, ?int $phpVersionId, ReflectionProvider $reflectionProvider): self
+	public static function ofStatements(
+		array $stmts,
+		?int $phpVersionId,
+		ReferenceArguments $arguments
+	): self
 	{
-		return new self(VariableEffects::ofStatements($stmts, $phpVersionId), $reflectionProvider);
+		return new self(VariableEffects::ofStatements($stmts, $phpVersionId), $arguments);
 	}
 
 	/**
@@ -79,16 +79,6 @@ final class IncludedValueReads
 		Closure $read
 	): bool
 	{
-		$passing = fn (CallLike $call, int $position): ?bool => $this->passing->declared(
-			$call,
-			$position,
-			$this->effects,
-			$lexicalClass,
-			static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable && $receiver->name === 'this'
-				? $lexicalClass
-				: null,
-			$read,
-		);
 		$flow = $this->flow ??= $this->effects->flow();
 		if ($flow->isOpen()) {
 			return false;
@@ -98,24 +88,14 @@ final class IncludedValueReads
 		$includes = [];
 		$reads = [];
 		foreach ($this->effects->effectsOn($name) as $effect) {
-			$kind = $effect->getKind();
-			if (
-				$kind === VariableEffect::READ
-				|| $kind === VariableEffect::GUARDED_READ
-				|| $kind === VariableEffect::EXPOSED
-				|| $kind === VariableEffect::UPDATE
-				|| $kind === VariableEffect::WRITE_THROUGH
-			) {
-				$argument = $this->argumentOf($effect->getVariable());
-				if ($argument === null || $passing(...$argument) !== true) {
-					$reads[] = $effect;
-				}
+			if ($this->arguments->isRead($effect, $this->effects, $lexicalClass, $read)) {
+				$reads[] = $effect;
 
 				continue;
 			}
 
 			$operation = $effect->getPoint()->getNode();
-			if ($kind !== VariableEffect::MAY_WRITE || $operation === $include) {
+			if ($effect->getKind() !== VariableEffect::MAY_WRITE || $operation === $include) {
 				continue;
 			}
 
@@ -125,14 +105,20 @@ final class IncludedValueReads
 				$tier = $written === true ? Tier::CERTAIN : ($written === null ? Tier::POSSIBLE : Tier::NEVER);
 				$assumptions = $assumptions->with($operation, $name, $tier);
 			} elseif ($operation instanceof CallLike) {
-				$assumptions = $assumptions->with($operation, $name, $this->callWrites($operation, $effect, $passing));
+				$assumptions = $assumptions->with(
+					$operation,
+					$name,
+					$effect->getName() === null
+						? Tier::CERTAIN
+						: $this->arguments->writes($operation, $name, $this->effects, $lexicalClass, $read),
+				);
 			} elseif ($operation instanceof Expr\Eval_) {
 				$assumptions = $assumptions->with($operation, $name, Tier::CERTAIN);
 			}
 		}
 
-		foreach ($reads as $read) {
-			if (self::reaches($flow->reachingWrites($read->getPoint(), $name, $assumptions), $include)) {
+		foreach ($reads as $effect) {
+			if (self::reaches($flow->reachingWrites($effect->getPoint(), $name, $assumptions), $include)) {
 				return true;
 			}
 		}
@@ -144,66 +130,6 @@ final class IncludedValueReads
 		}
 
 		return false;
-	}
-
-	/**
-	 * How surely a call writes a variable it may write: never where its callee's declaration takes every argument
-	 * naming it by value, else surely, as it may replace it.
-	 *
-	 * @param Closure(CallLike, int): (bool|null) $passing
-	 */
-	private function callWrites(CallLike $call, VariableEffect $effect, Closure $passing): int
-	{
-		if ($effect->getName() === null) {
-			return Tier::CERTAIN;
-		}
-
-		$named = false;
-		$position = 0;
-		foreach ($call->getRawArgs() as $arg) {
-			if (!$arg instanceof Arg) {
-				continue;
-			}
-
-			if ($arg->value instanceof Variable && $arg->value->name === $effect->getName()) {
-				$named = true;
-				if ($passing($call, $position) !== false) {
-					return Tier::CERTAIN;
-				}
-			}
-
-			$position++;
-		}
-
-		return $named ? Tier::NEVER : Tier::CERTAIN;
-	}
-
-	/**
-	 * The call and position a variable is passed at as a whole argument.
-	 *
-	 * @return array{CallLike, int}|null
-	 */
-	private function argumentOf(?Variable $variable): ?array
-	{
-		if ($this->arguments === null) {
-			$this->arguments = new SplObjectStorage();
-			foreach ($this->effects->calls() as $site) {
-				$position = 0;
-				foreach ($site->getNode()->getRawArgs() as $arg) {
-					if (!$arg instanceof Arg) {
-						continue;
-					}
-
-					if ($arg->value instanceof Variable) {
-						$this->arguments[$arg->value] = [$site->getNode(), $position];
-					}
-
-					$position++;
-				}
-			}
-		}
-
-		return $variable !== null && $this->arguments->contains($variable) ? $this->arguments[$variable] : null;
 	}
 
 	/**

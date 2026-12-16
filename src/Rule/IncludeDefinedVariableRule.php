@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReads;
+use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReadsFactory;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
@@ -19,12 +20,13 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
-use PHPStan\Php\PhpVersion;
-use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use function array_combine;
+use function array_keys;
 use function array_pop;
+use function array_values;
 use function count;
 use function in_array;
 use function is_string;
@@ -64,9 +66,7 @@ final class IncludeDefinedVariableRule implements Rule
 	/** @var Index */
 	private array $index = ['includes' => [], 'sites' => []];
 
-	private PhpVersion $phpVersion;
-
-	private ReflectionProvider $reflectionProvider;
+	private IncludedValueReadsFactory $valueReads;
 
 	/**
 	 * @param list<string>|null $bootstrapFiles
@@ -77,14 +77,12 @@ final class IncludeDefinedVariableRule implements Rule
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
 		Parser $parser,
-		PhpVersion $phpVersion,
-		ReflectionProvider $reflectionProvider,
+		IncludedValueReadsFactory $valueReads,
 		string $currentWorkingDirectory,
 		?array $bootstrapFiles
 	)
 	{
-		$this->phpVersion = $phpVersion;
-		$this->reflectionProvider = $reflectionProvider;
+		$this->valueReads = $valueReads;
 		$this->store = $store;
 		$this->pathResolver = $pathResolver;
 		$this->runs = $runs;
@@ -410,22 +408,15 @@ final class IncludeDefinedVariableRule implements Rule
 		$traverser->traverse($nodes);
 
 		$this->indexedFile = $file;
-		$bodies = [];
+		$functions = [];
+		foreach ($visitor->sites as [, $function]) {
+			$functions[$function !== null ? $function->getStartFilePos() : -1] = $function;
+		}
+
+		$bodies = array_combine(array_keys($functions), $this->valueReads->ofFile($nodes, array_values($functions)));
 		$sites = [];
 		foreach ($visitor->sites as $position => [$include, $function]) {
-			$key = $function !== null ? $function->getStartFilePos() : -1;
-			$bodies[$key] ??= $function !== null
-				? IncludedValueReads::ofFunction(
-					$function,
-					$this->phpVersion->getVersionId(),
-					$this->reflectionProvider,
-				)
-				: IncludedValueReads::ofStatements(
-					$nodes,
-					$this->phpVersion->getVersionId(),
-					$this->reflectionProvider,
-				);
-			$sites[$position] = [$include, $bodies[$key]];
+			$sites[$position] = [$include, $bodies[$function !== null ? $function->getStartFilePos() : -1]];
 		}
 
 		return $this->index = ['includes' => $visitor->includes, 'sites' => $sites];

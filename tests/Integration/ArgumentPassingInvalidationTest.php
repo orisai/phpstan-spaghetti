@@ -46,8 +46,9 @@ final class ArgumentPassingInvalidationTest extends TestCase
 		file_put_contents(
 			$this->directory . '/autoload.php',
 			"<?php\nspl_autoload_register(static function (string \$class): void {\n"
-			. "\tif (\$class === 'Filler') {\n\t\trequire __DIR__ . '/lib/Filler.php';\n\t}\n});\n",
+			. "\tif (\$class === 'Filler' || \$class === 'FillerBody') {\n\t\trequire __DIR__ . '/lib/' . \$class . '.php';\n\t}\n});\n",
 		);
+		file_put_contents($this->directory . '/lib/Filler.php', "<?php\nfinal class Filler\n{\n\tuse FillerBody;\n}\n");
 		file_put_contents($this->directory . '/src/part.php', "<?php\n\$result = 1;\n");
 		file_put_contents(
 			$this->directory . '/src/page.php',
@@ -74,28 +75,35 @@ final class ArgumentPassingInvalidationTest extends TestCase
 		rmdir($this->directory);
 	}
 
-	public function testEditingHowACalleeTakesAnArgumentReanalysesTheCaller(): void
+	public function testEditingHowACalleeTakesOrReadsAnArgumentReanalysesTheCaller(): void
 	{
 		$reported = [
 			'page.php:3 orisai.spaghetti.variableDefinedByInclude Variable $result read after the include is defined only by'
 			. ' included file src/part.php.',
 		];
-		$this->writeCallee('&$value');
+		$this->writeCallee('&$value', '$value = 1;');
 		self::assertSame([], $this->messages(), 'cold: the callee writes it');
 		self::assertSame([], $this->messages(), 'warm');
 
-		$this->writeCallee('$value');
+		$this->writeCallee('$value', '');
+		self::assertSame($reported, $this->messages(), 'the callee takes it by value');
+
+		$this->writeCallee('&$value', '$value = 1;');
+		self::assertSame([], $this->messages(), 'by reference again');
+
+		$this->writeCallee('&$value', '$value .= \'x\';');
 		self::assertSame($reported, $this->messages(), 'the callee reads it');
 
-		$this->writeCallee('&$value');
-		self::assertSame([], $this->messages(), 'by reference again');
+		$this->writeCallee('&$value', '$value = 1;');
+		self::assertSame([], $this->messages(), 'the callee writes it again');
 	}
 
-	private function writeCallee(string $parameter): void
+	private function writeCallee(string $parameter, string $body): void
 	{
 		file_put_contents(
-			$this->directory . '/lib/Filler.php',
-			"<?php\nfinal class Filler\n{\n\tpublic static function fill(" . $parameter . "): void\n\t{\n\t}\n}\n",
+			$this->directory . '/lib/FillerBody.php',
+			"<?php\ntrait FillerBody\n{\n\tpublic static function fill(" . $parameter . "): void\n\t{\n\t\t" . $body
+			. "\n\t}\n}\n",
 		);
 	}
 
