@@ -252,6 +252,15 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 			'chain',
 			'staticout',
 			'staticread',
+			'goto',
+			'alias',
+			'dynamic',
+			'sort',
+			'push',
+			'end',
+			'settype',
+			'deepfirst',
+			'nearfirst',
 			'functions',
 			'part',
 		] as $name) {
@@ -260,18 +269,15 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$defined = 'Variable $result read after the include is defined only by included file ' . $fixtures . '/part.php.';
-		$this->analyse($files, [
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 3, RuleFixtures::DefinedTip],
-			[$defined, 126, RuleFixtures::DefinedTip],
-		]);
+		$expected = [];
+		for ($i = 0; $i < 12; $i++) {
+			$expected[] = [$defined, 3, RuleFixtures::DefinedTip];
+		}
+
+		$expected[] = [$defined, 6, RuleFixtures::DefinedTip];
+		$expected[] = [$defined, 13, RuleFixtures::DefinedTip];
+		$expected[] = [$defined, 144, RuleFixtures::DefinedTip];
+		$this->analyse($files, $expected);
 	}
 
 	public static function getAdditionalConfigFiles(): array

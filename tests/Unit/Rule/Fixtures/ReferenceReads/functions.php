@@ -91,7 +91,25 @@ function referenceReadsChain4(&$value): void
 
 function referenceReadsChain5(&$value): void
 {
-	referenceReadsFill($value);
+	referenceReadsTrim($value);
+}
+
+function referenceReadsGoto(&$value): void
+{
+	goto read;
+	read:
+	echo $value;
+}
+
+function referenceReadsAlias(&$value): void
+{
+	$copy = &$value;
+	echo $copy;
+}
+
+function referenceReadsDynamic(&$value, string $name): void
+{
+	echo $$name;
 }
 
 final class ReferenceReadsTools
@@ -151,5 +169,22 @@ abstract class ReferenceReadsSource
 	}
 
 	abstract protected function fill(&$value): void;
+
+}
+
+class ReferenceReadsOverridable
+{
+
+	public function render(): void
+	{
+		$title = 'x';
+		include __DIR__ . '/part.php';
+		$this->fill($result);
+	}
+
+	public function fill(&$value): void
+	{
+		$value = trim($value);
+	}
 
 }
