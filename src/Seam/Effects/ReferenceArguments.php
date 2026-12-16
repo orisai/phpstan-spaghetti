@@ -109,6 +109,28 @@ final class ReferenceArguments
 	}
 
 	/**
+	 * Whether the call may read the value a global variable has where it is made, and how surely it replaces it: by the
+	 * known callee's own `global` and `$GLOBALS` effects and the calls it makes; a callee not known does neither.
+	 *
+	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param ClassReflection|null $lexicalClass as for reads()
+	 * @param Closure(string): void $read
+	 * @return array{bool, int}
+	 */
+	public function global(
+		CallLike $call,
+		string $name,
+		VariableEffects $effects,
+		?ClassReflection $lexicalClass,
+		Closure $read
+	): array
+	{
+		$cut = false;
+
+		return $this->globalAnswer($call, $name, $effects, $lexicalClass, $read, [], $cut);
+	}
+
+	/**
 	 * Whether an effect reads the value its variable has: a read, an update, a write through it, a closure capturing
 	 * it, a whole argument as the call reads it (reads()).
 	 *
@@ -310,6 +332,204 @@ final class ReferenceArguments
 	}
 
 	/**
+	 * @param Closure(string): void $read
+	 * @param list<string> $stack
+	 * @return array{bool, int}
+	 */
+	private function globalAnswer(
+		CallLike $call,
+		string $name,
+		VariableEffects $effects,
+		?ClassReflection $lexicalClass,
+		Closure $read,
+		array $stack,
+		bool &$cut
+	): array
+	{
+		$receiverOf = static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
+			&& $receiver->name === 'this'
+				? $lexicalClass
+				: null;
+		$callee = $this->passing->callee($call, $effects, $lexicalClass, $receiverOf, $read);
+		$body = $callee === null || $callee === false || self::overridable($call, $callee, $lexicalClass)
+			? null
+			: $this->summaries->bodyOf($callee);
+		if ($callee === null || $callee === false || $body === null) {
+			return [false, Tier::NEVER];
+		}
+
+		[$file, $node] = $body;
+		$read($file);
+		$key = $file . ':' . $node->getStartLine() . ':$' . $name;
+		if (in_array($key, $stack, true)) {
+			$cut = true;
+
+			return [false, Tier::CERTAIN];
+		}
+
+		if (count($stack) >= self::Depth) {
+			return [false, Tier::CERTAIN];
+		}
+
+		$memo = '$' . $name . '@' . count($stack);
+		$known = $this->answers->contains($node) ? $this->answers[$node][$memo] ?? null : null;
+		if ($known !== null) {
+			foreach ($known[2] as $dependency) {
+				$read($dependency);
+			}
+
+			return [$known[0], $known[1]];
+		}
+
+		$files = [];
+		$collect = static function (string $file) use (&$files, $read): void {
+			$files[$file] = true;
+			$read($file);
+		};
+		$inner = false;
+		[$reads, $writes] = $this->globalIn(
+			$node,
+			$name,
+			$callee instanceof FunctionReflection ? null : $callee->getDeclaringClass(),
+			$collect,
+			[...$stack, $key],
+			$inner,
+		);
+		if ($inner) {
+			$cut = true;
+		} else {
+			$answers = $this->answers->contains($node) ? $this->answers[$node] : [];
+			$answers[$memo] = [$reads, $writes, array_keys($files)];
+			$this->answers[$node] = $answers;
+		}
+
+		return [$reads, $writes];
+	}
+
+	/**
+	 * Whether the body may read the value the global has when the body is entered, and how surely it replaces it; a body
+	 * reaching globals the trace cannot name replaces it and reads nothing.
+	 *
+	 * @param Function_|ClassMethod $node
+	 * @param Closure(string): void $read
+	 * @param list<string> $stack
+	 * @return array{bool, int}
+	 */
+	private function globalIn(
+		$node,
+		string $name,
+		?ClassReflection $lexicalClass,
+		Closure $read,
+		array $stack,
+		bool &$cut
+	): array
+	{
+		$effects = $this->effectsOf($node);
+		$flow = $effects->flow();
+		if ($flow->isOpen()) {
+			return [false, Tier::CERTAIN];
+		}
+
+		$bound = false;
+		$readsGlobals = false;
+		$writesGlobals = false;
+		foreach ($effects->globals() as $effect) {
+			if ($effect->getName() === null) {
+				return [false, Tier::CERTAIN];
+			}
+
+			if ($effect->getName() !== $name) {
+				continue;
+			}
+
+			$kind = $effect->getKind();
+			if ($kind === VariableEffect::BIND) {
+				$bound = true;
+			} elseif (self::readKind($effect)) {
+				$readsGlobals = true;
+				$writesGlobals = $writesGlobals || $kind === VariableEffect::UPDATE;
+			} else {
+				$writesGlobals = true;
+			}
+		}
+
+		$entries = [];
+		foreach ($bound ? $effects->effectsOn($name) : [] as $effect) {
+			$kind = $effect->getKind();
+			$reason = $effect->getReason();
+			if ($effect->getName() !== null && $kind === VariableEffect::EXPOSED && $reason->is(Reason::GLOBAL)) {
+				$entries[] = $effect;
+			} elseif (
+				$effect->getName() === null
+				|| $kind === VariableEffect::BIND
+				|| $kind === VariableEffect::UNSET
+				|| (
+					$kind === VariableEffect::EXPOSED
+					&& ($reason->is(Reason::STATIC) || $reason->is(Reason::CLOSURE_USE, Reason::BY_REFERENCE))
+				)
+			) {
+				return [false, Tier::CERTAIN];
+			}
+		}
+
+		$assumptions = Assumptions::none();
+		$nestedReads = false;
+		$nestedWrites = Tier::NEVER;
+		foreach ($effects->calls() as $site) {
+			$call = $site->getNode();
+			[$reads, $writes] = $this->globalAnswer($call, $name, $effects, $lexicalClass, $read, $stack, $cut);
+			$nestedWrites = max($nestedWrites, $writes);
+			$nestedReads = $nestedReads || $reads;
+
+			$byReference = null;
+			foreach ($bound ? $effects->effectsOn($name) : [] as $effect) {
+				if (
+					$effect->getKind() === VariableEffect::MAY_WRITE
+					&& $effect->getPoint()->getNode() === $call
+					&& $effect->getName() !== null
+				) {
+					$byReference = $this->callWrites($call, $name, $effects, $lexicalClass, $read, $stack, $cut);
+				}
+			}
+
+			if ($bound && ($byReference !== null || $writes !== Tier::NEVER)) {
+				$assumptions = $assumptions->with($call, $name, max($byReference ?? Tier::NEVER, $writes));
+			}
+		}
+
+		$localWrites = false;
+		$readsEntry = false;
+		foreach ($bound ? $effects->effectsOn($name) : [] as $effect) {
+			if (in_array($effect, $entries, true)) {
+				continue;
+			}
+
+			if (self::readKind($effect)) {
+				$readsEntry = $readsEntry || (
+					self::holdsAny($flow->reachingWrites($effect->getPoint(), $name, $assumptions), $entries)
+					&& $this->readEffect($effect, $effects, $lexicalClass, $read, $stack, $cut)
+				);
+			}
+
+			$localWrites = $localWrites || !self::readKind($effect) || $effect->getKind() === VariableEffect::UPDATE;
+		}
+
+		$writes = $nestedWrites;
+		if ($writesGlobals) {
+			$writes = Tier::CERTAIN;
+		} elseif ($bound) {
+			$exit = $flow->reachingWritesAtExit($name, $assumptions);
+			$writes = max($writes, self::holdsAny($exit, $entries) ? self::others($exit, $entries) : Tier::CERTAIN);
+		}
+
+		if ($writesGlobals || $nestedWrites !== Tier::NEVER) {
+			return [false, $writes];
+		}
+
+		return [$readsEntry || (($readsGlobals || $nestedReads) && !$localWrites), $writes];
+	}
+
+	/**
 	 * Whether the body may read the value the parameter enters with, and how surely it replaces it before it returns.
 	 *
 	 * @param Function_|ClassMethod $node
@@ -326,12 +546,7 @@ final class ReferenceArguments
 		bool &$cut
 	): array
 	{
-		$effects = $this->effects->contains($node) ? $this->effects[$node] : null;
-		if ($effects === null) {
-			$effects = VariableEffects::of($node, $this->phpVersionId);
-			$this->effects[$node] = $effects;
-		}
-
+		$effects = $this->effectsOf($node);
 		$flow = $effects->flow();
 		$variable = null;
 		foreach ($node->params as $param) {
@@ -458,6 +673,51 @@ final class ReferenceArguments
 	private static function holds(ReachingWrites $writes, VariableEffect $entry): bool
 	{
 		return in_array($entry, $writes->getEffects(), true);
+	}
+
+	/**
+	 * @param list<VariableEffect> $entries
+	 */
+	private static function holdsAny(ReachingWrites $writes, array $entries): bool
+	{
+		foreach ($entries as $entry) {
+			if (self::holds($writes, $entry)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * How surely a write other than the entries is among the writes: possibly, or never; the variable is partial only
+	 * as a reference to the global, whose changes by the calls the body makes are answered on their own.
+	 *
+	 * @param list<VariableEffect> $entries
+	 */
+	private static function others(ReachingWrites $writes, array $entries): int
+	{
+		foreach ($writes->getWrites() as $write) {
+			if (!in_array($write->getEffect(), $entries, true)) {
+				return Tier::POSSIBLE;
+			}
+		}
+
+		return Tier::NEVER;
+	}
+
+	/**
+	 * @param Function_|ClassMethod $node
+	 */
+	private function effectsOf($node): VariableEffects
+	{
+		$effects = $this->effects->contains($node) ? $this->effects[$node] : null;
+		if ($effects === null) {
+			$effects = VariableEffects::of($node, $this->phpVersionId);
+			$this->effects[$node] = $effects;
+		}
+
+		return $effects;
 	}
 
 }

@@ -308,14 +308,21 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   (an internal function, an abstract method) takes the out-parameter reading too, except an internal one whose PHPStan
   signature says it reads the argument (`sort()`, `array_push()`, `end()`, `settype()`): a read that may keep the
   value. PHPStan marks every by-reference parameter of code as creating the variable, so only internal signatures
-  tell; `preg_match($p, $s, $x)` creates it. The declaring files and the bodies'
+  tell; `preg_match($p, $s, $x)` creates it. At a file's top level, whose locals are taken as the globals, a call
+  whose callee's body is known reaches the variable as a global by the same rules (`ReferenceArguments::global()`):
+  the call counts as a read when the value the global has at the call may reach a read through `global $x`, or the
+  body reads it through `$GLOBALS['x']` or in a call it makes and writes it nowhere; a body writing it through
+  `$GLOBALS['x']` or in a call it makes reads nothing. A write through `$GLOBALS['x']` surely replaces it, one through
+  `global $x` as the entered value reaches the body's end, and the calls the body makes replace it as they answer. A `$GLOBALS` read by a dynamic key, an `unset()`, `static` or `=&` of the bound variable and a variable variable
+  surely replace it and read nothing; a callee not known, without a body or overridable leaves it as it is, like a
+  call the tracing core does not follow. The declaring files and the bodies'
   files are result-cache dependencies. A path is kept only without an effect
   the package cannot know: an `extract()`, `parse_str()`, `eval`, a call that may take the variable by reference and
   surely replaces it, a call of a callee the core does not know or an include of a file whose writes it does not know
   replaces the value as far as the check goes, a reference to the variable or a `goto` makes the answer open, and open is not
   reported. A later include of a file the package knows keeps the value unless the file surely writes it. Pinned by
   `Rule\IncludeDefinedVariableRuleTest` (`Rule\Fixtures\ValueReads`, `Rule\Fixtures\ArgumentReads`,
-  `Rule\Fixtures\ReferenceReads`) and `Integration\ArgumentPassingInvalidationTest`.
+  `Rule\Fixtures\ReferenceReads`, `Rule\Fixtures\GlobalReads`) and `Integration\ArgumentPassingInvalidationTest`.
 - **A later include reading a variable counts as a read.** For `variableDefinedByInclude`, a variable an include
   defines is read after it also when a later include of the same body has a target that may read it before writing it
   (transitively over that target's top-level includes).

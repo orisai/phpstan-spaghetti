@@ -14,6 +14,7 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PHPStan\Reflection\ClassReflection;
+use function max;
 
 /**
  * Whether a read of a body may read the value an include of the body leaves a variable with, by the tracing core's
@@ -26,12 +27,15 @@ final class IncludedValueReads
 
 	private ReferenceArguments $arguments;
 
+	private bool $topLevel;
+
 	private ?ControlFlow $flow = null;
 
-	private function __construct(VariableEffects $effects, ReferenceArguments $arguments)
+	private function __construct(VariableEffects $effects, ReferenceArguments $arguments, bool $topLevel)
 	{
 		$this->effects = $effects;
 		$this->arguments = $arguments;
+		$this->topLevel = $topLevel;
 	}
 
 	/**
@@ -44,7 +48,7 @@ final class IncludedValueReads
 		ReferenceArguments $arguments
 	): self
 	{
-		return new self(VariableEffects::of($function, $phpVersionId), $arguments);
+		return new self(VariableEffects::of($function, $phpVersionId), $arguments, false);
 	}
 
 	/**
@@ -57,7 +61,7 @@ final class IncludedValueReads
 		ReferenceArguments $arguments
 	): self
 	{
-		return new self(VariableEffects::ofStatements($stmts, $phpVersionId), $arguments);
+		return new self(VariableEffects::ofStatements($stmts, $phpVersionId), $arguments, true);
 	}
 
 	/**
@@ -117,8 +121,28 @@ final class IncludedValueReads
 			}
 		}
 
+		$calls = [];
+		foreach ($this->topLevel ? $this->effects->calls() : [] as $site) {
+			$call = $site->getNode();
+			[$readsGlobal, $writes] = $this->arguments->global($call, $name, $this->effects, $lexicalClass, $read);
+			if ($writes !== Tier::NEVER) {
+				$tier = max($assumptions->tierAt($call, $name) ?? Tier::NEVER, $writes);
+				$assumptions = $assumptions->with($call, $name, $tier);
+			}
+
+			if ($readsGlobal) {
+				$calls[] = $call;
+			}
+		}
+
 		foreach ($reads as $effect) {
 			if (self::reaches($flow->reachingWrites($effect->getPoint(), $name, $assumptions), $include)) {
+				return true;
+			}
+		}
+
+		foreach ($calls as $call) {
+			if (self::reaches($flow->reachingWrites($call, $name, $assumptions), $include)) {
 				return true;
 			}
 		}
