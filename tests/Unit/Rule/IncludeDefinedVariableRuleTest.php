@@ -280,6 +280,51 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		$this->analyse($files, $expected);
 	}
 
+	public function testAKnownCalleeOfATopLevelReadsAndWritesTheGlobalItBindsOrReachesThroughGlobals(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/GlobalReads';
+		require_once __DIR__ . '/Fixtures/GlobalReads/functions.php';
+		$files = [];
+		foreach ([
+			'echo',
+			'echoglobals',
+			'assignsome',
+			'outerecho',
+			'nothing',
+			'echothenassign',
+			'append',
+			'late',
+			'twice',
+			'unset',
+			'assign',
+			'assignglobals',
+			'outerassign',
+			'cycle',
+			'dynamic',
+			'method',
+			'static',
+			'rebound',
+			'appendglobals',
+			'filled',
+			'goto',
+			'deep',
+			'localthenglobals',
+			'functions',
+			'part',
+		] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$defined = 'Variable $result read after the include is defined only by included file ' . $fixtures . '/part.php.';
+		$expected = [];
+		for ($i = 0; $i < 9; $i++) {
+			$expected[] = [$defined, 3, RuleFixtures::DefinedTip];
+		}
+
+		$this->analyse($files, $expected);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();
