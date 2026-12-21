@@ -863,9 +863,8 @@ final class Selection
 		foreach ($annotations as $annotation) {
 			$name = $annotation->getName();
 			if ($name !== null) {
-				$ops[] = [$index, self::at($annotation->getPoint()->getNode()), 0, count(
-					$ops,
-				), $name, self::Names | $flags];
+				$at = self::at($annotation->getPoint()->getNode());
+				$ops[] = [$index, $at, 0, count($ops), $name, self::Names | $flags];
 			}
 		}
 	}

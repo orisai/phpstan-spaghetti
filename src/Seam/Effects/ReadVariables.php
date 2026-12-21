@@ -3,8 +3,8 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 /**
- * The variables a file's top level mentions, those whose value on entry flows in and may be read, and the names assigned
- * before each include; all for what reads by name.
+ * The variables a file's top level mentions, those whose value on entry flows in or may be read, and the names assigned
+ * before each include; `all` and `valuesAll` for a file reading by name.
  */
 final class ReadVariables
 {
