@@ -8,10 +8,11 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 
 ## Includes
 
-- **A name assigned before every read, but not on every path to the end** (`if ($c) { $x = 1; echo $x; }`) still flows
-  in ([architecture.md](architecture.md#assigned-before-any-read)): the exit joins the entry's type at the end. The
-  leave markers join a possibly undefined exit variable with the includer's own, so it could be dropped from the read
-  set too, once the exits of both contexts are shown to give the includer the same scope.
+- **A name assigned before every read, but not on every path to the end** (`if ($c) { $x = 1; echo $x; }`, the value
+  of a `foreach` that may not iterate) still flows in ([architecture.md](architecture.md#assigned-before-any-read)): the
+  exit joins the entry's type at the end. The leave markers join a possibly undefined exit variable with the includer's
+  own, so it could be dropped from the read set too, once the exits of both contexts are shown to give the includer the
+  same scope.
 - **Path-following through calls** (the core's `Composer::invokeScript()`, wired through `Seam\`): an include in a
   function called from a script (the caller's `_once` flags, `global` variables of the caller's global scope, writes
   through `global`); `chdir()` and `set_include_path()` followed along the path; members of `$this` in a file included
