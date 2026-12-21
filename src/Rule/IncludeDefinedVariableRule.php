@@ -29,7 +29,6 @@ use function array_pop;
 use function array_values;
 use function count;
 use function in_array;
-use function is_string;
 use function realpath;
 use function sprintf;
 use function strlen;
@@ -39,7 +38,7 @@ use function substr;
 /**
  * A variable an include defines and the including code then reads, where the include is not a bootstrap include.
  *
- * @phpstan-type Index array{includes: array<int, array{int, bool, array<string, true>}>, sites: array<int, array{Include_, IncludedValueReads}>}
+ * @phpstan-type Index array<int, array{Include_, IncludedValueReads}>
  *
  * @implements Rule<Include_>
  */
@@ -64,7 +63,7 @@ final class IncludeDefinedVariableRule implements Rule
 	private ?string $indexedFile = null;
 
 	/** @var Index */
-	private array $index = ['includes' => [], 'sites' => []];
+	private array $index = [];
 
 	private IncludedValueReadsFactory $valueReads;
 
@@ -117,15 +116,13 @@ final class IncludeDefinedVariableRule implements Rule
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$file = SiteFile::of($scope);
-		$index = $this->indexOf($file);
-		$site = $index['includes'][$node->getStartFilePos()] ?? null;
-		$parsed = $index['sites'][$node->getStartFilePos()] ?? null;
-		if ($site === null || $parsed === null) {
+		$parsed = $this->indexOf($file)[$node->getStartFilePos()] ?? null;
+		if ($parsed === null) {
 			return [];
 		}
 
-		[, $first, $assignedBefore] = $site;
 		[$include, $bodyReads] = $parsed;
+		$assignedBefore = false;
 		$errors = [];
 		foreach ($targets as $target) {
 			if ($this->runs->of($node, $target, $scope) === IncludeRuns::NoOp) {
@@ -136,7 +133,11 @@ final class IncludeDefinedVariableRule implements Rule
 			$contract = $this->store->contractOf($target);
 			// A file declaring any output declares all of them, bootstrap or not.
 			$closed = $contract !== null && $contract[1] !== [];
-			if (!$closed && $this->isBootstrap($target, $first, $assignedBefore)) {
+			if ($assignedBefore === false && !$closed && $this->bootstrapFiles === null) {
+				$assignedBefore = $bodyReads->assignedBefore($include);
+			}
+
+			if (!$closed && $this->isBootstrap($target, $assignedBefore)) {
 				continue;
 			}
 
@@ -211,15 +212,16 @@ final class IncludeDefinedVariableRule implements Rule
 	}
 
 	/**
-	 * @param array<string, true> $assignedBefore
+	 * @param array<string, true>|false|null $assignedBefore what the body may have assigned when the include runs, null
+	 *     where another include or a write by name may run before it; false with a list of bootstrap files
 	 */
-	private function isBootstrap(string $target, bool $first, array $assignedBefore): bool
+	private function isBootstrap(string $target, $assignedBefore): bool
 	{
 		if ($this->bootstrapFiles !== null) {
 			return isset($this->bootstrapFiles[$target]);
 		}
 
-		if (!$first) {
+		if ($assignedBefore === false || $assignedBefore === null) {
 			return false;
 		}
 
@@ -314,56 +316,22 @@ final class IncludeDefinedVariableRule implements Rule
 
 		$visitor = new class extends NodeVisitorAbstract {
 
-			/** @var array<int, array{int, bool, array<string, true>}> */
-			public array $includes = [];
-
 			/** @var array<int, array{Include_, Node\Stmt\ClassMethod|Node\Stmt\Function_|Expr\Closure|Expr\ArrowFunction|null}> */
 			public array $sites = [];
-
-			/** @var list<int> */
-			private array $bodies = [-1];
 
 			/** @var list<Node\Stmt\ClassMethod|Node\Stmt\Function_|Expr\Closure|Expr\ArrowFunction|null> */
 			private array $functions = [];
 
-			/** @var array<int, array<string, true>> */
-			private array $assigned = [];
-
-			/** @var array<int, true> */
-			private array $firstSeen = [];
-
 			public function enterNode(Node $node): ?int
 			{
-				$body = $this->bodies[count($this->bodies) - 1];
 				if ($node instanceof Node\FunctionLike) {
-					$this->bodies[] = $node->getStartFilePos();
 					$this->functions[] = $node instanceof Node\Stmt\ClassMethod
 						|| $node instanceof Node\Stmt\Function_
 						|| $node instanceof Expr\Closure
 						|| $node instanceof Expr\ArrowFunction
 						? $node
 						: null;
-
-					return null;
-				}
-
-				if ($node instanceof Expr\Assign || $node instanceof Expr\AssignRef) {
-					$this->written($body, [$node->var]);
-				} elseif ($node instanceof Node\Stmt\Foreach_) {
-					$this->written($body, [$node->keyVar, $node->valueVar]);
-				} elseif ($node instanceof Node\Stmt\Catch_) {
-					$this->written($body, [$node->var]);
-				} elseif ($node instanceof Node\StaticVar) {
-					$this->written($body, [$node->var]);
-				} elseif ($node instanceof Node\Stmt\Global_) {
-					$this->written($body, $node->vars);
 				} elseif ($node instanceof Include_) {
-					$this->includes[$node->getStartFilePos()] = [
-						$body,
-						!isset($this->firstSeen[$body]),
-						$this->assigned[$body] ?? [],
-					];
-					$this->firstSeen[$body] = true;
 					$this->sites[$node->getStartFilePos()] = [
 						$node,
 						$this->functions !== [] ? $this->functions[count($this->functions) - 1] : null,
@@ -373,29 +341,9 @@ final class IncludeDefinedVariableRule implements Rule
 				return null;
 			}
 
-			/**
-			 * @param array<Expr|null> $targets
-			 */
-			private function written(int $body, array $targets): void
-			{
-				while ($targets !== []) {
-					$target = array_pop($targets);
-					if ($target instanceof Expr\Variable && is_string($target->name)) {
-						$this->assigned[$body][$target->name] = true;
-					} elseif ($target instanceof Expr\List_ || $target instanceof Expr\Array_) {
-						foreach ($target->items as $item) {
-							if ($item !== null) {
-								$targets[] = $item->value;
-							}
-						}
-					}
-				}
-			}
-
 			public function leaveNode(Node $node): ?int
 			{
 				if ($node instanceof Node\FunctionLike) {
-					array_pop($this->bodies);
 					array_pop($this->functions);
 				}
 
@@ -419,7 +367,7 @@ final class IncludeDefinedVariableRule implements Rule
 			$sites[$position] = [$include, $bodies[$function !== null ? $function->getStartFilePos() : -1]];
 		}
 
-		return $this->index = ['includes' => $visitor->includes, 'sites' => $sites];
+		return $this->index = $sites;
 	}
 
 	private function relative(string $file): string

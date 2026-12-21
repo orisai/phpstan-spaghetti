@@ -14,7 +14,9 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PHPStan\Reflection\ClassReflection;
+use function in_array;
 use function max;
+use function spl_object_id;
 
 /**
  * Whether a read of a body may read the value an include of the body leaves a variable with, by the tracing core's
@@ -22,6 +24,14 @@ use function max;
  */
 final class IncludedValueReads
 {
+
+	private const Writes = [
+		VariableEffect::WRITE,
+		VariableEffect::MAY_WRITE,
+		VariableEffect::BIND,
+		VariableEffect::UPDATE,
+		VariableEffect::WRITE_THROUGH,
+	];
 
 	private VariableEffects $effects;
 
@@ -154,6 +164,57 @@ final class IncludedValueReads
 		}
 
 		return false;
+	}
+
+	/**
+	 * The variables the body may have assigned when the include runs (`Selection::isTarget()`).
+	 *
+	 * @return array<string, true>|null null where another include or a write of a variable the body does not name may
+	 *     run before it
+	 */
+	public function assignedBefore(Include_ $include): ?array
+	{
+		$flow = $this->flow ??= $this->effects->flow();
+		$targets = [];
+		foreach ($this->effects->effects() as $effect) {
+			$name = $effect->getName();
+			if ($name !== null) {
+				if (Selection::isTarget($effect)) {
+					$targets[$name][spl_object_id($effect)] = true;
+				}
+
+				continue;
+			}
+
+			if (
+				in_array($effect->getKind(), self::Writes, true)
+				&& $effect->getTier() !== Tier::NEVER
+				&& $effect->getPoint()->getNode() !== $include
+				&& $flow->ranBefore($effect->getPoint(), $include) !== Tier::NEVER
+			) {
+				return null;
+			}
+		}
+
+		$assigned = [];
+		foreach ($targets as $name => $effects) {
+			$writes = $flow->reachingWrites($include, $name);
+			if ($writes->getPartial() !== []) {
+				$assigned[$name] = true;
+
+				continue;
+			}
+
+			foreach ($writes->getEffects() as $effect) {
+				if (isset($effects[spl_object_id($effect)])) {
+					$assigned[$name] = true;
+
+					break;
+				}
+			}
+		}
+
+		return $assigned;
 	}
 
 	/**

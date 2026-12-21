@@ -134,6 +134,24 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testABootstrapIncludeIsTheFirstOnItsPathAfterOnlyAssignmentsItsTargetReads(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/BootstrapFlow';
+		$files = [];
+		foreach (['branch', 'returned', 'extracted', 'assigned', 'later', 'boot', 'other'] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$message = 'Variable $db read after the include is defined only by included file ' . $fixtures . '/boot.php.';
+		// branch.php includes boot.php first on its path, returned.php assigns $early only on a path that returns.
+		$this->analyse($files, [
+			[$message, 3, RuleFixtures::DefinedTip],
+			[$message, 3, RuleFixtures::DefinedTip],
+			[$message, 3, RuleFixtures::DefinedTip],
+		]);
+	}
+
 	public function testWhatAnIncludedFileOnlyReadsIsNotOverwritten(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/TargetWrites';

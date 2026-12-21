@@ -618,7 +618,11 @@ final class Selection
 			&& $inner->getEndFilePos() <= $outer->getEndFilePos();
 	}
 
-	private static function isTarget(VariableEffect $effect): bool
+	/**
+	 * Whether the effect assigns its variable: the target of an assignment, a destructuring, `foreach`, `catch` or a
+	 * reference, `static` or `global`.
+	 */
+	public static function isTarget(VariableEffect $effect): bool
 	{
 		$kind = $effect->getKind();
 		$reason = $effect->getReason();
