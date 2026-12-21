@@ -1423,16 +1423,7 @@ final class SummaryBuilder
 						&& is_string($node->name)
 						&& !isset($optional[$node->name])
 					) {
-						$this->requireRead(
-							$node,
-							$node->name,
-							$scope,
-							$file,
-							$typedEntry,
-							$typedWrites,
-							$requires,
-							$own,
-						);
+						$this->requireRead($node, $node->name, $scope, $file, $typedEntry, $requires, $own);
 
 						return;
 					}
@@ -1560,11 +1551,9 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * An unguarded read of a variable the context does not certainly define and the file did not define before on
-	 * any path: the included file requires it.
+	 * A read the included file requires (`RequirementRead`).
 	 *
 	 * @param TypedVariables $entry
-	 * @param array<string, true> $written
 	 * @param Requires $requires
 	 * @param array<string, true> $own
 	 */
@@ -1574,30 +1563,22 @@ final class SummaryBuilder
 		Scope $scope,
 		string $file,
 		array $entry,
-		array $written,
 		array &$requires,
 		array &$own
 	): void
 	{
-		if (
-			$name === 'this'
-			|| in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
-			|| ($entry[$name][1] ?? false)
-			|| $scope->isInExpressionAssign($node)
-			|| $scope->isUndefinedExpressionAllowed($node)
-			|| in_array($name, $scope->getDefinedVariables(), true)
-		) {
+		$certain = RequirementRead::of(
+			$node,
+			$name,
+			$scope,
+			$entry,
+			$this->onceTargets,
+			$this->facts->of($file)['undefinedReads'],
+		);
+		if ($certain === null) {
 			return;
 		}
 
-		$maybe = in_array($name, $scope->getMaybeDefinedVariables(), true);
-		$unresolved = OnceFlags::mayHaveRunUnresolved($scope, $this->onceTargets);
-		// Defined by the file itself on some paths: its own possibly undefined read, PHPStan's to report.
-		if ($maybe && (isset($written[$name]) || (!isset($entry[$name]) && !$unresolved))) {
-			return;
-		}
-
-		$certain = !$maybe && !$unresolved;
 		$own[$name] = true;
 		$requires[$name] = isset($requires[$name])
 			? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]

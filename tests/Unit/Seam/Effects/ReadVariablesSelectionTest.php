@@ -9,7 +9,9 @@ use PhpParser\PhpVersion;
 use PHPUnit\Framework\TestCase;
 use function array_keys;
 use function sort;
+use function strcspn;
 use function strpos;
+use function substr;
 
 final class ReadVariablesSelectionTest extends TestCase
 {
@@ -299,6 +301,25 @@ final class ReadVariablesSelectionTest extends TestCase
 		sort($names);
 
 		self::assertSame($expected, $names);
+	}
+
+	public function testAReadAVariableMayBeUndefinedAtKnowsWhatMayReachIt(): void
+	{
+		$code = "echo \$passed;\nunset(\$cleared);\necho \$cleared;\nif (\$c) {\nunset(\$maybe);\n\$written = 1;\n}\n"
+			. "echo \$maybe . \$written;\n\$defined = 1;\necho \$defined;";
+		$source = '<?php ' . $code;
+		$reads = [];
+		foreach (self::visit($code)->undefinedReads as $position => $reach) {
+			$reads[] = [substr($source, $position, (int) strcspn($source, ' .;)', $position)), $reach];
+		}
+
+		self::assertSame([
+			['$passed', ReadVariables::Passed],
+			['$cleared', ReadVariables::Unset],
+			['$c', ReadVariables::Passed],
+			['$maybe', ReadVariables::Passed | ReadVariables::Unset],
+			['$written', ReadVariables::Passed | ReadVariables::Written],
+		], $reads);
 	}
 
 	public function testCompactReadsItsNamesInSourceOrder(): void

@@ -52,6 +52,31 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAReadOnlyTheFileItselfLeavesUndefinedIsNoRequirement(): void
+	{
+		$dir = __DIR__ . '/Fixtures/RequiresOwn';
+		$files = [];
+		foreach (['page', 'unset', 'unsetMaybe', 'assignedMaybe'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$relative = self::relative($dir);
+		// unset.php reads $cleared only after its own unset().
+		$this->analyse($files, [
+			[
+				'Included file ' . $relative . '/unsetMaybe.php reads $title, which is not defined here.',
+				3,
+				'It is read in ' . $relative . '/unsetMaybe.php on line 2.',
+			],
+			[
+				'Included file ' . $relative . '/assignedMaybe.php reads $name, which is not defined here.',
+				4,
+				'It is read in ' . $relative . '/assignedMaybe.php on line 2.',
+			],
+		]);
+	}
+
 	private static function relative(string $path): string
 	{
 		$workingDirectory = self::getContainer()->getParameter('currentWorkingDirectory');

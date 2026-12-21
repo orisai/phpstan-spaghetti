@@ -9,6 +9,12 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
 final class ReadVariables
 {
 
+	public const Passed = 1;
+
+	public const Unset = 2;
+
+	public const Written = 4;
+
 	/** @var array<string, true> */
 	public array $names = [];
 
@@ -24,6 +30,12 @@ final class ReadVariables
 
 	/** @var array<string, true> the names whose value on entry may reach a read at the top level, reads by name aside */
 	public array $readFirst = [];
+
+	/**
+	 * @var array<int, int> by the position of each top-level read the variable may be undefined at, what may reach it:
+	 *     the value the includer passes (`Passed`), an unset() of the file (`Unset`), a write of the file (`Written`)
+	 */
+	public array $undefinedReads = [];
 
 	/** @var array<int, array<string, true>> by the position of each top-level include, the names assigned on every path before it */
 	public array $assignedBefore = [];

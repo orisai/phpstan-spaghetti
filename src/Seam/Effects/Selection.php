@@ -151,6 +151,7 @@ final class Selection
 
 		if ($fromEntry !== null) {
 			$read->assignedBefore = self::assignedBeforeIncludes($effects, $flow, $read->names);
+			$read->undefinedReads = self::undefinedReads($effects, $flow);
 		}
 
 		return $read;
@@ -188,6 +189,39 @@ final class Selection
 		}
 
 		return [$names, $passed];
+	}
+
+	/**
+	 * @return array<int, int>
+	 */
+	private static function undefinedReads(VariableEffects $effects, ControlFlow $flow): array
+	{
+		$positions = [];
+		foreach ($effects->effects() as $effect) {
+			$variable = $effect->getVariable();
+			$kind = $effect->getKind();
+			if (
+				$variable === null
+				|| $effect->getName() === null
+				|| ($kind !== VariableEffect::READ && $kind !== VariableEffect::UPDATE)
+			) {
+				continue;
+			}
+
+			$writes = $flow->reachingWritesBefore($effect);
+			if ($writes->getUndefined() === Tier::NEVER) {
+				continue;
+			}
+
+			$reach = self::passedReaches($writes) ? ReadVariables::Passed : 0;
+			foreach ($writes->getEffects() as $write) {
+				$reach |= $write->getKind() === VariableEffect::UNSET ? ReadVariables::Unset : ReadVariables::Written;
+			}
+
+			$positions[$variable->getStartFilePos()] = ($positions[$variable->getStartFilePos()] ?? 0) | $reach;
+		}
+
+		return $positions;
 	}
 
 	/**
