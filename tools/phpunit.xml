@@ -13,6 +13,11 @@
 	<testsuites>
 		<testsuite name="all">
 			<directory>../tests</directory>
+			<!-- Fails on a new release of a dependency, run apart by make tests-releases. -->
+			<exclude>../tests/Releases</exclude>
+		</testsuite>
+		<testsuite name="releases">
+			<directory>../tests/Releases</directory>
 		</testsuite>
 	</testsuites>
 

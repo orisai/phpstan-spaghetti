@@ -8,6 +8,24 @@ the PHPStan version and the symbol; the inference and CLI tests pin the whole. A
 newest PHPStan, on PHP 7.4 and 8.4: `make tests-profiles` (`make tests`, `PROFILE=php74`, `PROFILE=lowest`,
 `PROFILE=php74-lowest`).
 
+## Supported versions
+
+One row per line (`major.minor`) of a package: the lowest release supported and the newest release checked against
+the symbols below. `composer.json` allows exactly these lines, each from its lowest release (`~2.4.0`), so a new
+PHPStan minor is not installed until it is checked and added, while its patch releases are.
+`Unit\Architecture\SupportedVersionsTest` checks the constraints against the table; `Releases\NewestReleasesTest`, left
+out of the suite (`make tests-releases [PROFILE=php74]`, the `Newest releases` CI job, which no status check requires),
+fails when an installed release is newer than the newest checked one of its line, a patch release included, naming
+both. To check a release, run `ApiFreshnessTest` and the suite on it, then raise the newest checked release.
+
+| Package | Line | Lowest supported | Newest checked |
+|---|---|---|---|
+| `phpstan/phpstan` | 2.4 | 2.4.0 | 2.4.0 |
+| `nikic/php-parser` | 5.9 | 5.9.0 | 5.9.0 |
+| `nikic/php-parser` | 5.10 | 5.10.0 | 5.10.0 |
+
+## Symbols
+
 | Symbol | Used by | Why | Fallback when it changes |
 |---|---|---|---|
 | `PHPStan\Analyser\StmtHandler` (`supports()`, `processStmt()`), tag `phpstan.stmtHandler` | `Typing\SeedStatementHandler` | handles the marker statements; the only place a statement can change the scope without an expression rules would see | an expression marker with a `StaticMethodTypeSpecifyingExtension` (pinned by the `Spike\` tests): forwarded types become native types (`varTag.nativeType`/`varTag.type` false positives on inline `@var`s) |
