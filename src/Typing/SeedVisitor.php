@@ -19,6 +19,8 @@ use function array_slice;
 use function array_splice;
 use function array_values;
 use function count;
+use function explode;
+use function in_array;
 use function is_string;
 use function preg_match;
 use function preg_match_all;
@@ -286,8 +288,15 @@ final class SeedVisitor extends NodeVisitorAbstract
 			) {
 				$kept[] = $comment;
 			} elseif ($assigned !== null && $this->describesAssigned($tags[1], $assigned)) {
-				$kept[] = $comment;
-				$first->setAttribute(self::HeaderAttribute, true);
+				[$own, $header] = $this->split($comment, $assigned);
+				if ($own !== null) {
+					$kept[] = $own;
+					$first->setAttribute(self::HeaderAttribute, true);
+				}
+
+				if ($header !== null) {
+					$moved[] = $header;
+				}
 			} else {
 				$moved[] = $comment;
 			}
@@ -370,6 +379,67 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		return false;
+	}
+
+	/**
+	 * Splits a doc into the `@var` tags describing what the statement assigns and the rest, the header; each keeps the
+	 * doc's lines in place. A doc whose tags cannot be told apart by line stays whole with the statement.
+	 *
+	 * @param array<string, true> $assigned
+	 * @return array{Doc|null, Doc|null} the assignment's doc and the header's
+	 */
+	private function split(Doc $doc, array $assigned): array
+	{
+		$lines = explode("\n", $doc->getText());
+		$last = count($lines) - 1;
+		$blocks = [];
+		$block = null;
+		foreach ($lines as $i => $line) {
+			if (preg_match('~^\s*(?:/\*\*)?\s*\*?\s*@([\w-]+)\s?([^\n]*)~', $line, $match) === 1) {
+				if ($i === 0 || $i === $last) {
+					return [$doc, null];
+				}
+
+				$block = count($blocks);
+				$blocks[] = preg_match('~^(?:phpstan-|psalm-)?var$~', $match[1]) === 1
+					&& $this->describesAssigned([$match[2]], $assigned);
+			}
+
+			$lines[$i] = [$line, $i === 0 || $i === $last ? null : $block];
+		}
+
+		if (!in_array(false, $blocks, true)) {
+			return [$doc, null];
+		}
+
+		if (!in_array(true, $blocks, true)) {
+			return [null, $doc];
+		}
+
+		$texts = ['', ''];
+		foreach ($lines as $i => [$line, $in]) {
+			foreach ([0, 1] as $part) {
+				$keep = $in === null
+					? $i === 0 || $i === $last || $part === 1
+					: $blocks[$in] === ($part === 0);
+				$texts[$part] .= ($i > 0 ? "\n" : '') . ($keep ? $line : ' *');
+			}
+		}
+
+		return [self::withText($doc, $texts[0]), self::withText($doc, $texts[1])];
+	}
+
+	private static function withText(Doc $doc, string $text): Doc
+	{
+		return new Doc(
+			$text,
+			$doc->getStartLine(),
+			$doc->getStartFilePos(),
+			$doc->getStartTokenPos(),
+			$doc->getEndLine(),
+			$doc->getEndFilePos(),
+			$doc->getEndTokenPos(),
+		);
 	}
 
 	private function isDeclaration(Stmt $stmt): bool

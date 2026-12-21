@@ -310,7 +310,7 @@ final class ReadVariablesSelectionTest extends TestCase
 		$source = '<?php ' . $code;
 		$reads = [];
 		foreach (self::visit($code)->undefinedReads as $position => $reach) {
-			$reads[] = [substr($source, $position, (int) strcspn($source, ' .;)', $position)), $reach];
+			$reads[] = [substr($source, $position, strcspn($source, ' .;)', $position)), $reach];
 		}
 
 		self::assertSame([
