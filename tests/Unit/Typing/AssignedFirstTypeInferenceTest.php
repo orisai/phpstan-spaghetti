@@ -6,7 +6,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Testing\TypeInferenceTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_keys;
-use function count;
 
 final class AssignedFirstTypeInferenceTest extends TypeInferenceTestCase
 {
@@ -43,12 +42,12 @@ final class AssignedFirstTypeInferenceTest extends TypeInferenceTestCase
 		$template = $store->get(self::Fixtures . '/template.php');
 		self::assertNotNull($template);
 		self::assertSame(['shared'], array_keys($template->entry));
-		self::assertSame(1, count($template->contexts));
+		self::assertCount(1, $template->contexts);
 
 		$conditional = $store->get(self::Fixtures . '/conditional.php');
 		self::assertNotNull($conditional);
 		self::assertSame(['shared', 'title'], array_keys($conditional->entry));
-		self::assertSame(3, count($conditional->contexts));
+		self::assertCount(3, $conditional->contexts);
 	}
 
 	public static function getAdditionalConfigFiles(): array

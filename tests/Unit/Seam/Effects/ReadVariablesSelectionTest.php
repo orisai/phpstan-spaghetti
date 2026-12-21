@@ -257,9 +257,9 @@ final class ReadVariablesSelectionTest extends TestCase
 		}
 
 		self::assertSame([
-			strpos('<?php ' . $code, "include 'x.php'") => ['a'],
-			strpos('<?php ' . $code, "include 'y.php'") => ['a', 'd'],
-			strpos('<?php ' . $code, "include 'z.php'") => ['a', 'd'],
+			(int) strpos('<?php ' . $code, "include 'x.php'") => ['a'],
+			(int) strpos('<?php ' . $code, "include 'y.php'") => ['a', 'd'],
+			(int) strpos('<?php ' . $code, "include 'z.php'") => ['a', 'd'],
 		], $assigned);
 	}
 
