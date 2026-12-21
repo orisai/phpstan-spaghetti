@@ -91,7 +91,6 @@ still its own:
 
 ## CI and PHPStan releases
 
-- A guard failing on a PHPStan release newer than the newest one checked, as orisai/phpstan-nette has.
 - orisai/phpstan-nette's exact findings on the form fixtures (`CombinedExtensionsTest::testFormsAcrossIncludes` and the
   `testGap…` tests, group `sibling-output`) run on CI in a job no status check requires; they belong to the shared
   benchmark application as the cross-package test, leaving here the seam's behaviour.

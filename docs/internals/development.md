@@ -50,13 +50,16 @@ coding standard, lint on PHP 7.4 and 8.6, ShellCheck and the tooling's tests, th
 the newest set on PHP 8.4, the tests with the newest set on PHP 8.4, 8.5 and 8.6 (above 8.4 without the dev tools' PHP
 requirement), and each profile on its PHP (`php74` and `php74-lowest` on 7.4, `lowest` on 8.4). The floors of the
 development tools in `require-dev` follow their newest version that installs on every profile's PHP; the libraries the
-extension supports keep their real floors, which the `lowest` profiles test. Each job installs its dependencies fresh,
+extension supports keep their real floors, which the `lowest` profiles test, and allow the checked minors only
+([phpstan-internals.md](phpstan-internals.md#supported-versions)). Each job installs its dependencies fresh,
 orisai/phpstan-nette at the commit Packagist serves for `1.x-dev` then. The required test jobs leave out the group
 `sibling-output` (the sibling's exact findings on the form fixtures of `Integration\CombinedExtensionsTest`); the job
 `Sibling output` runs it against that newest sibling and no status check requires it, so a change of the sibling's
-output shows there without failing this package's checks. `Status check - CI` aggregates the required jobs. The gates
-add what CI cannot: the record of a tree, the tests on PHP 8.4 with the profiles of this machine, the sibling group in
-every test gate.
+output shows there without failing this package's checks. The job `Newest releases` (`make tests-releases`, the
+directory `tests/Releases`, left out of `make tests` and the gates) fails on a PHPStan or php-parser release newer than
+the newest one checked, and no status check requires it either. `Status check - CI` aggregates the required jobs.
+The gates add what CI cannot: the record of a tree, the tests on PHP 8.4 with the profiles of this machine, the sibling
+group in every test gate.
 
 ### Use
 
