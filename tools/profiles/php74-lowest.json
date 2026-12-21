@@ -6,6 +6,7 @@
 		"--prefer-stable"
 	],
 	"audit-ignore": {
-		"PKSA-pjvd-fdby-4byp": "nette/http below 3.4.3: the releases on PHP 7.4 the profile tests"
+		"PKSA-pjvd-fdby-4byp": "nette/http below 3.4.3: the releases on PHP 7.4 the profile tests",
+		"PKSA-255c-td5d-vgjc": "nette/php-generator below 4.2.5: the releases on PHP 7.4 the profile tests"
 	}
 }
