@@ -152,14 +152,15 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   on some paths, is the file's own report too. On a real-world application this collapses the many sites of a
   bootstrap's conditionally defined variable into PHPStan's one in-file finding; the requirements left are reads of
   variables the file never defines.
-  - In `SummaryBuilder::requireRead()`: a read PHPStan's scope sees possibly defined is the file's own when the walk has
-    met a top-level write of the variable before it (a `VariableAssignNode`, by-reference arguments included), or when
-    the context does not have the variable at all and no unresolved include may have run (then only the file's own
-    paths, or what an include of it defined, can have defined it); a read the scope sees undefined is a requirement
-    (nothing on its path defined it).
-  - Accepted approximation: where the site maybe defines the variable, a write before the read in the walk's order
-    counts even when it is on a branch that does not lead to the read (`if ($c) { $x = 1; } else { echo $x; }`: the
-    file's own report, not a requirement).
+  - In `Summary\RequirementRead` (the walk's `SummaryBuilder::requireRead()` and the drop below): a read the value the
+    includer passes reaches on no path (the tracing core's reaching writes of the top level, `Seam\Effects\Selection`'s
+    `undefinedReads`: only the file's own `unset()` may leave it undefined there) is no requirement; a read PHPStan's
+    scope sees possibly defined is the file's own when a top-level write of the file may reach it (an assignment, a
+    by-reference argument, an include), or when the context does not have the variable at all and no unresolved include
+    may have run (then only the file's own paths, or what an include of it defined, can have defined it); a read the
+    scope sees undefined is a requirement (nothing on its path defined it).
+  - A write that may reach the read counts, not one on a branch that does not lead to it (`if ($c) { $x = 1; } else {
+    echo $x; }`: a requirement where the site maybe defines `$x`).
   - Pinned by `Rule\IncludeRequirementRuleTest` and `Rule\IncludeRequirementIgnoreTest` (`Fixtures/Requires`:
     `self.php` defining `$project` on some paths, included with and without a maybe-defining site, keeps PHPStan's one
     finding and reports no site; `need.php` reading `$_GET['x'] ?? $needed` before its own `$needed = 1;` is a
@@ -169,10 +170,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   of the walk PHPStan's analysis of the file mirrors (the walk of its entry, the union of its contexts) is dropped
   (`Rule\RequirementIgnoreExtension`): each includer lacking the variable is reported at its site instead, or, passed
   on, at its includers'. An include-only file no walk reached (analysed with no includer context), an entry point and
-  an entry script keep PHPStan's report. A read the file makes undefined itself (`unset($x); echo $x;` with every
-  includer passing `$x`) is not a requirement (the context defined it certainly) and keeps PHPStan's report. Known
-  imprecision: the drop is by variable name per file, so where one variable is both a requirement and, on another
-  path, unset by the file itself, PHPStan's report of the latter is dropped too.
+  an entry script keep PHPStan's report. The drop is per read, by the same judgment as the walk's
+  (`RequirementRead::of()` with PHPStan's scope at the read and the summary's entry): a read the file makes undefined
+  itself on some path (`if ($c) { unset($x); } echo $x;`), and a read the file's own write may reach while PHPStan sees
+  it possibly defined, keep PHPStan's report beside the sites' findings; only a read nothing but a missing value of the
+  includer leaves undefined is dropped (`Rule\IncludeRequirementIgnoreTest`, `Fixtures/RequiresOwn`).
 
 ### Unused header variables and reads by name
 
@@ -289,6 +291,12 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **Which includes are bootstrap includes.** The automatic criterion is the default: the site is the includer's first
   include and before it the includer assigns only variables the target reads. A parameter listing bootstrap files
   replaces it when set.
+  - "First" and "before" follow the tracing core's flow of the including body (`IncludedValueReads::assignedBefore()`):
+    no other include may run before the site (an include on the other branch of an `if` does not, one earlier in a
+    loop does), and an assignment counts where it may reach the site (an assignment, destructuring, `foreach`,
+    `catch`, reference, `static` or `global`; one on a path that returns does not, one later in a loop does). A write
+    of names the body does not name (`extract()`, `$$name`, `eval`, `parse_str()`) that may run before the site makes
+    it no bootstrap include. Pinned by `Rule\IncludeDefinedVariableRuleTest` (`Rule\Fixtures\BootstrapFlow`).
 - **Read afterwards means the included value may reach the read.** The tracing core's reaching writes of the body
   holding the include decide (`Seam\Effects\IncludedValueReads`), with the include assumed to write the variable: a
   read, a guarded read, an update, a write through it or a capture (an arrow function, a closure's `use`) that the
@@ -327,11 +335,16 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A later include reading a variable counts as a read.** For `variableDefinedByInclude`, a variable an include
   defines is read after it also when a later include of the same body has a target that may read it before writing it
   (transitively over that target's top-level includes).
-- **A later include reads first by the order PHP evaluates its statement.** Whether a target "may read it before
-  writing it" compares the first mentions in the order PHP evaluates the statement (the right side of an assignment
-  before its target), not in source order: an included file doing `$count = $count + 1;` reads `$count` first, so
-  `variableDefinedByInclude` is reported at the earlier include that defined `$count` (`Rule\Fixtures\FirstMention`:
-  `define.php` defines it, `count.php` continues it). This also reports a loop counter (`$i = 0; … $i++;`) that a
+- **A later include reads first where the value it enters with may reach a read.** Whether a target "may read it
+  before writing it" is the tracing core's reaching writes of the target's top level (`ReadVariables::$readFirst`):
+  a read, a guarded read, an update, a closure's `use`, an arrow function's capture or `compact()` that the value on
+  entry may reach on some path counts, so a write in a branch, a `foreach` or `catch` that may not run, or a loop
+  leaves the read a first read, and PHP's order of evaluation holds (the right side of an assignment before its
+  target): an included file doing `$count = $count + 1;` reads `$count` first, so `variableDefinedByInclude` is
+  reported at the earlier include that defined `$count` (`Rule\Fixtures\FirstMention`: `define.php` defines it,
+  `count.php` continues it; `Rule\Fixtures\ReadFirst`). A read after the file's own `unset()` reads nothing of the
+  includer, a read by name (`$$name`, `get_defined_vars()`) counts nowhere, and over the target's top-level includes a
+  name the target assigned on every path before the include is not read first by what that include reads. This also reports a loop counter (`$i = 0; … $i++;`) that a
   later included part continues with `$i++`. Reducing the rule to explicit in/out variables, to stop reporting such
   common patterns, is open ([follow-ups.md](follow-ups.md#deferred)).
 - **What one included file defines reaches a later include through an includer that never names it.** The exit filter

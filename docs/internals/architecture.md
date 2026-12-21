@@ -423,7 +423,7 @@ the requirements of its entry's walk (`FileSummary::$requirements`, part of the 
 `IncludeHeaderRule` reports them at each site from the site's context (`IncludeContexts::after()`), not at a site
 inside an include-only, reached file at its top level whose entry does not certainly define the variable (the gap is
 reported at that file's includers). `RequirementIgnoreExtension` drops PHPStan's `variable.undefined` of such a read
-inside the included file (by variable name, per file).
+inside the included file, judged per read as the walk judges it (`Summary\RequirementRead`).
 
 ### After an unresolved include
 
@@ -460,13 +460,13 @@ value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include of one 
 ([design.md](design.md#what-an-included-file-gives-its-includers)). At
 an include, for each target the site's exit (`IncludeContexts::after()`, the context the type extension derived) is
 compared with the scope before the include: a variable the exit defines that the scope neither defines nor maybe
-defines is new. It is reported when the including body (the file's top level or the function, by a syntax index of the
-including file, the last file kept) reads it after the include before assigning it again (assignments, destructuring,
-`foreach`, `catch`, `static`, `global` count as assignments), or when a later include in that body, before such an
-assignment, has a target that may read it first (`IncludeReach::readsFirst()`: First, closed over the target's
-top-level includes, [Variable reads and writes](#variable-reads-and-writes)). A bootstrap include is skipped: with
-`bootstrapFiles` null, the first include of the body whose body assigned before it only names the target may read
-(`readsOf()`); with a list, exactly the listed files.
+defines is new. It is reported when the included value may reach a read of the including body (the file's top level
+or the function holding the include, the bodies of the last file kept; the tracing core's reaching writes,
+`Seam\Effects\IncludedValueReads::reachRead()`), or the include of a later include whose target may read it first
+(`IncludeReach::readsFirst()`: First, closed over the target's top-level includes,
+[Variable reads and writes](#variable-reads-and-writes)). A bootstrap include is skipped: with `bootstrapFiles` null,
+an include no other include of the body may run before, where the assignments that may reach it only name variables
+the target may read (`IncludedValueReads::assignedBefore()`, `readsOf()`); with a list, exactly the listed files.
 
 ## Variable reads and writes
 
@@ -482,11 +482,11 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | W-typed | PHPStan's `VariableAssignNode`s seen by the walk (`SummaryBuilder::walk()`, `typedWrites`) and by `HeaderAssignmentCheck` | `headerVariableAssignType`, an output's writes | PHPStan |
 | W-certain | the certain region, `SourceFacts::certainRegion()` (top-level statements before the first that may return), plus the callee's promise for by-reference arguments, closed over the region's includes (`SummaryBuilder::writtenByFiles()`) | the certain tier of the closed-outputs check | the region: the package; the promise: the core's scope tier (`OutputFlows::promised()`, `FileFlow::promises()`) |
 | W-reach | which top-level writes of a declared output reach a stopping point | `HeaderOutputEndRule` | the core's reaching writes (`FileFlow::reaching()`, `ControlFlow::reachingWrites()` at the scope tier, [below](#reaching-writes-of-an-output)) |
-| IDX | reads and assignments by byte offset, every function-like its own body | `Rule\IncludeDefinedVariableRule::indexOf()`/`readsAfter()` | the package's syntax index ([follow-ups.md](follow-ups.md#the-cores-facts-the-consumers-left)) |
+| IDX | the reads an include's value may reach and the assignments that may reach an include, every function-like its own body | `Rule\IncludeDefinedVariableRule` | the core's reaching writes and flow (`IncludedValueReads`) |
 | R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
 | R-values | the value-read set, without the reads that only see the file's own writes | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
-| R-req | the requirements, `SummaryBuilder::requireRead()`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`) | `IncludeHeaderRule` | PHPStan ([follow-ups.md](follow-ups.md#the-cores-facts-the-consumers-left)) |
-| First | whether a name's first top-level mention is not a write target | `IncludeReach::readsFirst()`, `variableDefinedByInclude`; closed over the target's includes order-free | part of `writtenAsPerFileFacts()` |
+| R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the value the includer passes may reach | `IncludeHeaderRule`, `RequirementIgnoreExtension` | PHPStan's scope, the core's reaching writes (`ReadVariables::$undefinedReads`) |
+| First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirst()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each | `readAsPerFileFacts()`, the core's reaching writes |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |
 
 ### How the selections are computed
@@ -568,32 +568,32 @@ Pinned per construct by `ReadVariablesSelectionTest::testANameAssignedOnEveryPat
 
 | Construct | W-syn | W-typed | W-certain | R-names | R-values | R-req | First |
 |---|---|---|---|---|---|---|---|
-| `$a = …` | write | write (the assigned type) | certain (statement) | mention | not a read of `$a` | not a read (assign target) | target |
+| `$a = …` | write | write (the assigned type) | certain (statement) | mention | not a read of `$a` | not a read (assign target) | not a read; the value on entry does not pass it |
 | `$a .= …`, `$a += …` (operator assignment) | write (`AssignOp`) | write | certain (statement) | mention | read | read (PHPStan reads the left side) | read |
 | `$count = $count + 1` | write | write | certain (statement) | mention | read | read | read: PHP evaluates the right side before the target |
 | `$a ??= …` | write (`AssignOp`) | write | certain (statement) | mention | read | guarded (not a requirement) | read |
 | `$a['k'] = …`, `$o->p = …` (through an offset or property) | write of `$a`/`$o` (the root variable) | write of the variable (PHPStan assigns the new array; a property write of an object is not a `VariableAssignNode`) | never: the region keeps only variables and destructuring targets | mention | read (the root is not marked a target) | not a read for `=`: PHPStan enters an expression assign | read |
-| `[$a, $b] = …`, `list(…) = …` | write of each and of the root of an offset in it: `[$r[$i]] = …` writes `$r`, reads `$i`; a closure, arrow function or anonymous class in a target is read (or its own scope) | write of each | certain (statement) | mention | not a read; `$i` of `$r[$i]` a read | not a read | target (`$i`: read) |
-| `foreach ($x as $k => $v)`, `as &$v` | write of `$k`, `$v` (by reference too) | write | possible (may not iterate) | mention | not a read | not a read | target |
-| `catch (E $e)` | write | write | possible | mention | not a read | not a read | target |
-| `static $a` | write | — | possible | mention | not a read | not a read | target |
-| `global $a` | write | — | certain (statement) | mention | not a read at the top level; in a function a read of the top level's `$a` | — | target |
-| `$a = &$b` | write of `$a` and `$b` | write of `$a` | certain for `$a` (statement) | mention both | `$a` not a read, `$b` a read | `$b` not a read | `$a` target, `$b` read |
+| `[$a, $b] = …`, `list(…) = …` | write of each and of the root of an offset in it: `[$r[$i]] = …` writes `$r`, reads `$i`; a closure, arrow function or anonymous class in a target is read (or its own scope) | write of each | certain (statement) | mention | not a read; `$i` of `$r[$i]` a read | not a read | not a read (`$i`: read) |
+| `foreach ($x as $k => $v)`, `as &$v` | write of `$k`, `$v` (by reference too) | write | possible (may not iterate) | mention | not a read | not a read | not a read; may run no time, so the value on entry passes it |
+| `catch (E $e)` | write | write | possible | mention | not a read | not a read | not a read; may not run |
+| `static $a` | write | — | possible | mention | not a read | not a read | not a read |
+| `global $a` | write | — | certain (statement) | mention | not a read at the top level; in a function a read of the top level's `$a` | — | not a read |
+| `$a = &$b` | write of `$a` and `$b` | write of `$a` | certain for `$a` (statement) | mention both | `$a` not a read, `$b` a read | `$b` not a read | `$a` not a read, `$b` read |
 | `$a++`, `--$a` | write | write | not in the region (not an assignment statement) | mention | read | read | read |
 | `unset($a)` | write (`unset`) | — | certain (statement) | mention | not a read | — | not a read |
 | by-reference argument `f($a)`, `$o->m($a)`, `C::m($a)`, `new C($a)`, `$closure($a)` | every argument of every call (`arguments`, by reference or not); an array literal, `f([$a][0])`, is a temporary: no write | only where PHPStan writes back a resolved by-reference parameter (out type, declared type or `mixed`) | certain only passed directly in a statement-level call before any return and the callee promises it (out type, parameter-out extension, PHPStan's own model) | mention | read (passed) | read when PHPStan's rule reads it (a by-reference parameter that creates the variable is an assign target) | read |
-| closure `use (&$x)` | write | — | never certain (possible) | mention | read | not a node at the top level the walk sees as a read | — (not a mention) |
-| closure `use ($x)` | — | — | — | mention | read | a requirement: PHPStan walks `use` in the outer scope | — (not a mention) |
-| arrow function body | — | — | — | mention (its parameters too) | read, not its parameters | not collected (inside an anonymous function) | — |
-| `compact('a')` | — | — | — | mention `a` | read `a`; several names in source order (`compact('b', ['a', ['c']], 'd', 'b')` reads `b`, `a`, `c`, `d`) | — | — |
-| `compact($x)`, `extract()`, `$$name`, `get_defined_vars()`, `eval`, `$GLOBALS[$k]`; `parse_str($s)` and `assert('code')` below PHP 8.0 | `null` (anything) for `extract`, `parse_str` of one argument, `eval`, `$GLOBALS` by a non-literal key, `$$name` only as a target or an argument (`echo $$name` writes nothing) | — | — | all | all | `$$name` not collected (no string name) | — |
-| `parse_str($s)`, `assert('code')` analysed for PHP 8.0 or later; `parse_str()` of no argument, `parse_str(...)` at any version | the arguments only (`ArgumentCountError`; a string is a value; a first-class callable calls nothing) | — | — | the arguments | the arguments | — | — |
-| `call_user_func('extract', …)`, `call_user_func_array(…)` of a literal scope-function name | as the called function where PHP compiles it as a direct call (an unqualified call outside a namespace or a fully qualified one, a name without a leading `\`); otherwise a dynamic call, which reaches the variables only below PHP 7.1 | — | — | as the called function: `compact` its names, `assert` of no code nothing, `extract` everything | as R-names | — | — |
-| `Foo\extract()`, `Foo\compact('a')` (qualified look-alike) | the arguments only (a user function) | — | — | the arguments | the arguments | — | — |
+| closure `use (&$x)` | write | — | never certain (possible) | mention | read | not a node at the top level the walk sees as a read | read |
+| closure `use ($x)` | — | — | — | mention | read | a requirement: PHPStan walks `use` in the outer scope | read |
+| arrow function body | — | — | — | mention (its parameters too) | read, not its parameters | not collected (inside an anonymous function) | read, not its parameters |
+| `compact('a')` | — | — | — | mention `a` | read `a`; several names in source order (`compact('b', ['a', ['c']], 'd', 'b')` reads `b`, `a`, `c`, `d`) | — | read `a` |
+| `compact($x)`, `extract()`, `$$name`, `get_defined_vars()`, `eval`, `$GLOBALS[$k]`; `parse_str($s)` and `assert('code')` below PHP 8.0 | `null` (anything) for `extract`, `parse_str` of one argument, `eval`, `$GLOBALS` by a non-literal key, `$$name` only as a target or an argument (`echo $$name` writes nothing) | — | — | all | all | `$$name` not collected (no string name) | — (a read by name counts nowhere) |
+| `parse_str($s)`, `assert('code')` analysed for PHP 8.0 or later; `parse_str()` of no argument, `parse_str(...)` at any version | the arguments only (`ArgumentCountError`; a string is a value; a first-class callable calls nothing) | — | — | the arguments | the arguments | — | the arguments |
+| `call_user_func('extract', …)`, `call_user_func_array(…)` of a literal scope-function name | as the called function where PHP compiles it as a direct call (an unqualified call outside a namespace or a fully qualified one, a name without a leading `\`); otherwise a dynamic call, which reaches the variables only below PHP 7.1 | — | — | as the called function: `compact` its names, `assert` of no code nothing, `extract` everything | as R-names | — | as R-values, but a read by name |
+| `Foo\extract()`, `Foo\compact('a')` (qualified look-alike) | the arguments only (a user function) | — | — | the arguments | the arguments | — | the arguments |
 | `isset($a)`, `empty($a)`, `$a ?? …` | — | — | — | mention | read | guarded | read |
 | `"…$a…"`, `"{$a}"` | — | — | — | mention | read | read | read |
 | `@var int $a` in a doc comment at the top level | — | — | — | mention | — | — | — |
-| include of a file that writes `$a` | write when the target writes it (closed over top-level includes); `null` for an unresolved include | the target's typed writes, closed over its top-level includes | certain when the include is in the region and every target certainly writes it (fixpoint) | the target's names (closed) | the target's values (closed) | the target's requirements, passed on | the target's First, order-free over its targets |
+| include of a file that writes `$a` | write when the target writes it (closed over top-level includes); `null` for an unresolved include | the target's typed writes, closed over its top-level includes | certain when the include is in the region and every target certainly writes it (fixpoint) | the target's names (closed) | the target's values (closed) | the target's requirements, passed on | the target's First, but the names the file assigned on every path before the include |
 
 R-names and R-values leave out a name the file assigns before any read ([Assigned before any read](#assigned-before-any-read)).
 
@@ -819,8 +819,10 @@ Forwarding works, so no header is required:
 - An included file is analysed with the variables of its include sites. Nothing to write.
 - A header is optional. `SeedVisitor` moves its doc comments from the first statement to an empty statement
   (`Stmt\Nop`) of their own before the `enter` markers (not from a first statement a `@var` may describe by itself:
-  `foreach`, `static`, `global`, an assignment whose doc names an assigned variable or has a `@var` without a name),
-  so PHPStan applies the declared types first. `enter()` leaves a declared variable alone: the header is the
+  `foreach`, `static`, `global`), so PHPStan applies the declared types first. A doc on an assignment that names an
+  assigned variable (or has a `@var` without a name) is split by lines (`SeedVisitor::split()`): the `@var` tags of
+  the assigned variables stay on the assignment, the rest moves, each part keeping the doc's lines in place; a doc
+  whose tags share its first or last line stays whole (`Rule\HeaderSplitVarTagRuleTest`). `enter()` leaves a declared variable alone: the header is the
   file's contract, as a method's parameter types are. Errors on the header statement are kept (it is not a synthetic
   node), except `varTag.nativeType` there and on a first statement keeping the header, which
   `SyntheticNodeIgnoreExtension` drops (`orisai.spaghetti.header` attribute). `IncludeHeaderRule` reports at the

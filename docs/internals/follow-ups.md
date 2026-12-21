@@ -20,15 +20,12 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **Context sensitivity.** Exits are per site, but the `_once` flags of a maybe-included file lose the correlation
   between the branches (an `include_once` after a conditional one leaves its variables possibly assigned), and an
   include-only file is analysed once, with the union of its contexts.
-- **A header kept on an assignment.** A first statement assigning a variable its doc names keeps the whole doc, so the
-  other variables it declares are applied after the include sites' types, by that statement, and the exit sees them as
-  written by the file; a declared output assigned there gets the `@var` type, not what is assigned. Splitting such a
-  doc into the assignment's tags and the header's would keep the header out of the exit.
-- **Requirements by name** ([design.md](design.md#requirements-unguarded-reads)): the drop of PHPStan's
-  `variable.undefined` inside an included file (`Rule\RequirementIgnoreExtension`) is by variable name per file, so
-  where one variable is both a requirement and, on another path, unset by the file itself, PHPStan's report of the
-  latter is dropped too. Dropping the type findings after an unresolved include as well would need the fully sound
-  model of such an include.
+- **Type findings after an unresolved include** ([design.md](design.md#requirements-unguarded-reads)): only PHPStan's
+  `variable.undefined` of a requirement read is dropped (`Rule\RequirementIgnoreExtension`); dropping the type
+  findings after an unresolved include as well would need the fully sound model of such an include.
+- **A header split by lines.** The header on the first assignment is split off the assignment's own `@var` tags by
+  lines (`Typing\SeedVisitor::split()`); a doc with a tag on its first or last line (`/** @var int $a */`, two tags on
+  one line) stays whole with the statement, its other variables applied after the sites' types.
 - **Include resolution.** Constants defined in bootstrap files or outside the analysed paths, and class constants
   inherited from a parent or an interface (`parent::`, `static::` of a subclass), resolve only through the scope (as
   edges the walks find, one more graph round), not in the constant table. A path that may hold a non-literal string (a
@@ -78,16 +75,14 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 The package reads most variable effects from the core ([architecture.md](architecture.md#variable-reads-and-writes));
 still its own:
 
-- `Rule\IncludeDefinedVariableRule::indexOf()`/`readsAfter()` (IDX): reads and assignments by byte offset, to move onto
-  the core's reaching writes and `changedBetween()`;
-- `SummaryBuilder::requireRead()` (R-req) and `SourceFacts::certainRegion()` (W-certain's region): to move onto the
-  scope tier and the stopping points;
+- `SourceFacts::certainRegion()` (W-certain's region, the top-level statements before the first that may return): to
+  move onto the stopping points (a name the entry's value reaches no end with), together with the statement-level
+  calls whose arguments the walk feeds to the scope tier (`SummaryBuilder::walk()`) and the replacing writes of
+  W-lines;
 - a read through an alias (`$a = &$b`, `use (&$b)`) counts as a read of `$b` until the core's identity names the reads
   through an alias;
-- First (`Selection::writtenAsPerFileFacts()`, `IncludeReach::readsFirst()`) is the first mention in source order, not
-  the flow: `if ($c) { $x = 1; } echo $x;` mentions `$x` first as a target, so a later include of that file does not
-  read first what an earlier include defined. The definite-assignment order of the read sets (the core's reaching
-  writes) would answer it.
+- First counts a read by a function the file declares (`global $x`, `$GLOBALS['x']`) nowhere: whether the file calls it
+  before writing the variable needs the call order of the declared bodies.
 
 ## CI and PHPStan releases
 

@@ -60,8 +60,8 @@ parameters:
 			# when there is enough to compute for them
 			workers: null
 			# Files whose includes are bootstrap includes (relative to the working directory or absolute): a variable
-			# they define and the includer reads is not reported; null: the first include of the including code,
-			# where that code assigned before it only variables the included file reads
+			# they define and the includer reads is not reported; null: the first include on its path in the
+			# including code, where that code assigned before it only variables the included file reads
 			bootstrapFiles: null
 			# Files analysed as entry scripts (accessed directly, starting with no variables) even where something
 			# includes them, besides the files nobody includes (relative to the working directory or absolute,
@@ -172,7 +172,7 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `headerOutputInvalid` | An `@orisai-spaghetti-var-out` tag that does not name a type and a variable; its type is checked as a `@var` type (`class.notFound`, `varTag.unresolvableType`). | Write `@orisai-spaghetti-var-out Type $name`. |
 | `outputTagNotInHeader`, `optionalTagNotInHeader` | An `@orisai-spaghetti-var-out` or `@orisai-spaghetti-var-optional` tag outside the file's header doc block; it is ignored. | Move it to the header. |
 | `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput` | A file with declared outputs defines, overwrites or unsets a variable it does not declare, and the includer reads it afterwards (possibly: only on some paths, through a by-reference argument the callee does not promise to write, or a closure's `use (&$x)`). | Declare the output, or stop writing the variable. |
-| `variableDefinedByInclude` | A variable only the include defines is read after it ("Variable $filename read after the include is defined only by included file export.php."): a hidden output. Not reported at a bootstrap include, the first include of the including code before which that code assigns only variables the included file reads, or a file of `bootstrapFiles`. | Define the variable before the include, declare it with `@orisai-spaghetti-var-out`, or list the file in `bootstrapFiles`. |
+| `variableDefinedByInclude` | A variable only the include defines is read after it ("Variable $filename read after the include is defined only by included file export.php."): a hidden output. Not reported at a bootstrap include, the first include on its path in the including code, where that code assigned before it only variables the included file reads, or a file of `bootstrapFiles`. | Define the variable before the include, declare it with `@orisai-spaghetti-var-out`, or list the file in `bootstrapFiles`. |
 
 PHPStan's own "Variable $item might not be defined." on a read an include site is reported for is left out of the
 included file. A read of a variable the file defines itself on some paths only stays PHPStan's finding in the file.
