@@ -215,7 +215,16 @@ final class Selection
 
 			$reach = self::passedReaches($writes) ? ReadVariables::Passed : 0;
 			foreach ($writes->getEffects() as $write) {
-				$reach |= $write->getKind() === VariableEffect::UNSET ? ReadVariables::Unset : ReadVariables::Written;
+				if ($write->getKind() === VariableEffect::UNSET) {
+					$reach |= ReadVariables::Unset;
+				} elseif (
+					$write->getKind() === VariableEffect::MAY_WRITE
+					&& $write->getReason()->is(Reason::BY_REFERENCE)
+				) {
+					$reach |= ReadVariables::Argument;
+				} else {
+					$reach |= ReadVariables::Written;
+				}
 			}
 
 			$positions[$variable->getStartFilePos()] = ($positions[$variable->getStartFilePos()] ?? 0) | $reach;

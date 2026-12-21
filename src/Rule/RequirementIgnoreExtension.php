@@ -58,6 +58,7 @@ final class RequirementIgnoreExtension implements IgnoreErrorExtension
 			$summary->entry,
 			$this->store->getOnceTargets(),
 			$undefinedReads,
+			$summary->writes === null || in_array($node->name, $summary->writes, true),
 		) !== null;
 	}
 

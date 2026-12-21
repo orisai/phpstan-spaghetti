@@ -56,7 +56,7 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 	{
 		$dir = __DIR__ . '/Fixtures/RequiresOwn';
 		$files = [];
-		foreach (['page', 'unset', 'unsetMaybe', 'assignedMaybe'] as $name) {
+		foreach (['page', 'unset', 'unsetMaybe', 'assignedMaybe', 'argued'] as $name) {
 			$files[] = $dir . '/' . $name . '.php';
 		}
 
@@ -73,6 +73,11 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 				'Included file ' . $relative . '/assignedMaybe.php reads $name, which is not defined here.',
 				4,
 				'It is read in ' . $relative . '/assignedMaybe.php on line 2.',
+			],
+			[
+				'Included file ' . $relative . '/argued.php reads $passed, which might not be defined here.',
+				9,
+				'It is read in ' . $relative . '/argued.php on line 4.',
 			],
 		]);
 	}

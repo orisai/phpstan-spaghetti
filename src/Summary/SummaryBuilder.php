@@ -1423,7 +1423,16 @@ final class SummaryBuilder
 						&& is_string($node->name)
 						&& !isset($optional[$node->name])
 					) {
-						$this->requireRead($node, $node->name, $scope, $file, $typedEntry, $requires, $own);
+						$this->requireRead(
+							$node,
+							$node->name,
+							$scope,
+							$file,
+							$typedEntry,
+							$typedWrites,
+							$requires,
+							$own,
+						);
 
 						return;
 					}
@@ -1554,6 +1563,7 @@ final class SummaryBuilder
 	 * A read the included file requires (`RequirementRead`).
 	 *
 	 * @param TypedVariables $entry
+	 * @param array<string, true> $written
 	 * @param Requires $requires
 	 * @param array<string, true> $own
 	 */
@@ -1563,6 +1573,7 @@ final class SummaryBuilder
 		Scope $scope,
 		string $file,
 		array $entry,
+		array $written,
 		array &$requires,
 		array &$own
 	): void
@@ -1574,6 +1585,7 @@ final class SummaryBuilder
 			$entry,
 			$this->onceTargets,
 			$this->facts->of($file)['undefinedReads'],
+			isset($written[$name]),
 		);
 		if ($certain === null) {
 			return;

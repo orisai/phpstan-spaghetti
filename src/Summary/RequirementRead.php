@@ -19,6 +19,7 @@ final class RequirementRead
 	 * @param array<string, array{mixed, bool}> $entry the context's variables, whether each is certain
 	 * @param list<string> $onceTargets
 	 * @param array<int, int> $undefinedReads what may reach each read the variable may be undefined at (`ReadVariables`)
+	 * @param bool $typedWrite whether PHPStan saw the file write the variable, a by-reference argument written back too
 	 * @return bool|null whether the requirement is certain, null for no requirement
 	 */
 	public static function of(
@@ -27,7 +28,8 @@ final class RequirementRead
 		Scope $scope,
 		array $entry,
 		array $onceTargets,
-		array $undefinedReads
+		array $undefinedReads,
+		bool $typedWrite
 	): ?bool
 	{
 		$reach = $undefinedReads[$node->getStartFilePos()] ?? ReadVariables::Passed;
@@ -46,7 +48,8 @@ final class RequirementRead
 		$maybe = in_array($name, $scope->getMaybeDefinedVariables(), true);
 		$unresolved = OnceFlags::mayHaveRunUnresolved($scope, $onceTargets);
 		// Defined by the file itself on some paths: its own possibly undefined read, PHPStan's to report.
-		if ($maybe && (($reach & ReadVariables::Written) !== 0 || (!isset($entry[$name]) && !$unresolved))) {
+		$written = ($reach & ReadVariables::Written) !== 0 || ($typedWrite && ($reach & ReadVariables::Argument) !== 0);
+		if ($maybe && ($written || (!isset($entry[$name]) && !$unresolved))) {
 			return null;
 		}
 

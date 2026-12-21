@@ -15,6 +15,8 @@ final class ReadVariables
 
 	public const Written = 4;
 
+	public const Argument = 8;
+
 	/** @var array<string, true> */
 	public array $names = [];
 
@@ -33,7 +35,8 @@ final class ReadVariables
 
 	/**
 	 * @var array<int, int> by the position of each top-level read the variable may be undefined at, what may reach it:
-	 *     the value the includer passes (`Passed`), an unset() of the file (`Unset`), a write of the file (`Written`)
+	 *     the value the includer passes (`Passed`), an unset() of the file (`Unset`), a write of the file (`Written`), a
+	 *     call the file passes it to, which may take it by reference (`Argument`)
 	 */
 	public array $undefinedReads = [];
 

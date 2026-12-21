@@ -306,11 +306,11 @@ final class ReadVariablesSelectionTest extends TestCase
 	public function testAReadAVariableMayBeUndefinedAtKnowsWhatMayReachIt(): void
 	{
 		$code = "echo \$passed;\nunset(\$cleared);\necho \$cleared;\nif (\$c) {\nunset(\$maybe);\n\$written = 1;\n}\n"
-			. "echo \$maybe . \$written;\n\$defined = 1;\necho \$defined;";
+			. "echo \$maybe . \$written;\n\$defined = 1;\necho \$defined;\n\$f(\$argued);\necho \$argued;";
 		$source = '<?php ' . $code;
 		$reads = [];
 		foreach (self::visit($code)->undefinedReads as $position => $reach) {
-			$reads[] = [substr($source, $position, strcspn($source, ' .;)', $position)), $reach];
+			$reads[] = [substr($source, $position, strcspn($source, ' .;()', $position)), $reach];
 		}
 
 		self::assertSame([
@@ -319,6 +319,9 @@ final class ReadVariablesSelectionTest extends TestCase
 			['$c', ReadVariables::Passed],
 			['$maybe', ReadVariables::Passed | ReadVariables::Unset],
 			['$written', ReadVariables::Passed | ReadVariables::Written],
+			['$f', ReadVariables::Passed],
+			['$argued', ReadVariables::Passed],
+			['$argued', ReadVariables::Passed | ReadVariables::Argument],
 		], $reads);
 	}
 
