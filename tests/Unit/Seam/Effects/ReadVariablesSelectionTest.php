@@ -266,6 +266,41 @@ final class ReadVariablesSelectionTest extends TestCase
 		], $assigned);
 	}
 
+	/**
+	 * @return iterable<string, array{string, list<string>}>
+	 */
+	public static function provideReadFirst(): iterable
+	{
+		yield 'the right side before the target' => ['$count = $count + 1;', ['count']];
+		yield 'assigned before the read' => ['$fresh = 1; $fresh = $fresh + 1;', []];
+		yield 'unset before the read' => ["unset(\$a);\necho \$a . \$b;", ['b']];
+		yield 'a write in a branch' => ['if ($c) { $x = 1; } echo $x;', ['c', 'x']];
+		yield 'a write on every branch' => ['if ($c) { $x = 1; } else { $x = 2; } echo $x;', ['c']];
+		yield 'a foreach that may not iterate' => ['foreach ([] as $x) {} echo $x;', ['x']];
+		yield 'a catch that may not run' => ['try { f(); } catch (E $x) {} echo $x;', ['x']];
+		yield 'a loop that may not run' => ['while ($c) { $x = 1; } echo $x;', ['c', 'x']];
+		yield 'a read before the write in a loop' => ['while ($c) { echo $x; $x = 1; }', ['c', 'x']];
+		yield 'a closure\'s use' => ['$f = function () use ($x) {};', ['x']];
+		yield 'an arrow function' => ['$f = fn () => $x;', ['x']];
+		yield 'compact' => ["compact('x');", ['x']];
+		yield 'after extract' => ['extract($a); echo $x;', ['a', 'x']];
+		yield 'a function reading a global' => ['function f() { global $x; echo $x; } f();', []];
+		yield 'a read by name' => ['echo $$n;', ['n']];
+	}
+
+	/**
+	 * @param list<string> $expected
+	 *
+	 * @dataProvider provideReadFirst
+	 */
+	public function testANameIsReadFirstWhereTheValueOnEntryMayReachARead(string $code, array $expected): void
+	{
+		$names = array_keys(self::visit($code)->readFirst);
+		sort($names);
+
+		self::assertSame($expected, $names);
+	}
+
 	public function testCompactReadsItsNamesInSourceOrder(): void
 	{
 		$visitor = self::visit("compact('b', ['a', ['c']], 'd', 'b');");

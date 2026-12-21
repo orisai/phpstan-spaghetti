@@ -26,24 +26,6 @@ final class WrittenVariables
 
 	public bool $all = false;
 
-	/** @var array<string, bool> whether a name's first mention is not a write target */
-	public array $firstMentions = [];
-
-	/**
-	 * @return array<string, true>
-	 */
-	public function readFirst(): array
-	{
-		$names = [];
-		foreach ($this->firstMentions as $name => $read) {
-			if ($read) {
-				$names[$name] = true;
-			}
-		}
-
-		return $names;
-	}
-
 	/**
 	 * @return array<string, true>|null
 	 */

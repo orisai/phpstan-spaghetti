@@ -55,23 +55,18 @@ final class Selection
 	];
 
 	/**
-	 * The write set of the per-file facts (the targets of writes, unset() and bindings, every argument of a call, all for
-	 * a write by name) and whether each name's first mention, in PHP's order of evaluation, is no direct target.
+	 * The write set of the per-file facts: the targets of writes, unset() and bindings, every argument of a call, all for
+	 * a write by name.
 	 *
 	 * @param list<FilePart> $parts
 	 */
 	public static function writtenAsPerFileFacts(VariableEffects $effects, array $parts): WrittenVariables
 	{
 		$ops = [];
-		$mentions = [];
 		foreach ($parts as $index => $part) {
-			if ($part->stmt === null) {
-				continue;
+			if ($part->stmt !== null) {
+				self::writeOps($effects->effectsIn([$part->stmt]), $part->calls, $index, $ops);
 			}
-
-			$list = $effects->effectsIn([$part->stmt]);
-			self::writeOps($list, $part->calls, $index, $ops);
-			self::mentions($list, $index, $mentions);
 		}
 
 		self::sort($ops);
@@ -89,11 +84,6 @@ final class Selection
 			} else {
 				$written->includeLines[$line] = true;
 			}
-		}
-
-		self::sort($mentions);
-		foreach ($mentions as [, , , , $name, $read]) {
-			$written->firstMentions[$name] ??= $read;
 		}
 
 		return $written;
@@ -122,7 +112,7 @@ final class Selection
 
 		self::sort($ops);
 		$flow = $effects->flow();
-		$fromEntry = $flow->isOpen() ? null : self::readFromEntry($effects, $flow);
+		[$fromEntry, $firstFromEntry] = $flow->isOpen() ? [null, null] : self::readFromEntry($effects, $flow);
 		$tagged = $flow->isOpen() ? [] : self::taggedFromEntry($flow, $parts);
 		$ends = $flow->isOpen() ? [] : self::ends($flow);
 		foreach ($ops as [, , , , $name, $kind]) {
@@ -136,6 +126,10 @@ final class Selection
 
 			if ($fromEntry === null || ($kind & self::Unordered) !== 0 || isset($fromEntry[$name])) {
 				$read->values[$name] = true;
+			}
+
+			if (($kind & self::Unordered) === 0 && ($firstFromEntry === null || isset($firstFromEntry[$name]))) {
+				$read->readFirst[$name] = true;
 			}
 		}
 
@@ -165,28 +159,53 @@ final class Selection
 	/**
 	 * The names of which a top-level effect other than an overwrite may see the value on entry.
 	 *
-	 * @return array<string, true>
+	 * @return array{array<string, true>, array<string, true>} the names, and those of them where the value the includer
+	 *     passes may be seen, not the variable an unset() left undefined
 	 */
 	private static function readFromEntry(VariableEffects $effects, ControlFlow $flow): array
 	{
 		$names = [];
+		$passed = [];
 		foreach ($effects->effects() as $effect) {
 			$name = $effect->getName();
 			if (
 				$name === null
-				|| isset($names[$name])
+				|| isset($passed[$name])
 				|| $effect->getTier() === Tier::NEVER
 				|| self::overwrites($effect)
 			) {
 				continue;
 			}
 
-			if (self::entryReaches($flow->reachingWritesBefore($effect))) {
+			$writes = $flow->reachingWritesBefore($effect);
+			if (self::entryReaches($writes)) {
 				$names[$name] = true;
+			}
+
+			if (self::passedReaches($writes)) {
+				$passed[$name] = true;
 			}
 		}
 
-		return $names;
+		return [$names, $passed];
+	}
+
+	/**
+	 * Whether the value the includer passes may be the value where the writes reach.
+	 */
+	private static function passedReaches(ReachingWrites $writes): bool
+	{
+		if ($writes->getPartial() !== []) {
+			return true;
+		}
+
+		foreach ($writes->getWrites() as $write) {
+			if ($write->isUndefined()) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -597,37 +616,6 @@ final class Selection
 	{
 		return $outer->getStartFilePos() <= $inner->getStartFilePos()
 			&& $inner->getEndFilePos() <= $outer->getEndFilePos();
-	}
-
-	/**
-	 * @param list<VariableEffect> $list
-	 * @param list<array{int, array{int, int}, int, int, string, bool}> $mentions
-	 */
-	private static function mentions(array $list, int $index, array &$mentions): void
-	{
-		$byVariable = [];
-		foreach ($list as $effect) {
-			$variable = $effect->getVariable();
-			$name = $effect->getName();
-			$reason = $effect->getReason();
-			if (
-				$variable === null
-				|| $name === null
-				|| $reason->is(Reason::ARROW_FUNCTION)
-				|| $reason->is(Reason::CLOSURE_USE)
-			) {
-				continue;
-			}
-
-			$id = spl_object_id($variable);
-			$target = self::isTarget($effect) || $effect->getKind() === VariableEffect::UNSET;
-			$byVariable[$id] = [$variable, $name, ($byVariable[$id][2] ?? false) || $target];
-		}
-
-		$order = 0;
-		foreach ($byVariable as [, $name, $target]) {
-			$mentions[] = [$index, [$order++, 0], 0, 0, $name, !$target];
-		}
 	}
 
 	private static function isTarget(VariableEffect $effect): bool

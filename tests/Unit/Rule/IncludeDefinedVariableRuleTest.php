@@ -115,6 +115,25 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testALaterIncludeReadsAVariableWhereTheValueOnEntryMayReachARead(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/ReadFirst';
+		$files = [];
+		foreach (['top', 'page', 'bootstrap', 'define', 'reader', 'inner'] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$message = static fn (string $name): string => 'Variable $' . $name
+			. ' read after the include is defined only by included file ' . $fixtures . '/define.php.';
+		$this->analyse($files, [
+			[$message('branch'), 4, RuleFixtures::DefinedTip],
+			[$message('caught'), 4, RuleFixtures::DefinedTip],
+			[$message('looped'), 4, RuleFixtures::DefinedTip],
+			[$message('used'), 4, RuleFixtures::DefinedTip],
+		]);
+	}
+
 	public function testWhatAnIncludedFileOnlyReadsIsNotOverwritten(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/TargetWrites';

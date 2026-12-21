@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use function array_diff_key;
 use function array_fill_keys;
 use function array_key_exists;
 use function array_key_first;
@@ -50,6 +51,7 @@ final class IncludeReach
 		$variables = [];
 		$reached = [];
 		$readFirst = [];
+		$assignedBefore = [];
 		// Nothing such a file does is followed but what its header declares: it reads its inputs and writes its outputs.
 		foreach ($foreign as $file => [$inputs, $outputs]) {
 			$variables[$file] = array_fill_keys(array_keys($inputs + $outputs), true);
@@ -76,6 +78,7 @@ final class IncludeReach
 			$variables[$file] = $own;
 			$reached[$file] = [];
 			$readFirst[$file] = $fileFacts['readFirst'];
+			$assignedBefore[$file] = $fileFacts['assignedBefore'];
 		}
 
 		do {
@@ -96,7 +99,10 @@ final class IncludeReach
 					}
 
 					foreach ($site->targets as $target) {
-						$first = $readFirst[$file] + ($readFirst[$target] ?? []);
+						$first = $readFirst[$file] + array_diff_key(
+							$readFirst[$target] ?? [],
+							$assignedBefore[$file][$site->position] ?? [],
+						);
 						if (count($first) !== count($readFirst[$file])) {
 							$readFirst[$file] = $first;
 							$changed = true;

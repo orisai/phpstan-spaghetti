@@ -22,6 +22,9 @@ final class ReadVariables
 
 	public bool $valuesAll = false;
 
+	/** @var array<string, true> the names whose value on entry may reach a read at the top level, reads by name aside */
+	public array $readFirst = [];
+
 	/** @var array<int, array<string, true>> by the position of each top-level include, the names assigned on every path before it */
 	public array $assignedBefore = [];
 

@@ -98,17 +98,6 @@ final class WrittenVariablesSelectionTest extends TestCase
 		self::assertSame(['b' => true, 'c' => true, 'a' => true], $visitor->arguments);
 	}
 
-	public function testTheFirstMentionIsTheFirstInPhpsOrderOfEvaluation(): void
-	{
-		self::assertSame(['count' => true], self::visit('$count = $count + 1;')->readFirst());
-		self::assertSame([], self::visit('$fresh = 1; $fresh = $fresh + 1;')->readFirst());
-	}
-
-	public function testUnsetReadsNothingFirst(): void
-	{
-		self::assertSame(['b' => true], self::visit("unset(\$a);\necho \$a . \$b;")->readFirst());
-	}
-
 	public function testTheUnsetVariables(): void
 	{
 		self::assertSame(['a' => true], self::visit('unset($a, $b[0]); $c = 1;')->unset);

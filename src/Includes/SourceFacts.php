@@ -315,7 +315,7 @@ final class SourceFacts
 			'assignedBefore' => $reads->assignedBefore,
 			'writes' => $writes->mayWrite(),
 			'assigns' => $writes->names,
-			'readFirst' => $writes->readFirst(),
+			'readFirst' => $reads->readFirst,
 			'unsets' => $writes->unset,
 			'certain' => self::certainRegion($nodes),
 			'writeLines' => self::writeLines($nodes, $variables),
