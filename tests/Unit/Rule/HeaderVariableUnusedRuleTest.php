@@ -55,6 +55,21 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAVariableTheFileAssignsOnEveryPathBeforeReadingItIsNotRead(): void
+	{
+		$files = [];
+		foreach (['page', 'assigned', 'before', 'after'] as $name) {
+			$files[] = __DIR__ . '/Fixtures/AssignedFirst/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Variable $overwritten declared by the file header is never read by the file or the files it includes.', 3, self::Tip],
+			['Variable $afterInclude declared by the file header is never read by the file or the files it includes.', 8, self::Tip],
+			['Variable $guarded declared by the file header is never read by the file or the files it includes.', 11, self::Tip],
+		]);
+	}
+
 	public function testAReadTwoIncludesDeepCountsOnlyThroughTopLevelIncludes(): void
 	{
 		$files = [];

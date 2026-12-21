@@ -139,6 +139,28 @@ final class HeaderInvalidationTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
+	public function testAnAssignmentMovedBeforeEveryReadOfAHeaderVariableGivesTheUnusedFinding(array $options): void
+	{
+		file_put_contents($this->directory . '/src/part.php', "<?php\necho \$count;\n");
+		$this->writeBody("echo \$count;\n\$count = 1;\ninclude __DIR__ . '/part.php';\n");
+		self::assertSame(self::Mismatch, $this->messages($options), 'cold');
+		self::assertSame(self::Mismatch, $this->messages($options), 'warm');
+
+		$this->writeBody("\$count = 1;\necho \$count;\ninclude __DIR__ . '/part.php';\n");
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'assigned before every read');
+
+		$this->writeBody("include __DIR__ . '/part.php';\n\$count = 1;\necho \$count;\n");
+		self::assertSame(self::Mismatch, $this->messages($options), 'a file included before the assignment reads it');
+
+		$this->writeBody("\$count = 1;\necho \$count;\ninclude __DIR__ . '/part.php';\n");
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'assigned before every read again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
 	public function testEditingTheOutputsReanalysesTheIncluder(array $options): void
 	{
 		file_put_contents(
@@ -197,6 +219,11 @@ final class HeaderInvalidationTest extends TestCase
 	private function writeOutputs(string $doc): void
 	{
 		file_put_contents($this->directory . '/src/out.php', "<?php\n" . $doc . "\n\$n = 1;\n\$extra = 2;\n");
+	}
+
+	private function writeBody(string $body): void
+	{
+		file_put_contents($this->directory . '/src/header.php', "<?php\n/** @var int \$count */\necho 'header';\n" . $body);
 	}
 
 	private function writeHeader(string $type): void
