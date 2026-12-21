@@ -163,9 +163,7 @@ final class Selection
 	}
 
 	/**
-	 * The names of which a top-level effect may see the value on entry: before it, the entry reaches, or a reference
-	 * bound to the variable may change it. An overwrite (an assignment, a destructuring, `foreach`, `catch`, `unset()`)
-	 * does not see it, but a read after `unset()` does.
+	 * The names of which a top-level effect other than an overwrite may see the value on entry.
 	 *
 	 * @return array<string, true>
 	 */

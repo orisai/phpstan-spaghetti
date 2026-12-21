@@ -3,9 +3,8 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 /**
- * Names: every variable the top level of a file mentions. Forwarded: those whose value on entry may matter, what flows
- * into the file (all of them for what reads by name). Values: the variables whose value on entry the file may read, at
- * its top level or where it sees it (closure use, global).
+ * The variables a file's top level mentions, those whose value on entry flows in and may be read, and the names assigned
+ * before each include; all for what reads by name.
  */
 final class ReadVariables
 {
@@ -18,7 +17,7 @@ final class ReadVariables
 
 	public bool $all = false;
 
-	/** @var array<string, true> */
+	/** @var array<string, true> the values read at the top level or where it sees them (closure use, global) */
 	public array $values = [];
 
 	public bool $valuesAll = false;

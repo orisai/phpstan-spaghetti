@@ -180,8 +180,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   the tag's line, always on, in the weaker tier of findings (a tag that does nothing, not a bug): the included file,
   and every file it includes at its top level, transitively, never reads the variable's value (at the top level,
   through a closure's `use` or an arrow function, through `global` or `$GLOBALS['x']` in a function or method it
-  declares). A variable only assigned, unset or named by a PHPDoc tag is not read, a file included from a function does
-  not see the top level, and where a file reads by name (`extract()`, `$$name`, …) nothing is reported. Such a tag
+  declares). A variable only assigned, unset or named by a PHPDoc tag is not read, nor one read only after the file
+  assigned it on every path (`$title = 'Home'; echo $title;`, an include after the assignment included), a file
+  included from a function does not see the top level, and where a file reads by name (`extract()`, `$$name`, …) nothing is reported. Such a tag
   gives both this finding and the contract findings of the include sites that violate it: while the tag declares the
   variable, the includers must pass it. The read flags are part of the `header:<file>` value.
 - **A call of a dynamic name does not read by name.** PHP refuses a dynamic call of `extract()`, `compact()`,

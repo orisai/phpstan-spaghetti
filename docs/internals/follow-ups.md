@@ -8,13 +8,10 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 
 ## Includes
 
-- **A definite-assignment pass over the top level.** A file's read set is every name it mentions, so names a file
-  always assigns before reading them still count: they multiply the contexts of shared templates and keep a
-  `headerVariableUnused` from being reported for a header variable read only after the file's own assignment
-  (`$x = 1; echo $x;`). Dropping them from the read set and the contexts alike would cut the contexts walked from inside
-  the pages and part of the largest page's walk, which bounds a cold build
-  ([architecture.md](architecture.md#a-cold-build-is-bound-by-its-largest-page-walk)). Start at the read sets of
-  `Includes\SourceFacts`.
+- **A name assigned before every read, but not on every path to the end** (`if ($c) { $x = 1; echo $x; }`) still flows
+  in ([architecture.md](architecture.md#assigned-before-any-read)): the exit joins the entry's type at the end. The
+  leave markers join a possibly undefined exit variable with the includer's own, so it could be dropped from the read
+  set too, once the exits of both contexts are shown to give the includer the same scope.
 - **Path-following through calls** (the core's `Composer::invokeScript()`, wired through `Seam\`): an include in a
   function called from a script (the caller's `_once` flags, `global` variables of the caller's global scope, writes
   through `global`); `chdir()` and `set_include_path()` followed along the path; members of `$this` in a file included
@@ -58,9 +55,8 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 ## Cost and cache keys
 
 - **Cold build time** ([architecture.md](architecture.md#a-cold-build-is-bound-by-its-largest-page-walk)): bound by
-  the largest page walk, of which PHPStan's loop inference (`ForeachHandler`, `ForHandler`) is most. Besides the
-  definite-assignment pass (above), the walk cannot be shared between processes, so only a faster inference of
-  PHPStan's loops shortens the critical path; without an up-front pass, a hook in PHPStan
+  the largest page walk, of which PHPStan's loop inference (`ForeachHandler`, `ForHandler`) is most. The walk cannot
+  be shared between processes, so only a faster inference of PHPStan's loops shortens the critical path; without an up-front pass, a hook in PHPStan
   ([phpstan-upstream.md](phpstan-upstream.md#a-hook-in-phpstan-for-includes)) or headers declaring every variable an
   include-only file reads (the exits could then be computed lazily in PHPStan's workers).
 - **Cache keys, remaining precision** ([architecture.md](architecture.md#caches-and-what-invalidates-them)):
@@ -86,7 +82,11 @@ still its own:
 - `SummaryBuilder::requireRead()` (R-req) and `SourceFacts::certainRegion()` (W-certain's region): to move onto the
   scope tier and the stopping points;
 - a read through an alias (`$a = &$b`, `use (&$b)`) counts as a read of `$b` until the core's identity names the reads
-  through an alias.
+  through an alias;
+- First (`Selection::writtenAsPerFileFacts()`, `IncludeReach::readsFirst()`) is the first mention in source order, not
+  the flow: `if ($c) { $x = 1; } echo $x;` mentions `$x` first as a target, so a later include of that file does not
+  read first what an earlier include defined. The definite-assignment order of the read sets (the core's reaching
+  writes) would answer it.
 
 ## CI and PHPStan releases
 

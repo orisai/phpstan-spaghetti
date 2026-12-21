@@ -595,6 +595,8 @@ Pinned per construct by `ReadVariablesSelectionTest::testANameAssignedOnEveryPat
 | `@var int $a` in a doc comment at the top level | — | — | — | mention | — | — | — |
 | include of a file that writes `$a` | write when the target writes it (closed over top-level includes); `null` for an unresolved include | the target's typed writes, closed over its top-level includes | certain when the include is in the region and every target certainly writes it (fixpoint) | the target's names (closed) | the target's values (closed) | the target's requirements, passed on | the target's First, order-free over its targets |
 
+R-names and R-values leave out a name the file assigns before any read ([Assigned before any read](#assigned-before-any-read)).
+
 Assigned (the header's placement): an assignment assigns what its target writes, `$a[$i] = 1` assigns `a`, and
 `$$a = 1`, `$a::$b = 1`, `$GLOBALS[$k] = 1`, `$o->m()->p = 1` assign nothing.
 
