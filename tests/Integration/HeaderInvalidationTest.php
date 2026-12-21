@@ -153,7 +153,11 @@ final class HeaderInvalidationTest extends TestCase
 		self::assertSame(self::Mismatch, $this->messages($options), 'a file included before the assignment reads it');
 
 		$this->writeBody("\$count = 1;\necho \$count;\ninclude __DIR__ . '/part.php';\n");
-		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'assigned before every read again');
+		self::assertSame(
+			[...self::Unused, ...self::Mismatch],
+			$this->messages($options),
+			'assigned before every read again',
+		);
 	}
 
 	/**
@@ -223,7 +227,10 @@ final class HeaderInvalidationTest extends TestCase
 
 	private function writeBody(string $body): void
 	{
-		file_put_contents($this->directory . '/src/header.php', "<?php\n/** @var int \$count */\necho 'header';\n" . $body);
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var int \$count */\necho 'header';\n" . $body,
+		);
 	}
 
 	private function writeHeader(string $type): void
