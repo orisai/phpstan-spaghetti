@@ -30,6 +30,23 @@ final class IncludeRequirementIgnoreTest extends RuleTestCase
 		]);
 	}
 
+	public function testOnlyAReadARequirementLeavesUndefinedIsNotReportedInTheIncludedFile(): void
+	{
+		$dir = __DIR__ . '/Fixtures/RequiresOwn';
+		$files = [];
+		foreach (['page', 'unset', 'unsetMaybe', 'assignedMaybe'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		// The first read of each file is a requirement; the later ones see what the file itself did.
+		$this->analyse($files, [
+			['Variable $cleared might not be defined.', 3],
+			['Variable $name might not be defined.', 7],
+			['Variable $title might not be defined.', 7],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();
