@@ -18,6 +18,11 @@ out of the suite (`make tests-releases [PROFILE=php74]`, the `Newest releases` C
 fails when an installed release is newer than the newest checked one of its line, a patch release included, naming
 both. To check a release, run `ApiFreshnessTest` and the suite on it, then raise the newest checked release.
 
+A profile on PHP 7.4 installs the nette/http releases orisai/phpstan-nette brings there, which have a security
+advisory fixed only in releases needing PHP 8.3: the profile names exactly that advisory with its reason in
+`audit-ignore`, which `tools/profile.php` writes to `config.audit.ignore`, so Composer, which leaves out a release with
+an advisory during an update, installs it for the tests. Blocking stays on for every other advisory.
+
 | Package | Line | Lowest supported | Newest checked |
 |---|---|---|---|
 | `phpstan/phpstan` | 2.4 | 2.4.0 | 2.4.0 |

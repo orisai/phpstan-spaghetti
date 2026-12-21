@@ -29,6 +29,9 @@ $composer = json_decode((string) file_get_contents($root . '/composer.json'), tr
 if (isset($profile['platform-php'])) {
 	$composer['config']['platform']['php'] = $profile['platform-php'];
 }
+if (isset($profile['audit-ignore'])) {
+	$composer['config']['audit']['ignore'] = $profile['audit-ignore'];
+}
 
 file_put_contents(
 	$root . '/composer.' . $name . '.json',
