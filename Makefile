@@ -70,7 +70,7 @@ tests-profiles: ## Run all tests with the newest and the lowest dependencies on 
 	make tests PROFILE=php74-lowest
 
 tests-releases: ## Check that no installed PHPStan or php-parser is newer than the newest release checked in docs/internals/phpstan-internals.md: make tests-releases [PROFILE=php74]
-	make tests ARGS="--testsuite=releases $(ARGS)"
+	make tests ARGS="tests/Releases $(ARGS)"
 
 tests-tooling: ## Run the tests of the tooling in tools/: make gates, the test runner and the text check
 	tools/gates/tests.sh
