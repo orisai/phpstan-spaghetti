@@ -40,6 +40,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_diff_key;
 use function array_fill_keys;
 use function array_intersect_key;
 use function array_key_exists;
@@ -1767,32 +1768,45 @@ final class SummaryBuilder
 	/**
 	 * @param list<string> $order
 	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>, array<string, array<string, true>|null>}
+	 *     what each file mentions, what flows into it and whose value it may read, the last two closed over its includes
 	 */
 	private function readSets(IncludeGraph $graph, array $order): array
 	{
+		$mentions = [];
 		$reads = [];
 		$values = [];
+		$assigned = [];
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
+			$mentions[$file] = $facts['mentions'];
 			$reads[$file] = $facts['reads'];
 			$values[$file] = $facts['values'];
+			$assigned[$file] = $facts['assignedBefore'];
 		}
 
-		return [$reads, self::closeOverIncludes($graph, $order, $reads), self::closeOverIncludes(
-			$graph,
-			$order,
-			$values,
-		)];
+		return [
+			$mentions,
+			self::closeOverIncludes($graph, $order, $reads, $assigned),
+			self::closeOverIncludes($graph, $order, $values, $assigned),
+		];
 	}
 
 	/**
-	 * What a file includes at its top level reads the file's variables too.
+	 * What a file includes at its top level reads the file's variables too, but for those the file assigned on every
+	 * path before the include.
 	 *
 	 * @param list<string> $order
 	 * @param array<string, array<string, true>|null> $reads
+	 * @param array<string, array<int, array<string, true>>> $assigned by file and include position, the names assigned
+	 *     on every path before it
 	 * @return array<string, array<string, true>|null>
 	 */
-	private static function closeOverIncludes(IncludeGraph $graph, array $order, array $reads): array
+	private static function closeOverIncludes(
+		IncludeGraph $graph,
+		array $order,
+		array $reads,
+		array $assigned = []
+	): array
 	{
 		do {
 			$changed = false;
@@ -1813,6 +1827,7 @@ final class SummaryBuilder
 						continue 2;
 					}
 
+					$before = $assigned[$file][$site->position] ?? [];
 					foreach ($site->targets as $target) {
 						if (!array_key_exists($target, $reads)) {
 							continue;
@@ -1825,7 +1840,7 @@ final class SummaryBuilder
 							continue 3;
 						}
 
-						$merged = $reads[$file] + $reads[$target];
+						$merged = $reads[$file] + array_diff_key($reads[$target], $before);
 						if (count($merged) !== count($reads[$file])) {
 							$reads[$file] = $merged;
 							$changed = true;

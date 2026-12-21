@@ -3,10 +3,13 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use OriPhpstan\Trace\Facts\Call;
+use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\Declaration;
 use OriPhpstan\Trace\Facts\Place;
 use OriPhpstan\Trace\Facts\PlaceStep;
+use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\Reason;
+use OriPhpstan\Trace\Facts\StoppingPoint;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
@@ -41,6 +44,8 @@ final class Selection
 	private const Names = 1;
 
 	private const Values = 2;
+
+	private const Unordered = 4;
 
 	private const WriteKinds = [
 		VariableEffect::WRITE,
@@ -116,17 +121,192 @@ final class Selection
 		}
 
 		self::sort($ops);
+		$flow = $effects->flow();
+		$fromEntry = $flow->isOpen() ? null : self::readFromEntry($effects, $flow);
+		$tagged = $flow->isOpen() ? [] : self::taggedFromEntry($flow, $parts);
+		$ends = $flow->isOpen() ? [] : self::ends($flow);
 		foreach ($ops as [, , , , $name, $kind]) {
 			if (($kind & self::Names) !== 0) {
 				$read->names[$name] = true;
 			}
 
-			if (($kind & self::Values) !== 0) {
+			if (($kind & self::Values) === 0) {
+				continue;
+			}
+
+			if ($fromEntry === null || ($kind & self::Unordered) !== 0 || isset($fromEntry[$name])) {
 				$read->values[$name] = true;
 			}
 		}
 
+		foreach ($ops as [, , , , $name, $kind]) {
+			if (
+				($kind & self::Names) !== 0
+				&& !isset($read->forwarded[$name])
+				&& (
+					$fromEntry === null
+					|| ($kind & self::Unordered) !== 0
+					|| isset($fromEntry[$name])
+					|| isset($tagged[$name])
+					|| self::reachesAnEnd($flow, $ends, $name)
+				)
+			) {
+				$read->forwarded[$name] = true;
+			}
+		}
+
+		if ($fromEntry !== null) {
+			$read->assignedBefore = self::assignedBeforeIncludes($effects, $flow, $read->names);
+		}
+
 		return $read;
+	}
+
+	/**
+	 * The names of which a top-level effect may see the value on entry: before it, the entry reaches, or a reference
+	 * bound to the variable may change it. An overwrite (an assignment, a destructuring, `foreach`, `catch`, `unset()`)
+	 * does not see it.
+	 *
+	 * @return array<string, true>
+	 */
+	private static function readFromEntry(VariableEffects $effects, ControlFlow $flow): array
+	{
+		$names = [];
+		foreach ($effects->effects() as $effect) {
+			$name = $effect->getName();
+			if (
+				$name === null
+				|| isset($names[$name])
+				|| $effect->getTier() === Tier::NEVER
+				|| self::overwrites($effect)
+			) {
+				continue;
+			}
+
+			if (self::entryReaches($flow->reachingWritesBefore($effect))) {
+				$names[$name] = true;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * The names of the top level's doc tags the value on entry reaches.
+	 *
+	 * @param list<FilePart> $parts
+	 * @return array<string, true>
+	 */
+	private static function taggedFromEntry(ControlFlow $flow, array $parts): array
+	{
+		$names = [];
+		foreach ($parts as $part) {
+			foreach ($part->annotations as $annotation) {
+				$name = $annotation->getName();
+				$node = $annotation->getPoint()->getNode();
+				if (
+					$name !== null
+					&& (!$flow->knows($node) || self::entryReaches($flow->reachingWrites($node, $name)))
+				) {
+					$names[$name] = true;
+				}
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Where the top level gives its includer the variables: its end and its returns.
+	 *
+	 * @return list<StoppingPoint>
+	 */
+	private static function ends(ControlFlow $flow): array
+	{
+		$ends = [];
+		foreach ($flow->stoppingPoints() as $stop) {
+			if (
+				($stop->getKind() === StoppingPoint::END || $stop->getKind() === StoppingPoint::RETURN)
+				&& $stop->getRuns() !== Tier::NEVER
+			) {
+				$ends[] = $stop;
+			}
+		}
+
+		return $ends;
+	}
+
+	/**
+	 * Whether the value on entry may be the variable's value at one of the ends.
+	 *
+	 * @param list<StoppingPoint> $ends
+	 */
+	private static function reachesAnEnd(ControlFlow $flow, array $ends, string $name): bool
+	{
+		foreach ($ends as $end) {
+			if (self::entryReaches($flow->reachingWritesAtStop($end, $name))) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param array<string, true> $names
+	 * @return array<int, array<string, true>>
+	 */
+	private static function assignedBeforeIncludes(VariableEffects $effects, ControlFlow $flow, array $names): array
+	{
+		$assigned = [];
+		foreach ($effects->effects() as $effect) {
+			$include = $effect->getPoint()->getNode();
+			if (!$include instanceof Expr\Include_ || isset($assigned[$include->getStartFilePos()])) {
+				continue;
+			}
+
+			$before = [];
+			foreach ($names as $name => $_) {
+				if (!self::entryReaches($flow->reachingWrites($include, $name))) {
+					$before[$name] = true;
+				}
+			}
+
+			$assigned[$include->getStartFilePos()] = $before;
+		}
+
+		return $assigned;
+	}
+
+	private static function entryReaches(ReachingWrites $writes): bool
+	{
+		if ($writes->getPartial() !== []) {
+			return true;
+		}
+
+		foreach ($writes->getWrites() as $write) {
+			if ($write->isUndefined()) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static function overwrites(VariableEffect $effect): bool
+	{
+		$reason = $effect->getReason();
+
+		return $effect->getKind() === VariableEffect::UNSET
+			|| (
+				$effect->getKind() === VariableEffect::WRITE
+				&& (
+					$reason->is(Reason::ASSIGN)
+					|| $reason->is(Reason::LIST)
+					|| $reason->is(Reason::FOREACH)
+					|| $reason->is(Reason::CATCH)
+				)
+			);
 	}
 
 	/**
@@ -686,12 +866,14 @@ final class Selection
 	 * @param list<VariableEffect> $annotations
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
 	 */
-	private static function annotationOps(array $annotations, int $index, array &$ops): void
+	private static function annotationOps(array $annotations, int $index, array &$ops, int $flags = 0): void
 	{
 		foreach ($annotations as $annotation) {
 			$name = $annotation->getName();
 			if ($name !== null) {
-				$ops[] = [$index, self::at($annotation->getPoint()->getNode()), 0, count($ops), $name, self::Names];
+				$ops[] = [$index, self::at($annotation->getPoint()->getNode()), 0, count(
+					$ops,
+				), $name, self::Names | $flags];
 			}
 		}
 	}
@@ -727,7 +909,7 @@ final class Selection
 		}
 
 		self::readOps($body->effects(), $body->calls(), $parameters, $index, $ops, $read);
-		self::annotationOps($body->annotations(), $index, $ops);
+		self::annotationOps($body->annotations(), $index, $ops, self::Unordered);
 		foreach ($body->declarations() as $inner) {
 			self::declaredReads($inner, $parameters, $index, $ops, $read);
 		}
@@ -750,7 +932,7 @@ final class Selection
 				if ($name === null) {
 					$read->valuesAll = true;
 				} elseif ($variable !== null) {
-					$ops[] = [$index, self::at($variable), 1, count($ops), $name, self::Values];
+					$ops[] = [$index, self::at($variable), 1, count($ops), $name, self::Values | self::Unordered];
 				}
 
 				continue;
@@ -778,7 +960,7 @@ final class Selection
 			if ($key === null || $first === null) {
 				$read->valuesAll = true;
 			} elseif (!$assigned) {
-				$ops[] = [$index, self::at($first->getNode()), 1, count($ops), $key, self::Values];
+				$ops[] = [$index, self::at($first->getNode()), 1, count($ops), $key, self::Values | self::Unordered];
 			}
 		}
 

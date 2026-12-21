@@ -9,6 +9,7 @@ use PhpParser\PhpVersion;
 use PHPUnit\Framework\TestCase;
 use function array_keys;
 use function sort;
+use function strpos;
 
 final class ReadVariablesSelectionTest extends TestCase
 {
@@ -31,7 +32,7 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'unset' => ['unset($a, $b[0]);', ['b']];
 		yield 'assignments' => ["\$a = 1;\n[\$b, [\$c]] = [];\nlist('k' => \$d) = [];\n\$e = &\$f;", ['f']];
 		yield 'assignments reading the target' => ["\$a .= 'x';\n\$b[] = 1;\n\$c->p = 1;\n\$d++;", ['a', 'b', 'c', 'd']];
-		yield 'read after an assignment' => ["\$a = 1;\necho \$a;", ['a']];
+		yield 'read after an assignment' => ["\$a = 1;\necho \$a;", []];
 		yield 'by-reference argument' => ['sort($a);', ['a']];
 		yield 'foreach' => ['foreach ($a as $k => [$v, $w]) {}', ['a']];
 		yield 'catch' => ['try {} catch (Exception $e) {}', []];
@@ -125,6 +126,141 @@ final class ReadVariablesSelectionTest extends TestCase
 		$values = array_keys($visitor->values);
 		sort($values);
 		self::assertSame($expected, $values);
+	}
+
+	/**
+	 * @return iterable<string, array{string, list<string>|null, list<string>|null}>
+	 */
+	public static function provideAssignedFirst(): iterable
+	{
+		yield 'assigned, then read' => ["\$x = 1;\necho \$x;", [], []];
+		yield 'assigned, then read in a branch' => ["\$x = 1;\nif (\$c) {\necho \$x;\n}", ['c'], ['c']];
+		yield 'assigned in both branches' => ["if (\$c) {\n\$x = 1;\n} else {\n\$x = 2;\n}\necho \$x;", ['c'], ['c']];
+		yield 'destructured' => ["[\$x, \$y] = f();\necho \$x . \$y;", [], []];
+		yield 'captured after the assignment' => [
+			"\$x = 1;\n\$f = fn () => \$x;\n\$g = function () use (\$x) {};",
+			[],
+			[],
+		];
+
+		yield 'guarded after the assignment' => ["\$x = 1;\necho isset(\$x) ? \$x : '';\necho \$x ?? '';", [], []];
+		yield 'compacted after the assignment' => ["\$x = 1;\necho compact('x');", [], []];
+		yield 'assigned in a try and its catch' => [
+			"try {\n\$x = f();\n} catch (Exception \$e) {\n\$x = null;\n}\necho \$x;",
+			['e'],
+			[],
+		];
+
+		yield 'read after the assignment only before a return' => [
+			"if (\$c) {\nreturn;\n}\n\$x = 1;\necho \$x;",
+			['c', 'x'],
+			['c'],
+		];
+
+		yield 'a foreach value read in the body' => ["foreach (\$rows as \$row) {\necho \$row;\n}", ['row', 'rows'], ['rows']];
+		yield 'tagged before the assignment' => ["/** @var int \$x */\n\$x = 1;\necho \$x;", ['x'], []];
+		yield 'read by a function through global' => ["\$x = 1;\nfunction f() { global \$x; }", [], ['x']];
+		yield 'assigned in one branch' => ["if (\$c) {\n\$x = 1;\n}\necho \$x;", ['c', 'x'], ['c', 'x']];
+		yield 'assigned in a loop' => ["while (\$c) {\n\$x = 1;\n}\necho \$x;", ['c', 'x'], ['c', 'x']];
+		yield 'assigned in a foreach' => ["foreach (\$a as \$v) {\n\$x = 1;\n}\necho \$x;", ['a', 'v', 'x'], ['a', 'x']];
+		yield 'read on the right side' => ["\$x = \$x + 1;\necho \$x;", ['x'], ['x']];
+		yield 'read in the assigned expression' => ["\$x = f(\$x);\necho \$x;", ['x'], ['x']];
+		yield 'concatenated' => ["\$x .= 'a';\necho \$x;", ['x'], ['x']];
+		yield 'appended' => ["\$x[] = 1;\necho \$x;", ['x'], ['x']];
+		yield 'incremented' => ["\$x++;\necho \$x;", ['x'], ['x']];
+		yield 'coalesce-assigned' => ["\$x ??= 1;\necho \$x;", ['x'], ['x']];
+		yield 'read before the assignment' => ["echo \$x;\n\$x = 1;\necho \$x;", ['x'], ['x']];
+		yield 'guarded before the assignment' => ["echo isset(\$x);\n\$x = 1;", ['x'], ['x']];
+		yield 'coalesced before the assignment' => ["echo \$x ?? 1;\n\$x = 1;", ['x'], ['x']];
+		yield 'compacted before the assignment' => ["echo compact('x');\n\$x = 1;", ['x'], ['x']];
+		yield 'passed by reference before the assignment' => ["sort(\$x);\n\$x = 1;\necho \$x;", ['x'], ['x']];
+		yield 'bound by reference' => ["\$y = &\$x;\n\$x = 1;\necho \$x;", ['x', 'y'], ['x']];
+		yield 'bound by reference after the assignment' => ["\$x = 1;\n\$y = &\$x;\necho \$x;", ['x', 'y'], ['x']];
+		yield 'captured by reference before the assignment' => [
+			"\$f = function () use (&\$x) {};\n\$x = 1;\necho \$x;",
+			['x'],
+			['x'],
+		];
+
+		yield 'captured before the assignment' => ["\$f = fn () => \$x;\n\$x = 1;\necho \$x;", ['x'], ['x']];
+		yield 'captured by value before the assignment' => [
+			"\$f = function () use (\$x) {};\n\$x = 1;\necho \$x;",
+			['x'],
+			['x'],
+		];
+
+		yield 'global at the top level' => ["global \$x;\n\$x = 1;\necho \$x;", ['x'], ['x']];
+		yield 'static at the top level' => ["static \$x;\n\$x = 1;\necho \$x;", ['x'], ['x']];
+		yield 'a call before the assignment in a try' => [
+			"try {\nf();\n\$x = 1;\n} catch (Exception \$e) {\n}\necho \$x;",
+			['e', 'x'],
+			['x'],
+		];
+
+		yield 'an assignment that may throw first' => [
+			"try {\n\$x = f();\n} catch (Exception \$e) {\n}\necho \$x;",
+			['e', 'x'],
+			['x'],
+		];
+
+		yield 'goto' => ["goto a;\na:\n\$x = 1;\necho \$x;", ['x'], ['x']];
+		yield 'extract before the assignment' => ["extract(\$a);\n\$x = 1;\necho \$x;", null, null];
+		yield 'a variable variable' => ["\$\$n = 1;\n\$x = 1;\necho \$x;", null, null];
+		yield 'eval' => ["eval('');\n\$x = 1;\necho \$x;", null, null];
+	}
+
+	/**
+	 * A name the top level assigns on every path before reading it is no value read; it is not forwarded either when it
+	 * is also assigned on every path to the end and to each return.
+	 *
+	 * @param list<string>|null $forwarded
+	 * @param list<string>|null $values
+	 *
+	 * @dataProvider provideAssignedFirst
+	 */
+	public function testANameAssignedOnEveryPathBeforeItIsReadIsNotRead(
+		string $code,
+		?array $forwarded,
+		?array $values
+	): void
+	{
+		$visitor = self::visit($code);
+
+		if ($forwarded === null || $values === null) {
+			self::assertTrue($visitor->all);
+			self::assertTrue($visitor->valuesAll);
+
+			return;
+		}
+
+		self::assertFalse($visitor->all);
+		self::assertFalse($visitor->valuesAll);
+		$names = array_keys($visitor->forwarded);
+		sort($names);
+		self::assertSame($forwarded, $names);
+		$read = array_keys($visitor->values);
+		sort($read);
+		self::assertSame($values, $read);
+	}
+
+	public function testTheNamesAssignedBeforeEachIncludeAreTheOnesItsTargetsCannotReadFromTheIncluder(): void
+	{
+		$code = "\$a = 1;\nif (\$c) {\n\$b = 1;\n}\ninclude 'x.php';\n\$d = 1;\nwhile (\$c) {\ninclude 'y.php';\n\$e = 1;\n}\n"
+			. "include 'z.php';\nfunction f() { include 'w.php'; }";
+		$visitor = self::visit($code);
+
+		$assigned = [];
+		foreach ($visitor->assignedBefore as $position => $names) {
+			$names = array_keys($names);
+			sort($names);
+			$assigned[$position] = $names;
+		}
+
+		self::assertSame([
+			strpos('<?php ' . $code, "include 'x.php'") => ['a'],
+			strpos('<?php ' . $code, "include 'y.php'") => ['a', 'd'],
+			strpos('<?php ' . $code, "include 'z.php'") => ['a', 'd'],
+		], $assigned);
 	}
 
 	public function testCompactReadsItsNamesInSourceOrder(): void
