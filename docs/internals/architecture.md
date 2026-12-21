@@ -105,7 +105,9 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    `ContextTypeInferenceTest::testTheAnalysisFindsTheContextOfEveryIncludeSite`).
 
    **What flows.** A site forwards only the variables its target may read (the read set: every name the target's top
-   level mentions, its `@var` tags included, and transitively what the files it includes at the top level may read;
+   level mentions, its `@var` tags included, but those it assigns on every path before any read of them and before its
+   end and each `return` ([below](#assigned-before-any-read)), and transitively what the files it includes at the top
+   level may read, but the names the file assigned on every path before that include;
    all of them when the target reads by name: `extract()`, `compact()` of anything but literal names,
    `get_defined_vars()`, `eval`, `$$name`, `$GLOBALS`, `parse_str()` or `mb_parse_str()` without a result and
    `assert()` of a string below PHP 8.0, `call_user_func()` or `call_user_func_array()` of a literal name of one of
@@ -121,9 +123,9 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    **What the file reads.** The value-read set is narrower: the mentioned names except where the variable is only a
    target (an assignment, a destructuring, `foreach`, `catch`, `unset()`, `static`, `global` at the top level), an
    arrow function's own parameters and the names of PHPDoc tags, plus what a function, method or closure declared in
-   the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key reads all). A read after
-   the file's own assignment counts too (no definite-assignment pass). It is closed over the top-level include edges
-   like the read set, and gives each header variable its read flag (`Header` of `FileSummary`: description, the tag's
+   the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key reads all), and without
+   a read that only sees the file's own writes ([below](#assigned-before-any-read)). It is closed over the top-level
+   include edges like the read set, and gives each header variable its read flag (`Header` of `FileSummary`: description, the tag's
    line, read), which `HeaderVariableUnusedRule` reports. Both sets are pinned per construct by
    `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by `Typing\ReadSetTypeInferenceTest`.
 
@@ -481,8 +483,8 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | W-certain | the certain region, `SourceFacts::certainRegion()` (top-level statements before the first that may return), plus the callee's promise for by-reference arguments, closed over the region's includes (`SummaryBuilder::writtenByFiles()`) | the certain tier of the closed-outputs check | the region: the package; the promise: the core's scope tier (`OutputFlows::promised()`, `FileFlow::promises()`) |
 | W-reach | which top-level writes of a declared output reach a stopping point | `HeaderOutputEndRule` | the core's reaching writes (`FileFlow::reaching()`, `ControlFlow::reachingWrites()` at the scope tier, [below](#reaching-writes-of-an-output)) |
 | IDX | reads and assignments by byte offset, every function-like its own body | `Rule\IncludeDefinedVariableRule::indexOf()`/`readsAfter()` | the package's syntax index ([follow-ups.md](follow-ups.md#the-cores-facts-the-consumers-left)) |
-| R-names | the read set: the names a file mentions (what flows into it; `null` = everything) | the contexts | `Selection::readAsPerFileFacts()` |
-| R-values | the value-read set | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()` |
+| R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
+| R-values | the value-read set, without the reads that only see the file's own writes | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
 | R-req | the requirements, `SummaryBuilder::requireRead()`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`) | `IncludeHeaderRule` | PHPStan ([follow-ups.md](follow-ups.md#the-cores-facts-the-consumers-left)) |
 | First | whether a name's first top-level mention is not a write target | `IncludeReach::readsFirst()`, `variableDefinedByInclude`; closed over the target's includes order-free | part of `writtenAsPerFileFacts()` |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |
@@ -528,6 +530,39 @@ Besides the variables' effects, the selections use what the core locates without
 Cost: every node is in exactly one body's pass (the top level's, an arrow function's, or a declared body's); the
 declared bodies' passes are computed only for the value-read set's `global` and `$GLOBALS`, and kept on the nodes for
 whoever asks next.
+
+### Assigned before any read
+
+A file's top level may overwrite a variable before reading it (`$title = 'Home'; echo $title;`); what an includer
+passes under that name never reaches a read, so it is no value read and, when the value on entry reaches no end either,
+it does not flow in. The order is the core's control flow of the top level (`VariableEffects::flow()`, the syntax tier),
+asked per name: a name's value on entry may matter where the entry (the undefined `ReachingWrite`) or an `unset()` is
+among the reaching writes (`ReachingWrites::getUndefined()`: PHPStan reports a read of a variable undefined there only
+when it was defined on entry, otherwise the read is a requirement, [Requirements](#requirements)), or the answer is
+partial (a reference bound to it anywhere: `=&` either side, `global`, `static`,
+`use (&$x)`, `foreach` by reference), or the body is open (`goto`, nothing dropped).
+
+- **Seeing the value on entry**: every top-level effect on the name but an overwrite (an assignment, a destructuring,
+  `foreach`, `catch`, `unset()`): a read, a guarded read (`isset()`, `empty()`, `??`, `??=`), an update (`.=`, `++`),
+  a write through (`$x[] = …`, `$x->p = …`), a by-reference argument, a binding, `compact()` of the name, a closure's
+  `use` and an arrow function's capture where they are created; `$x = $x + 1` and `$x = f($x)` read before they write.
+  A function, method or closure declared in the file reads through `global` and `$GLOBALS['x']` when it is called:
+  always a value read.
+- **R-values** keeps a name one such effect may see the value on entry at.
+- **R-names** keeps it also where the value on entry may reach the end or a `return` (the exit's type of the name is
+  then the entry's joined with the file's), and where it reaches a doc tag naming it (a header's tags among them, so a
+  header variable always flows).
+- **Includes**: per top-level include (by its position), the names the file mentions that the entry reaches there on
+  no path; the closure over the include edges adds the target's sets without them (`SummaryBuilder::closeOverIncludes()`).
+  An include before the assignment adds the target's reads.
+- The syntax tier takes every branch and loop as possible and every position that may throw into its catches
+  (orisai/phpstan-trace `semantics.md`, "Positions that may throw", what PHPStan gives a throw point), so a dropped name
+  is overwritten on every path PHPStan's walk takes too.
+
+Pinned per construct by `ReadVariablesSelectionTest::testANameAssignedOnEveryPathBeforeItIsReadIsNotRead` and
+`testTheNamesAssignedBeforeEachIncludeAreTheOnesItsTargetsCannotReadFromTheIncluder`; the contexts by
+`Typing\AssignedFirstTypeInferenceTest`, the findings by `HeaderVariableUnusedRuleTest` (`Fixtures/AssignedFirst`) and
+`Integration\HeaderInvalidationTest::testAnAssignmentMovedBeforeEveryReadOfAHeaderVariableGivesTheUnusedFinding`.
 
 ### Per construct
 

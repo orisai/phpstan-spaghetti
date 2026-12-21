@@ -53,10 +53,10 @@ final class ContextTypeInferenceTest extends TypeInferenceTestCase
 			$walks[basename($file, '.php')] = count($summary->contexts);
 		}
 
-		// part.php: 'a' (first and third alike), 2, the loop's iterations ($copy and $label, which part.php mentions, change
-		// between them) and the union of shared.php's contexts.
+		// part.php: 'a' (first and third alike), 2, 'loop', the union of shared.php's contexts and its own entry; $copy and
+		// $label, which change between the loop's iterations, part.php assigns before reading them, so they do not flow in.
 		self::assertSame(
-			['first' => 1, 'nested' => 3, 'part' => 6, 'second' => 1, 'shared' => 3, 'third' => 1],
+			['first' => 1, 'nested' => 3, 'part' => 5, 'second' => 1, 'shared' => 3, 'third' => 1],
 			self::sorted($walks),
 		);
 	}

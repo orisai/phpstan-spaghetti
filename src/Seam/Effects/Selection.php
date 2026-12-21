@@ -165,7 +165,7 @@ final class Selection
 	/**
 	 * The names of which a top-level effect may see the value on entry: before it, the entry reaches, or a reference
 	 * bound to the variable may change it. An overwrite (an assignment, a destructuring, `foreach`, `catch`, `unset()`)
-	 * does not see it.
+	 * does not see it, but a read after `unset()` does.
 	 *
 	 * @return array<string, true>
 	 */
@@ -278,19 +278,13 @@ final class Selection
 		return $assigned;
 	}
 
+	/**
+	 * Whether the value on entry may matter where the writes reach: it may be the value, a reference may change it, or
+	 * the variable may be undefined there (unset), where PHPStan reports a read only of a variable defined on entry.
+	 */
 	private static function entryReaches(ReachingWrites $writes): bool
 	{
-		if ($writes->getPartial() !== []) {
-			return true;
-		}
-
-		foreach ($writes->getWrites() as $write) {
-			if ($write->isUndefined()) {
-				return true;
-			}
-		}
-
-		return false;
+		return $writes->getPartial() !== [] || $writes->getUndefined() !== Tier::NEVER;
 	}
 
 	private static function overwrites(VariableEffect $effect): bool

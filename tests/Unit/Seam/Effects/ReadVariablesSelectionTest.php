@@ -203,6 +203,9 @@ final class ReadVariablesSelectionTest extends TestCase
 			['x'],
 		];
 
+		yield 'read after unset' => ["unset(\$x);\necho \$x;", ['x'], ['x']];
+		yield 'read after an assignment and unset' => ["\$x = 1;\nunset(\$x);\necho \$x ?? 1;", ['x'], ['x']];
+		yield 'assigned after unset' => ["unset(\$x);\n\$x = 1;\necho \$x;", [], []];
 		yield 'goto' => ["goto a;\na:\n\$x = 1;\necho \$x;", ['x'], ['x']];
 		yield 'extract before the assignment' => ["extract(\$a);\n\$x = 1;\necho \$x;", null, null];
 		yield 'a variable variable' => ["\$\$n = 1;\n\$x = 1;\necho \$x;", null, null];
