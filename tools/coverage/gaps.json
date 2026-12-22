@@ -177,14 +177,6 @@
 			"at": "src/Seam/Effects/FileFlow.php:129-129"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::readOps#4f42530d36",
-			"class": "missing-test",
-			"reason": "`eval('...');` at the top level in ReadVariablesSelectionTest (the written-variables test has the eval case, the read one not)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Seam/Effects/Selection.php:522-523"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::writeOps#6a468b6535",
 			"class": "missing-test",
 			"reason": "top-level `call_user_func_array('extract', $args);` (non-literal array: core scopeByName emits MAY_WRITE of every name via CALL_USER_FUNC) in WrittenVariablesSelectionTest",
