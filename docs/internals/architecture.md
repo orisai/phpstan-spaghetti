@@ -415,15 +415,25 @@ values' types ([design.md](design.md#typing-included-files): every common shape 
 
 ### Requirements
 
-[design.md](design.md#typing-included-files). The walk of every included context records, at each top-level `Variable`
-node PHPStan's node callback gives, the unguarded reads (PHPStan's own guards: `Scope::isInExpressionAssign()`,
-`isUndefinedExpressionAllowed()`) of variables the context does not certainly define and the scope does not certainly
-define (`SummaryBuilder::requireRead()`), and at each top-level include site the requirements of the target's context
-the context does not certainly define (`passOnRequirements()`). They are the context result's `requires` (name: certain,
-file, line of the first read), part of the `exit:<file>@<context>` value. `IncludeHeaderRule` reports them at each site
-from the site's context (`IncludeContexts::after()`), not at a site inside an include-only, reached file at its top
-level whose entry does not certainly define the variable (the gap is reported at that file's includers). PHPStan reports
-the read inside the included file by itself.
+[design.md](design.md#requirements-unguarded-reads). The walk of every included context collects, at each top-level
+`Variable` node PHPStan's node callback gives, the unguarded reads (PHPStan's own guards:
+`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`) of variables the context does not certainly define
+and the scope does not certainly define (`RequirementRead`), and at each top-level include site the requirements of the
+target's context the context does not certainly define (`SummaryBuilder::readByIncluded()`). Once the walk is done, so
+that a write further down a loop is known, `SummaryBuilder::requires()` drops those the file itself is to answer for:
+
+- the per-file facts hold the origins of the variable at each read and, per name, at each include (`readOrigins`,
+  `includeOrigins`; the name `''` stands for the names the file does not mention): the writes that may be the last there;
+- `OwnDefinitions` adds what only the walk knows: the arguments PHPStan wrote back, by position, and what each included
+  file's context defines (`defines`, and `definesAny` where it may write any variable).
+
+The rest are the context result's `requires` (name: certain, file, line of the first read), part of the
+`exit:<file>@<context>` value; `defines` and `definesAny` are part of the digest an includer's cached walk checks.
+`IncludeHeaderRule` reports them at each site from the site's context (`IncludeContexts::after()`), not at a site inside
+an include-only, reached file at its top level which itself requires the variable (the gap is reported at that file's
+includers; the names it requires are part of its `entry:<file>` value). PHPStan reports the read inside the included
+file by itself; `requires()` keeps a requirement PHPStan would not report there, so `checkMaybeUndefinedVariables` is an
+input of the summaries and part of their salt.
 
 ### After an unresolved include
 
@@ -486,7 +496,7 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
 | R-values | the value-read set, without the reads that only see the file's own writes; beside it the reads by name that may read any (`$dynamicReads`) | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
 | R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares); beside it those that may read any (`$dynamicGlobals`) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
-| R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the value the includer passes may reach | `IncludeHeaderRule` | PHPStan's scope, the core's reaching writes (`ReadVariables::$ownReads`) |
+| R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the file does not define the variable for itself (`Summary\OwnDefinitions`) | `IncludeHeaderRule` | PHPStan's scope, the core's reaching writes (`ReadVariables::$readOrigins`, `$includeOrigins`) |
 | First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirstUndeclared()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each, without the inputs each file's header declares | `readAsPerFileFacts()`, the core's reaching writes |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |
 

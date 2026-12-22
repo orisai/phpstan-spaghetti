@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - File header contract: `@var` inputs checked at the include sites and at the file's own assignments,
   `@orisai-spaghetti-var-optional` inputs with defaults, `@orisai-spaghetti-var-out` outputs checked where the file goes
   back to its includer
+- Variables an included file reads without defining or declaring them, reported at the include sites that do not pass
+  them; one it defines itself on some paths only is reported in the file by PHPStan
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileNotAnalysed`,
   `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,

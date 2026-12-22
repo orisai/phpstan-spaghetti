@@ -163,8 +163,8 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `includedFileNotAnalysed` | The included file has PHP code but is outside the analysed paths: what it does is not followed. Composer's `autoload.php` and files of plain HTML are not reported. | Add the file to `paths`, or declare what it gives the includer with a header. |
 | `includeCycle` | The file is on a cycle of plain includes; its files are not followed. | Break the cycle, or use `include_once`/`require_once` for the back edge. |
 | `includedVariableType` | The include site passes a type the header's `@var` does not accept ("Variable $count of included file header.php expects int, string given."). | Pass the declared type, or widen the header. |
-| `includedVariableUndefined` | The site does not define a variable the header declares, or one the included file reads unguarded without defining it before on every path ("Included file row.php reads $item, which is not defined here."; the tip names the read). | Define the variable before the include, or declare it `@orisai-spaghetti-var-optional` and give it a default. |
-| `includedVariablePossiblyUndefined` | The same, where the site may not define it, the included file defines it itself on some paths, or after an include the extension cannot follow. | Define the variable on every path before the include. |
+| `includedVariableUndefined` | The site does not define a variable the header declares, or one the included file reads unguarded without defining it itself ("Included file row.php reads $item, which is not defined here."; the tip names the read). | Define the variable before the include, or declare it `@orisai-spaghetti-var-optional` and give it a default. |
+| `includedVariablePossiblyUndefined` | The same, where the site may not define it, or something before the read may have: `extract()`, `$$name`, `eval`, an include the extension cannot follow. | Define the variable on every path before the include. |
 | `headerVariableAssignType` | An assignment at the included file's top level gives a header variable a type the header does not accept ("Variable $count declared by the file header expects int, string assigned."). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, or widen the header. |
 | `headerVariableUnused` | Neither the file nor any file it includes at its top level reads the header variable; a read after the file assigned it on every path does not count. | Remove the tag; while it is there the include sites still have to pass the variable. |
 | `headerVariableReadsOpaque` | No known code reads the header variable, but the file, or one it includes, has an include that cannot be resolved to a file or uses variables by name (`$$name`, `compact($names)`, `get_defined_vars()`, `extract()`, `$GLOBALS[$key]`, `eval`): whether the variable is used is not judged. The message names the first such place. | Resolve the include path or name the variable where it is used, or remove the tag if nothing uses the variable there. |
@@ -175,10 +175,11 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput` | A file with declared outputs defines, overwrites or unsets a variable it does not declare, and the includer reads it afterwards (possibly: only on some paths, through a by-reference argument the callee does not promise to write, or a closure's `use (&$x)`). | Declare the output, or stop writing the variable. |
 | `variableDefinedByInclude` | A variable only the include defines is read after it ("Variable $filename read after the include is defined only by included file export.php."): a hidden output. Not reported at a bootstrap include, the first include on its path in the including code, where that code assigned before it only variables the included file reads, or a file of `bootstrapFiles`; nor for a variable declared as an output by the file defining it, or as an input by each later included file reading it when the including code does not read it itself. | Define the variable before the include, declare it with `@orisai-spaghetti-var-out` in the defining file or `@var` in the included file reading it, or list the file in `bootstrapFiles`. |
 
-An unguarded read of a variable the header does not declare is reported twice: in the included file by PHPStan
-("Variable $item might not be defined.") and at each include site that does not always pass the variable, also when the
-file defines it itself on some paths. Declare the variable in the header to state that the includers pass it: only the
-sites that do not are reported then.
+An unguarded read of a variable the header does not declare is reported by PHPStan in the included file ("Variable $item
+might not be defined.") and, when the file never defines the variable itself, also at each include site that does not
+always pass it. When the file defines it itself on some paths, only the file is reported: define the variable on every
+path there. Declare it in the header instead to state that the includers pass it: only the sites that do not are
+reported then.
 
 ## Assumptions
 
