@@ -112,6 +112,62 @@ final class HeaderInvalidationTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
+	public function testAFileStartingToDefineTheVariableItPassesOnMovesTheFindingToIt(array $options): void
+	{
+		$files = [
+			'header.php' => "<?php\ninclude __DIR__ . '/value.php';\ninclude __DIR__ . '/needs.php';\n",
+			'needs.php' => "<?php\nvar_dump(\$count);\n",
+			'page.php' => "<?php\ninclude __DIR__ . '/header.php';\n",
+		];
+		foreach ($files as $name => $code) {
+			file_put_contents($this->directory . '/src/' . $name, $code);
+		}
+
+		$inFile = 'needs.php:2 variable.undefined Variable $count might not be defined.';
+		$atPage = [
+			$inFile,
+			'page.php:2 orisai.spaghetti.includedVariableUndefined Included file src/header.php reads $count, which is not defined here.',
+		];
+		file_put_contents($this->directory . '/src/value.php', "<?php\necho isset(\$other);\n");
+		self::assertSame($atPage, $this->messages($options), 'no file defines it');
+
+		file_put_contents($this->directory . '/src/value.php', "<?php\nif (rand(0, 1) === 1) {\n\t\$count = 1;\n}\n");
+		self::assertSame([
+			'header.php:3 orisai.spaghetti.includedVariablePossiblyUndefined Included file src/needs.php reads $count, which'
+			. ' might not be defined here.',
+			$inFile,
+		], $this->messages($options), 'the including file defines it by an include');
+
+		file_put_contents($this->directory . '/src/value.php', "<?php\necho isset(\$other);\n");
+		self::assertSame($atPage, $this->messages($options), 'no file defines it again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testTheLevelReportingNoPossiblyUndefinedVariableKeepsTheFindingAtTheSite(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\nif (rand(0, 1) === 1) {\n\t\$total = 1;\n}\n\nvar_dump(\$total);\n",
+		);
+		$inFile = ['header.php:6 variable.undefined Variable $total might not be defined.'];
+		$atSite = [
+			'page.php:3 orisai.spaghetti.includedVariablePossiblyUndefined Included file src/header.php reads $total, which might'
+			. ' not be defined here.',
+		];
+		self::assertSame($inFile, $this->messages($options), 'level max');
+		self::assertSame($atSite, $this->messages([...$options, '--level=0']), 'level 0');
+		self::assertSame($inFile, $this->messages($options), 'level max again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
 	public function testTheFirstReadOfAHeaderVariableInAFileItIncludesDropsTheUnusedFinding(array $options): void
 	{
 		file_put_contents(

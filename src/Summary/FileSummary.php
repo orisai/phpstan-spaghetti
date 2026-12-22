@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use function array_keys;
 use function serialize;
 use function sha1;
 
@@ -169,7 +170,7 @@ final class FileSummary
 
 	public function entryDigest(): string
 	{
-		return sha1(serialize([$this->entry, $this->included]));
+		return sha1(serialize([$this->entry, $this->included, array_keys($this->requires)]));
 	}
 
 	public function headerDigest(): string

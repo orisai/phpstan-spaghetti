@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Includes;
 use OriPhpstan\Spaghetti\Seam\BuildJob;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
+use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
@@ -72,8 +73,9 @@ use const T_INLINE_HTML;
  *     globals: array<string, true>,
  *     dynamicGlobals: array<int, array{string, int}>,
  *     readFirst: array<string, true>,
- *     ownReads: array<int, true>,
- *     byNameReads: array<int, true>,
+ *     defines: array<string, true>,
+ *     readOrigins: array<int, Origins>,
+ *     includeOrigins: array<int, array<string, Origins>>,
  *     unsets: array<string, true>,
  *     certain: array{writes: array<string, true>, includes: array<int, true>, arguments: array<int, true>},
  *     writeLines: list<array{int, string|null, bool}>,
@@ -86,6 +88,7 @@ use const T_INLINE_HTML;
  *     optionals: array<string, array{string, int, string}>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
+ * @phpstan-import-type Origins from ReadVariables
  */
 final class SourceFacts
 {
@@ -327,8 +330,9 @@ final class SourceFacts
 			'globals' => $reads->globals,
 			'dynamicGlobals' => $reads->dynamicGlobals,
 			'readFirst' => $reads->readFirst,
-			'ownReads' => $reads->ownReads,
-			'byNameReads' => $reads->byNameReads,
+			'defines' => $reads->defined,
+			'readOrigins' => $reads->readOrigins,
+			'includeOrigins' => $reads->includeOrigins,
 			'unsets' => $writes->unset,
 			'certain' => self::certainRegion($nodes),
 			'writeLines' => self::writeLines($nodes, $variables),

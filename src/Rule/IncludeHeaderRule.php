@@ -142,8 +142,8 @@ final class IncludeHeaderRule implements Rule
 	}
 
 	/**
-	 * What the included file reads unguarded and this site does not certainly define, unless the including file passes
-	 * it on from its own includers, which are reported instead.
+	 * What the included file requires and this site does not certainly define, unless the including file requires it from
+	 * its own includers, which are reported instead.
 	 *
 	 * @param array<string, mixed> $declared
 	 * @param Scope&DependencyTracker $scope
@@ -175,7 +175,7 @@ final class IncludeHeaderRule implements Rule
 			if (
 				isset($declared[$name])
 				|| self::certainty($scope, $name)->yes()
-				|| ($includer !== null && !($includer->entry[$name][1] ?? false))
+				|| ($includer !== null && isset($includer->requires[$name]))
 			) {
 				continue;
 			}

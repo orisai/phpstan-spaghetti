@@ -17,6 +17,7 @@ use OriPhpstan\Spaghetti\Seam\BuildJob;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
+use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeEnds;
@@ -43,6 +44,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_diff_key;
 use function array_fill_keys;
+use function array_filter;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
@@ -83,7 +85,8 @@ use const FNM_PATHNAME;
  *     forks: int,
  *     spawns: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, lineTypes: array<string, array<int, string>>, optional: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, definesAny: bool, lineTypes: array<string, array<int, string>>, optional: list<string>}
+ * @phpstan-type Reads list<array{string, bool, string, int, Origins|null, bool}>
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
@@ -94,6 +97,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type Result from FileSummary
  * @phpstan-import-type Requires from FileSummary
  * @phpstan-import-type OpaqueRead from FileSummary
+ * @phpstan-import-type Origins from ReadVariables
  * @phpstan-import-type Recorded from WalkDependencies
  * @phpstan-import-type Foreign from SummaryStore
  */
@@ -217,6 +221,8 @@ final class SummaryBuilder
 	/** @var list<string> */
 	private array $entryScripts;
 
+	private bool $checkMaybeUndefinedVariables;
+
 	/**
 	 * @param list<string>|null $entryScripts
 	 */
@@ -240,9 +246,11 @@ final class SummaryBuilder
 		IncludeContexts $contexts,
 		IncludeEnds $includeEnds,
 		string $currentWorkingDirectory,
-		?array $entryScripts
+		?array $entryScripts,
+		bool $checkMaybeUndefinedVariables
 	)
 	{
+		$this->checkMaybeUndefinedVariables = $checkMaybeUndefinedVariables;
 		$this->entryScripts = [];
 		foreach ($entryScripts ?? [] as $pattern) {
 			$path = strpos($pattern, '/') === 0 ? $pattern : $currentWorkingDirectory . '/' . $pattern;
@@ -1458,7 +1466,8 @@ final class SummaryBuilder
 		));
 
 		$resolved = [];
-		$requires = [];
+		$reads = [];
+		$definitions = new OwnDefinitions();
 		$typedWrites = [];
 		$lineNames = $this->lineNames[$file] ?? [];
 		$lineTypes = [];
@@ -1491,7 +1500,8 @@ final class SummaryBuilder
 					$included,
 					$typedEntry,
 					$optional,
-					&$requires,
+					$definitions,
+					&$reads,
 					&$resolved,
 					&$typedWrites,
 					&$lineTypes,
@@ -1512,7 +1522,15 @@ final class SummaryBuilder
 
 						if ($scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 							if ($included) {
-								$this->passOnRequirements($node, $scope, $typedEntry, $requires);
+								$this->readByIncluded(
+									$node,
+									$scope,
+									$file,
+									$typedEntry,
+									$optional,
+									$definitions,
+									$reads,
+								);
 							}
 
 							assert($scope instanceof DependencyTracker);
@@ -1564,14 +1582,18 @@ final class SummaryBuilder
 						&& is_string($node->name)
 						&& !isset($optional[$node->name])
 					) {
-						$this->requireRead(
-							$node,
-							$node->name,
-							$scope,
-							$file,
-							$typedEntry,
-							$requires,
-						);
+						$certain = RequirementRead::of($node, $node->name, $scope, $typedEntry, $this->onceTargets);
+						if ($certain !== null) {
+							$position = $node->getStartFilePos();
+							$reads[] = [
+								$node->name,
+								$certain,
+								$file,
+								$node->getStartLine(),
+								$this->facts->of($file)['readOrigins'][$position] ?? null,
+								false,
+							];
+						}
 
 						return;
 					}
@@ -1593,6 +1615,7 @@ final class SummaryBuilder
 						$variable = $node->getVariable();
 						if (is_string($variable->name)) {
 							$typedWrites[$variable->name] = true;
+							$definitions->written($variable->getStartFilePos());
 							if (isset($lineNames[$variable->name])) {
 								$lineTypes[$variable->name][$variable->getStartLine()][] = $scope->getType(
 									$node->getAssignedExpr(),
@@ -1676,14 +1699,21 @@ final class SummaryBuilder
 			'includeType' => $returns === [] ? 'never' : $this->descriptions->describe(
 				TypeCombinator::union(...$returns),
 			),
-			'requires' => $requires,
+			'requires' => $this->requires($reads, $definitions),
 			'ends' => $returns === [] ? self::sortedNames($stops) ?? [] : [],
 		];
+
+		$defines = self::sortedNames(array_intersect_key(
+			$facts['defines'] + $typedWrites + $definitions->ofIncludes(),
+			array_filter($result['exit'] ?? []),
+		)) ?? [];
 
 		return [
 			'entry' => $entry,
 			'included' => $included,
 			'result' => $result,
+			'defines' => $defines,
+			'definesAny' => $mayWrite === null,
 			'header' => $inputs,
 			'optional' => array_keys($optional),
 			'outputs' => $outputs,
@@ -1692,53 +1722,30 @@ final class SummaryBuilder
 			'typedWrites' => self::sortedNames($typedWrites) ?? [],
 			'typedCertain' => self::sortedNames($typedCertain) ?? [],
 			'lineTypes' => $this->describedLines($lineTypes),
-			'digest' => sha1(serialize($result)),
+			'digest' => sha1(serialize([$result, $defines, $mayWrite === null])),
 			'dependencies' => $this->dependencies->resolve($found),
 		];
 	}
 
 	/**
-	 * A read the included file requires (`RequirementRead`).
+	 * What a file included here defines, and what it requires and the context does not certainly define.
 	 *
 	 * @param TypedVariables $entry
-	 * @param Requires $requires
+	 * @param array<string, true> $optional
+	 * @param Reads $reads
 	 */
-	private function requireRead(
-		Expr\Variable $node,
-		string $name,
+	private function readByIncluded(
+		Include_ $include,
 		Scope $scope,
 		string $file,
 		array $entry,
-		array &$requires
+		array $optional,
+		OwnDefinitions $definitions,
+		array &$reads
 	): void
 	{
-		$facts = $this->facts->of($file);
-		$certain = RequirementRead::of(
-			$node,
-			$name,
-			$scope,
-			$entry,
-			$this->onceTargets,
-			$facts['ownReads'],
-			$facts['byNameReads'],
-		);
-		if ($certain === null) {
-			return;
-		}
-
-		$requires[$name] = isset($requires[$name])
-			? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
-			: [$certain, $file, $node->getStartLine()];
-	}
-
-	/**
-	 * What a file included here requires and the context does not certainly define, the including file requires too.
-	 *
-	 * @param TypedVariables $entry
-	 * @param Requires $requires
-	 */
-	private function passOnRequirements(Include_ $include, Scope $scope, array $entry, array &$requires): void
-	{
+		$position = $include->getStartFilePos();
+		$origins = $this->facts->of($file)['includeOrigins'][$position] ?? [];
 		foreach ($this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope) ?? [] as $target) {
 			$runs = $this->runs->of($include, $target, $scope);
 			if ($runs === IncludeRuns::NoOp || $runs === IncludeRuns::Unfollowed) {
@@ -1747,16 +1754,56 @@ final class SummaryBuilder
 
 			[$targetEntry, $context] = $this->contexts->derive($target, $scope);
 			$result = $this->resolve($target, $targetEntry, $context);
-			foreach ($result !== null ? $result['requires'] : [] as $name => $required) {
-				if ($entry[$name][1] ?? false) {
+			$walked = $this->memo[$target][$context] ?? null;
+			$definitions->included(
+				$position,
+				$walked !== null ? $walked['defines'] : array_keys($result['exit'] ?? []),
+				$walked !== null && $walked['definesAny'],
+			);
+			foreach ($result !== null ? $result['requires'] : [] as $name => [$certain, $in, $line]) {
+				if (($entry[$name][1] ?? false) || isset($optional[$name])) {
 					continue;
 				}
 
-				$requires[$name] = isset($requires[$name])
-					? [$requires[$name][0] || $required[0], $requires[$name][1], $requires[$name][2]]
-					: $required;
+				$reads[] = [$name, $certain, $in, $line, $origins[$name] ?? $origins[''] ?? null, true];
 			}
 		}
+	}
+
+	/**
+	 * The reads the includer has to define the variable for: not those only the file's own unset() leaves undefined, nor
+	 * those the file may have defined the variable for and that are reported in the file.
+	 *
+	 * @param Reads $reads
+	 * @return Requires
+	 */
+	private function requires(array $reads, OwnDefinitions $definitions): array
+	{
+		$requires = [];
+		foreach ($reads as [$name, $certain, $file, $line, $origins, $passedOn]) {
+			$defines = $definitions->defines($origins, $name);
+			if (
+				($origins !== null && $origins['unset'])
+				|| ($defines && ($passedOn || $this->isReportedInFile($name)))
+			) {
+				continue;
+			}
+
+			$certain = $certain && !$defines && !$definitions->mayDefine($origins);
+			$requires[$name] = isset($requires[$name])
+				? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
+				: [$certain, $file, $line];
+		}
+
+		return $requires;
+	}
+
+	/**
+	 * Whether PHPStan reports a top-level read of the variable where it may be undefined.
+	 */
+	private function isReportedInFile(string $name): bool
+	{
+		return $this->checkMaybeUndefinedVariables && $name !== 'argc' && $name !== 'argv';
 	}
 
 	/**

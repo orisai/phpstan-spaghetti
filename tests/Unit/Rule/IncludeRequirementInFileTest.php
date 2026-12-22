@@ -97,6 +97,30 @@ final class IncludeRequirementInFileTest extends RuleTestCase
 		]);
 	}
 
+	public function testAReadNotReportedAtTheIncludeSitesIsReportedInTheIncludedFile(): void
+	{
+		$files = RuleFixtures::requiresDefinedFiles();
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Variable $first might not be defined.', 2],
+			['Variable $needed might not be defined.', 2],
+			['Variable $cleared might not be defined.', 6],
+			['Variable $first might not be defined.', 7],
+			['Variable $optional might not be defined.', 7],
+			['Variable $maybe might not be defined.', 8],
+			['Variable $known might not be defined.', 10],
+			['Variable $unknown might not be defined.', 11],
+			['Variable $listed might not be defined.', 21],
+			['Variable $referenced might not be defined.', 22],
+			['Variable $static might not be defined.', 23],
+			['Variable $global might not be defined.', 24],
+			['Variable $captured might not be defined.', 25],
+			['Variable $matches might not be defined.', 26],
+			['Variable $looped might not be defined.', 27],
+			['Variable $caught might not be defined.', 28],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

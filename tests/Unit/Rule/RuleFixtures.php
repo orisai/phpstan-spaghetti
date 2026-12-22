@@ -26,6 +26,8 @@ final class RuleFixtures
 
 	public const RequiresPartly = __DIR__ . '/Fixtures/RequiresPartly';
 
+	public const RequiresDefined = __DIR__ . '/Fixtures/RequiresDefined';
+
 	public const Optional = __DIR__ . '/Fixtures/Optional';
 
 	public const Stops = __DIR__ . '/Fixtures/Stops';
@@ -105,6 +107,46 @@ final class RuleFixtures
 		];
 		foreach ($names as $name) {
 			$files[] = self::RequiresPartly . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function requiresDefinedFiles(): array
+	{
+		$files = [];
+		$names = [
+			'page',
+			'page_maybe',
+			'page_defines',
+			'page_definesByInclude',
+			'page_unsets',
+			'page_extracts',
+			'page_outer',
+			'page_function',
+			'kinds',
+			'includes',
+			'clears',
+			'maybe',
+			'byName',
+			'first',
+			'arguments',
+			'required',
+			'optional',
+			'needs',
+			'defines',
+			'definesByInclude',
+			'value',
+			'unsets',
+			'optionalPassed',
+			'extracts',
+			'outer',
+		];
+		foreach ($names as $name) {
+			$files[] = self::RequiresDefined . '/' . $name . '.php';
 		}
 
 		return $files;

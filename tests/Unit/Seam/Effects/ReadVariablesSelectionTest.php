@@ -12,6 +12,7 @@ use function array_values;
 use function sort;
 use function strcspn;
 use function strpos;
+use function strrpos;
 use function substr;
 
 final class ReadVariablesSelectionTest extends TestCase
@@ -313,7 +314,11 @@ final class ReadVariablesSelectionTest extends TestCase
 			. "unset(\$again);\n\$object->p = \$again;\necho \$object;";
 		$source = '<?php ' . $code;
 		$reads = [];
-		foreach (self::visit($code)->ownReads as $position => $_) {
+		foreach (self::visit($code)->readOrigins as $position => $origins) {
+			if (!$origins['unset']) {
+				continue;
+			}
+
 			$reads[] = substr($source, $position, strcspn($source, ' .;()[-', $position));
 		}
 
@@ -325,12 +330,60 @@ final class ReadVariablesSelectionTest extends TestCase
 		$code = "echo \$before;\nextract(\$from);\necho \$extracted;\n\$known = 1;\necho \$known;\ninclude 'a.php';";
 		$source = '<?php ' . $code;
 		$reads = [];
-		foreach (self::visit($code)->byNameReads as $position => $_) {
+		foreach (self::visit($code)->readOrigins as $position => $origins) {
+			if (!$origins['byName']) {
+				continue;
+			}
+
 			$reads[] = substr($source, $position, strcspn($source, ' .;()[-', $position));
 		}
 
 		self::assertSame(['$extracted'], $reads);
-		self::assertSame([], self::visit("include 'a.php';\necho \$included;")->byNameReads);
+	}
+
+	/**
+	 * @return iterable<string, array{string, bool, int, int}>
+	 */
+	public static function provideOrigins(): iterable
+	{
+		yield 'nothing' => ['', false, 0, 0];
+		yield 'an assignment' => ['$x = 1;', true, 0, 0];
+		yield 'an offset' => ["\$x['a'] = 1;", true, 0, 0];
+		yield 'an append' => ['$x[] = 1;', true, 0, 0];
+		yield 'a property' => ['$x->p = 1;', false, 0, 0];
+		yield 'a destructuring' => ['[$x] = f();', true, 0, 0];
+		yield 'a reference to it' => ['$y = &$x;', true, 0, 0];
+		yield 'static' => ['static $x;', true, 0, 0];
+		yield 'a capture by reference' => ['$f = function () use (&$x) {};', true, 0, 0];
+		yield 'a capture by value' => ['$f = function () use ($x) {};', false, 0, 0];
+		yield 'an unset' => ['unset($x);', false, 0, 0];
+		yield 'an argument' => ['$f($x);', false, 1, 0];
+		yield 'an include' => ["include 'a.php';", false, 0, 1];
+	}
+
+	/**
+	 * @dataProvider provideOrigins
+	 */
+	public function testWhatMayHaveDefinedAVariableOnSomePath(
+		string $write,
+		bool $defined,
+		int $arguments,
+		int $includes
+	): void
+	{
+		$code = "if (\$c) {\n" . $write . "\n}\necho \$x;\ninclude 'last.php';\n\$z = function () use (&\$x) {};";
+		$source = '<?php ' . $code;
+		$variables = self::visit($code);
+		$read = $variables->readOrigins[(int) strrpos($source, 'echo $x') + 5];
+
+		self::assertSame($defined, $read['defined']);
+		self::assertCount($arguments, $read['arguments']);
+		self::assertCount($includes, $read['includes']);
+
+		$before = $variables->includeOrigins[(int) strrpos($source, 'include')];
+		self::assertSame($read, $before['x'] ?? $before['']);
+		self::assertFalse($before['']['defined']);
+		self::assertCount($includes, $before['']['includes']);
 	}
 
 	/**
