@@ -92,6 +92,41 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnIncludeInAFunctionThatCannotBeResolvedMakesTheReadNotJudged(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/HeaderReadsOpaque';
+		$files = [];
+		foreach (['page', 'header', 'closure', 'outer', 'functions', 'second', 'known', 'reads', 'local', 'localPart'] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$closure = $fixtures . '/closure.php';
+		$message = static fn (string $name, string $includes): string => 'Variable $' . $name
+			. ' declared by the file header is not read by the known code, but the ' . $includes
+			. ' cannot be resolved to a file, which may read it through global.';
+		$tip = 'Whether the variable is used is not judged. Resolve the include path, or remove the tag if nothing included'
+			. ' there reads the variable.';
+		// A file run in a function sees the variables through global and $GLOBALS only; local.php runs in a function
+		// itself, so its header variable and that of localPart.php, which it includes, are no globals.
+		$this->analyse($files, [
+			[$message('unread', 'include in ' . $fixtures . '/header.php on line 9'), 4, $tip],
+			[
+				$message(
+					'unread',
+					'includes in ' . $closure . ' on line 4, ' . $closure . ' on line 8, ' . $closure
+					. ' on line 9 and 1 more',
+				),
+				2,
+				$tip,
+			],
+			[$message('nested', 'include in ' . $fixtures . '/second.php on line 2'), 2, $tip],
+			['Variable $unread declared by the file header is never read by the file or the files it includes.', 6, self::Tip],
+			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

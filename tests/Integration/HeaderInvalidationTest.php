@@ -20,6 +20,7 @@ use function proc_close;
 use function proc_open;
 use function rmdir;
 use function sort;
+use function sprintf;
 use function stream_get_contents;
 use function strpos;
 use function substr;
@@ -132,6 +133,37 @@ final class HeaderInvalidationTest extends TestCase
 			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\necho \"\$count\";\n",
 		);
 		self::assertSame(self::Mismatch, $this->messages($options), 'the header file reads it');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testAnIncludeInAFunctionTwoIncludesDeepReanalysesTheHeader(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\n",
+		);
+		$part = "<?php\nfunction load(string \$file): void\n{\n\tinclude %s;\n}\n";
+		$opaque = [
+			'header.php:2 orisai.spaghetti.headerVariableReadsOpaque Variable $count declared by the file header is not read by'
+			. ' the known code, but the include in src/part.php on line 4 cannot be resolved to a file, which may read it'
+			. ' through global.',
+		];
+		$notDiscoverable = [
+			'part.php:4 orisai.spaghetti.includeNotDiscoverable Path of the included file cannot be resolved to specific files.',
+		];
+		file_put_contents($this->directory . '/src/part.php', sprintf($part, '$file'));
+		self::assertSame([...$opaque, ...self::Mismatch, ...$notDiscoverable], $this->messages($options), 'cold');
+		self::assertSame([...$opaque, ...self::Mismatch, ...$notDiscoverable], $this->messages($options), 'warm');
+
+		file_put_contents($this->directory . '/src/part.php', sprintf($part, "__DIR__ . '/other.php'"));
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'the include is resolved');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\nglobal \$count;\necho 'other', \$count;\n");
+		self::assertNotContains(self::Unused[0], $this->messages($options), 'the file it includes reads the global');
 	}
 
 	/**

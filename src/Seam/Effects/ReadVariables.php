@@ -22,6 +22,9 @@ final class ReadVariables
 
 	public bool $valuesAll = false;
 
+	/** @var array<string, true>|null the globals the file reads where it runs in a function, null for any */
+	public ?array $globals = [];
+
 	/** @var array<string, true> the names whose value on entry may reach a read at the top level, reads by name aside */
 	public array $readFirst = [];
 

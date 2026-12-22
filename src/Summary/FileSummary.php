@@ -13,7 +13,7 @@ use function sha1;
  * @phpstan-type Requires array<string, array{bool, string, int}>
  * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>, unresolvedReaders: list<array{string, int}>}
  */
 final class FileSummary
 {
@@ -70,6 +70,9 @@ final class FileSummary
 	/** @var list<string> what the file, or what it includes at its top level, writes only where a header declares the output */
 	public array $declaredWrites;
 
+	/** @var list<array{string, int}> the file and line of each include that may read a header variable no known code reads */
+	public array $unresolvedReaders;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -87,6 +90,7 @@ final class FileSummary
 	 * @param WriteLines $writeLines
 	 * @param list<string> $ends
 	 * @param list<string> $declaredWrites
+	 * @param list<array{string, int}> $unresolvedReaders
 	 */
 	public function __construct(
 		array $entry,
@@ -106,9 +110,11 @@ final class FileSummary
 		array $optionalTags = [],
 		array $writeLines = [],
 		array $ends = [],
-		array $declaredWrites = []
+		array $declaredWrites = [],
+		array $unresolvedReaders = []
 	)
 	{
+		$this->unresolvedReaders = $unresolvedReaders;
 		$this->declaredWrites = $declaredWrites;
 		$this->writeLines = $writeLines;
 		$this->ends = $ends;
@@ -153,6 +159,7 @@ final class FileSummary
 			$data['writeLines'],
 			$data['ends'],
 			$data['declaredWrites'],
+			$data['unresolvedReaders'],
 		);
 	}
 
@@ -174,6 +181,7 @@ final class FileSummary
 			$this->optionalTags,
 			$this->writeLines,
 			$this->declaredWrites,
+			$this->unresolvedReaders,
 		]));
 	}
 
@@ -208,6 +216,7 @@ final class FileSummary
 			'writeLines' => $this->writeLines,
 			'ends' => $this->ends,
 			'declaredWrites' => $this->declaredWrites,
+			'unresolvedReaders' => $this->unresolvedReaders,
 		];
 	}
 

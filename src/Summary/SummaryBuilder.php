@@ -66,6 +66,7 @@ use function sha1_file;
 use function sort;
 use function strpos;
 use const FNM_PATHNAME;
+use const SORT_REGULAR;
 
 /**
  * Walks each file once per context: the variables an include site passes it, restricted to what the file may read. A
@@ -876,8 +877,12 @@ final class SummaryBuilder
 
 			$values = $this->values[$file];
 			$header = [];
+			$unread = false;
+			[$globals, $unresolvedReaders] = $own['header'] !== [] ? $this->functionReads($graph, $file) : [[], []];
 			foreach ($own['header'] as $name => [$description, $line]) {
-				$header[$name] = [$description, $line, $values === null || isset($values[$name])];
+				$read = $values === null || isset($values[$name]) || $globals === null || isset($globals[$name]);
+				$header[$name] = [$description, $line, $read];
+				$unread = $unread || !$read;
 			}
 
 			$store->put($file, new FileSummary(
@@ -899,8 +904,85 @@ final class SummaryBuilder
 				$writeLines[$file] ?? [],
 				$own['result']['ends'],
 				$declaredWrites[$file],
+				$unread ? $unresolvedReaders : [],
 			));
 		}
+	}
+
+	/**
+	 * What the includes of functions, of the file and of what it includes at its top level, may read of the file's
+	 * variables: a file run in a function reads them as globals.
+	 *
+	 * @return array{array<string, true>|null, list<array{string, int}>} the globals such files read (null for any), and
+	 *     the file and line of each such include, and of each include of such files, that cannot be resolved
+	 */
+	private function functionReads(IncludeGraph $graph, string $file): array
+	{
+		if (!$this->mayRunAtTopLevel($graph, $file)) {
+			return [[], []];
+		}
+
+		$globals = [];
+		$unresolved = [];
+		$seen = [];
+		$left = [[$file, false]];
+		while ($left !== []) {
+			[$current, $inFunction] = array_pop($left);
+			if (isset($seen[$current][(int) $inFunction])) {
+				continue;
+			}
+
+			$seen[$current][(int) $inFunction] = true;
+			if ($inFunction) {
+				$read = $this->facts->of($current)['globals'];
+				$globals = $globals === null || $read === null ? null : $globals + $read;
+			}
+
+			foreach ($graph->getSitesIn($current) as $site) {
+				if ($site->targets === null && ($inFunction || $site->inFunction)) {
+					$unresolved[] = [$current, $site->line];
+				}
+
+				foreach ($site->targets ?? [] as $target) {
+					if (array_key_exists($target, $this->reads)) {
+						$left[] = [$target, $inFunction || $site->inFunction];
+					}
+				}
+			}
+		}
+
+		$unresolved = array_values(array_unique($unresolved, SORT_REGULAR));
+		sort($unresolved);
+
+		return [$globals, $unresolved];
+	}
+
+	/**
+	 * Whether the file's variables may be the globals: nothing includes it, or an include at the top level of such a file.
+	 */
+	private function mayRunAtTopLevel(IncludeGraph $graph, string $file): bool
+	{
+		$seen = [];
+		$left = [$file];
+		while ($left !== []) {
+			$current = array_pop($left);
+			if (isset($seen[$current])) {
+				continue;
+			}
+
+			$seen[$current] = true;
+			if (!$this->isIncludeOnly($graph, $current)) {
+				return true;
+			}
+
+			foreach ($graph->getSitesOf($current) as $site) {
+				if (!$site->inFunction) {
+					$left[] = $site->file;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**

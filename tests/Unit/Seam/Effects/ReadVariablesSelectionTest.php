@@ -331,6 +331,32 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame([], self::visit("include 'a.php';\necho \$included;")->byNameReads);
 	}
 
+	/**
+	 * @return iterable<string, array{string, list<string>|null}>
+	 */
+	public static function provideGlobals(): iterable
+	{
+		yield 'its own variables' => ['echo $a; $b = 1;', []];
+		yield 'global' => ['global $a, $b; echo $c;', ['a', 'b']];
+		yield 'GLOBALS' => ["echo \$GLOBALS['a']; \$GLOBALS['b'] = 1;", ['a']];
+		yield 'a function it declares' => ['function f(): void { global $a; echo $a; }', ['a']];
+		yield 'any of GLOBALS' => ['echo $GLOBALS[$a];', null];
+		yield 'a global of any name' => ['global $$a;', null];
+		yield 'the scope by name' => ['extract($a); var_dump(get_defined_vars());', []];
+	}
+
+	/**
+	 * @param list<string>|null $expected
+	 *
+	 * @dataProvider provideGlobals
+	 */
+	public function testAFileRunInAFunctionReadsTheGlobalsItNames(string $code, ?array $expected): void
+	{
+		$globals = self::visit($code)->globals;
+
+		self::assertSame($expected, $globals !== null ? array_keys($globals) : null);
+	}
+
 	public function testCompactReadsItsNamesInSourceOrder(): void
 	{
 		$visitor = self::visit("compact('b', ['a', ['c']], 'd', 'b');");

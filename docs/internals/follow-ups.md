@@ -22,6 +22,10 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   include-only file is analysed once, with the union of its contexts.
 - **Type findings after an unresolved include** ([design.md](design.md#include-model)) keep their tier; dropping or
   weakening them would need the fully sound model of such an include.
+- **A header variable whose reads a name decides**: beside an include of the top level that cannot be resolved, or a read
+  by name (`extract()`, `$$name`, `$GLOBALS[$key]`), `headerVariableUnused` says nothing
+  (`SummaryBuilder::assemble()` takes the value set `null` as read). `headerVariableReadsOpaque` could name those places
+  as it names an include in a function; the per-file facts keep no position of a read by name.
 - **A header split by lines.** The header on the first assignment is split off the assignment's own `@var` tags by
   lines (`Typing\SeedVisitor::split()`); a doc with a tag on its first or last line (`/** @var int $a */`, two tags on
   one line) stays whole with the statement, its other variables applied after the sites' types.

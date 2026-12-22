@@ -111,6 +111,7 @@ final class Selection
 			}
 		}
 
+		$read->globals = self::globalsReadInAFunction($effects);
 		self::sort($ops);
 		$flow = $effects->flow();
 		[$fromEntry, $firstFromEntry] = $flow->isOpen() ? [null, null] : self::readFromEntry($effects, $flow);
@@ -992,6 +993,22 @@ final class Selection
 		foreach ($body->declarations() as $declaration) {
 			self::globalReads($declaration->effects(), $index, $ops, $read);
 		}
+	}
+
+	/**
+	 * @return array<string, true>|null null for any
+	 */
+	private static function globalsReadInAFunction(VariableEffects $effects): ?array
+	{
+		$ops = [];
+		$read = new ReadVariables();
+		self::globalReads($effects, 0, $ops, $read);
+		$names = [];
+		foreach ($ops as [, , , , $name]) {
+			$names[$name] = true;
+		}
+
+		return $read->valuesAll ? null : $names;
 	}
 
 	private static function isWritten(VariableEffect $effect): bool

@@ -413,15 +413,15 @@ values' types ([design.md](design.md#typing-included-files): every common shape 
 
 ### Requirements
 
-[design.md](design.md#typing-included-files). The walk of every included context records, at each top-level
-`Variable` node PHPStan's node callback gives, the unguarded reads (PHPStan's own guards:
-`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`) of variables the context does not certainly define
-and the scope does not certainly define (`SummaryBuilder::requireRead()`), and at each top-level include site the requirements of
-the target's context the context does not certainly define (`passOnRequirements()`). They are the context result's
-`requires` (name: certain, file, line of the first read), part of the `exit:<file>@<context>` value.
-`IncludeHeaderRule` reports them at each site from the site's context (`IncludeContexts::after()`), not at a site
-inside an include-only, reached file at its top level whose entry does not certainly define the variable (the gap is
-reported at that file's includers). PHPStan reports the read inside the included file by itself.
+[design.md](design.md#typing-included-files). The walk of every included context records, at each top-level `Variable`
+node PHPStan's node callback gives, the unguarded reads (PHPStan's own guards: `Scope::isInExpressionAssign()`,
+`isUndefinedExpressionAllowed()`) of variables the context does not certainly define and the scope does not certainly
+define (`SummaryBuilder::requireRead()`), and at each top-level include site the requirements of the target's context
+the context does not certainly define (`passOnRequirements()`). They are the context result's `requires` (name: certain,
+file, line of the first read), part of the `exit:<file>@<context>` value. `IncludeHeaderRule` reports them at each site
+from the site's context (`IncludeContexts::after()`), not at a site inside an include-only, reached file at its top
+level whose entry does not certainly define the variable (the gap is reported at that file's includers). PHPStan reports
+the read inside the included file by itself.
 
 ### After an unresolved include
 
@@ -483,6 +483,7 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | IDX | the reads an include's value may reach and the assignments that may reach an include, every function-like its own body | `Rule\IncludeDefinedVariableRule` | the core's reaching writes and flow (`IncludedValueReads`) |
 | R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
 | R-values | the value-read set, without the reads that only see the file's own writes | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
+| R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares; `null` = any) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
 | R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the value the includer passes may reach | `IncludeHeaderRule` | PHPStan's scope, the core's reaching writes (`ReadVariables::$ownReads`) |
 | First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirstUndeclared()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each, without the inputs each file's header declares | `readAsPerFileFacts()`, the core's reaching writes |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |
@@ -531,12 +532,12 @@ whoever asks next.
 
 ### Assigned before any read
 
-A file's top level may overwrite a variable before reading it (`$title = 'Home'; echo $title;`); what an includer
-passes under that name never reaches a read, so it is no value read and, when the value on entry reaches no end either,
-it does not flow in. The order is the core's control flow of the top level (`VariableEffects::flow()`, the syntax tier),
-asked per name: a name's value on entry may matter where the entry (the undefined `ReachingWrite`) or an `unset()` is
-among the reaching writes (`ReachingWrites::getUndefined()`), or the answer is partial (a reference bound to it anywhere: `=&` either side, `global`, `static`,
-`use (&$x)`, `foreach` by reference), or the body is open (`goto`, nothing dropped).
+A file's top level may overwrite a variable before reading it (`$title = 'Home'; echo $title;`); what an includer passes
+under that name never reaches a read, so it is no value read and, when the value on entry reaches no end either, it does
+not flow in. The order is the core's control flow of the top level (`VariableEffects::flow()`, the syntax tier), asked
+per name: a name's value on entry may matter where the entry (the undefined `ReachingWrite`) or an `unset()` is among
+the reaching writes (`ReachingWrites::getUndefined()`), or the answer is partial (a reference bound to it anywhere: `=&`
+either side, `global`, `static`, `use (&$x)`, `foreach` by reference), or the body is open (`goto`, nothing dropped).
 
 - **Seeing the value on entry**: every top-level effect on the name but an overwrite (an assignment, a destructuring,
   `foreach`, `catch`, `unset()`): a read, a guarded read (`isset()`, `empty()`, `??`, `??=`), an update (`.=`, `++`),

@@ -145,12 +145,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     (`IncludeContexts::after()`).
 - **A read is the file's own only where no value of the includer reaches it.** `Summary\RequirementRead`: PHPStan's
   scope certainly defines the variable there (the file wrote it on every path, an argument PHPStan saw written back
-  included), or the value the includer passes reaches the read on no path (the tracing core's reaching writes of the
-  top level, `ReadVariables::$ownReads`: only the file's own `unset()` may leave it undefined there). Passing the
-  variable or its offset to a call (`f($x)`, `f($x[0])`), writing its property (`$x->p = 1`), an unresolved include and
-  `extract()` do not define it: the read after them stays a requirement, in the weaker tier where such an
-  include or a write by name (`extract()`, `$$name`, `parse_str()`, `eval`; `ReadVariables::$byNameReads`) may have
-  defined it.
+  included), or the value the includer passes reaches the read on no path (the tracing core's reaching writes of the top
+  level, `ReadVariables::$ownReads`: only the file's own `unset()` may leave it undefined there). Passing the variable
+  or its offset to a call (`f($x)`, `f($x[0])`), writing its property (`$x->p = 1`), an unresolved include and
+  `extract()` do not define it: the read after them stays a requirement, in the weaker tier where such an include or a
+  write by name (`extract()`, `$$name`, `parse_str()`, `eval`; `ReadVariables::$byNameReads`) may have defined it.
 - **A file that defines the variable on some paths only still requires it.** `if ($c) { $x = 1; } echo $x;` needs `$x`
   from the includer on the other path, so each site that does not certainly pass it is reported, in the weaker tier
   (the read sees the variable possibly undefined). A bootstrap's conditionally defined variable is so reported at each
@@ -169,14 +168,27 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 ### Unused header variables and reads by name
 
 - **A header variable nothing reads is reported on its tag.** `orisai.spaghetti.headerVariableUnused`, once per tag on
-  the tag's line, always on, in the weaker tier of findings (a tag that does nothing, not a bug): the included file,
-  and every file it includes at its top level, transitively, never reads the variable's value (at the top level,
-  through a closure's `use` or an arrow function, through `global` or `$GLOBALS['x']` in a function or method it
-  declares). A variable only assigned, unset or named by a PHPDoc tag is not read, nor one read only after the file
-  assigned it on every path (`$title = 'Home'; echo $title;`, an include after the assignment included), a file
-  included from a function does not see the top level, and where a file reads by name (`extract()`, `$$name`, …) nothing is reported. Such a tag
-  gives both this finding and the contract findings of the include sites that violate it: while the tag declares the
-  variable, the includers must pass it. The read flags are part of the `header:<file>` value.
+  the tag's line, always on, in the weaker tier of findings (a tag that does nothing, not a bug): the included file, and
+  every file it includes at its top level, transitively, never reads the variable's value (at the top level, through a
+  closure's `use` or an arrow function, through `global` or `$GLOBALS['x']` in a function or method it declares). A
+  variable only assigned, unset or named by a PHPDoc tag is not read, nor one read only after the file assigned it on
+  every path (`$title = 'Home'; echo $title;`, an include after the assignment included), and where a file reads by name
+  (`extract()`, `$$name`, …) nothing is reported. Such a tag gives both this finding and the contract findings of the
+  include sites that violate it: while the tag declares the variable, the includers must pass it. The read flags are
+  part of the `header:<file>` value.
+- **A file run in a function reads the header's variables as globals.** What a function, method or closure of the file
+  (or of a file it includes at its top level) includes sees that function's variables, so a plain read of the name there
+  is no read; `global $x`, `$GLOBALS['x']` and the functions it declares reading either are (`ReadVariables::$globals`),
+  followed through its own includes. A file that itself runs only in functions has no global header variables: none of
+  this applies to it.
+- **Beside an include in a function that cannot be resolved, "never read" is not judged.** Such an include may run a file
+  reading the variable through `global`, so a header variable no known code reads is reported on its tag as
+  `orisai.spaghetti.headerVariableReadsOpaque` instead, naming the includes ("… is not read by the known code, but the
+  include in lib/load.php on line 9 cannot be resolved to a file, which may read it through global."; three at most, then
+  "and N more"). Never silent: a finding of its own identifier can be ignored apart from the certain one. The suffix is
+  the one orisai/phpstan-nette gives what its analysis cannot judge (`…Opaque`). `SummaryBuilder::functionReads()`,
+  `FileSummary::$unresolvedReaders` (part of the `header:<file>` value). Pinned by `Rule\HeaderVariableUnusedRuleTest`
+  (`Fixtures/HeaderReadsOpaque`) and `Integration\HeaderInvalidationTest`.
 - **A call of a dynamic name does not read by name.** PHP refuses a dynamic call of `extract()`, `compact()`,
   `get_defined_vars()`, and of `parse_str()`/`mb_parse_str()` with one argument and `assert()` of a string (PHP 7.4: a
   warning, the call does nothing; PHP 8: an `Error`), so `$callback()` reads only `$callback`. The exception PHP makes
@@ -191,11 +203,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `includedVariableUndefined` family); a site that defines it, certainly or possibly, passes a type checked as for a
   mandatory input (`includedVariableType`). Inside the file the variable is possibly defined with the declared type,
   whatever the sites pass: an unguarded read is PHPStan's own "Variable $x might not be defined." (`variable.undefined`,
-  kept: not a requirement), a guarded read or a default (`$x = $x ?? false;`, `if (!isset($x)) { $x = …;
-  }`) is clean and after it the variable is certainly defined. It may also be an output (`@orisai-spaghetti-var-out`);
-  it counts as a declared input for the closed outputs, for `headerVariableAssignType` and for `headerVariableUnused`. A
-  tag without a type and a variable is `headerOutputInvalid` ("PHPDoc tag @orisai-spaghetti-var-optional has invalid
-  value ($nothing): it needs a type and a variable.", tip "Declare an optional input of the included file as
+  kept: not a requirement), a guarded read or a default (`$x = $x ?? false;`, `if (!isset($x)) { $x = …; }`) is clean
+  and after it the variable is certainly defined. It may also be an output (`@orisai-spaghetti-var-out`); it counts as a
+  declared input for the closed outputs, for `headerVariableAssignType` and for `headerVariableUnused`. A tag without a
+  type and a variable is `headerOutputInvalid` ("PHPDoc tag @orisai-spaghetti-var-optional has invalid value ($nothing):
+  it needs a type and a variable.", tip "Declare an optional input of the included file as
   @orisai-spaghetti-var-optional Type $name."), an unknown class or an unresolvable type
   `class.notFound`/`varTag.unresolvableType`, as for `@orisai-spaghetti-var-out`. Not supported for a file outside the
   analysed paths (its header's `@orisai-spaghetti-var-optional` is ignored there).
@@ -326,17 +338,17 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A later include reading a variable counts as a read.** For `variableDefinedByInclude`, a variable an include
   defines is read after it also when a later include of the same body has a target that may read it before writing it
   (transitively over that target's top-level includes).
-- **A later include reads first where the value it enters with may reach a read.** Whether a target "may read it
-  before writing it" is the tracing core's reaching writes of the target's top level (`ReadVariables::$readFirst`):
-  a read, a guarded read, an update, a closure's `use`, an arrow function's capture or `compact()` that the value on
-  entry may reach on some path counts, so a write in a branch, a `foreach` or `catch` that may not run, or a loop
-  leaves the read a first read, and PHP's order of evaluation holds (the right side of an assignment before its
-  target): an included file doing `$count = $count + 1;` reads `$count` first, so `variableDefinedByInclude` is
-  reported at the earlier include that defined `$count` (`Rule\Fixtures\FirstMention`: `define.php` defines it,
-  `count.php` continues it; `Rule\Fixtures\ReadFirst`). A read after the file's own `unset()` reads nothing of the
-  includer, a read by name (`$$name`, `get_defined_vars()`) counts nowhere, and over the target's top-level includes a
-  name the target assigned on every path before the include is not read first by what that include reads. This also reports a loop counter (`$i = 0; … $i++;`) that a
-  later included part continues with `$i++`, until a header declares it (next rule).
+- **A later include reads first where the value it enters with may reach a read.** Whether a target "may read it before
+  writing it" is the tracing core's reaching writes of the target's top level (`ReadVariables::$readFirst`): a read, a
+  guarded read, an update, a closure's `use`, an arrow function's capture or `compact()` that the value on entry may
+  reach on some path counts, so a write in a branch, a `foreach` or `catch` that may not run, or a loop leaves the read
+  a first read, and PHP's order of evaluation holds (the right side of an assignment before its target): an included
+  file doing `$count = $count + 1;` reads `$count` first, so `variableDefinedByInclude` is reported at the earlier
+  include that defined `$count` (`Rule\Fixtures\FirstMention`: `define.php` defines it, `count.php` continues it;
+  `Rule\Fixtures\ReadFirst`). A read after the file's own `unset()` reads nothing of the includer, a read by name
+  (`$$name`, `get_defined_vars()`) counts nowhere, and over the target's top-level includes a name the target assigned
+  on every path before the include is not read first by what that include reads. This also reports a loop counter (`$i =
+  0; … $i++;`) that a later included part continues with `$i++`, until a header declares it (next rule).
 - **A variable a header declares is a contract, not a hidden output.** `variableDefinedByInclude` reports only a
   variable neither side declares; what a header declares is checked by the header rules (`includedVariableType` and
   `includedVariableUndefined` at the reader's site, `headerOutput*` where the definer goes back).
