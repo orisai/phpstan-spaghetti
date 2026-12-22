@@ -207,11 +207,6 @@ services:
 			- phpstan.ignoreErrorExtension
 
 	-
-		class: OriPhpstan\Spaghetti\Rule\RequirementIgnoreExtension
-		tags:
-			- phpstan.ignoreErrorExtension
-
-	-
 		class: OriPhpstan\Spaghetti\Rule\IncludeNotDiscoverableRule
 		tags:
 			- phpstan.rules.rule

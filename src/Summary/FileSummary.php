@@ -13,7 +13,7 @@ use function sha1;
  * @phpstan-type Requires array<string, array{bool, string, int}>
  * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>}
  */
 final class FileSummary
 {
@@ -56,9 +56,6 @@ final class FileSummary
 	public array $requires;
 
 	/** @var list<string> */
-	public array $requirements;
-
-	/** @var list<string> */
 	public array $optional;
 
 	/** @var array<string, array{string, int, string}> */
@@ -85,7 +82,6 @@ final class FileSummary
 	 * @param list<string> $certainWrites
 	 * @param array<string, array{string, int, string}> $outputTags
 	 * @param Requires $requires
-	 * @param list<string> $requirements
 	 * @param list<string> $optional
 	 * @param array<string, array{string, int, string}> $optionalTags
 	 * @param WriteLines $writeLines
@@ -106,7 +102,6 @@ final class FileSummary
 		array $certainWrites = [],
 		array $outputTags = [],
 		array $requires = [],
-		array $requirements = [],
 		array $optional = [],
 		array $optionalTags = [],
 		array $writeLines = [],
@@ -120,7 +115,6 @@ final class FileSummary
 		$this->optional = $optional;
 		$this->optionalTags = $optionalTags;
 		$this->requires = $requires;
-		$this->requirements = $requirements;
 		$this->outputTags = $outputTags;
 		$this->writes = $writes;
 		$this->certainWrites = $certainWrites;
@@ -154,7 +148,6 @@ final class FileSummary
 			$data['certainWrites'],
 			$data['outputTags'],
 			$data['requires'],
-			$data['requirements'],
 			$data['optional'],
 			$data['optionalTags'],
 			$data['writeLines'],
@@ -165,7 +158,7 @@ final class FileSummary
 
 	public function entryDigest(): string
 	{
-		return sha1(serialize([$this->entry, $this->included, $this->requirements]));
+		return sha1(serialize([$this->entry, $this->included]));
 	}
 
 	public function headerDigest(): string
@@ -210,7 +203,6 @@ final class FileSummary
 			'certainWrites' => $this->certainWrites,
 			'outputTags' => $this->outputTags,
 			'requires' => $this->requires,
-			'requirements' => $this->requirements,
 			'optional' => $this->optional,
 			'optionalTags' => $this->optionalTags,
 			'writeLines' => $this->writeLines,

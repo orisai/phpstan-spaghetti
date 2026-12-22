@@ -24,6 +24,8 @@ final class RuleFixtures
 
 	public const Requires = __DIR__ . '/Fixtures/Requires';
 
+	public const RequiresPartly = __DIR__ . '/Fixtures/RequiresPartly';
+
 	public const Optional = __DIR__ . '/Fixtures/Optional';
 
 	public const Stops = __DIR__ . '/Fixtures/Stops';
@@ -77,6 +79,30 @@ final class RuleFixtures
 		];
 		foreach ($names as $name) {
 			$files[] = self::Requires . '/' . $name . '.php';
+		}
+
+		return $files;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function requiresPartlyFiles(): array
+	{
+		$files = [];
+		$names = [
+			'page_none',
+			'page_maybe',
+			'page_all',
+			'page_weak',
+			'page_through',
+			'through',
+			'partly',
+			'defines',
+			'weak',
+		];
+		foreach ($names as $name) {
+			$files[] = self::RequiresPartly . '/' . $name . '.php';
 		}
 
 		return $files;

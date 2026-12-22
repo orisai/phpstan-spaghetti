@@ -83,7 +83,7 @@ use const FNM_PATHNAME;
  *     forks: int,
  *     spawns: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, lineTypes: array<string, array<int, string>>, requirements: list<string>, optional: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, lineTypes: array<string, array<int, string>>, optional: list<string>}
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
@@ -894,10 +894,6 @@ final class SummaryBuilder
 				self::sortedNames($certainWrites[$file]) ?? [],
 				$this->facts->of($file)['outputs'],
 				$own['result']['requires'],
-				isset($real[$file]) && $own['included'] && $this->isIncludeOnly(
-					$graph,
-					$file,
-				) ? $own['requirements'] : [],
 				$own['optional'],
 				$this->facts->of($file)['optionals'],
 				$writeLines[$file] ?? [],
@@ -1369,13 +1365,11 @@ final class SummaryBuilder
 			[],
 			[],
 			[],
-			[],
 			array_keys($optional),
 		));
 
 		$resolved = [];
 		$requires = [];
-		$own = [];
 		$typedWrites = [];
 		$lineNames = $this->lineNames[$file] ?? [];
 		$lineTypes = [];
@@ -1409,7 +1403,6 @@ final class SummaryBuilder
 					$typedEntry,
 					$optional,
 					&$requires,
-					&$own,
 					&$resolved,
 					&$typedWrites,
 					&$lineTypes,
@@ -1488,9 +1481,7 @@ final class SummaryBuilder
 							$scope,
 							$file,
 							$typedEntry,
-							$typedWrites,
 							$requires,
-							$own,
 						);
 
 						return;
@@ -1612,7 +1603,6 @@ final class SummaryBuilder
 			'typedWrites' => self::sortedNames($typedWrites) ?? [],
 			'typedCertain' => self::sortedNames($typedCertain) ?? [],
 			'lineTypes' => $this->describedLines($lineTypes),
-			'requirements' => self::sortedNames($own) ?? [],
 			'digest' => sha1(serialize($result)),
 			'dependencies' => $this->dependencies->resolve($found),
 		];
@@ -1622,9 +1612,7 @@ final class SummaryBuilder
 	 * A read the included file requires (`RequirementRead`).
 	 *
 	 * @param TypedVariables $entry
-	 * @param array<string, true> $written
 	 * @param Requires $requires
-	 * @param array<string, true> $own
 	 */
 	private function requireRead(
 		Expr\Variable $node,
@@ -1632,9 +1620,7 @@ final class SummaryBuilder
 		Scope $scope,
 		string $file,
 		array $entry,
-		array $written,
-		array &$requires,
-		array &$own
+		array &$requires
 	): void
 	{
 		$certain = RequirementRead::of(
@@ -1643,14 +1629,12 @@ final class SummaryBuilder
 			$scope,
 			$entry,
 			$this->onceTargets,
-			$this->facts->of($file)['undefinedReads'],
-			isset($written[$name]),
+			$this->facts->of($file)['ownReads'],
 		);
 		if ($certain === null) {
 			return;
 		}
 
-		$own[$name] = true;
 		$requires[$name] = isset($requires[$name])
 			? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
 			: [$certain, $file, $node->getStartLine()];

@@ -114,7 +114,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 
 - **An unguarded read is a requirement, reported at the include site.** A variable an included file reads without a
   header declaration, unguarded, on a path where the include site's variables did not certainly define it and the file
-  never defined it first, is the file's requirement. Each include site whose scope does not certainly define it is
+  did not define it first, is the file's requirement. Each include site whose scope does not certainly define it is
   reported: `orisai.spaghetti.includedVariableUndefined` ("Included file row.php reads $item, which is not defined
   here.") where the read sees it undefined, the weaker `orisai.spaghetti.includedVariablePossiblyUndefined` ("… which
   might not be defined here.") where the read sees it possibly undefined; the tip names the read ("It is read in
@@ -137,46 +137,32 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - Outputs of earlier includes and `@orisai-spaghetti-var-out` declarations define the variable (they are in the
     scope). Bootstrap includes are not exempt: their exemption concerns `variableDefinedByInclude` only.
   - The walk of every included context records, at each top-level `Variable` node PHPStan's node callback gives, the
-    unguarded reads of variables the context does not certainly define and the scope does not define
+    unguarded reads of variables the context does not certainly define and the scope does not certainly define
     (`SummaryBuilder::requireRead()`), and at each top-level include site the requirements of the target's context the
     context does not certainly define (`passOnRequirements()`). They are the context result's `requires` (name:
     certain, file, line of the first read; part of the `exit:<file>@<context>` value, so the includers are re-analysed
-    when they change); the summary keeps the own reads of its entry's walk (`requirements`, part of the `entry:<file>`
-    value) for the drop below. `IncludeHeaderRule` reports them at the site from the site's context
+    when they change). `IncludeHeaderRule` reports them at the site from the site's context
     (`IncludeContexts::after()`).
-- **A read the file itself may have defined before is its own, not a requirement.** A file that defines the variable
-  itself on some paths before an unguarded read has a possibly undefined read of its own: PHPStan's in-file
-  `variable.undefined` ("Variable $x might not be defined.") is kept, and no include site is reported. A read is a
-  requirement only when the file never defines the variable before it on any path, so the value can only come from an
-  includer. The mixed case, an includer that defines it at some sites (or maybe defines it) and a file that defines it
-  on some paths, is the file's own report too. On a real-world application this collapses the many sites of a
-  bootstrap's conditionally defined variable into PHPStan's one in-file finding; the requirements left are reads of
-  variables the file never defines.
-  - In `Summary\RequirementRead` (the walk's `SummaryBuilder::requireRead()` and the drop below): a read the value the
-    includer passes reaches on no path (the tracing core's reaching writes of the top level, `Seam\Effects\Selection`'s
-    `undefinedReads`: only the file's own `unset()` may leave it undefined there) is no requirement; a read PHPStan's
-    scope sees possibly defined is the file's own when a top-level write of the file that names and defines the
-    variable may reach it (an assignment, also of an offset, or an argument PHPStan saw written back; not an argument
-    passed by value, `f($x)` or `f($x[0])`, a property written, `$x->p = 1`, nor what an include, `extract()`, `eval`
-    or `$$name` may define: the site still does not pass the variable), or when the context does not have the variable
-    at all and no unresolved include may have run (then only the file's own paths, or what an include of it defined,
-    can have defined it); a read the scope sees undefined is a requirement (nothing on its path defined it).
-  - A write that may reach the read counts, not one on a branch that does not lead to it (`if ($c) { $x = 1; } else {
-    echo $x; }`: a requirement where the site maybe defines `$x`).
-  - Pinned by `Rule\IncludeRequirementRuleTest` and `Rule\IncludeRequirementIgnoreTest` (`Fixtures/Requires`:
-    `self.php` defining `$project` on some paths, included with and without a maybe-defining site, keeps PHPStan's one
-    finding and reports no site; `need.php` reading `$_GET['x'] ?? $needed` before its own `$needed = 1;` is a
-    requirement at both its sites; `Fixtures/RequiresOwn`).
-- **No double report.** Inside an included file that is include-only and reached (it has includer contexts:
-  `FileSummary::$included`), PHPStan's own `variable.undefined` on a top-level read of a variable that is a requirement
-  of the walk PHPStan's analysis of the file mirrors (the walk of its entry, the union of its contexts) is dropped
-  (`Rule\RequirementIgnoreExtension`): each includer lacking the variable is reported at its site instead, or, passed
-  on, at its includers'. An include-only file no walk reached (analysed with no includer context), an entry point and
-  an entry script keep PHPStan's report. The drop is per read, by the same judgment as the walk's
-  (`RequirementRead::of()` with PHPStan's scope at the read and the summary's entry): a read the file makes undefined
-  itself on some path (`if ($c) { unset($x); } echo $x;`), and a read the file's own write may reach while PHPStan sees
-  it possibly defined, keep PHPStan's report beside the sites' findings; only a read nothing but a missing value of the
-  includer leaves undefined is dropped (`Rule\IncludeRequirementIgnoreTest`, `Fixtures/RequiresOwn`).
+- **A read is the file's own only where no value of the includer reaches it.** `Summary\RequirementRead`: PHPStan's
+  scope certainly defines the variable there (the file wrote it on every path, an argument PHPStan saw written back
+  included), or the value the includer passes reaches the read on no path (the tracing core's reaching writes of the
+  top level, `ReadVariables::$ownReads`: only the file's own `unset()` may leave it undefined there). Passing the
+  variable or its offset to a call (`f($x)`, `f($x[0])`), writing its property (`$x->p = 1`), an unresolved include and
+  `extract()` do not define it: the read after them stays a requirement.
+- **A file that defines the variable on some paths only still requires it.** `if ($c) { $x = 1; } echo $x;` needs `$x`
+  from the includer on the other path, so each site that does not certainly pass it is reported, in the weaker tier
+  (the read sees the variable possibly undefined). A bootstrap's conditionally defined variable is so reported at each
+  of its sites; an assignment before the condition or a header declaration settles them all.
+- **The read is reported in the included file too.** PHPStan's own `variable.undefined` ("Variable $x might not be
+  defined.") on a read in an included file is kept beside the findings of the sites, as for an included template in
+  orisai/phpstan-nette: the file reads a variable nothing in it promises, and the sites are where the value is missing.
+  - A header declaring the variable is the promise: inside the file the variable is certainly defined, so PHPStan
+    reports no read of it, and a site that does not pass it is reported by the header contract. A read after the file's
+    own `unset()` stays reported.
+  - Pinned by `Rule\IncludeRequirementRuleTest` (the sites) and `Rule\IncludeRequirementInFileTest` (the file) on the
+    same fixtures: `Fixtures/Requires`, `Fixtures/RequiresOwn` (the file's own `unset()`, what does not define a
+    variable) and `Fixtures/RequiresPartly` (an assignment, an offset write, a by-reference argument and an include on
+    some paths, a header declaration, a file passing the requirement on).
 
 ### Unused header variables and reads by name
 
@@ -203,7 +189,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `includedVariableUndefined` family); a site that defines it, certainly or possibly, passes a type checked as for a
   mandatory input (`includedVariableType`). Inside the file the variable is possibly defined with the declared type,
   whatever the sites pass: an unguarded read is PHPStan's own "Variable $x might not be defined." (`variable.undefined`,
-  kept: not a requirement, not dropped), a guarded read or a default (`$x = $x ?? false;`, `if (!isset($x)) { $x = …;
+  kept: not a requirement), a guarded read or a default (`$x = $x ?? false;`, `if (!isset($x)) { $x = …;
   }`) is clean and after it the variable is certainly defined. It may also be an output (`@orisai-spaghetti-var-out`);
   it counts as a declared input for the closed outputs, for `headerVariableAssignType` and for `headerVariableUnused`. A
   tag without a type and a variable is `headerOutputInvalid` ("PHPDoc tag @orisai-spaghetti-var-optional has invalid

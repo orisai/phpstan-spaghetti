@@ -101,11 +101,11 @@ parameters:
 				- property.private
 			path: ../tests/Unit/PhpstanApi/ApiFreshnessTest.php
 
-		# The test runs PHPStan's own rule of undefined variables, whose reports in an included file the package drops.
+		# The test runs PHPStan's own rule of undefined variables.
 		-
 			identifier: phpstanApi.classConstant
 			paths:
-				- ../tests/Unit/Rule/IncludeRequirementIgnoreTest.php
+				- ../tests/Unit/Rule/IncludeRequirementInFileTest.php
 				- ../tests/Unit/Rule/OptionalInputInsideTest.php
 				- ../tests/Unit/Rule/EntryScriptsRuleTest.php
 

@@ -18,6 +18,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
+use function array_diff_key;
 use function count;
 use function in_array;
 use function is_string;
@@ -151,7 +152,7 @@ final class Selection
 
 		if ($fromEntry !== null) {
 			$read->assignedBefore = self::assignedBeforeIncludes($effects, $flow, $read->names);
-			$read->undefinedReads = self::undefinedReads($effects, $flow);
+			$read->ownReads = self::ownReads($effects, $flow);
 		}
 
 		return $read;
@@ -192,11 +193,12 @@ final class Selection
 	}
 
 	/**
-	 * @return array<int, int>
+	 * @return array<int, true>
 	 */
-	private static function undefinedReads(VariableEffects $effects, ControlFlow $flow): array
+	private static function ownReads(VariableEffects $effects, ControlFlow $flow): array
 	{
-		$positions = [];
+		$own = [];
+		$passed = [];
 		foreach ($effects->effects() as $effect) {
 			$variable = $effect->getVariable();
 			$kind = $effect->getKind();
@@ -209,42 +211,14 @@ final class Selection
 			}
 
 			$writes = $flow->reachingWritesBefore($effect);
-			if ($writes->getUndefined() === Tier::NEVER) {
-				continue;
+			if (self::passedReaches($writes)) {
+				$passed[$variable->getStartFilePos()] = true;
+			} elseif ($writes->getUndefined() !== Tier::NEVER) {
+				$own[$variable->getStartFilePos()] = true;
 			}
-
-			$reach = self::passedReaches($writes) ? ReadVariables::Passed : 0;
-			foreach ($writes->getEffects() as $write) {
-				if ($write->getKind() === VariableEffect::UNSET) {
-					$reach |= ReadVariables::Unset;
-				} elseif ($write->getName() !== null && $write->getReason()->is(Reason::BY_REFERENCE)) {
-					$reach |= ReadVariables::Argument;
-				} elseif (self::defines($write)) {
-					$reach |= ReadVariables::Written;
-				}
-			}
-
-			$positions[$variable->getStartFilePos()] = ($positions[$variable->getStartFilePos()] ?? 0) | $reach;
 		}
 
-		return $positions;
-	}
-
-	/**
-	 * Whether the write names the variable and leaves it defined: writing its property does not, nor is an include,
-	 * `extract()` or `$$name` known to.
-	 */
-	private static function defines(VariableEffect $write): bool
-	{
-		if ($write->getName() === null) {
-			return false;
-		}
-
-		$steps = $write->getPlace() !== null ? $write->getPlace()->getSteps() : [];
-
-		return $steps === []
-			|| $steps[0]->getKind() === PlaceStep::OFFSET
-			|| $steps[0]->getKind() === PlaceStep::APPEND;
+		return array_diff_key($own, $passed);
 	}
 
 	/**

@@ -20,9 +20,8 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **Context sensitivity.** Exits are per site, but the `_once` flags of a maybe-included file lose the correlation
   between the branches (an `include_once` after a conditional one leaves its variables possibly assigned), and an
   include-only file is analysed once, with the union of its contexts.
-- **Type findings after an unresolved include** ([design.md](design.md#requirements-unguarded-reads)): only PHPStan's
-  `variable.undefined` of a requirement read is dropped (`Rule\RequirementIgnoreExtension`); dropping the type
-  findings after an unresolved include as well would need the fully sound model of such an include.
+- **Type findings after an unresolved include** ([design.md](design.md#include-model)) keep their tier; dropping or
+  weakening them would need the fully sound model of such an include.
 - **A header split by lines.** The header on the first assignment is split off the assignment's own `@var` tags by
   lines (`Typing\SeedVisitor::split()`); a doc with a tag on its first or last line (`/** @var int $a */`, two tags on
   one line) stays whole with the statement, its other variables applied after the sites' types.
