@@ -177,14 +177,6 @@
 			"at": "src/Seam/Effects/FileFlow.php:129-129"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::globalReads#906747a58e",
-			"class": "missing-test",
-			"reason": "a function declared in an included file with `global $$name;` (ReadVariablesSelectionTest) gives a GLOBAL effect without a name",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Seam/Effects/Selection.php:761-761"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Seam\\Effects\\Selection::readOps#4f42530d36",
 			"class": "missing-test",
 			"reason": "`eval('...');` at the top level in ReadVariablesSelectionTest (the written-variables test has the eval case, the read one not)",
