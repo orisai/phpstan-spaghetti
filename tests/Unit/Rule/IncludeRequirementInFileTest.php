@@ -122,6 +122,14 @@ final class IncludeRequirementInFileTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnArgumentsVariableIsReportedInTheFileWhereItIsNotReportedAtTheSite(): void
+	{
+		$files = [RuleFixtures::RequiresDefined . '/page_arguments.php', RuleFixtures::RequiresDefined . '/arguments.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$registered = self::getContainer()->getParameter('cliArgumentsVariablesRegistered') === true;
+		$this->analyse($files, $registered ? [] : [['Variable $argv might not be defined.', 6]]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

@@ -432,8 +432,8 @@ The rest are the context result's `requires` (name: certain, file, line of the f
 `IncludeHeaderRule` reports them at each site from the site's context (`IncludeContexts::after()`), not at a site inside
 an include-only, reached file at its top level which itself requires the variable (the gap is reported at that file's
 includers; the names it requires are part of its `entry:<file>` value). PHPStan reports the read inside the included
-file by itself; `requires()` keeps a requirement PHPStan would not report there, so `checkMaybeUndefinedVariables` is an
-input of the summaries and part of their salt.
+file by itself; `requires()` keeps a requirement PHPStan would not report there, so `checkMaybeUndefinedVariables` and
+`cliArgumentsVariablesRegistered` are inputs of the summaries and part of their salt.
 
 ### After an unresolved include
 

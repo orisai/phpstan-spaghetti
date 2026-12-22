@@ -166,7 +166,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     says it is this one, and the site that forgot to pass it would lose its finding. So the read stays reported at the
     sites and in the file, in the weaker tier, which is right in both cases.
   - **The site keeps the finding where PHPStan reports none in the file**, so that no such read is silent: without
-    `checkMaybeUndefinedVariables` (level 0), and for `$argc` and `$argv`, which PHPStan never reports at the top level.
+    `checkMaybeUndefinedVariables` (level 0), and for `$argc` and `$argv` at the top level where the PHP running PHPStan
+    registers them (`cliArgumentsVariablesRegistered`).
   - The top level of a file with `goto` is not followed: its reads stay reported at both places.
 - **A read of a variable the file never defines is reported in the file too.** PHPStan's own `variable.undefined`
   ("Variable $x might not be defined.") on a read in an included file is kept beside the findings of the sites, as for

@@ -39,7 +39,7 @@ final class IncludeRequirementNotReportedInFileTest extends RuleTestCase
 
 		$possibly = 'orisai.spaghetti.includedVariablePossiblyUndefined It is read in ';
 		$expected = ['6 ' . $possibly . RuleFixtures::RequiresDefined . '/needs.php on line 2.'];
-		$expected[] = '6 orisai.spaghetti.includedVariableUndefined The header of the included file declares it on line 2.';
+		$expected[] = '5 orisai.spaghetti.includedVariableUndefined The header of the included file declares it on line 2.';
 		for ($line = 21; $line <= 28; $line++) {
 			$expected[] = '2 ' . $possibly . RuleFixtures::RequiresDefined . '/kinds.php on line ' . $line . '.';
 		}

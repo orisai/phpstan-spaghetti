@@ -223,6 +223,8 @@ final class SummaryBuilder
 
 	private bool $checkMaybeUndefinedVariables;
 
+	private bool $cliArgumentsVariablesRegistered;
+
 	/**
 	 * @param list<string>|null $entryScripts
 	 */
@@ -247,9 +249,11 @@ final class SummaryBuilder
 		IncludeEnds $includeEnds,
 		string $currentWorkingDirectory,
 		?array $entryScripts,
-		bool $checkMaybeUndefinedVariables
+		bool $checkMaybeUndefinedVariables,
+		bool $cliArgumentsVariablesRegistered
 	)
 	{
+		$this->cliArgumentsVariablesRegistered = $cliArgumentsVariablesRegistered;
 		$this->checkMaybeUndefinedVariables = $checkMaybeUndefinedVariables;
 		$this->entryScripts = [];
 		foreach ($entryScripts ?? [] as $pattern) {
@@ -1803,7 +1807,8 @@ final class SummaryBuilder
 	 */
 	private function isReportedInFile(string $name): bool
 	{
-		return $this->checkMaybeUndefinedVariables && $name !== 'argc' && $name !== 'argv';
+		return $this->checkMaybeUndefinedVariables
+			&& (!$this->cliArgumentsVariablesRegistered || ($name !== 'argc' && $name !== 'argv'));
 	}
 
 	/**

@@ -105,6 +105,7 @@ services:
 			currentWorkingDirectory: %currentWorkingDirectory%
 			entryScripts: %orisai.spaghetti.entryScripts%
 			checkMaybeUndefinedVariables: %checkMaybeUndefinedVariables%
+			cliArgumentsVariablesRegistered: %cliArgumentsVariablesRegistered%
 
 	# What each walk of the build depended on, kept with it.
 	-

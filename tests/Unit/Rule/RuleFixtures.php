@@ -133,7 +133,6 @@ final class RuleFixtures
 			'maybe',
 			'byName',
 			'first',
-			'arguments',
 			'jumps',
 			'required',
 			'optional',
