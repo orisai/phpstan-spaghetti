@@ -511,7 +511,7 @@ Besides the variables' effects, the selections use what the core locates without
   property's after its constructor). An effect on `$GLOBALS` reads the global its place's first step names with a
   literal string key (`VariableEffect::getPlace()`), unless it is the direct target of `=` (`$GLOBALS['x'] = …`), and
   every global otherwise (`$GLOBALS[$k]`, `$GLOBALS[1]`, `$GLOBALS->p`, `$GLOBALS` itself); `global $x` (`EXPOSED`,
-  reason `global`) reads `x`, `global $$x` every global (`Selection::globalReads()`;
+  reason `global`) reads `x`, `global $$x` any global (`Selection::globalReads()`;
   `ReadVariablesSelectionTest::testPropertyHooksReadTheTopLevelByGlobalAndGlobals`, parsed for PHP 8.4 since the PHP
   7.4 host lexer does not take the syntax). An arrow function's capture of `$GLOBALS` is not counted (it is the body's
   own effect). The arrow functions at the top level come from `declarations()` too, the parameters of the arrow

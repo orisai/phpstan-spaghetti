@@ -17,7 +17,7 @@ and fails on a call not listed (or listed and gone) and on any `spl_object_hash(
 | `Seam/Effects/FileFlow::assumptions`, `positions` | a call of the file's top level | the `FileFlow`, an attribute of the file's node | b: the facts of the body over them (`$effects`; `$stmts` holds the statements weakly) |
 | `Seam/Effects/FileVariables::of` ×2, `writtenIn` | a top-level statement | the `FileVariables` | b: `$parts` (each part keeps its statement) |
 | `Seam/Effects/FileVariables::of` ×2 | a part's node, an annotation's node | one call | c |
-| `Seam/Effects/Selection::assignedAsHeaderPlacement`, `readOps`, `globalReads` | a variable of the body's facts | one call | c: dedup, iterated in insertion order (`assignedAsHeaderPlacement` sorts by position) |
+| `Seam/Effects/Selection::assignedAsHeaderPlacement`, `readOps`, `globalsKeyReads` | a variable of the body's facts | one call | c: dedup, iterated in insertion order (`assignedAsHeaderPlacement` sorts by position) |
 
 Counts: 10 calls; b 5, c 5; no a, no d, no e. No id orders output or leaves the process: the persisted summaries
 (`SourceFacts`, `SummaryStore`, `WalkCache`) are keyed by content hashes, files and graph digests.
