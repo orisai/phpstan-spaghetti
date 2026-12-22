@@ -100,6 +100,8 @@ final class RuleFixtures
 			'partly',
 			'defines',
 			'weak',
+			'page_named',
+			'named',
 		];
 		foreach ($names as $name) {
 			$files[] = self::RequiresPartly . '/' . $name . '.php';

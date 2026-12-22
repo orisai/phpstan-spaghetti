@@ -148,7 +148,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   included), or the value the includer passes reaches the read on no path (the tracing core's reaching writes of the
   top level, `ReadVariables::$ownReads`: only the file's own `unset()` may leave it undefined there). Passing the
   variable or its offset to a call (`f($x)`, `f($x[0])`), writing its property (`$x->p = 1`), an unresolved include and
-  `extract()` do not define it: the read after them stays a requirement.
+  `extract()` do not define it: the read after them stays a requirement, in the weaker tier where such an
+  include or a write by name (`extract()`, `$$name`, `parse_str()`, `eval`; `ReadVariables::$byNameReads`) may have
+  defined it.
 - **A file that defines the variable on some paths only still requires it.** `if ($c) { $x = 1; } echo $x;` needs `$x`
   from the includer on the other path, so each site that does not certainly pass it is reported, in the weaker tier
   (the read sees the variable possibly undefined). A bootstrap's conditionally defined variable is so reported at each

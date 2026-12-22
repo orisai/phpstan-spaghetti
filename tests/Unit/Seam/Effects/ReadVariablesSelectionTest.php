@@ -318,6 +318,19 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame(['$cleared', '$again'], $reads);
 	}
 
+	public function testAReadAfterAWriteByNameMayBeDefinedByIt(): void
+	{
+		$code = "echo \$before;\nextract(\$from);\necho \$extracted;\n\$known = 1;\necho \$known;\ninclude 'a.php';";
+		$source = '<?php ' . $code;
+		$reads = [];
+		foreach (self::visit($code)->byNameReads as $position => $_) {
+			$reads[] = substr($source, $position, strcspn($source, ' .;()[-', $position));
+		}
+
+		self::assertSame(['$extracted'], $reads);
+		self::assertSame([], self::visit("include 'a.php';\necho \$included;")->byNameReads);
+	}
+
 	public function testCompactReadsItsNamesInSourceOrder(): void
 	{
 		$visitor = self::visit("compact('b', ['a', ['c']], 'd', 'b');");

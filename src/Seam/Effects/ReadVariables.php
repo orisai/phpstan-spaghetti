@@ -28,6 +28,9 @@ final class ReadVariables
 	/** @var array<int, true> by position, the top-level reads of a variable maybe undefined there that no value passed reaches */
 	public array $ownReads = [];
 
+	/** @var array<int, true> by position, the top-level reads extract(), $$name or eval may have defined the variable for */
+	public array $byNameReads = [];
+
 	/** @var array<int, array<string, true>> by the position of each top-level include, the names assigned on every path before it */
 	public array $assignedBefore = [];
 

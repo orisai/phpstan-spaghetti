@@ -81,9 +81,11 @@ final class IncludeRequirementInFileTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		// partly.php's header declares $declared; it assigns $always on every path before reading it.
 		$this->analyse($files, [
+			['Variable $byName might not be defined.', 3],
 			['Variable $property might not be defined.', 4],
 			['Variable $property might not be defined.', 5],
 			['Variable $passed might not be defined.', 6],
+			['Variable $byVariable might not be defined.', 6],
 			['Variable $passed might not be defined.', 7],
 			['Variable $found might not be defined.', 9],
 			['Variable $extracted might not be defined.', 11],

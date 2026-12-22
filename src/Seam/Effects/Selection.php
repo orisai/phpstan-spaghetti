@@ -152,7 +152,7 @@ final class Selection
 
 		if ($fromEntry !== null) {
 			$read->assignedBefore = self::assignedBeforeIncludes($effects, $flow, $read->names);
-			$read->ownReads = self::ownReads($effects, $flow);
+			[$read->ownReads, $read->byNameReads] = self::undefinedReads($effects, $flow);
 		}
 
 		return $read;
@@ -193,12 +193,13 @@ final class Selection
 	}
 
 	/**
-	 * @return array<int, true>
+	 * @return array{array<int, true>, array<int, true>} `ReadVariables::$ownReads` and `$byNameReads`
 	 */
-	private static function ownReads(VariableEffects $effects, ControlFlow $flow): array
+	private static function undefinedReads(VariableEffects $effects, ControlFlow $flow): array
 	{
 		$own = [];
 		$passed = [];
+		$byName = [];
 		foreach ($effects->effects() as $effect) {
 			$variable = $effect->getVariable();
 			$kind = $effect->getKind();
@@ -216,9 +217,19 @@ final class Selection
 			} elseif ($writes->getUndefined() !== Tier::NEVER) {
 				$own[$variable->getStartFilePos()] = true;
 			}
+
+			foreach ($writes->getEffects() as $write) {
+				if (
+					$write->getName() === null
+					&& $write->getTier() !== Tier::NEVER
+					&& !$write->getPoint()->getNode() instanceof Expr\Include_
+				) {
+					$byName[$variable->getStartFilePos()] = true;
+				}
+			}
 		}
 
-		return array_diff_key($own, $passed);
+		return [array_diff_key($own, $passed), $byName];
 	}
 
 	/**

@@ -148,6 +148,9 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 			$read('passed', 6, 'weak', 2, 'weak', 'is not'),
 			$read('found', 9, 'weak', 2, 'weak'),
 			$read('extracted', 11, 'weak', 2, 'weak'),
+			// extract() or $$name before the read may define the variable.
+			$read('byName', 3, 'named', 2, 'named'),
+			$read('byVariable', 6, 'named', 2, 'named'),
 		];
 		foreach (['assigned' => 12, 'offset' => 13, 'written' => 14, 'included' => 15] as $name => $line) {
 			$expected[] = $read($name, $line, 'partly', 2, 'partly');

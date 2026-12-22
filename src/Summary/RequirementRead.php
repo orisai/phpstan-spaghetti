@@ -18,6 +18,7 @@ final class RequirementRead
 	 * @param array<string, array{mixed, bool}> $entry the context's variables, whether each is certain
 	 * @param list<string> $onceTargets
 	 * @param array<int, true> $ownReads the reads the value the includer passes does not reach (`ReadVariables`)
+	 * @param array<int, true> $byNameReads the reads a write by name may have defined the variable for (`ReadVariables`)
 	 * @return bool|null whether the requirement is certain, null for no requirement
 	 */
 	public static function of(
@@ -26,7 +27,8 @@ final class RequirementRead
 		Scope $scope,
 		array $entry,
 		array $onceTargets,
-		array $ownReads
+		array $ownReads,
+		array $byNameReads
 	): ?bool
 	{
 		if (
@@ -42,6 +44,7 @@ final class RequirementRead
 		}
 
 		return !in_array($name, $scope->getMaybeDefinedVariables(), true)
+			&& !isset($byNameReads[$node->getStartFilePos()])
 			&& !OnceFlags::mayHaveRunUnresolved($scope, $onceTargets);
 	}
 

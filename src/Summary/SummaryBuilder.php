@@ -1623,13 +1623,15 @@ final class SummaryBuilder
 		array &$requires
 	): void
 	{
+		$facts = $this->facts->of($file);
 		$certain = RequirementRead::of(
 			$node,
 			$name,
 			$scope,
 			$entry,
 			$this->onceTargets,
-			$this->facts->of($file)['ownReads'],
+			$facts['ownReads'],
+			$facts['byNameReads'],
 		);
 		if ($certain === null) {
 			return;
