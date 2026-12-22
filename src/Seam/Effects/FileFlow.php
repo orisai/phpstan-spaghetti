@@ -298,6 +298,23 @@ final class FileFlow
 	 *
 	 * @return array{}
 	 */
+	public function __serialize(): array
+	{
+		return [];
+	}
+
+	/**
+	 * @param array<mixed> $data
+	 */
+	public function __unserialize(array $data): void
+	{
+		$this->stmts = [];
+		$this->outputs = [];
+		$this->phpVersionId = null;
+		$this->includes = Assumptions::none();
+		$this->terminating = Assumptions::none();
+		$this->arguments = [];
+	}
 
 	/**
 	 * @return list<Stmt>
@@ -315,24 +332,6 @@ final class FileFlow
 		}
 
 		return $stmts;
-	}
-
-	public function __serialize(): array
-	{
-		return [];
-	}
-
-	/**
-	 * @param array<mixed> $data
-	 */
-	public function __unserialize(array $data): void
-	{
-		$this->stmts = [];
-		$this->outputs = [];
-		$this->phpVersionId = null;
-		$this->includes = Assumptions::none();
-		$this->terminating = Assumptions::none();
-		$this->arguments = [];
 	}
 
 }
