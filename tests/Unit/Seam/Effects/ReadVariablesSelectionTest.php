@@ -345,8 +345,8 @@ final class ReadVariablesSelectionTest extends TestCase
 	{
 		$code = "parse_str(\$query);\necho \$x;";
 		$position = (int) strrpos('<?php ' . $code, '$x');
-		$below = self::visit($code, PhpVersion::fromComponents(7, 4), 70400);
-		$since = self::visit($code, PhpVersion::fromComponents(8, 4), 80400);
+		$below = self::visit($code, PhpVersion::fromComponents(7, 4), 70_400);
+		$since = self::visit($code, PhpVersion::fromComponents(8, 4), 80_400);
 
 		self::assertTrue($below->readOrigins[$position]['byName']);
 		self::assertFalse($since->readOrigins[$position]['byName']);
