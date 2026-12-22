@@ -16,7 +16,6 @@ use PhpParser\Node\Stmt;
 use PHPStan\Reflection\ClassReflection;
 use function in_array;
 use function max;
-use function spl_object_id;
 
 /**
  * Whether a read of a body may read the value an include of the body leaves a variable with, by the tracing core's
@@ -180,7 +179,7 @@ final class IncludedValueReads
 			$name = $effect->getName();
 			if ($name !== null) {
 				if (Selection::isTarget($effect)) {
-					$targets[$name][spl_object_id($effect)] = true;
+					$targets[$name] = $name;
 				}
 
 				continue;
@@ -197,7 +196,7 @@ final class IncludedValueReads
 		}
 
 		$assigned = [];
-		foreach ($targets as $name => $effects) {
+		foreach ($targets as $name) {
 			$writes = $flow->reachingWrites($include, $name);
 			if ($writes->getPartial() !== []) {
 				$assigned[$name] = true;
@@ -206,7 +205,7 @@ final class IncludedValueReads
 			}
 
 			foreach ($writes->getEffects() as $effect) {
-				if (isset($effects[spl_object_id($effect)])) {
+				if ($effect->getName() === $name && Selection::isTarget($effect)) {
 					$assigned[$name] = true;
 
 					break;

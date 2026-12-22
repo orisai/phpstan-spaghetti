@@ -130,7 +130,6 @@ final class ObjectIdentityTest extends TestCase
 			'Seam/Effects/Selection.php' => [
 				'assignedAsHeaderPlacement' => 'c',
 				'globalReads' => 'c',
-				'mentions' => 'c',
 				'readOps' => 'c',
 			],
 		];
