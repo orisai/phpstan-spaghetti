@@ -16,8 +16,9 @@ final class RuleFixtures
 
 	public const Defined = __DIR__ . '/Fixtures/Defined';
 
-	public const DefinedTip = 'Assign it in the including file, declare the included file a bootstrap file '
-		. '(orisai.spaghetti.bootstrapFiles) or ignore the finding.';
+	public const DefinedTip = 'Assign it in the including file, declare it in the header of the file defining it '
+		. '(@orisai-spaghetti-var-out) or of the included file reading it (@var), declare the included file a '
+		. 'bootstrap file (orisai.spaghetti.bootstrapFiles) or ignore the finding.';
 
 	public const Outputs = __DIR__ . '/Fixtures/Outputs';
 

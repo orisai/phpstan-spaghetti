@@ -73,7 +73,9 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $summary->entryDigest();
 		}
 
-		return $prefix === self::HeaderPrefix ? $summary->headerDigest() : $summary->contextDigest($context);
+		return $prefix === self::HeaderPrefix
+			? $summary->headerDigest() . sha1(serialize($this->store->getIncludeReach()->undeclaredFirstReads($file)))
+			: $summary->contextDigest($context);
 	}
 
 	public function keyToResultCache(string $key): string

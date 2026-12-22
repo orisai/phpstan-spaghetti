@@ -463,7 +463,7 @@ compared with the scope before the include: a variable the exit defines that the
 defines is new. It is reported when the included value may reach a read of the including body (the file's top level
 or the function holding the include, the bodies of the last file kept; the tracing core's reaching writes,
 `Seam\Effects\IncludedValueReads::reachRead()`), or the include of a later include whose target may read it first
-(`IncludeReach::readsFirst()`: First, closed over the target's top-level includes,
+(`IncludeReach::readsFirstUndeclared()`: First, closed over the target's top-level includes,
 [Variable reads and writes](#variable-reads-and-writes)). A bootstrap include is skipped: with `bootstrapFiles` null,
 an include no other include of the body may run before, where the assignments that may reach it only name variables
 the target may read (`IncludedValueReads::assignedBefore()`, `readsOf()`); with a list, exactly the listed files.
@@ -486,7 +486,7 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
 | R-values | the value-read set, without the reads that only see the file's own writes | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
 | R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the value the includer passes may reach | `IncludeHeaderRule`, `RequirementIgnoreExtension` | PHPStan's scope, the core's reaching writes (`ReadVariables::$undefinedReads`) |
-| First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirst()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each | `readAsPerFileFacts()`, the core's reaching writes |
+| First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirstUndeclared()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each, without the inputs each file's header declares | `readAsPerFileFacts()`, the core's reaching writes |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |
 
 ### How the selections are computed

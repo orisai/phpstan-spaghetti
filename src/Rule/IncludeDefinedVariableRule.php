@@ -142,7 +142,7 @@ final class IncludeDefinedVariableRule implements Rule
 			}
 
 			$result = $this->contexts->after($node, $target, $scope);
-			$summary = $closed ? $this->store->get($target) : null;
+			$summary = $this->store->get($target);
 			foreach ($result['exit'] ?? [] as $name => $variable) {
 				$existed = in_array($name, $scope->getDefinedVariables(), true)
 					|| in_array($name, $scope->getMaybeDefinedVariables(), true);
@@ -153,6 +153,7 @@ final class IncludeDefinedVariableRule implements Rule
 					|| OnceFlags::fileOf($name) !== null
 					|| in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
 					|| ($existed && !$closed)
+					|| (!$closed && $summary !== null && in_array($name, $summary->declaredWrites, true))
 					// A variable it had: only one the file (or what it includes at its top level) writes itself counts, not one
 					// it merely passes to a call.
 					|| ($existed && ($summary === null || $summary->writes === null || !in_array(
@@ -183,8 +184,9 @@ final class IncludeDefinedVariableRule implements Rule
 				))
 					->identifier('orisai.spaghetti.variableDefinedByInclude')
 					->tip(
-						'Assign it in the including file, declare the included file a bootstrap file '
-						. '(orisai.spaghetti.bootstrapFiles) or ignore the finding.',
+						'Assign it in the including file, declare it in the header of the file defining it '
+						. '(@orisai-spaghetti-var-out) or of the included file reading it (@var), declare the included file a '
+						. 'bootstrap file (orisai.spaghetti.bootstrapFiles) or ignore the finding.',
 					)
 					->build();
 			}
@@ -256,9 +258,13 @@ final class IncludeDefinedVariableRule implements Rule
 			$include,
 			$name,
 			fn (Include_ $later): ?bool => $this->writes($reach->targetsAt($file, $later->getStartFilePos()), $name),
-			static function (Include_ $later) use ($reach, $file, $name): bool {
+			static function (Include_ $later) use ($reach, $file, $name, $scope): bool {
 				foreach ($reach->targetsAt($file, $later->getStartFilePos()) ?? [] as $target) {
-					if ($reach->readsFirst($target, $name)) {
+					$scope->trackValueDependency(
+						SummaryValueExtension::class,
+						SummaryValueExtension::headerKey($target),
+					);
+					if ($reach->readsFirstUndeclared($target, $name)) {
 						return true;
 					}
 				}

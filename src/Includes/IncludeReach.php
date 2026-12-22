@@ -44,8 +44,9 @@ final class IncludeReach
 	/**
 	 * @param array<string, array{array<string, mixed>, array<string, mixed>}> $foreign the inputs and the outputs the
 	 *        header of each included file outside the analysed paths declares
+	 * @param array<string, array<string, mixed>> $inputs the inputs, optional ones too, the header of each file declares
 	 */
-	public static function build(IncludeGraph $graph, SourceFacts $facts, array $foreign = []): self
+	public static function build(IncludeGraph $graph, SourceFacts $facts, array $foreign = [], array $inputs = []): self
 	{
 		$definitions = [];
 		$variables = [];
@@ -53,10 +54,10 @@ final class IncludeReach
 		$readFirst = [];
 		$assignedBefore = [];
 		// Nothing such a file does is followed but what its header declares: it reads its inputs and writes its outputs.
-		foreach ($foreign as $file => [$inputs, $outputs]) {
-			$variables[$file] = array_fill_keys(array_keys($inputs + $outputs), true);
+		foreach ($foreign as $file => [$foreignInputs, $outputs]) {
+			$variables[$file] = array_fill_keys(array_keys($foreignInputs + $outputs), true);
 			$reached[$file] = [];
-			$readFirst[$file] = array_fill_keys(array_keys($inputs), true);
+			$readFirst[$file] = [];
 		}
 
 		foreach ($graph->getFiles() as $file) {
@@ -77,7 +78,7 @@ final class IncludeReach
 
 			$variables[$file] = $own;
 			$reached[$file] = [];
-			$readFirst[$file] = $fileFacts['readFirst'];
+			$readFirst[$file] = array_diff_key($fileFacts['readFirst'], $inputs[$file] ?? []);
 			$assignedBefore[$file] = $fileFacts['assignedBefore'];
 		}
 
@@ -102,6 +103,7 @@ final class IncludeReach
 						$first = $readFirst[$file] + array_diff_key(
 							$readFirst[$target] ?? [],
 							$assignedBefore[$file][$site->position] ?? [],
+							$inputs[$file] ?? [],
 						);
 						if (count($first) !== count($readFirst[$file])) {
 							$readFirst[$file] = $first;
@@ -193,11 +195,20 @@ final class IncludeReach
 	}
 
 	/**
-	 * Whether the file, or what it includes at its top level, may read the variable before writing it.
+	 * Whether the file, or what it includes at its top level, may read the variable before writing it with no header
+	 * on the way declaring it as an input.
 	 */
-	public function readsFirst(string $file, string $name): bool
+	public function readsFirstUndeclared(string $file, string $name): bool
 	{
-		return isset($this->files[$file]) && in_array($name, $this->files[$file][2], true);
+		return in_array($name, $this->undeclaredFirstReads($file), true);
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function undeclaredFirstReads(string $file): array
+	{
+		return $this->files[$file][2] ?? [];
 	}
 
 	/**

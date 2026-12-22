@@ -121,35 +121,6 @@ The requests are in [phpstan-upstream.md](phpstan-upstream.md).
 
 ## Deferred
 
-- **`variableDefinedByInclude` reduced to explicit in/out variables**
-  ([design.md](design.md#what-an-included-file-gives-its-includers)), to stop reporting common patterns such as a
-  counter continued by a later include. Nothing built. The rule (`IncludeDefinedVariableRule`): at an include of a file
-  declaring no output, a variable the include defines is reported when the includer reads it afterwards or a later
-  include of the same body may read it before writing it (`IncludeReach::readsFirst()`); neither file's header is
-  consulted (a file declaring an output exempts what its header declares and reports the rest as
-  `undeclaredIncludeOutput`).
-  - **The change.** Hidden coupling is reported only for a variable neither file declares: the defining file's
-    `@orisai-spaghetti-var-out`, or the reading file's `@var`/`@orisai-spaghetti-var-optional` (for a later include, the
-    target reading it first). A declared variable is a contract checked by the header rules instead
-    (`includedVariableType`/`includedVariableUndefined` at the reader's site, `headerOutput*` at the definer's end).
-    Variant A stops there: an undeclared counter stays reported until one of the two files declares it. Variant B, which
-    silences the common patterns without an edit: a later include's first mention counts as a read only for a variable
-    its header declares, so an undeclared continuation is never reported.
-  - **The patterns it silences**: a counter or accumulator continued by a later include (`$i++`, `$i += 1`, `$count =
-    $count + 1` as in `Rule\Fixtures\FirstMention/count.php`, `$total += $x`, `$html .= …`). For example one include
-    fills a JavaScript array with `$i = 0;` and `$i++` in a loop, a later include does `$i++` with no write before it;
-    under A it stays reported until the later file declares `@var int $i` (or initialises `$i`), under B it is silent
-    as it stands.
-  - **What would be lost**: under B, every later-include coupling in files without headers, which is most legacy code:
-    a counter starting at what an unrelated loop left and an accumulator silently carrying an earlier page part's total
-    are the bugs the rule exists for, and the rule would answer differently for `include 'a.php'; $i++;` (kept) and a
-    later `b.php` doing `$i++` (silent). Under A nothing is lost in detection, but a declared input does not say where
-    the value should come from (the leftover counter satisfies `@var int $i` too). Either way `$count = $count + 1`
-    and `$count++` stay one notion (both read first).
-  - **To build**: the headers of both ends are in the summaries (`SummaryStore::contractOf()`); A is a condition in
-    `IncludeDefinedVariableRule` plus `readsFirst()` per target with the target's declared inputs; B moves the header
-    test into `IncludeReach` (a declared-inputs set per file), changing the include-reach digest. Pins: `FirstMention`
-    with a header on `count.php`, and an undeclared counter kept or dropped per variant.
 - **Narrowing to the types really passed**: narrow accepted types to the ones the code really works with and remove
   dead code for types that never arrive. That needs rules of its own (a header type wider than every site's type, a
   branch for a type no site passes), and the same logic applies to Latte templates, functions and methods; the

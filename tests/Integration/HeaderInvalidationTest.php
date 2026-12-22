@@ -220,6 +220,34 @@ final class HeaderInvalidationTest extends TestCase
 		self::assertSame($possibly, $this->messages($options), 'possibly again');
 	}
 
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testDeclaringTheInputTwoIncludesDeepReanalysesTheFileIncludingTheDefinition(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/page.php',
+			"<?php\n\$title = 1;\ninclude __DIR__ . '/define.php';\ninclude __DIR__ . '/through.php';\n",
+		);
+		file_put_contents($this->directory . '/src/define.php', "<?php\n\$i = 1;\n");
+		file_put_contents($this->directory . '/src/through.php', "<?php\ninclude __DIR__ . '/nested.php';\n");
+		$defined = [
+			'page.php:3 orisai.spaghetti.variableDefinedByInclude Variable $i read after the include is defined only by'
+			. ' included file src/define.php.',
+		];
+		file_put_contents($this->directory . '/src/nested.php', "<?php\n\$i++;\n");
+		self::assertSame($defined, $this->messages($options), 'cold');
+		self::assertSame($defined, $this->messages($options), 'warm');
+
+		file_put_contents($this->directory . '/src/nested.php', "<?php\n/** @var int \$i */\n\$i++;\n");
+		self::assertSame([], $this->messages($options), 'the reading file declares it');
+
+		file_put_contents($this->directory . '/src/nested.php', "<?php\n\$i++;\n");
+		self::assertSame($defined, $this->messages($options), 'undeclared again');
+	}
+
 	private function writeOutputs(string $doc): void
 	{
 		file_put_contents($this->directory . '/src/out.php', "<?php\n" . $doc . "\n\$n = 1;\n\$extra = 2;\n");

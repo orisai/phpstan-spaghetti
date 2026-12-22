@@ -285,7 +285,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **Both an automatic check and declared outputs.** The full analysis works out of the box; a declaration is a
   deliberate interface tightening what is allowed. Out of the box, every variable an included file writes is an output
   and only the surprising ones are reported, in the weaker tier (`variableDefinedByInclude`): a variable not defined in
-  the includer before the include, which the includer reads afterwards, at an include that is not a bootstrap include.
+  the includer before the include, which the includer reads afterwards, at an include that is not a bootstrap include,
+  and which no header declares.
   Deliberately, a header may declare outputs after PHPStan's `@param-out` (`@orisai-spaghetti-var-out Type $name`): the
   file must leave the variable with that type on every path back to the includer, the includer sees the declared type,
   and once a file declares any output its outputs are closed (below). A file without `@orisai-spaghetti-var-out` keeps
@@ -347,8 +348,21 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `count.php` continues it; `Rule\Fixtures\ReadFirst`). A read after the file's own `unset()` reads nothing of the
   includer, a read by name (`$$name`, `get_defined_vars()`) counts nowhere, and over the target's top-level includes a
   name the target assigned on every path before the include is not read first by what that include reads. This also reports a loop counter (`$i = 0; … $i++;`) that a
-  later included part continues with `$i++`. Reducing the rule to explicit in/out variables, to stop reporting such
-  common patterns, is open ([follow-ups.md](follow-ups.md#deferred)).
+  later included part continues with `$i++`, until a header declares it (next rule).
+- **A variable a header declares is a contract, not a hidden output.** `variableDefinedByInclude` reports only a
+  variable neither side declares; what a header declares is checked by the header rules (`includedVariableType` and
+  `includedVariableUndefined` at the reader's site, `headerOutput*` where the definer goes back).
+  - The defining side: every file that writes the variable declares it with `@orisai-spaghetti-var-out`, itself or
+    through a file including it. A file declaring outputs is closed, so this decides for an include that reaches it
+    through a file without outputs (`FileSummary::$declaredWrites`).
+  - The reading side: a later include's read counts only when no header on the way to it, the reading file's own or one
+    of a file including it, declares the variable with `@var` or `@orisai-spaghetti-var-optional`
+    (`IncludeReach::readsFirstUndeclared()`, part of the `header:<file>` value). One read without a declaration is
+    enough to report, the including file's own read after the include always is one.
+  - An undeclared counter continued by a later include (`$i++` with no write before it) stays reported whatever its
+    pattern: a counter starting at what an unrelated loop left is what the rule exists for.
+  - Pinned by `Rule\IncludeDefinedVariableRuleTest` (`Rule\Fixtures\DeclaredReads`, `Rule\Fixtures\DeclaredWrites`)
+    and `Integration\HeaderInvalidationTest`.
 - **What one included file defines reaches a later include through an includer that never names it.** The exit filter
   keeps what the includer's other include targets may read (the demand set, closed over their top-level includes and
   the includer's own includers), so `$x` that `a.php` defines reaches `b.php` with its type and certainty, also through

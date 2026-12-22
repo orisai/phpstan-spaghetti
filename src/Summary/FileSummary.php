@@ -13,7 +13,7 @@ use function sha1;
  * @phpstan-type Requires array<string, array{bool, string, int}>
  * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, requirements: list<string>, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>}
  */
 final class FileSummary
 {
@@ -70,6 +70,9 @@ final class FileSummary
 	/** @var list<string> how the top level ends where it never returns (Typing\IncludeEnds) */
 	public array $ends;
 
+	/** @var list<string> what the file, or what it includes at its top level, writes only where a header declares the output */
+	public array $declaredWrites;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -87,6 +90,7 @@ final class FileSummary
 	 * @param array<string, array{string, int, string}> $optionalTags
 	 * @param WriteLines $writeLines
 	 * @param list<string> $ends
+	 * @param list<string> $declaredWrites
 	 */
 	public function __construct(
 		array $entry,
@@ -106,9 +110,11 @@ final class FileSummary
 		array $optional = [],
 		array $optionalTags = [],
 		array $writeLines = [],
-		array $ends = []
+		array $ends = [],
+		array $declaredWrites = []
 	)
 	{
+		$this->declaredWrites = $declaredWrites;
 		$this->writeLines = $writeLines;
 		$this->ends = $ends;
 		$this->optional = $optional;
@@ -153,6 +159,7 @@ final class FileSummary
 			$data['optionalTags'],
 			$data['writeLines'],
 			$data['ends'],
+			$data['declaredWrites'],
 		);
 	}
 
@@ -173,6 +180,7 @@ final class FileSummary
 			$this->optional,
 			$this->optionalTags,
 			$this->writeLines,
+			$this->declaredWrites,
 		]));
 	}
 
@@ -207,6 +215,7 @@ final class FileSummary
 			'optionalTags' => $this->optionalTags,
 			'writeLines' => $this->writeLines,
 			'ends' => $this->ends,
+			'declaredWrites' => $this->declaredWrites,
 		];
 	}
 

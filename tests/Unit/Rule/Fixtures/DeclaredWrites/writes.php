@@ -1,0 +1,2 @@
+<?php
+$covered = 1;

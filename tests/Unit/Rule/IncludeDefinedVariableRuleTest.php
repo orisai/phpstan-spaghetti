@@ -115,6 +115,54 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAVariableTheLaterIncludeReadingItDeclaresIsAContract(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/DeclaredReads';
+		$files = [];
+		foreach ([
+			'page',
+			'bootstrap',
+			'define',
+			'declares',
+			'through',
+			'nested',
+			'covers',
+			'reads',
+			'plain',
+		] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$message = static fn (string $name): string => 'Variable $' . $name
+			. ' read after the include is defined only by included file ' . $fixtures . '/define.php.';
+		// $partly is read by a file declaring it and by one that does not, $includer by the including file too.
+		$this->analyse($files, [
+			[$message('undeclared'), 4, RuleFixtures::DefinedTip],
+			[$message('partly'), 4, RuleFixtures::DefinedTip],
+			[$message('includer'), 4, RuleFixtures::DefinedTip],
+		]);
+	}
+
+	public function testAVariableEveryFileWritingItDeclaresAsAnOutputIsAContract(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/DeclaredWrites';
+		$files = [];
+		foreach (['page', 'bootstrap', 'through', 'makes', 'again', 'covers', 'writes'] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$message = static fn (string $name): string => 'Variable $' . $name
+			. ' read after the include is defined only by included file ' . $fixtures . '/through.php.';
+		// writes.php does not declare $covered, covers.php including it does.
+		$this->analyse($files, [
+			[$message('own'), 4, RuleFixtures::DefinedTip],
+			[$message('remade'), 4, RuleFixtures::DefinedTip],
+			[$message('twice'), 4, RuleFixtures::DefinedTip],
+		]);
+	}
+
 	public function testALaterIncludeReadsAVariableWhereTheValueOnEntryMayReachARead(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/ReadFirst';

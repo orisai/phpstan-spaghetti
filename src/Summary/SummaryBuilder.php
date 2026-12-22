@@ -460,7 +460,9 @@ final class SummaryBuilder
 			$foreignReach[$file] = [$foreignFile['header'], $foreignFile['outputs']];
 		}
 
-		$store->putIncludeReach(IncludeReach::build($graph, $this->facts, $foreignReach));
+		$store->putIncludeReach(
+			IncludeReach::build($graph, $this->facts, $foreignReach, $this->declaredInputs($graph)),
+		);
 		$this->onceTargets = $graph->getOnceTargets();
 		$order = [];
 		$this->summarized = [];
@@ -535,6 +537,60 @@ final class SummaryBuilder
 		$this->touched = [];
 
 		return $order;
+	}
+
+	/**
+	 * @return array<string, array<string, mixed>>
+	 */
+	private function declaredInputs(IncludeGraph $graph): array
+	{
+		$inputs = [];
+		foreach ($graph->getFiles() as $file) {
+			if ($graph->isIncludeOnly($file)) {
+				$facts = $this->facts->of($file);
+				$inputs[$file] = $this->headerTypes->inputs($file, $facts['header']) + $facts['optionals'];
+			}
+		}
+
+		return $inputs;
+	}
+
+	/**
+	 * What each file, or what it includes at its top level, writes only where a header declares it as an output.
+	 *
+	 * @param list<string> $order
+	 * @return array<string, list<string>>
+	 */
+	private function declaredWrites(IncludeGraph $graph, array $order): array
+	{
+		$declared = [];
+		$undeclared = [];
+		$covered = [];
+		foreach ($order as $file) {
+			$facts = $this->facts->of($file);
+			$declared[$file] = array_fill_keys(array_keys($facts['outputs']), true);
+			$written = $facts['assigns'] + $facts['unsets'];
+			foreach ($this->memo[$file] ?? [] as $walked) {
+				$written += array_fill_keys($walked['typedWrites'], true);
+			}
+
+			$undeclared[$file] = $facts['writes'] === null ? null : array_diff_key($written, $declared[$file]);
+			// What an included file writes is declared by the file including it too.
+			foreach ($graph->getSitesIn($file) as $site) {
+				$covered[$file][$site->position] = $declared[$file];
+			}
+		}
+
+		$declared = self::closeOverIncludes($graph, $order, $declared);
+		$undeclared = self::closeOverIncludes($graph, $order, $undeclared, $covered);
+		$names = [];
+		foreach ($order as $file) {
+			$names[$file] = $declared[$file] === null || $undeclared[$file] === null
+				? []
+				: self::sortedNames(array_diff_key($declared[$file], $undeclared[$file])) ?? [];
+		}
+
+		return $names;
 	}
 
 	/**
@@ -801,6 +857,7 @@ final class SummaryBuilder
 	{
 		[$writes, $certainWrites] = $this->writtenByFiles($graph, $order);
 		$writeLines = $this->writeLines($graph, $order, $writes, $certainWrites);
+		$declaredWrites = $this->declaredWrites($graph, $order);
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
 		foreach ($order as $file) {
@@ -845,6 +902,7 @@ final class SummaryBuilder
 				$this->facts->of($file)['optionals'],
 				$writeLines[$file] ?? [],
 				$own['result']['ends'],
+				$declaredWrites[$file],
 			));
 		}
 	}
@@ -1791,8 +1849,8 @@ final class SummaryBuilder
 	 *
 	 * @param list<string> $order
 	 * @param array<string, array<string, true>|null> $reads
-	 * @param array<string, array<int, array<string, true>>> $assigned by file and include position, the names assigned
-	 *     on every path before it
+	 * @param array<string, array<int, array<string, true>>> $assigned by file and include position, the names what the
+	 *     include reads does not count for: those assigned on every path before it
 	 * @return array<string, array<string, true>|null>
 	 */
 	private static function closeOverIncludes(
