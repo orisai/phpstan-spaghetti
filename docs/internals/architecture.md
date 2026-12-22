@@ -949,7 +949,7 @@ The summaries themselves come from PHPStan's own walk, not from the core's traci
 | `Includes\IncludeResolver` (used), then `Frame`, phpstan-nette's `Forms\Tracing\TracedFormShapes` | Nette forms across includes: the exposure narrowed to what an include may reach (built), then the trace following an include in the including scope and an included file's form the join of the traces running it ([forms-bridge.md](forms-bridge.md)) | the core; the forms domain in orisai/phpstan-nette |
 | `Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | the core |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | the core |
-| `Support\InferenceInputs`, `RecordedDependencies`, `InstalledPackages` (used) | the configuration `Summary\SummarySalt` salts with, and what each walk depended on ([Caches and what invalidates them](#caches-and-what-invalidates-them)) | the core |
+| `Support\InferenceInputs`, `RecordedDependencies`, `InstalledPackages` (used, through `Seam\Configuration` and `Seam\WalkDependencies`) | the configuration `Summary\SummarySalt` salts with, and what each walk depended on ([Caches and what invalidates them](#caches-and-what-invalidates-them)) | the core |
 | `Support\PhpstanConfigSalt`, `SourceTreeDigest` | not used: the core's salt takes every installed package and this package's only those registering what the inference asks, so an unrelated package's update rebuilds nothing | the core |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | orisai/phpstan-nette, Latte-specific: uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | orisai/phpstan-nette, Latte-specific: Latte discovery types |
@@ -1033,7 +1033,8 @@ both names, or PHPStan's spawned workers and the build's subprocesses run withou
 | forked | forked workers | 35.1 / 38.6 s | 208.1 / 209.3 s | |
 
 Spawning cuts the wall time of a build without `pcntl` by about 15 % and its peak by more than two thirds (the main
-process does not hold every file's syntax tree, which the facts' parses keep for the walks until the build ends), at
+process does not hold what a serial build infers; the serial row was measured holding every file's syntax tree until the
+build ended, which [Memory](#memory) no longer does), at
 some 6 % more user CPU (the boots and the subprocesses' warming); forking stays the fastest. Subprocesses booting the
 main process's container instead of compiling their own save 0.43 s of CPU each (13–17 s of user CPU over the 28
 subprocesses of a first run, the wall time unchanged). In one such build each file is parsed
@@ -1043,6 +1044,29 @@ lookups, which find the first round's walks.
 **The synthetic tree** (`Integration\SyntheticTree`, 100 pages and 20 parts, 128 files, so only the walks spawn),
 `vendor/bin/phpstan`, PHP 8.4: with `pcntl` disabled 10.7 s wall and 11.9 s user serially, 6.2 s and 10.4 s spawned;
 forked 3.0 s.
+
+### Memory
+
+PHPStan turns the cycle collector off, so a syntax tree is freed only by its reference count. A build drops the parse of
+a file no walk reads right after its facts (`SourceFacts::extract()`, `SourceFiles::forget()`), forgets the tracing
+core's facts kept on it first, and lets go of the facts once they are written (`SourceFacts::persist()`). Pinned by
+`SourceFilesReleaseTest`. An included file without a statement to run (a library of functions) is parsed once more for
+its walk (`FactsCacheTest`).
+
+orisai/phpstan-nette-benchmark (3,022 PHP files, 210 scripts) with orisai/phpstan-nette, PHP 8.4, PHPStan 2.4.0 with
+turbo, holding / releasing the parses and facts, interleaved, two runs each at one process and three at eight. The peaks
+are resident memory, the highest of the runs; the total is the largest sum of proportional shares at one moment:
+
+| Processes | Run | Main process | Largest PHPStan worker | Total |
+|---|---|---|---|---|
+| 1 | first | 3,503 / 1,510 MB | 5,012 / 3,061 MB | 5,879 / 3,909 MB |
+| 1 | cold | 629 / 610 MB | 1,664 / 1,661 MB | 1,845 / 1,828 MB |
+| 8 | first | 813 / 794 MB | 1,048 / 988 MB | 5,033 / 5,030 MB |
+| 8 | cold | 632 / 613 MB | 690 / 669 MB | 3,572 / 3,570 MB |
+
+The wall and user times and the findings did not change. The difference is at one process, where the main process builds
+serially and the worker forked from it inherits its heap; at eight the parses live in the build's workers and end with
+them.
 
 ## Spawned workers where PHP cannot fork
 

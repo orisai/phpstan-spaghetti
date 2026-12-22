@@ -102,6 +102,16 @@ final class FileVariables
 	}
 
 	/**
+	 * Takes the facts kept on the statements off them, so dropping the statements frees them.
+	 *
+	 * @param array<Stmt> $stmts
+	 */
+	public static function forget(array $stmts): void
+	{
+		VariableEffects::forget($stmts);
+	}
+
+	/**
 	 * The directory of the tracing core's code the selections read, which salts what is stored from them.
 	 */
 	public static function effectsCode(): string

@@ -2,7 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
-use OriPhpstan\Trace\Facts\VariableEffects;
+use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use PhpParser\Node\Stmt;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
@@ -51,7 +51,7 @@ final class SourceFiles
 	public function forget(string $file): void
 	{
 		if (isset($this->asts[$file])) {
-			VariableEffects::forget($this->asts[$file]);
+			FileVariables::forget($this->asts[$file]);
 			unset($this->asts[$file]);
 		}
 	}
@@ -59,7 +59,7 @@ final class SourceFiles
 	public function release(): void
 	{
 		foreach ($this->asts as $stmts) {
-			VariableEffects::forget($stmts);
+			FileVariables::forget($stmts);
 		}
 
 		$this->asts = [];

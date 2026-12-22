@@ -92,28 +92,35 @@ services:
 	orisai.spaghetti.summarySalt:
 		class: OriPhpstan\Spaghetti\Summary\SummarySalt
 		arguments:
-			inputs: @orisai.trace.inferenceInputs
 			codeRoots: null
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
 		arguments:
-			walkDependencies: @orisai.spaghetti.walkDependencies
 			cacheDirectory: %tmpDir%
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
 		arguments:
-			dependencies: @orisai.spaghetti.walkDependencies
 			currentWorkingDirectory: %currentWorkingDirectory%
 			entryScripts: %orisai.spaghetti.entryScripts%
 
-	# What each walk of the build depended on, kept with it (the tracing core's).
-	orisai.spaghetti.walkDependencies:
+	# What each walk of the build depended on, kept with it.
+	-
+		class: OriPhpstan\Spaghetti\Seam\WalkDependencies
+		arguments:
+			dependencies: @orisai.spaghetti.recordedDependencies
+
+	orisai.spaghetti.recordedDependencies:
 		class: OriPhpstan\Trace\Support\RecordedDependencies
 		arguments:
 			packages: @orisai.trace.installedPackages
 		autowired: false
+
+	-
+		class: OriPhpstan\Spaghetti\Seam\Configuration
+		arguments:
+			inputs: @orisai.trace.inferenceInputs
 
 	# The processes of the summary build: forked where this process can fork, else spawned subprocesses booting this
 	# configuration, which run orisai.spaghetti.buildJob.

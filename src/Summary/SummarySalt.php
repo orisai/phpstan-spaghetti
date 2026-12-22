@@ -2,8 +2,8 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\Configuration;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
-use OriPhpstan\Trace\Support\InferenceInputs;
 use PhpParser\Parser;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Internal\ComposerHelper;
@@ -97,7 +97,7 @@ final class SummarySalt
 
 	private FileUniverse $universe;
 
-	private InferenceInputs $inputs;
+	private Configuration $inputs;
 
 	private ?string $parse = null;
 
@@ -118,7 +118,7 @@ final class SummarySalt
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
-		InferenceInputs $inputs,
+		Configuration $inputs,
 		ComposerVendorDirectories $vendorDirectories,
 		?array $codeRoots = null
 	)
@@ -138,8 +138,8 @@ final class SummarySalt
 			'code' => self::code($this->codeRoots),
 			// The per-file facts select from the tracing core's variable effects.
 			'effects' => self::code([FileVariables::effectsCode()]),
-			'visitors' => $this->inputs->classFiles($this->inputs->classesTagged(self::ParserTags)),
-			'phpParser' => $this->inputs->classFiles([Parser::class]),
+			'visitors' => $this->inputs->codeOfServices(self::ParserTags),
+			'phpParser' => $this->inputs->codeOf(Parser::class),
 			// The lexer takes `<?` for an open tag only with it.
 			'shortOpenTag' => (bool) ini_get('short_open_tag'),
 		]));
@@ -167,11 +167,7 @@ final class SummarySalt
 		return $this->configuration ??= [
 			'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
 			'paths' => $this->universe->getPaths(),
-			'parameters' => $this->inputs->parameters(self::ReportingParameters),
-			'files' => $this->inputs->files(),
-			'configFiles' => $this->inputs->definitions(),
-			'extensions' => $this->inputs->extensions(),
-		];
+		] + $this->inputs->ofInference(self::ReportingParameters);
 	}
 
 	/**

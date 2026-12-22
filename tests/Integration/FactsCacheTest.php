@@ -74,7 +74,8 @@ final class FactsCacheTest extends TestCase
 	{
 		$parsed = $this->build(1, $paths, true);
 		self::assertGreaterThan(10, $parsed['files']);
-		self::assertSame($parsed['statistics']['parses'], $parsed['statistics']['factMisses']);
+		$parsedAgain = $parsed['statistics']['parses'] - $parsed['statistics']['factMisses'];
+		self::assertGreaterThanOrEqual(0, $parsedAgain);
 
 		// The summaries and walks gone, the facts kept: only the walked files are parsed.
 		foreach ([1, 4] as $workers) {
@@ -84,6 +85,12 @@ final class FactsCacheTest extends TestCase
 			self::assertSame($parsed['statistics']['walks'], $cached['statistics']['walks']);
 			self::assertSame($parsed['statistics']['contexts'], $cached['statistics']['contexts']);
 		}
+
+		self::assertLessThan(
+			$this->build(1, $paths)['statistics']['parses'],
+			$parsedAgain,
+			'only a walked file without a statement to run is parsed again, for its walk',
+		);
 
 		$warm = $this->build(1, $paths, false, false);
 		self::assertSame(0, $warm['statistics']['parses']);
