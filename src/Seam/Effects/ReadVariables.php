@@ -4,7 +4,7 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 /**
  * The variables a file's top level mentions, those whose value on entry flows in or may be read, and the names assigned
- * before each include; `all` and `valuesAll` for a file reading by name.
+ * before each include; `all` and `dynamicReads` for a file reading by name.
  */
 final class ReadVariables
 {
@@ -20,10 +20,14 @@ final class ReadVariables
 	/** @var array<string, true> the values read at the top level or where it sees them (closure use, global) */
 	public array $values = [];
 
-	public bool $valuesAll = false;
+	/** @var array<int, array{string, int}> by position, the reads by name that may read any value: what reads, its line */
+	public array $dynamicReads = [];
 
-	/** @var array<string, true>|null the globals the file reads where it runs in a function, null for any */
-	public ?array $globals = [];
+	/** @var array<string, true> the globals the file reads where it runs in a function */
+	public array $globals = [];
+
+	/** @var array<int, array{string, int}> as `$dynamicReads`, those that may read any global where it runs in a function */
+	public array $dynamicGlobals = [];
 
 	/** @var array<string, true> the names whose value on entry may reach a read at the top level, reads by name aside */
 	public array $readFirst = [];

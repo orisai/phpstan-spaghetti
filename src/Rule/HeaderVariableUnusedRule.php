@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Summary\FileSummary;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PhpParser\Node;
@@ -12,21 +13,18 @@ use PHPStan\Node\FileNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use function array_slice;
-use function count;
-use function implode;
 use function sprintf;
 use function strlen;
 use function strpos;
 use function substr;
 
 /**
+ * @phpstan-import-type OpaqueRead from FileSummary
+ *
  * @implements Rule<FileNode>
  */
 final class HeaderVariableUnusedRule implements Rule
 {
-
-	private const NamedIncludes = 3;
 
 	private SummaryStore $store;
 
@@ -61,8 +59,8 @@ final class HeaderVariableUnusedRule implements Rule
 				continue;
 			}
 
-			if ($summary->unresolvedReaders !== []) {
-				$errors[] = $this->notJudged($name, $line, $summary->unresolvedReaders);
+			if (isset($summary->opaqueReads[$name])) {
+				$errors[] = $this->notJudged($name, $line, $summary->opaqueReads[$name]);
 
 				continue;
 			}
@@ -83,31 +81,29 @@ final class HeaderVariableUnusedRule implements Rule
 	}
 
 	/**
-	 * @param non-empty-list<array{string, int}> $includes
+	 * @param OpaqueRead $read
 	 */
-	private function notJudged(string $name, int $line, array $includes): IdentifierRuleError
+	private function notJudged(string $name, int $line, array $read): IdentifierRuleError
 	{
-		$named = [];
-		foreach (array_slice($includes, 0, self::NamedIncludes) as [$file, $includeLine]) {
-			$named[] = sprintf('%s on line %d', $this->relative($file), $includeLine);
-		}
-
-		$more = count($includes) - count($named);
+		[$file, $readLine, $byName, $asGlobal] = $read;
+		$place = sprintf('%s on line %d', $this->relative($file), $readLine);
 
 		return RuleErrorBuilder::message(sprintf(
-			'Variable $%s declared by the file header is not read by the known code, but the %s in %s%s cannot be resolved'
-			. ' to a file, which may read it through global.',
+			'Variable $%s declared by the file header is not read by the known code, but %s.',
 			$name,
-			count($includes) === 1 ? 'include' : 'includes',
-			implode(', ', $named),
-			$more > 0 ? sprintf(' and %d more', $more) : '',
+			$byName !== null
+				? sprintf('%s in %s may use it by name', $byName, $place)
+				: sprintf(
+					'the include in %s cannot be resolved to a file, which may read it%s',
+					$place,
+					$asGlobal ? ' through global' : '',
+				),
 		))
 			->identifier('orisai.spaghetti.headerVariableReadsOpaque')
 			->line($line)
-			->tip(
-				'Whether the variable is used is not judged. Resolve the include path, or remove the tag if nothing included'
-				. ' there reads the variable.',
-			)
+			->tip('Whether the variable is used is not judged. ' . ($byName !== null
+				? 'Name the variable where it is used, or remove the tag if nothing uses it there.'
+				: 'Resolve the include path, or remove the tag if nothing included there reads the variable.'))
 			->build();
 	}
 

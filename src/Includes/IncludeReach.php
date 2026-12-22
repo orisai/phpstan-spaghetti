@@ -66,7 +66,7 @@ final class IncludeReach
 				$definitions[ltrim($name, '\\')][$file] = true;
 			}
 
-			$own = $fileFacts['values'] === null || $fileFacts['writes'] === null
+			$own = $fileFacts['mentions'] === null || $fileFacts['dynamicReads'] !== [] || $fileFacts['writes'] === null
 				? null
 				: $fileFacts['values'] + $fileFacts['writes'] + array_fill_keys(
 					array_keys($fileFacts['outputs']),

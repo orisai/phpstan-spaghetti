@@ -38,12 +38,13 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		// parse_str() of one argument writes the caller's variables below PHP 8.0 (and so reads by name), an error since.
 		$parsed = PHP_VERSION_ID >= 80_000
 			? [['Variable $unread declared by the file header is never read by the file or the files it includes.', 4, $tip]]
-			: [];
+			: [self::byName('unread', 'parse_str()', self::Fixtures . '/parsed.php', 6, 4)];
 		$this->analyse($files, [
 			['Variable $hidden declared by the file header is never read by the file or the files it includes.', 4, $tip],
 			['Variable $written declared by the file header is never read by the file or the files it includes.', 5, $tip],
 			['Variable $unset declared by the file header is never read by the file or the files it includes.', 7, $tip],
 			['Variable $absent declared by the file header is never read by the file or the files it includes.', 8, $tip],
+			self::byName('hidden', 'a variable variable', self::Fixtures . '/by_name.php', 4, 2),
 			// Foo\compact() and Bar\extract() are user functions, no access to the file's variables.
 			['Variable $compacted declared by the file header is never read by the file or the files it includes.', 3, $tip],
 			['Variable $extracted declared by the file header is never read by the file or the files it includes.', 4, $tip],
@@ -101,30 +102,100 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$closure = $fixtures . '/closure.php';
-		$message = static fn (string $name, string $includes): string => 'Variable $' . $name
-			. ' declared by the file header is not read by the known code, but the ' . $includes
-			. ' cannot be resolved to a file, which may read it through global.';
-		$tip = 'Whether the variable is used is not judged. Resolve the include path, or remove the tag if nothing included'
-			. ' there reads the variable.';
 		// A file run in a function sees the variables through global and $GLOBALS only; local.php runs in a function
 		// itself, so its header variable and that of localPart.php, which it includes, are no globals.
 		$this->analyse($files, [
-			[$message('unread', 'include in ' . $fixtures . '/header.php on line 9'), 4, $tip],
-			[
-				$message(
-					'unread',
-					'includes in ' . $closure . ' on line 4, ' . $closure . ' on line 8, ' . $closure
-					. ' on line 9 and 1 more',
-				),
-				2,
-				$tip,
-			],
-			[$message('nested', 'include in ' . $fixtures . '/second.php on line 2'), 2, $tip],
+			self::byInclude('unread', $fixtures . '/header.php', 9, 4, ' through global'),
+			self::byInclude('unread', $fixtures . '/closure.php', 4, 2, ' through global'),
+			self::byInclude('nested', $fixtures . '/second.php', 2, 2, ' through global'),
 			['Variable $unread declared by the file header is never read by the file or the files it includes.', 6, self::Tip],
 			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
 			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
 		]);
+	}
+
+	public function testAnIncludeAtTheTopLevelOrAReadByNameMakesTheReadNotJudged(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/HeaderReadsByName';
+		$files = [];
+		foreach (
+			[
+				'page',
+				'include',
+				'outer',
+				'middle',
+				'inner',
+				'outerName',
+				'middleName',
+				'innerName',
+				'variable',
+				'compacted',
+				'defined',
+				'globals',
+				'key',
+				'evaluated',
+				'extracted',
+				'declared',
+				'loaded',
+				'anyGlobals',
+				'twice',
+				'before',
+				'localInclude',
+				'localName',
+				'localKey',
+			] as $name
+		) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			self::byInclude('unread', $fixtures . '/include.php', 9, 4),
+			// Assigned on every path before the include, which cannot see the value passed.
+			['Variable $assigned declared by the file header is never read by the file or the files it includes.', 5, self::Tip],
+			self::byInclude('deep', $fixtures . '/inner.php', 3, 2),
+			self::byName('deepName', 'get_defined_vars()', $fixtures . '/innerName.php', 2, 2),
+			self::byName('unread', 'a variable variable', $fixtures . '/variable.php', 4, 2),
+			self::byName('unread', 'compact()', $fixtures . '/compacted.php', 6, 4),
+			self::byName('unread', 'get_defined_vars()', $fixtures . '/defined.php', 3, 2),
+			self::byName('unread', '$GLOBALS', $fixtures . '/globals.php', 7, 4),
+			['Variable $keyed declared by the file header is never read by the file or the files it includes.', 4, self::Tip],
+			self::byName('unread', 'eval', $fixtures . '/evaluated.php', 7, 4),
+			self::byName('unread', 'extract()', $fixtures . '/extracted.php', 3, 2),
+			self::byName('viaFunction', 'a variable variable', $fixtures . '/declared.php', 5, 2),
+			self::byName('viaFunction', '$GLOBALS', $fixtures . '/anyGlobals.php', 3, 2),
+			// The first cause of the file itself, in source order, before those of the files it includes.
+			self::byInclude('twice', $fixtures . '/twice.php', 6, 2, ' through global'),
+			['Variable $assigned declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+		]);
+	}
+
+	/**
+	 * @return array{string, int, string}
+	 */
+	private static function byInclude(string $name, string $file, int $at, int $line, string $how = ''): array
+	{
+		return [
+			'Variable $' . $name . ' declared by the file header is not read by the known code, but the include in ' . $file
+			. ' on line ' . $at . ' cannot be resolved to a file, which may read it' . $how . '.',
+			$line,
+			'Whether the variable is used is not judged. Resolve the include path, or remove the tag if nothing included'
+			. ' there reads the variable.',
+		];
+	}
+
+	/**
+	 * @return array{string, int, string}
+	 */
+	private static function byName(string $name, string $what, string $file, int $at, int $line): array
+	{
+		return [
+			'Variable $' . $name . ' declared by the file header is not read by the known code, but ' . $what . ' in ' . $file
+			. ' on line ' . $at . ' may use it by name.',
+			$line,
+			'Whether the variable is used is not judged. Name the variable where it is used, or remove the tag if nothing'
+			. ' uses it there.',
+		];
 	}
 
 	public static function getAdditionalConfigFiles(): array

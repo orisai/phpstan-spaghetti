@@ -66,7 +66,6 @@ use function sha1_file;
 use function sort;
 use function strpos;
 use const FNM_PATHNAME;
-use const SORT_REGULAR;
 
 /**
  * Walks each file once per context: the variables an include site passes it, restricted to what the file may read. A
@@ -94,6 +93,7 @@ use const SORT_REGULAR;
  * @phpstan-import-type Declared from FileSummary
  * @phpstan-import-type Result from FileSummary
  * @phpstan-import-type Requires from FileSummary
+ * @phpstan-import-type OpaqueRead from FileSummary
  * @phpstan-import-type Recorded from WalkDependencies
  * @phpstan-import-type Foreign from SummaryStore
  */
@@ -147,9 +147,6 @@ final class SummaryBuilder
 
 	/** @var array<string, array<string, true>> per file the names whose writes are typed per line */
 	private array $lineNames = [];
-
-	/** @var array<string, array<string, true>|null> */
-	private array $values = [];
 
 	/** @var array<string, array<string, true>|null> */
 	private array $writes = [];
@@ -474,7 +471,7 @@ final class SummaryBuilder
 			}
 		}
 
-		[$mentioned, $this->reads, $this->values] = $this->readSets($graph, $order);
+		[$mentioned, $this->reads] = $this->readSets($graph, $order);
 		$writes = [];
 		foreach ($order as $file) {
 			$writes[$file] = $this->facts->of($file)['writes'];
@@ -875,14 +872,15 @@ final class SummaryBuilder
 				sort($reads);
 			}
 
-			$values = $this->values[$file];
 			$header = [];
-			$unread = false;
-			[$globals, $unresolvedReaders] = $own['header'] !== [] ? $this->functionReads($graph, $file) : [[], []];
+			$opaqueReads = [];
+			$global = $own['header'] !== [] && $this->mayRunAtTopLevel($graph, $file);
 			foreach ($own['header'] as $name => [$description, $line]) {
-				$read = $values === null || isset($values[$name]) || $globals === null || isset($globals[$name]);
+				[$read, $opaqueRead] = $this->headerRead($graph, $file, $name, $global);
 				$header[$name] = [$description, $line, $read];
-				$unread = $unread || !$read;
+				if ($opaqueRead !== null) {
+					$opaqueReads[$name] = $opaqueRead;
+				}
 			}
 
 			$store->put($file, new FileSummary(
@@ -904,26 +902,21 @@ final class SummaryBuilder
 				$writeLines[$file] ?? [],
 				$own['result']['ends'],
 				$declaredWrites[$file],
-				$unread ? $unresolvedReaders : [],
+				$opaqueReads,
 			));
 		}
 	}
 
 	/**
-	 * What the includes of functions, of the file and of what it includes at its top level, may read of the file's
-	 * variables: a file run in a function reads them as globals.
+	 * Whether the file, or a file it includes, reads its variable, and the first place that may where none is known to.
+	 * What runs in a function reads the variable as a global.
 	 *
-	 * @return array{array<string, true>|null, list<array{string, int}>} the globals such files read (null for any), and
-	 *     the file and line of each such include, and of each include of such files, that cannot be resolved
+	 * @param bool $global whether the file's variables may be globals
+	 * @return array{bool, OpaqueRead|null}
 	 */
-	private function functionReads(IncludeGraph $graph, string $file): array
+	private function headerRead(IncludeGraph $graph, string $file, string $name, bool $global): array
 	{
-		if (!$this->mayRunAtTopLevel($graph, $file)) {
-			return [[], []];
-		}
-
-		$globals = [];
-		$unresolved = [];
+		$opaque = [];
 		$seen = [];
 		$left = [[$file, false]];
 		while ($left !== []) {
@@ -933,28 +926,42 @@ final class SummaryBuilder
 			}
 
 			$seen[$current][(int) $inFunction] = true;
-			if ($inFunction) {
-				$read = $this->facts->of($current)['globals'];
-				$globals = $globals === null || $read === null ? null : $globals + $read;
+			$facts = $this->facts->of($current);
+			if (isset($facts[$inFunction ? 'globals' : 'values'][$name]) || (!$global && $facts['mentions'] === null)) {
+				return [true, null];
+			}
+
+			$included = $current !== $file;
+			foreach ($facts[$inFunction ? 'dynamicGlobals' : 'dynamicReads'] as $position => [$what, $line]) {
+				$opaque[] = [$included, $current, $position, $inFunction, $line, $what];
 			}
 
 			foreach ($graph->getSitesIn($current) as $site) {
-				if ($site->targets === null && ($inFunction || $site->inFunction)) {
-					$unresolved[] = [$current, $site->line];
+				$siteInFunction = $inFunction || $site->inFunction;
+				if ($siteInFunction ? !$global : isset($facts['assignedBefore'][$site->position][$name])) {
+					continue;
+				}
+
+				if ($site->targets === null) {
+					$opaque[] = [$included, $current, $site->position, $siteInFunction, $site->line, null];
 				}
 
 				foreach ($site->targets ?? [] as $target) {
 					if (array_key_exists($target, $this->reads)) {
-						$left[] = [$target, $inFunction || $site->inFunction];
+						$left[] = [$target, $siteInFunction];
 					}
 				}
 			}
 		}
 
-		$unresolved = array_values(array_unique($unresolved, SORT_REGULAR));
-		sort($unresolved);
+		if ($opaque === [] || !$global) {
+			return [$opaque !== [], null];
+		}
 
-		return [$globals, $unresolved];
+		sort($opaque);
+		[, $where, , $asGlobal, $line, $what] = $opaque[0];
+
+		return [false, [$where, $line, $what, $asGlobal]];
 	}
 
 	/**
@@ -1887,28 +1894,22 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<string> $order
-	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>, array<string, array<string, true>|null>}
-	 *     what each file mentions, what flows into it and whose value it may read, the last two closed over its includes
+	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>} what each file
+	 *     mentions, and what flows into it, closed over its includes
 	 */
 	private function readSets(IncludeGraph $graph, array $order): array
 	{
 		$mentions = [];
 		$reads = [];
-		$values = [];
 		$assigned = [];
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
 			$mentions[$file] = $facts['mentions'];
 			$reads[$file] = $facts['reads'];
-			$values[$file] = $facts['values'];
 			$assigned[$file] = $facts['assignedBefore'];
 		}
 
-		return [
-			$mentions,
-			self::closeOverIncludes($graph, $order, $reads, $assigned),
-			self::closeOverIncludes($graph, $order, $values, $assigned),
-		];
+		return [$mentions, self::closeOverIncludes($graph, $order, $reads, $assigned)];
 	}
 
 	/**

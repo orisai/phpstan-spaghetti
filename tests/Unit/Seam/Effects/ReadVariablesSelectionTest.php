@@ -8,6 +8,7 @@ use PhpParser\ParserFactory;
 use PhpParser\PhpVersion;
 use PHPUnit\Framework\TestCase;
 use function array_keys;
+use function array_values;
 use function sort;
 use function strcspn;
 use function strpos;
@@ -48,7 +49,8 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'function reading $GLOBALS by a key' => ['function f($k) { return $GLOBALS[$k]; }', null];
 		yield 'function reading by name' => ["function f(\$n) {\nextract([]);\nreturn \$\$n . compact('a');\n}", []];
 		yield 'method' => ['class C { public function m() { global $a; return $b; } }', ['a']];
-		yield 'top-level $GLOBALS' => ["\$GLOBALS['a'];", null];
+		yield 'top-level $GLOBALS' => ["\$GLOBALS['a'];\n\$GLOBALS['b'] = 1;\n\$GLOBALS['c']['d'] = 1;", ['a', 'c']];
+		yield 'top-level $GLOBALS of any key' => ['$GLOBALS[$a];', null];
 		yield 'variable variable' => ['$$a;', null];
 		yield 'extract' => ['extract([]);', null];
 		yield 'call of a variable name' => ['$f($a);', ['a', 'f']];
@@ -74,12 +76,12 @@ final class ReadVariablesSelectionTest extends TestCase
 		$visitor = self::visit($code);
 
 		if ($expected === null) {
-			self::assertTrue($visitor->valuesAll);
+			self::assertNotSame([], $visitor->dynamicReads);
 
 			return;
 		}
 
-		self::assertFalse($visitor->valuesAll);
+		self::assertSame([], $visitor->dynamicReads);
 		$values = array_keys($visitor->values);
 		sort($values);
 		self::assertSame($expected, $values);
@@ -119,12 +121,12 @@ final class ReadVariablesSelectionTest extends TestCase
 		$visitor = FileVariables::of($nodes, $phpVersionId)->read();
 
 		if ($expected === null) {
-			self::assertTrue($visitor->valuesAll);
+			self::assertNotSame([], $visitor->dynamicReads);
 
 			return;
 		}
 
-		self::assertFalse($visitor->valuesAll);
+		self::assertSame([], $visitor->dynamicReads);
 		$values = array_keys($visitor->values);
 		sort($values);
 		self::assertSame($expected, $values);
@@ -233,13 +235,13 @@ final class ReadVariablesSelectionTest extends TestCase
 
 		if ($forwarded === null || $values === null) {
 			self::assertTrue($visitor->all);
-			self::assertTrue($visitor->valuesAll);
+			self::assertNotSame([], $visitor->dynamicReads);
 
 			return;
 		}
 
 		self::assertFalse($visitor->all);
-		self::assertFalse($visitor->valuesAll);
+		self::assertSame([], $visitor->dynamicReads);
 		$names = array_keys($visitor->forwarded);
 		sort($names);
 		self::assertSame($forwarded, $names);
@@ -352,9 +354,51 @@ final class ReadVariablesSelectionTest extends TestCase
 	 */
 	public function testAFileRunInAFunctionReadsTheGlobalsItNames(string $code, ?array $expected): void
 	{
-		$globals = self::visit($code)->globals;
+		$visitor = self::visit($code);
 
-		self::assertSame($expected, $globals !== null ? array_keys($globals) : null);
+		self::assertSame($expected === null, $visitor->dynamicGlobals !== []);
+		self::assertSame($expected ?? [], array_keys($visitor->globals));
+	}
+
+	/**
+	 * @return iterable<string, array{string, string, list<string>}>
+	 */
+	public static function provideDynamicReads(): iterable
+	{
+		yield 'a variable variable' => ["\necho \$a . \$\$b;", 'a variable variable', ['a', 'b']];
+		yield 'compact' => ["\n\\Compact('a', \$b);", 'compact()', ['a', 'b']];
+		yield 'get_defined_vars' => ["\nget_defined_vars();", 'get_defined_vars()', []];
+		yield 'extract' => ["\nextract(\$a);", 'extract()', ['a']];
+		yield 'call_user_func' => [
+			"\ncall_user_func('compact', 'a', \$b);",
+			'call_user_func()',
+			['a', 'b'],
+		];
+
+		yield 'eval' => ["\neval(\$a);", 'eval', ['a']];
+		yield '$GLOBALS' => ["\necho \$GLOBALS['a'], \$GLOBALS[\$b];", '$GLOBALS', ['a', 'b']];
+		yield 'a function using $GLOBALS' => ["function f(\$p) {\nreturn \$GLOBALS[\$p]; }", '$GLOBALS', []];
+		yield 'a function importing any global' => ["function f(\$p) {\nglobal \$\$p; }", 'a variable variable', []];
+		yield 'an arrow function' => ["fn () =>\n\$GLOBALS['a'] . \$\$b;", 'a variable variable', ['a', 'b']];
+	}
+
+	/**
+	 * @param list<string> $expected the values known to be read beside
+	 *
+	 * @dataProvider provideDynamicReads
+	 */
+	public function testAReadByNameIsNamedWithItsLineBesideTheValuesKnownToBeRead(
+		string $code,
+		string $what,
+		array $expected
+	): void
+	{
+		$visitor = self::visit($code);
+
+		self::assertSame([[$what, 2]], array_values($visitor->dynamicReads));
+		$values = array_keys($visitor->values);
+		sort($values);
+		self::assertSame($expected, $values);
 	}
 
 	public function testCompactReadsItsNamesInSourceOrder(): void
@@ -383,7 +427,7 @@ final class ReadVariablesSelectionTest extends TestCase
 			PhpVersion::fromComponents(8, 4),
 		);
 
-		self::assertFalse($visitor->valuesAll);
+		self::assertSame([], $visitor->dynamicReads);
 		$values = array_keys($visitor->values);
 		sort($values);
 		self::assertSame(['g', 'h', 'j'], $values);

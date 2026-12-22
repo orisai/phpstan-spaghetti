@@ -48,6 +48,8 @@ final class Selection
 
 	private const Unordered = 4;
 
+	private const VariableVariable = 'a variable variable';
+
 	private const WriteKinds = [
 		VariableEffect::WRITE,
 		VariableEffect::WRITE_THROUGH,
@@ -111,7 +113,7 @@ final class Selection
 			}
 		}
 
-		$read->globals = self::globalsReadInAFunction($effects);
+		[$read->globals, $read->dynamicGlobals] = self::globalsReadInAFunction($effects);
 		self::sort($ops);
 		$flow = $effects->flow();
 		[$fromEntry, $firstFromEntry] = $flow->isOpen() ? [null, null] : self::readFromEntry($effects, $flow);
@@ -723,7 +725,7 @@ final class Selection
 			if ($variable === null) {
 				if ($reason->is(Reason::EVAL)) {
 					$read->all = true;
-					$read->valuesAll = true;
+					self::readsAny($read, $at, 'eval');
 				}
 
 				continue;
@@ -734,9 +736,15 @@ final class Selection
 		}
 
 		foreach ($byVariable as [$variable, $written]) {
-			if (!is_string($variable->name) || $variable->name === 'GLOBALS') {
+			if (!is_string($variable->name)) {
 				$read->all = true;
-				$read->valuesAll = true;
+				self::readsAny($read, $variable, self::VariableVariable);
+
+				continue;
+			}
+
+			if ($variable->name === 'GLOBALS') {
+				$read->all = true;
 
 				continue;
 			}
@@ -750,6 +758,13 @@ final class Selection
 				$written || isset($parameters[$variable->name]) ? self::Names : self::Names | self::Values,
 			];
 		}
+
+		self::globalsKeyReads($list, $index, $ops, $read);
+	}
+
+	private static function readsAny(ReadVariables $read, Node $at, string $what): void
+	{
+		$read->dynamicReads[$at->getStartFilePos()] = [$what, $at->getStartLine()];
 	}
 
 	/**
@@ -770,12 +785,10 @@ final class Selection
 	{
 		$function = $name->toLowerString();
 		if ($function === 'compact') {
-			$names = self::compactedNames($call, $list);
-			if ($names === null) {
+			[$names, $any] = self::compactedNames($call, $list);
+			if ($any) {
 				$read->all = true;
-				$read->valuesAll = true;
-
-				return;
+				self::readsAny($read, $call, $function . '()');
 			}
 
 			foreach ($names as $compacted) {
@@ -790,12 +803,8 @@ final class Selection
 				$called = $effect->getName();
 				if ($called === null) {
 					$read->all = true;
-					$read->valuesAll = true;
-
-					return;
-				}
-
-				if ($effect->getKind() === VariableEffect::READ) {
+					self::readsAny($read, $call, $function . '()');
+				} elseif ($effect->getKind() === VariableEffect::READ) {
 					$ops[] = [$index, self::at($call), 1, count($ops), $called, self::Names | self::Values];
 				}
 			}
@@ -811,7 +820,7 @@ final class Selection
 			))
 		) {
 			$read->all = true;
-			$read->valuesAll = true;
+			self::readsAny($read, $call, $function . '()');
 		}
 	}
 
@@ -866,11 +875,12 @@ final class Selection
 	 * The names compact() reads in source order, as the core's effects at the call give them.
 	 *
 	 * @param list<VariableEffect> $list
-	 * @return list<string>|null null when it may read any
+	 * @return array{list<string>, bool} the names, and whether it may read any other
 	 */
-	private static function compactedNames(Expr\FuncCall $call, array $list): ?array
+	private static function compactedNames(Expr\FuncCall $call, array $list): array
 	{
 		$names = [];
+		$any = false;
 		foreach ($list as $effect) {
 			if ($effect->getPoint()->getNode() !== $call || $effect->getKind() !== VariableEffect::READ) {
 				continue;
@@ -878,15 +888,13 @@ final class Selection
 
 			$name = $effect->getName();
 			if ($name === null) {
-				if ($effect->getTier() !== Tier::NEVER) {
-					return null;
-				}
+				$any = $any || $effect->getTier() !== Tier::NEVER;
 			} else {
 				$names[] = $name;
 			}
 		}
 
-		return $names;
+		return [$names, $any];
 	}
 
 	/**
@@ -949,21 +957,39 @@ final class Selection
 	 */
 	private static function globalReads(VariableEffects $body, int $index, array &$ops, ReadVariables $read): void
 	{
-		$globals = [];
-		foreach ($body->effects() as $effect) {
-			$variable = $effect->getVariable();
-			$reason = $effect->getReason();
-			if ($effect->getKind() === VariableEffect::EXPOSED && $reason->is(Reason::GLOBAL)) {
-				$name = $effect->getName();
-				if ($name === null) {
-					$read->valuesAll = true;
-				} elseif ($variable !== null) {
-					$ops[] = [$index, self::at($variable), 1, count($ops), $name, self::Values | self::Unordered];
-				}
-
+		$list = $body->effects();
+		foreach ($list as $effect) {
+			if ($effect->getKind() !== VariableEffect::EXPOSED || !$effect->getReason()->is(Reason::GLOBAL)) {
 				continue;
 			}
 
+			$name = $effect->getName();
+			$at = $effect->getVariable() ?? $effect->getPoint()->getNode();
+			if ($name === null) {
+				self::readsAny($read, $at, self::VariableVariable);
+			} else {
+				$ops[] = [$index, self::at($at), 1, count($ops), $name, self::Values | self::Unordered];
+			}
+		}
+
+		self::globalsKeyReads($list, $index, $ops, $read);
+		foreach ($body->declarations() as $declaration) {
+			self::globalReads($declaration->effects(), $index, $ops, $read);
+		}
+	}
+
+	/**
+	 * The globals read by a literal key of `$GLOBALS` (not where it only assigns `$GLOBALS['x'] = …`), any by another.
+	 *
+	 * @param list<VariableEffect> $list
+	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
+	 */
+	private static function globalsKeyReads(array $list, int $index, array &$ops, ReadVariables $read): void
+	{
+		$globals = [];
+		foreach ($list as $effect) {
+			$variable = $effect->getVariable();
+			$reason = $effect->getReason();
 			if ($variable === null || $effect->getName() !== 'GLOBALS' || $reason->is(Reason::ARROW_FUNCTION)) {
 				continue;
 			}
@@ -976,29 +1002,26 @@ final class Selection
 				&& count($steps) === 1;
 			$id = spl_object_id($variable);
 			$globals[$id] = [
+				$variable,
 				$first,
 				is_string($key) && !$first->isDynamic() ? $key : null,
-				($globals[$id][2] ?? false) || $assigned,
+				($globals[$id][3] ?? false) || $assigned,
 			];
 		}
 
-		foreach ($globals as [$first, $key, $assigned]) {
+		foreach ($globals as [$variable, $first, $key, $assigned]) {
 			if ($key === null || $first === null) {
-				$read->valuesAll = true;
+				self::readsAny($read, $variable, '$GLOBALS');
 			} elseif (!$assigned) {
 				$ops[] = [$index, self::at($first->getNode()), 1, count($ops), $key, self::Values | self::Unordered];
 			}
 		}
-
-		foreach ($body->declarations() as $declaration) {
-			self::globalReads($declaration->effects(), $index, $ops, $read);
-		}
 	}
 
 	/**
-	 * @return array<string, true>|null null for any
+	 * @return array{array<string, true>, array<int, array{string, int}>} `ReadVariables::$globals` and `$dynamicGlobals`
 	 */
-	private static function globalsReadInAFunction(VariableEffects $effects): ?array
+	private static function globalsReadInAFunction(VariableEffects $effects): array
 	{
 		$ops = [];
 		$read = new ReadVariables();
@@ -1008,7 +1031,7 @@ final class Selection
 			$names[$name] = true;
 		}
 
-		return $read->valuesAll ? null : $names;
+		return [$names, $read->dynamicReads];
 	}
 
 	private static function isWritten(VariableEffect $effect): bool

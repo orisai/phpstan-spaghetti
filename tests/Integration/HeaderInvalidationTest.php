@@ -171,6 +171,42 @@ final class HeaderInvalidationTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
+	public function testAReadByNameTwoIncludesDeepReanalysesTheHeader(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\n",
+		);
+		file_put_contents($this->directory . '/src/part.php', "<?php\ninclude __DIR__ . '/other.php';\n");
+		$opaque = 'header.php:2 orisai.spaghetti.headerVariableReadsOpaque Variable $count declared by the file header is'
+			. ' not read by the known code, but %s.';
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'cold');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\necho count(get_defined_vars());\n");
+		$byName = sprintf($opaque, 'get_defined_vars() in src/other.php on line 2 may use it by name');
+		self::assertSame([$byName, ...self::Mismatch], $this->messages($options), 'a read by name is added');
+		self::assertSame([$byName, ...self::Mismatch], $this->messages($options), 'warm');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\n\necho count(get_defined_vars());\n");
+		$moved = sprintf($opaque, 'get_defined_vars() in src/other.php on line 3 may use it by name');
+		self::assertSame([$moved, ...self::Mismatch], $this->messages($options), 'it moved a line down');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\ninclude \$_SERVER['FILE'];\n");
+		$include = sprintf(
+			$opaque,
+			'the include in src/other.php on line 2 cannot be resolved to a file, which may read it',
+		);
+		self::assertContains($include, $this->messages($options), 'an unresolved include instead');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\necho 'other';\n");
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'neither is left');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
 	public function testAnAssignmentMovedBeforeEveryReadOfAHeaderVariableGivesTheUnusedFinding(array $options): void
 	{
 		file_put_contents($this->directory . '/src/part.php', "<?php\necho \$count;\n");
