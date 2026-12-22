@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
+use OriPhpstan\Trace\Support\RecordedDependencies;
 use PHPStan\DependencyInjection\Container;
 use RuntimeException;
 use function array_fill_keys;
@@ -38,7 +39,7 @@ use function unserialize;
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Result from FileSummary
- * @phpstan-import-type Recorded from WalkDependencies
+ * @phpstan-import-type Recorded from RecordedDependencies
  * @phpstan-import-type Declared from FileSummary
  */
 final class SummaryStore
@@ -96,7 +97,7 @@ final class SummaryStore
 
 	private int $builds = 0;
 
-	private WalkDependencies $walkDependencies;
+	private RecordedDependencies $walkDependencies;
 
 	/** @var Recorded */
 	private array $dependencies = ['files' => [], 'packages' => []];
@@ -108,7 +109,7 @@ final class SummaryStore
 		SummarySalt $summarySalt,
 		SourceFacts $facts,
 		ConstantTable $constants,
-		WalkDependencies $walkDependencies,
+		RecordedDependencies $walkDependencies,
 		string $cacheDirectory
 	)
 	{

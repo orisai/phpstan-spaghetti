@@ -949,7 +949,8 @@ The summaries themselves come from PHPStan's own walk, not from the core's traci
 | `Includes\IncludeResolver` (used), then `Frame`, phpstan-nette's `Forms\Tracing\TracedFormShapes` | Nette forms across includes: the exposure narrowed to what an include may reach (built), then the trace following an include in the including scope and an included file's form the join of the traces running it ([forms-bridge.md](forms-bridge.md)) | the core; the forms domain in orisai/phpstan-nette |
 | `Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | the core |
 | `Support\BootstrapFilesLoader`, `PhpstanRuntimeStubs` (used) | runtime stubs and bootstrap files before the main-process build | the core |
-| `Support\PhpstanConfigSalt`, `FileHashes`, `SourceTreeDigest` | not used: `Summary\SummarySalt` salts the summaries with what they depend on ([Caches and what invalidates them](#caches-and-what-invalidates-them)); the core's salt follows the same principles | the core |
+| `Support\InferenceInputs`, `RecordedDependencies`, `InstalledPackages` (used) | the configuration `Summary\SummarySalt` salts with, and what each walk depended on ([Caches and what invalidates them](#caches-and-what-invalidates-them)) | the core |
+| `Support\PhpstanConfigSalt`, `SourceTreeDigest` | not used: the core's salt takes every installed package and this package's only those registering what the inference asks, so an unrelated package's update rebuilds nothing | the core |
 | `Latte\Bridge\Tracing\ScopeValueTyper` | a scope pass per body with its dependencies and a per-body cache, instead of the builder's own walk | orisai/phpstan-nette, Latte-specific: uses `LatteAnalysisCache`, `ValueDependencyLog`, `PhpDocTypeQualifier` |
 | `Latte\Bridge\PhpFactsCache` | caching walks per file across runs | orisai/phpstan-nette, Latte-specific: Latte discovery types |
 

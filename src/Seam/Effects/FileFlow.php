@@ -294,6 +294,24 @@ final class FileFlow
 	}
 
 	/**
+	 * @return list<Stmt>
+	 */
+	private function stmts(): array
+	{
+		$stmts = [];
+		foreach ($this->stmts as $stmt) {
+			$node = $stmt->get();
+			if ($node === null) {
+				throw new LogicException('orisai/phpstan-spaghetti: the parse of this file flow was freed.');
+			}
+
+			$stmts[] = $node;
+		}
+
+		return $stmts;
+	}
+
+	/**
 	 * A copy of the tree (a serialized one) does not carry the flow of the parse it was made from.
 	 *
 	 * @return array{}
@@ -314,24 +332,6 @@ final class FileFlow
 		$this->includes = Assumptions::none();
 		$this->terminating = Assumptions::none();
 		$this->arguments = [];
-	}
-
-	/**
-	 * @return list<Stmt>
-	 */
-	private function stmts(): array
-	{
-		$stmts = [];
-		foreach ($this->stmts as $stmt) {
-			$node = $stmt->get();
-			if ($node === null) {
-				throw new LogicException('orisai/phpstan-spaghetti: the parse of this file flow was freed.');
-			}
-
-			$stmts[] = $node;
-		}
-
-		return $stmts;
 	}
 
 }

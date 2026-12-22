@@ -29,31 +29,17 @@ parameters:
 			identifier: phpstanApi.method
 			path: ../src/Summary/FileUniverse.php
 
-		# The summaries are salted with the version of PHPStan, as PHPStan's own result cache is, and with what the
-		# configuration files declare besides parameters, read as PHPStan reads them.
+		# The summaries are salted with the version of PHPStan, as PHPStan's own result cache is.
 		-
-			identifiers:
-				- phpstanApi.constructor
-				- phpstanApi.method
+			identifier: phpstanApi.method
 			path: ../src/Summary/SummarySalt.php
 
-		# A configuration file is a PHP file returning its contents, as PHPStan loads it.
-		-
-			identifier: orisai.spaghetti.includeNotDiscoverable
-			path: ../src/Summary/SummarySalt.php
-
-		# A walk depends on the files and packages PHPStan's own result cache tracks for an analysed file, and sees every
-		# write PHPStan's assignments and by-reference arguments make.
+		# A walk sees every write PHPStan's assignments and by-reference arguments make.
 		-
 			identifiers:
 				- phpstanApi.class
 				- phpstanApi.method
 			path: ../src/Summary/SummaryBuilder.php
-		-
-			identifiers:
-				- phpstanApi.method
-				- property.private
-			path: ../src/Summary/WalkDependencies.php
 
 		# The rule reports what PHPStan's own unreachable-statement rule would, and only where that rule is enabled.
 		-

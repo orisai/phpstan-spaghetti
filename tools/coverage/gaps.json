@@ -201,14 +201,6 @@
 			"at": "src/Seam/Effects/Selection.php:195-197"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\InstalledPackages::versionOf#42e5da02c3",
-			"class": "missing-test",
-			"reason": "walked script using a built-in symbol of an extension PHPStan records as a versioned package (PackageDependencyResolver::getVersionedExtensionSymbols()), recording an ext-<name> package dependency",
-			"effort": "M",
-			"priority": 1,
-			"at": "src/Summary/InstalledPackages.php:25-25"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::build#7921df68b7",
 			"class": "missing-test",
 			"reason": "not shown unreachable: each graph round rebuilds the summarized set from its own graph; a test is owed for a file an earlier round summarized that the last round does not",
@@ -262,14 +254,6 @@
 			"effort": "S",
 			"priority": 3,
 			"at": "src/Summary/SummaryBuilder.php:950-950"
-		},
-		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\SummarySalt::definitions#1e7aa20b88",
-			"class": "missing-test",
-			"reason": "configuration file with another extension, the common `phpstan.neon.dist` (pathinfo gives \"dist\"), hashed whole (SummarySaltTest)",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Summary/SummarySalt.php:315-315"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryStore::resume#afa2b018d7",

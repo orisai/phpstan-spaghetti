@@ -3,9 +3,9 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
+use OriPhpstan\Trace\Support\InferenceInputs;
 use PhpParser\Parser;
 use PHPStan\DependencyInjection\Container;
-use PHPStan\DependencyInjection\NeonAdapter;
 use PHPStan\Internal\ComposerHelper;
 use PHPStan\Php\PhpVersion;
 use RecursiveDirectoryIterator;
@@ -13,32 +13,21 @@ use RecursiveIteratorIterator;
 use ReflectionClass;
 use ReflectionFunction;
 use SplFileInfo;
-use Throwable;
-use function array_key_exists;
 use function array_keys;
-use function array_shift;
 use function class_exists;
 use function dirname;
 use function function_exists;
-use function get_class;
 use function get_defined_constants;
 use function ini_get;
 use function interface_exists;
-use function is_array;
 use function is_file;
-use function is_object;
-use function is_string;
-use function ksort;
 use function ltrim;
-use function pathinfo;
 use function serialize;
 use function sha1;
 use function sha1_file;
 use function sort;
-use function strpos;
 use function strtolower;
 use function trait_exists;
-use const PATHINFO_EXTENSION;
 use const PHP_MAJOR_VERSION;
 use const PHP_MINOR_VERSION;
 use const SORT_STRING;
@@ -102,66 +91,13 @@ final class SummarySalt
 		'tips',
 	];
 
-	private const RunParameters = [
-		'analysedPaths',
-		'analysedPathsFromConfig',
-		'additionalConfigFiles',
-		'allConfigFiles',
-		'cliAutoloadFile',
-		'currentWorkingDirectory',
-		'debugMode',
-		'env',
-		'generateBaselineFile',
-		'productionMode',
-		'rootDir',
-		'singleReflectionFile',
-		'singleReflectionInsteadOfFile',
-		'tmpDir',
-		'resultCachePath',
-		'tempDir',
-		'sysGetTempDir',
-		'parametersNotInvalidatingCache',
-	];
-
-	private const ConfigurationSections = ['includes', 'parameters', 'parametersSchema'];
-
-	private const FileParameters = ['bootstrapFiles', 'stubFiles', 'scanFiles'];
-
 	private const ParserTags = ['phpstan.parser.richParserNodeVisitor'];
-
-	private const ExtensionTags = [
-		'phpstan.broker.dynamicMethodReturnTypeExtension',
-		'phpstan.broker.dynamicStaticMethodReturnTypeExtension',
-		'phpstan.broker.dynamicFunctionReturnTypeExtension',
-		'phpstan.broker.dynamicFunctionThrowTypeExtension',
-		'phpstan.broker.dynamicMethodThrowTypeExtension',
-		'phpstan.broker.dynamicStaticMethodThrowTypeExtension',
-		'phpstan.broker.operatorTypeSpecifyingExtension',
-		'phpstan.broker.unaryOperatorTypeSpecifyingExtension',
-		'phpstan.broker.expressionTypeResolverExtension',
-		'phpstan.broker.propertiesClassReflectionExtension',
-		'phpstan.broker.methodsClassReflectionExtension',
-		'phpstan.broker.allowedSubTypesClassReflectionExtension',
-		'phpstan.functionParameterClosureTypeExtension',
-		'phpstan.methodParameterClosureTypeExtension',
-		'phpstan.staticMethodParameterClosureTypeExtension',
-		'phpstan.functionParameterOutTypeExtension',
-		'phpstan.methodParameterOutTypeExtension',
-		'phpstan.staticMethodParameterOutTypeExtension',
-		'phpstan.typeSpecifier.functionTypeSpecifyingExtension',
-		'phpstan.typeSpecifier.methodTypeSpecifyingExtension',
-		'phpstan.typeSpecifier.staticMethodTypeSpecifyingExtension',
-		'phpstan.phpDoc.typeNodeResolverExtension',
-		'phpstan.stubFilesExtension',
-		'phpstan.stmtHandler',
-		'phpstan.exprHandler',
-	];
 
 	private Container $container;
 
 	private FileUniverse $universe;
 
-	private InstalledPackages $packages;
+	private InferenceInputs $inputs;
 
 	private ?string $parse = null;
 
@@ -182,7 +118,7 @@ final class SummarySalt
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
-		InstalledPackages $packages,
+		InferenceInputs $inputs,
 		ComposerVendorDirectories $vendorDirectories,
 		?array $codeRoots = null
 	)
@@ -191,7 +127,7 @@ final class SummarySalt
 		$this->vendorDirectories = $vendorDirectories;
 		$this->container = $container;
 		$this->universe = $universe;
-		$this->packages = $packages;
+		$this->inputs = $inputs;
 	}
 
 	public function parse(): string
@@ -202,8 +138,8 @@ final class SummarySalt
 			'code' => self::code($this->codeRoots),
 			// The per-file facts select from the tracing core's variable effects.
 			'effects' => self::code([FileVariables::effectsCode()]),
-			'visitors' => $this->classFiles($this->services(self::ParserTags)),
-			'phpParser' => $this->classFiles([Parser::class]),
+			'visitors' => $this->inputs->classFiles($this->inputs->classesTagged(self::ParserTags)),
+			'phpParser' => $this->inputs->classFiles([Parser::class]),
 			// The lexer takes `<?` for an open tag only with it.
 			'shortOpenTag' => (bool) ini_get('short_open_tag'),
 		]));
@@ -228,118 +164,14 @@ final class SummarySalt
 	 */
 	private function configuration(): array
 	{
-		if ($this->configuration !== null) {
-			return $this->configuration;
-		}
-
-		$parameters = $this->container->getParameters();
-		foreach ([...self::RunParameters, ...self::ReportingParameters] as $name) {
-			unset($parameters[$name]);
-		}
-
-		$notInvalidating = $this->container->getParameter('parametersNotInvalidatingCache');
-		if (is_array($notInvalidating)) {
-			foreach ($notInvalidating as $path) {
-				$path = is_array($path) ? $path : [$path];
-				if (($path[0] ?? null) === 'parameters') {
-					array_shift($path);
-					$parameters = self::without($parameters, $path);
-				}
-			}
-		}
-
-		ksort($parameters, SORT_STRING);
-
-		$files = [];
-		foreach (self::FileParameters as $name) {
-			$parameter = $this->container->getParameter($name);
-			foreach (is_array($parameter) ? $parameter : [] as $file) {
-				if (is_string($file)) {
-					$files[$file] = is_file($file) ? sha1_file($file) : null;
-				}
-			}
-		}
-
-		ksort($files, SORT_STRING);
-
-		$configFiles = [];
-		$allConfigFiles = $this->container->getParameter('allConfigFiles');
-		foreach (is_array($allConfigFiles) ? $allConfigFiles : [] as $file) {
-			if (is_string($file)) {
-				$definitions = self::definitions($file);
-				if ($definitions !== null) {
-					$configFiles[$file] = $definitions;
-				}
-			}
-		}
-
-		ksort($configFiles, SORT_STRING);
-
-		return $this->configuration = [
+		return $this->configuration ??= [
 			'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
 			'paths' => $this->universe->getPaths(),
-			'parameters' => $parameters,
-			'files' => $files,
-			'configFiles' => $configFiles,
-			'extensions' => $this->classFiles($this->services(self::ExtensionTags)),
+			'parameters' => $this->inputs->parameters(self::ReportingParameters),
+			'files' => $this->inputs->files(),
+			'configFiles' => $this->inputs->definitions(),
+			'extensions' => $this->inputs->extensions(),
 		];
-	}
-
-	/**
-	 * The digest of a configuration file without its includes and parameters, which are salted from the container
-	 * without those that change no summary.
-	 *
-	 * @return string|null '' for a missing file, null for a file holding nothing else
-	 */
-	private static function definitions(string $file): ?string
-	{
-		if (!is_file($file)) {
-			return ''; // @codeCoverageIgnore IO: a config file deleted after PHPStan loaded it
-		}
-
-		try {
-			$extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-			if ($extension === 'neon') {
-				$content = (new NeonAdapter([]))->load($file);
-			} elseif ($extension === 'php') {
-				$content = require $file;
-			} else {
-				$content = null;
-			}
-		} catch (Throwable $e) { // @codeCoverageIgnore a config file that throws when read again
-			$content = null; // @codeCoverageIgnore a config file that throws when read again
-		}
-
-		if (!is_array($content)) {
-			return (string) sha1_file($file);
-		}
-
-		foreach (self::ConfigurationSections as $section) {
-			unset($content[$section]);
-		}
-
-		return $content === [] ? null : sha1(serialize($content));
-	}
-
-	/**
-	 * @param array<mixed> $parameters
-	 * @param array<mixed> $path
-	 * @return array<mixed>
-	 */
-	private static function without(array $parameters, array $path): array
-	{
-		$key = array_shift($path);
-		if (!is_string($key) || !array_key_exists($key, $parameters)) {
-			return $parameters;
-		}
-
-		if ($path === []) {
-			unset($parameters[$key]);
-		} elseif (is_array($parameters[$key])) {
-			$parameters[$key] = self::without($parameters[$key], $path);
-		}
-
-		return $parameters;
 	}
 
 	/**
@@ -387,61 +219,6 @@ final class SummarySalt
 		sort($symbols, SORT_STRING);
 
 		return $this->internal[$key] = $symbols;
-	}
-
-	/**
-	 * @param list<string> $tags
-	 * @return list<class-string>
-	 */
-	private function services(array $tags): array
-	{
-		$classes = [];
-		foreach ($tags as $tag) {
-			try {
-				$services = $this->container->getServicesByTag($tag);
-			} catch (Throwable $e) { // @codeCoverageIgnore a tagged service whose construction throws
-				continue; // @codeCoverageIgnore a tagged service whose construction throws
-			}
-
-			foreach ($services as $service) {
-				if (is_object($service)) {
-					$classes[get_class($service)] = true;
-				}
-			}
-		}
-
-		return array_keys($classes);
-	}
-
-	/**
-	 * @param list<class-string> $classes
-	 * @return array{files: array<string, string>, packages: array<string, string>}
-	 */
-	private function classFiles(array $classes): array
-	{
-		$files = [];
-		$packages = [];
-		foreach ($classes as $className) {
-			$class = new ReflectionClass($className);
-			do {
-				$file = $class->getFileName();
-				// A package's version stands for the code the class runs besides its file; PHPStan's own is its version.
-				if ($file !== false && strpos($file, 'phar://') !== 0 && !isset($files[$file])) {
-					$files[$file] = (string) sha1_file($file);
-					$package = $this->packages->packageOf($file);
-					if ($package !== null) {
-						$packages[$package] = $this->packages->versionOf($package);
-					}
-				}
-
-				$class = $class->getParentClass();
-			} while ($class !== false);
-		}
-
-		ksort($files, SORT_STRING);
-		ksort($packages, SORT_STRING);
-
-		return ['files' => $files, 'packages' => $packages];
 	}
 
 	/**

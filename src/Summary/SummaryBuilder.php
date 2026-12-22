@@ -24,6 +24,7 @@ use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
+use OriPhpstan\Trace\Support\RecordedDependencies;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
@@ -92,7 +93,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type Declared from FileSummary
  * @phpstan-import-type Result from FileSummary
  * @phpstan-import-type Requires from FileSummary
- * @phpstan-import-type Recorded from WalkDependencies
+ * @phpstan-import-type Recorded from RecordedDependencies
  * @phpstan-import-type Foreign from SummaryStore
  */
 final class SummaryBuilder
@@ -124,7 +125,7 @@ final class SummaryBuilder
 
 	private ComposerVendorDirectories $vendorDirectories;
 
-	private WalkDependencies $dependencies;
+	private RecordedDependencies $dependencies;
 
 	private SummarySalt $summarySalt;
 
@@ -234,7 +235,7 @@ final class SummaryBuilder
 		BuildWorkers $workers,
 		HeaderTypes $headerTypes,
 		ComposerVendorDirectories $vendorDirectories,
-		WalkDependencies $dependencies,
+		RecordedDependencies $dependencies,
 		SummarySalt $summarySalt,
 		OutputFlows $flows,
 		IncludeRuns $runs,
@@ -337,7 +338,7 @@ final class SummaryBuilder
 
 		// What a file outside the analysed paths declares, and whether it has code, decides what its includers get.
 		$dependencies[] = ['files' => $foreignFiles, 'packages' => []];
-		$store->putDependencies(WalkDependencies::union($dependencies));
+		$store->putDependencies(RecordedDependencies::union($dependencies));
 
 		$this->statistics = [
 			'walks' => array_sum($this->walks),
