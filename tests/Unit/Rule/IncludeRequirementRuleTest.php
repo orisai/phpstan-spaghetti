@@ -56,13 +56,26 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 	{
 		$dir = __DIR__ . '/Fixtures/RequiresOwn';
 		$files = [];
-		foreach (['page', 'unset', 'unsetMaybe', 'assignedMaybe', 'argued'] as $name) {
+		foreach (
+			[
+				'page',
+				'unset',
+				'unsetMaybe',
+				'assignedMaybe',
+				'argued',
+				'arguedThrough',
+				'unresolved',
+				'extracted',
+				'offset',
+				'property',
+			] as $name
+		) {
 			$files[] = $dir . '/' . $name . '.php';
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$relative = self::relative($dir);
-		// unset.php reads $cleared only after its own unset().
+		// unset.php reads $cleared only after its own unset(), offset.php $settings after its own write on some path.
 		$this->analyse($files, [
 			[
 				'Included file ' . $relative . '/unsetMaybe.php reads $title, which is not defined here.',
@@ -78,6 +91,26 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 				'Included file ' . $relative . '/argued.php reads $passed, which might not be defined here.',
 				9,
 				'It is read in ' . $relative . '/argued.php on line 4.',
+			],
+			[
+				'Included file ' . $relative . '/arguedThrough.php reads $codes, which might not be defined here.',
+				16,
+				'It is read in ' . $relative . '/arguedThrough.php on line 5.',
+			],
+			[
+				'Included file ' . $relative . '/unresolved.php reads $found, which might not be defined here.',
+				17,
+				'It is read in ' . $relative . '/unresolved.php on line 3.',
+			],
+			[
+				'Included file ' . $relative . '/extracted.php reads $extracted, which might not be defined here.',
+				18,
+				'It is read in ' . $relative . '/extracted.php on line 3.',
+			],
+			[
+				'Included file ' . $relative . '/property.php reads $object, which might not be defined here.',
+				20,
+				'It is read in ' . $relative . '/property.php on line 3.',
 			],
 		]);
 	}

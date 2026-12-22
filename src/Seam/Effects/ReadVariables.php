@@ -35,8 +35,8 @@ final class ReadVariables
 
 	/**
 	 * @var array<int, int> by the position of each top-level read the variable may be undefined at, what may reach it:
-	 *     the value the includer passes (`Passed`), an unset() of the file (`Unset`), a write of the file (`Written`), a
-	 *     call the file passes it to, which may take it by reference (`Argument`)
+	 *     the value the includer passes (`Passed`), an unset() of the file (`Unset`), a write of the file that names and
+	 *     defines it (`Written`), a call that may take it or a place in it by reference (`Argument`)
 	 */
 	public array $undefinedReads = [];
 

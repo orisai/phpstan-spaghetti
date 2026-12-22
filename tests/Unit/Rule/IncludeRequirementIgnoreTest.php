@@ -34,17 +34,31 @@ final class IncludeRequirementIgnoreTest extends RuleTestCase
 	{
 		$dir = __DIR__ . '/Fixtures/RequiresOwn';
 		$files = [];
-		foreach (['page', 'unset', 'unsetMaybe', 'assignedMaybe', 'argued'] as $name) {
+		foreach (
+			[
+				'page',
+				'unset',
+				'unsetMaybe',
+				'assignedMaybe',
+				'argued',
+				'arguedThrough',
+				'unresolved',
+				'extracted',
+				'offset',
+				'property',
+			] as $name
+		) {
 			$files[] = $dir . '/' . $name . '.php';
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		// The first read of each file is a requirement, and argued.php's second, as passing it to a function by value
-		// writes nothing; the later ones of the other files see what the file itself did.
+		// The first read of each file is a requirement; the later ones see what the file itself did. Passing the variable
+		// or its offset by value, writing its property, an unresolved include and an extract() do not define it.
 		$this->analyse($files, [
 			['Variable $cleared might not be defined.', 3],
 			['Variable $name might not be defined.', 7],
 			['Variable $title might not be defined.', 7],
+			['Variable $settings might not be defined.', 6],
 		]);
 	}
 

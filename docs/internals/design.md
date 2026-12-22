@@ -155,16 +155,18 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - In `Summary\RequirementRead` (the walk's `SummaryBuilder::requireRead()` and the drop below): a read the value the
     includer passes reaches on no path (the tracing core's reaching writes of the top level, `Seam\Effects\Selection`'s
     `undefinedReads`: only the file's own `unset()` may leave it undefined there) is no requirement; a read PHPStan's
-    scope sees possibly defined is the file's own when a top-level write of the file may reach it (an assignment, a
-    by-reference argument, an include), or when the context does not have the variable at all and no unresolved include
-    may have run (then only the file's own paths, or what an include of it defined, can have defined it); a read the
-    scope sees undefined is a requirement (nothing on its path defined it).
+    scope sees possibly defined is the file's own when a top-level write of the file that names and defines the
+    variable may reach it (an assignment, also of an offset, or an argument PHPStan saw written back; not an argument
+    passed by value, `f($x)` or `f($x[0])`, a property written, `$x->p = 1`, nor what an include, `extract()`, `eval`
+    or `$$name` may define: the site still does not pass the variable), or when the context does not have the variable
+    at all and no unresolved include may have run (then only the file's own paths, or what an include of it defined,
+    can have defined it); a read the scope sees undefined is a requirement (nothing on its path defined it).
   - A write that may reach the read counts, not one on a branch that does not lead to it (`if ($c) { $x = 1; } else {
     echo $x; }`: a requirement where the site maybe defines `$x`).
   - Pinned by `Rule\IncludeRequirementRuleTest` and `Rule\IncludeRequirementIgnoreTest` (`Fixtures/Requires`:
     `self.php` defining `$project` on some paths, included with and without a maybe-defining site, keeps PHPStan's one
     finding and reports no site; `need.php` reading `$_GET['x'] ?? $needed` before its own `$needed = 1;` is a
-    requirement at both its sites).
+    requirement at both its sites; `Fixtures/RequiresOwn`).
 - **No double report.** Inside an included file that is include-only and reached (it has includer contexts:
   `FileSummary::$included`), PHPStan's own `variable.undefined` on a top-level read of a variable that is a requirement
   of the walk PHPStan's analysis of the file mirrors (the walk of its entry, the union of its contexts) is dropped

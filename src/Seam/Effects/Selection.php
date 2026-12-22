@@ -217,12 +217,9 @@ final class Selection
 			foreach ($writes->getEffects() as $write) {
 				if ($write->getKind() === VariableEffect::UNSET) {
 					$reach |= ReadVariables::Unset;
-				} elseif (
-					$write->getKind() === VariableEffect::MAY_WRITE
-					&& $write->getReason()->is(Reason::BY_REFERENCE)
-				) {
+				} elseif ($write->getName() !== null && $write->getReason()->is(Reason::BY_REFERENCE)) {
 					$reach |= ReadVariables::Argument;
-				} else {
+				} elseif (self::defines($write)) {
 					$reach |= ReadVariables::Written;
 				}
 			}
@@ -231,6 +228,23 @@ final class Selection
 		}
 
 		return $positions;
+	}
+
+	/**
+	 * Whether the write names the variable and leaves it defined: writing its property does not, nor is an include,
+	 * `extract()` or `$$name` known to.
+	 */
+	private static function defines(VariableEffect $write): bool
+	{
+		if ($write->getName() === null) {
+			return false;
+		}
+
+		$steps = $write->getPlace() !== null ? $write->getPlace()->getSteps() : [];
+
+		return $steps === []
+			|| $steps[0]->getKind() === PlaceStep::OFFSET
+			|| $steps[0]->getKind() === PlaceStep::APPEND;
 	}
 
 	/**

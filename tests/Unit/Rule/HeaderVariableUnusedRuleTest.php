@@ -70,6 +70,15 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAHeaderFollowedByTheFirstAssignmentsOwnDocIsTheHeader(): void
+	{
+		$files = [__DIR__ . '/Fixtures/HeaderTwoDocs/page.php', __DIR__ . '/Fixtures/HeaderTwoDocs/part.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Variable $unread declared by the file header is never read by the file or the files it includes.', 3, self::Tip],
+		]);
+	}
+
 	public function testAReadTwoIncludesDeepCountsOnlyThroughTopLevelIncludes(): void
 	{
 		$files = [];
