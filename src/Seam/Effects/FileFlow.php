@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
+use LogicException;
 use OriPhpstan\Trace\Facts\ArgumentScope;
 use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\CallEffect;
@@ -16,6 +17,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
+use WeakReference;
 use function count;
 use function is_string;
 use function spl_object_id;
@@ -29,7 +31,7 @@ final class FileFlow
 
 	public const Attribute = 'orisai.spaghetti.fileFlow';
 
-	/** @var list<Stmt> */
+	/** @var list<WeakReference<Stmt>> the parse holds this flow on its enter marker */
 	private array $stmts;
 
 	/** @var array<string, true> */
@@ -52,7 +54,11 @@ final class FileFlow
 	 */
 	public function __construct(array $stmts, array $outputs, ?int $phpVersionId)
 	{
-		$this->stmts = $stmts;
+		$this->stmts = [];
+		foreach ($stmts as $stmt) {
+			$this->stmts[] = WeakReference::create($stmt);
+		}
+
 		$this->outputs = $outputs;
 		$this->phpVersionId = $phpVersionId;
 		$this->includes = Assumptions::none();
@@ -64,7 +70,7 @@ final class FileFlow
 	 */
 	public function fresh(): self
 	{
-		return new self($this->stmts, $this->outputs, $this->phpVersionId);
+		return new self($this->stmts(), $this->outputs, $this->phpVersionId);
 	}
 
 	public function hasOutputs(): bool
@@ -106,12 +112,12 @@ final class FileFlow
 	 */
 	public function complete(ScopeFeed $feed): void
 	{
-		$feed->completeFile($this->stmts, $this->effects());
+		$feed->completeFile($this->stmts(), $this->effects());
 	}
 
 	public function effects(): VariableEffects
 	{
-		return $this->effects ??= VariableEffects::ofStatements($this->stmts, $this->phpVersionId);
+		return $this->effects ??= VariableEffects::ofStatements($this->stmts(), $this->phpVersionId);
 	}
 
 	/**
@@ -292,6 +298,25 @@ final class FileFlow
 	 *
 	 * @return array{}
 	 */
+
+	/**
+	 * @return list<Stmt>
+	 */
+	private function stmts(): array
+	{
+		$stmts = [];
+		foreach ($this->stmts as $stmt) {
+			$node = $stmt->get();
+			if ($node === null) {
+				throw new LogicException('orisai/phpstan-spaghetti: the parse of this file flow was freed.');
+			}
+
+			$stmts[] = $node;
+		}
+
+		return $stmts;
+	}
+
 	public function __serialize(): array
 	{
 		return [];
