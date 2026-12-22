@@ -5,7 +5,7 @@ Maintainer documentation; the user-facing guide is ../../README.md.
 What this package works around in PHPStan (or reports as PHPStan's scope says), each written to be handed to a
 PHPStan developer as it is: a reproduction with PHPStan alone (no extension, no configuration but the level), what
 PHPStan infers and what one would want, why it matters, the smallest change that would lift it, and what the package
-does meanwhile. Each reproduction gives the same on PHPStan 2.3.7 and 2.4.0 at level max, run with the released
+does meanwhile. Each reproduction gives the same on PHPStan 2.3.7, 2.4.0 and 2.4.1 at level max, run with the released
 `phpstan.phar` alone; the source locations name 2.4.0's files. The entries are known limitations, none is filed with
 PHPStan ([follow-ups.md](follow-ups.md#blocked-on-upstream)). The internal symbols the package relies on are listed one
 by one in [phpstan-internals.md](phpstan-internals.md); [Other internal API](#other-internal-api) groups what public

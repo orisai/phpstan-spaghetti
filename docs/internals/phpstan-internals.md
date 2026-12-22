@@ -11,23 +11,23 @@ newest PHPStan, on PHP 7.4 and 8.4: `make tests-profiles` (`make tests`, `PROFIL
 ## Supported versions
 
 One row per line (`major.minor`) of a package: the lowest release supported and the newest release checked against
-the symbols below. `composer.json` allows exactly these lines, each from its lowest release (`~2.4.0`), so a new
+the symbols below, with the day of that check. `composer.json` allows exactly these lines, each from its lowest release (`~2.4.0`), so a new
 PHPStan minor is not installed until it is checked and added, while its patch releases are.
 `Unit\Architecture\SupportedVersionsTest` checks the constraints against the table; `Releases\NewestReleasesTest`, left
 out of the suite (`make tests-releases [PROFILE=php74]`, the `Newest releases` CI job, which no status check requires),
 fails when an installed release is newer than the newest checked one of its line, a patch release included, naming
-both. To check a release, run `ApiFreshnessTest` and the suite on it, then raise the newest checked release.
+both. To check a release, run `ApiFreshnessTest` and the suite on it, then raise the newest checked release and its day.
 
 A profile on PHP 7.4 installs releases of the Nette packages orisai/phpstan-nette brings there which have a security
 advisory fixed only in releases needing a newer PHP (nette/http, nette/php-generator): the profile names exactly those
 advisories with their reason in `audit-ignore`, which `tools/profile.php` writes to `config.audit.ignore`, so Composer, which leaves out a release with
 an advisory during an update, installs it for the tests. Blocking stays on for every other advisory.
 
-| Package | Line | Lowest supported | Newest checked |
-|---|---|---|---|
-| `phpstan/phpstan` | 2.4 | 2.4.0 | 2.4.0 |
-| `nikic/php-parser` | 5.9 | 5.9.0 | 5.9.0 |
-| `nikic/php-parser` | 5.10 | 5.10.0 | 5.10.0 |
+| Package | Line | Lowest supported | Newest checked | Checked on |
+|---|---|---|---|---|
+| `phpstan/phpstan` | 2.4 | 2.4.0 | 2.4.1 | 2026-12-22 |
+| `nikic/php-parser` | 5.9 | 5.9.0 | 5.9.0 | 2026-12-21 |
+| `nikic/php-parser` | 5.10 | 5.10.0 | 5.10.0 | 2026-12-21 |
 
 ## Symbols
 
@@ -45,7 +45,7 @@ an advisory during an update, installs it for the tests. Blocking stays on for e
 | tag `phpstan.parser.richParserNodeVisitor` | `Typing\SeedVisitor` | inserts the markers into the analysed AST | a parser decorator replacing `defaultAnalysisParser` |
 | service `currentPhpVersionRichParser` | `Includes\SourceFiles` | parses the universe with the markers for the summary build | build the rich parser from `@api` services |
 | service `fileFinderAnalyse`, `FileFinder::findFiles()`, `FileFinderResult` | `Summary\FileUniverse` | the universe is the analysed files with PHPStan's own `excludePaths` | an own finder over `%paths%`/`%analysedPaths%` honouring `excludePaths` |
-| `PHPStan\Process\CpuCoreCounter`, parameter `parallel.maximumNumberOfProcesses` (an int or `auto`, which `PHPStan\Parallel\Scheduler` caps at 20 processes), through the tracing core's `Support\ForkedRunner` and `Support\SpawnedRunner` | `Seam\BuildWorkers` | as many summary workers as PHPStan's parallel analysis | `orisai.spaghetti.workers` required, or one process |
+| `PHPStan\Process\CpuCoreCounter`, parameter `parallel.maximumNumberOfProcesses` (an int or `auto`, which `PHPStan\Parallel\Scheduler` caps at its `AUTO_PROCESSES_LIMIT`, 20 processes in 2.4.0 and 28 from 2.4.1), through the tracing core's `Support\ForkedRunner` and `Support\SpawnedRunner` | `Seam\BuildWorkers` | as many summary workers as PHPStan's parallel analysis | `orisai.spaghetti.workers` required, or one process |
 | PHPStan's `diagnose` command and tag `phpstan.diagnoseExtension`, through the tracing core's `Support\SpawnedRunner` and `SpawnedJobs` | `Seam\BuildJob` | a subprocess booting the project's container, where PHP cannot fork | the build serial in the main process |
 | `NodeScopeResolver::processFileNodes()` (what `processNodes()` runs, returning the walk's `?Dependencies`), `PHPStan\Dependency\DependencyResolver::resolveFileDependencies()`, `ResolvedDependencies::getFileDependencies()`, `getUsedTraitFileDependencies()` and `getPackageDependencies()` | `Summary\SummaryBuilder`, `Seam\WalkDependencies` (the tracing core's `Support\RecordedDependencies`) | the files and packages a walk reflected, as PHPStan's result cache tracks an analysed file, so that a walk is redone when a class, function or constant it used changes | the walk's own `DependencyResolver`-like collection from the node callback (types of the expressions, the classes they reference), or every non-universe declaration's file in the salt (any edit rebuilds every walk) |
 | `PHPStan\DependencyInjection\NeonAdapter::load()` | `Seam\Configuration` (the tracing core's `Support\InferenceInputs`), for `Summary\SummarySalt` | reads a configuration file as PHPStan does, to digest what it declares besides parameters (a baseline adds nothing) | Nette's NEON decoder, or the whole file's hash (a baseline edit rebuilds) |
