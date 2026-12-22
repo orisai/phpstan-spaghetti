@@ -303,13 +303,15 @@ final class SourceFacts
 		[$outputs, $invalidOutputs] = $this->tagged($header, '@orisai-spaghetti-var-out');
 		[$optionals, $invalidOptionals] = $this->tagged($header, '@orisai-spaghetti-var-optional');
 
-		return [
+		$sites = self::sites($nodes);
+		$script = (new NodeFinder())->findFirst(
+			$nodes,
+			static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::End,
+		) !== null;
+		$facts = [
 			'constants' => self::constants($nodes),
-			'sites' => self::sites($nodes),
-			'script' => (new NodeFinder())->findFirst(
-				$nodes,
-				static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::End,
-			) !== null,
+			'sites' => $sites,
+			'script' => $script,
 			'reads' => $reads->all ? null : $reads->forwarded,
 			'mentions' => $reads->all ? null : $reads->names,
 			'values' => $reads->valuesAll ? null : $reads->values,
@@ -329,6 +331,11 @@ final class SourceFacts
 			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals),
 			'optionals' => $optionals,
 		];
+		if ($sites === [] && !$script) {
+			$this->sources->forget($file);
+		}
+
+		return $facts;
 	}
 
 	/**

@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node\Stmt;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
@@ -46,8 +47,21 @@ final class SourceFiles
 		return $this->parses;
 	}
 
+	/** Drops the parse of the file, which no walk of the build reads. */
+	public function forget(string $file): void
+	{
+		if (isset($this->asts[$file])) {
+			VariableEffects::forget($this->asts[$file]);
+			unset($this->asts[$file]);
+		}
+	}
+
 	public function release(): void
 	{
+		foreach ($this->asts as $stmts) {
+			VariableEffects::forget($stmts);
+		}
+
 		$this->asts = [];
 		$this->parses = 0;
 	}
