@@ -134,6 +134,7 @@ final class RuleFixtures
 			'byName',
 			'first',
 			'arguments',
+			'jumps',
 			'required',
 			'optional',
 			'needs',

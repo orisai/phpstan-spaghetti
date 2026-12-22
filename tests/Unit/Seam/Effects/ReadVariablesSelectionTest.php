@@ -341,6 +341,17 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame(['$extracted'], $reads);
 	}
 
+	public function testAWriteByNameTheAnalysedPhpDoesNotRunDefinesNothing(): void
+	{
+		$code = "parse_str(\$query);\necho \$x;";
+		$position = (int) strrpos('<?php ' . $code, '$x');
+		$below = self::visit($code, PhpVersion::fromComponents(7, 4), 70400);
+		$since = self::visit($code, PhpVersion::fromComponents(8, 4), 80400);
+
+		self::assertTrue($below->readOrigins[$position]['byName']);
+		self::assertFalse($since->readOrigins[$position]['byName']);
+	}
+
 	/**
 	 * @return iterable<string, array{string, bool, int, int}>
 	 */
@@ -486,14 +497,14 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame(['g', 'h', 'j'], $values);
 	}
 
-	private static function visit(string $code, ?PhpVersion $version = null): ReadVariables
+	private static function visit(string $code, ?PhpVersion $version = null, ?int $phpVersionId = null): ReadVariables
 	{
 		$factory = new ParserFactory();
 		$parser = $version !== null ? $factory->createForVersion($version) : $factory->createForHostVersion();
 		$nodes = $parser->parse('<?php ' . $code);
 		self::assertNotNull($nodes);
 
-		return FileVariables::of($nodes)->read();
+		return FileVariables::of($nodes, $phpVersionId)->read();
 	}
 
 }

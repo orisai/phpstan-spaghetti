@@ -107,6 +107,7 @@ final class IncludeRequirementInFileTest extends RuleTestCase
 			['Variable $cleared might not be defined.', 6],
 			['Variable $first might not be defined.', 7],
 			['Variable $optional might not be defined.', 7],
+			['Variable $jumped might not be defined.', 8],
 			['Variable $maybe might not be defined.', 8],
 			['Variable $known might not be defined.', 10],
 			['Variable $unknown might not be defined.', 11],

@@ -170,6 +170,8 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 			$read(4, 'first', 'first', 'is not', 'first', 2),
 			$read(5, 'arguments', 'argv', 'might not be', 'arguments', 6),
 			$required(6, 'is not'),
+			// A file with goto is not followed.
+			$read(8, 'jumps', 'jumped', 'might not be', 'jumps', 8),
 			// page_maybe.php
 			$read(9, 'includes', 'cleared', 'is not', 'includes', 6),
 			$read(9, 'includes', 'unknown', 'might not be', 'includes', 11),
