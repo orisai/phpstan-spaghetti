@@ -200,11 +200,12 @@ final class SourceFacts
 		return $this->misses;
 	}
 
+	/** Ends a build: a later one hashes the files again and reads the facts from the store. */
 	public function persist(): void
 	{
 		$this->save();
-		// A later build hashes the files again.
 		$this->used = [];
+		$this->cached = null;
 	}
 
 	/**

@@ -4,12 +4,17 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use PHPStan\Php\PhpVersion;
+use PHPStan\PhpDocParser\Lexer\Lexer;
+use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use WeakReference;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
+use function unlink;
 
 /**
  * PHPStan runs without the cycle collector: the build drops the parses it no longer needs, and frees them.
@@ -45,6 +50,28 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 				gc_enable();
 			}
 		}
+	}
+
+	public function testTheFactsAreNotHeldAfterTheBuildPersistedThem(): void
+	{
+		$directory = TempDirectory::path('facts-release');
+		$facts = new SourceFacts(
+			self::getContainer()->getByType(SourceFiles::class),
+			self::getContainer()->getByType(Lexer::class),
+			self::getContainer()->getByType(PhpDocParser::class),
+			self::getContainer()->getByType(PhpVersion::class),
+			$directory,
+		);
+		$facts->useSalt('salt');
+		$facts->of(self::Fixtures . '/page.php');
+		$facts->persist();
+		$facts->of(self::Fixtures . '/page.php');
+		self::assertSame(1, $facts->getMissCount(), 'read from the store');
+
+		$facts->persist();
+		unlink($directory . '/orisai-spaghetti/facts-salt.ser');
+		$facts->of(self::Fixtures . '/page.php');
+		self::assertSame(2, $facts->getMissCount(), 'nothing is held besides the store');
 	}
 
 	public static function getAdditionalConfigFiles(): array
