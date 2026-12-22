@@ -11,23 +11,23 @@ newest PHPStan, on PHP 7.4 and 8.4: `make tests-profiles` (`make tests`, `PROFIL
 ## Supported versions
 
 One row per line (`major.minor`) of a package: the lowest release supported and the newest release checked against
-the symbols below, with the day of that check. `composer.json` allows exactly these lines, each from its lowest release (`~2.4.0`), so a new
-PHPStan minor is not installed until it is checked and added, while its patch releases are.
+the symbols below. `composer.json` allows exactly these lines, each from its lowest release (`~2.4.0`), so a new PHPStan
+minor is not installed until it is checked and added, while its patch releases are.
 `Unit\Architecture\SupportedVersionsTest` checks the constraints against the table; `Releases\NewestReleasesTest`, left
 out of the suite (`make tests-releases [PROFILE=php74]`, the `Newest releases` CI job, which no status check requires),
 fails when an installed release is newer than the newest checked one of its line, a patch release included, naming
-both. To check a release, run `ApiFreshnessTest` and the suite on it, then raise the newest checked release and its day.
+both. To check a release, run `ApiFreshnessTest` and the suite on it, then raise the newest checked release.
 
 A profile on PHP 7.4 installs releases of the Nette packages orisai/phpstan-nette brings there which have a security
 advisory fixed only in releases needing a newer PHP (nette/http, nette/php-generator): the profile names exactly those
 advisories with their reason in `audit-ignore`, which `tools/profile.php` writes to `config.audit.ignore`, so Composer, which leaves out a release with
 an advisory during an update, installs it for the tests. Blocking stays on for every other advisory.
 
-| Package | Line | Lowest supported | Newest checked | Checked on |
-|---|---|---|---|---|
-| `phpstan/phpstan` | 2.4 | 2.4.0 | 2.4.1 | 2026-12-22 |
-| `nikic/php-parser` | 5.9 | 5.9.0 | 5.9.0 | 2026-12-21 |
-| `nikic/php-parser` | 5.10 | 5.10.0 | 5.10.0 | 2026-12-21 |
+| Package | Line | Lowest supported | Newest checked |
+|---|---|---|---|
+| `phpstan/phpstan` | 2.4 | 2.4.0 | 2.4.1 |
+| `nikic/php-parser` | 5.9 | 5.9.0 | 5.9.0 |
+| `nikic/php-parser` | 5.10 | 5.10.0 | 5.10.0 |
 
 ## Symbols
 
