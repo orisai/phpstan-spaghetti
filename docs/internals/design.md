@@ -172,23 +172,31 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   every file it includes at its top level, transitively, never reads the variable's value (at the top level, through a
   closure's `use` or an arrow function, through `global` or `$GLOBALS['x']` in a function or method it declares). A
   variable only assigned, unset or named by a PHPDoc tag is not read, nor one read only after the file assigned it on
-  every path (`$title = 'Home'; echo $title;`, an include after the assignment included), and where a file reads by name
-  (`extract()`, `$$name`, …) nothing is reported. Such a tag gives both this finding and the contract findings of the
-  include sites that violate it: while the tag declares the variable, the includers must pass it. The read flags are
-  part of the `header:<file>` value.
+  every path (`$title = 'Home'; echo $title;`, an include after the assignment included). Such a tag
+  gives both this finding and the contract findings of the include sites that violate it: while the tag declares the
+  variable, the includers must pass it. The read flags are part of the `header:<file>` value.
 - **A file run in a function reads the header's variables as globals.** What a function, method or closure of the file
   (or of a file it includes at its top level) includes sees that function's variables, so a plain read of the name there
   is no read; `global $x`, `$GLOBALS['x']` and the functions it declares reading either are (`ReadVariables::$globals`),
   followed through its own includes. A file that itself runs only in functions has no global header variables: none of
   this applies to it.
-- **Beside an include in a function that cannot be resolved, "never read" is not judged.** Such an include may run a file
-  reading the variable through `global`, so a header variable no known code reads is reported on its tag as
-  `orisai.spaghetti.headerVariableReadsOpaque` instead, naming the includes ("… is not read by the known code, but the
-  include in lib/load.php on line 9 cannot be resolved to a file, which may read it through global."; three at most, then
-  "and N more"). Never silent: a finding of its own identifier can be ignored apart from the certain one. The suffix is
-  the one orisai/phpstan-nette gives what its analysis cannot judge (`…Opaque`). `SummaryBuilder::functionReads()`,
-  `FileSummary::$unresolvedReaders` (part of the `header:<file>` value). Pinned by `Rule\HeaderVariableUnusedRuleTest`
-  (`Fixtures/HeaderReadsOpaque`) and `Integration\HeaderInvalidationTest`.
+- **Where unknown code may read the variable, "never read" is not judged.** A header variable no known code reads is
+  reported on its tag as `orisai.spaghetti.headerVariableReadsOpaque` instead where the file, or what it includes, has
+  - an include of the top level that cannot be resolved ("… is not read by the known code, but the include in
+    lib/load.php on line 9 cannot be resolved to a file, which may read it."); one the file assigns the variable before
+    on every path does not count, as it cannot see the value passed;
+  - such an include in a function, which may run a file reading the variable through `global` ("… which may read it
+    through global.");
+  - a use of variables by name that may reach any (`$$name`, `compact($names)`, `get_defined_vars()`, `extract()`,
+    `eval`, `$GLOBALS[$key]`, `global $$name` in a function, …: `ReadVariables::$dynamicReads`), in the top level or,
+    of the globals, in a function ("… but get_defined_vars() in lib/debug.php on line 4 may use it by name."). A literal
+    key of `$GLOBALS` reads that variable only. The order of an assignment and a use by name in one file is not judged.
+- **One finding per variable, naming the first such place**: the file's own by position, then those of the files it
+  includes by path and position. A variable a known read uses is not reported.
+- **Never silent**: a finding of its own identifier can be ignored apart from the certain one. The suffix is the one
+  orisai/phpstan-nette gives what its analysis cannot judge (`…Opaque`). `SummaryBuilder::headerRead()`,
+  `FileSummary::$opaqueReads` (part of the `header:<file>` value). Pinned by `Rule\HeaderVariableUnusedRuleTest`
+  (`Fixtures/HeaderReadsOpaque`, `Fixtures/HeaderReadsByName`) and `Integration\HeaderInvalidationTest`.
 - **A call of a dynamic name does not read by name.** PHP refuses a dynamic call of `extract()`, `compact()`,
   `get_defined_vars()`, and of `parse_str()`/`mb_parse_str()` with one argument and `assert()` of a string (PHP 7.4: a
   warning, the call does nothing; PHP 8: an `Error`), so `$callback()` reads only `$callback`. The exception PHP makes

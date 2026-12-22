@@ -123,11 +123,13 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    **What the file reads.** The value-read set is narrower: the mentioned names except where the variable is only a
    target (an assignment, a destructuring, `foreach`, `catch`, `unset()`, `static`, `global` at the top level), an
    arrow function's own parameters and the names of PHPDoc tags, plus what a function, method or closure declared in
-   the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key reads all), and without
-   a read that only sees the file's own writes ([below](#assigned-before-any-read)). It is closed over the top-level
-   include edges like the read set, and gives each header variable its read flag (`Header` of `FileSummary`: description, the tag's
-   line, read), which `HeaderVariableUnusedRule` reports. Both sets are pinned per construct by
-   `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by `Typing\ReadSetTypeInferenceTest`.
+   the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key may read any), and without
+   a read that only sees the file's own writes ([below](#assigned-before-any-read)). What may read any value is kept
+   beside it with its position (`ReadVariables::$dynamicReads`, `$dynamicGlobals`). `SummaryBuilder::headerRead()`
+   follows the include edges per header variable and gives it its read flag (`Header` of `FileSummary`: description, the
+   tag's line, read) or the first place that may read it (`$opaqueReads`), which `HeaderVariableUnusedRule` reports. Both
+   sets are pinned per construct by `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by
+   `Typing\ReadSetTypeInferenceTest`.
 
    **Workers.** `Seam\BuildWorkers` forks (`pcntl_fork`, through the tracing core's `Support\ForkedRunner`) up to
    `orisai.spaghetti.workers` processes for the facts of the changed files, step (1) and again for step (3); each
@@ -482,8 +484,8 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | W-reach | which top-level writes of a declared output reach a stopping point | `HeaderOutputEndRule` | the core's reaching writes (`FileFlow::reaching()`, `ControlFlow::reachingWrites()` at the scope tier, [below](#reaching-writes-of-an-output)) |
 | IDX | the reads an include's value may reach and the assignments that may reach an include, every function-like its own body | `Rule\IncludeDefinedVariableRule` | the core's reaching writes and flow (`IncludedValueReads`) |
 | R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
-| R-values | the value-read set, without the reads that only see the file's own writes | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
-| R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares; `null` = any) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
+| R-values | the value-read set, without the reads that only see the file's own writes; beside it the reads by name that may read any (`$dynamicReads`) | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
+| R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares); beside it those that may read any (`$dynamicGlobals`) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
 | R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the value the includer passes may reach | `IncludeHeaderRule` | PHPStan's scope, the core's reaching writes (`ReadVariables::$ownReads`) |
 | First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirstUndeclared()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each, without the inputs each file's header declares | `readAsPerFileFacts()`, the core's reaching writes |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |
@@ -584,6 +586,7 @@ Pinned per construct by `ReadVariablesSelectionTest::testANameAssignedOnEveryPat
 | arrow function body | — | — | — | mention (its parameters too) | read, not its parameters | not collected (inside an anonymous function) | read, not its parameters |
 | `compact('a')` | — | — | — | mention `a` | read `a`; several names in source order (`compact('b', ['a', ['c']], 'd', 'b')` reads `b`, `a`, `c`, `d`) | — | read `a` |
 | `compact($x)`, `extract()`, `$$name`, `get_defined_vars()`, `eval`, `$GLOBALS[$k]`; `parse_str($s)` and `assert('code')` below PHP 8.0 | `null` (anything) for `extract`, `parse_str` of one argument, `eval`, `$GLOBALS` by a non-literal key, `$$name` only as a target or an argument (`echo $$name` writes nothing) | — | — | all | all | `$$name` not collected (no string name) | — (a read by name counts nowhere) |
+| `$GLOBALS['a']` at the top level | write of `a` where assigned | — | — | all | read `a`, not where only assigned | — | — |
 | `parse_str($s)`, `assert('code')` analysed for PHP 8.0 or later; `parse_str()` of no argument, `parse_str(...)` at any version | the arguments only (`ArgumentCountError`; a string is a value; a first-class callable calls nothing) | — | — | the arguments | the arguments | — | the arguments |
 | `call_user_func('extract', …)`, `call_user_func_array(…)` of a literal scope-function name | as the called function where PHP compiles it as a direct call (an unqualified call outside a namespace or a fully qualified one, a name without a leading `\`); otherwise a dynamic call, which reaches the variables only below PHP 7.1 | — | — | as the called function: `compact` its names, `assert` of no code nothing, `extract` everything | as R-names | — | as R-values, but a read by name |
 | `Foo\extract()`, `Foo\compact('a')` (qualified look-alike) | the arguments only (a user function) | — | — | the arguments | the arguments | — | the arguments |
@@ -601,7 +604,8 @@ Pinned per construct and per analysed PHP version by `ReadVariablesSelectionTest
 `testTheScopeFunctionsOfAnAnalysedPhpVersionReadAsPhpDoes`) and `WrittenVariablesSelectionTest` (among them
 `testParseStrOfOneArgumentWritesEveryVariableOnlyBelowPhp8`); what each answer shows to the user by the rule fixtures:
 `HeaderReads/qualified.php`, `HeaderReads/parsed.php` (the expectation by `PHP_VERSION_ID`, PHPStan's default
-`phpVersion`), `HeaderReads/called.php`, `HeaderReads/dynamic.php` (`headerVariableUnused`), `TargetWrites/reads.php`
+`phpVersion`), `HeaderReads/called.php`, `HeaderReads/dynamic.php` (`headerVariableUnused`), `HeaderReadsByName`
+(`headerVariableReadsOpaque`), `TargetWrites/reads.php`
 (`[$list[$i]]`, `[$list[(fn () => $key)()]]`, `count([$rows][0])`), `HeaderOnOffset` (a first statement
 `/** @var int $b */ $a[$b] = 1;` keeps its doc as the header), `FirstMention/clean.php` (`unset()` first),
 `FirstMention/count.php` (`$count = $count + 1`). `list($a, [$b])` and a variable in an arrow function's parameter
