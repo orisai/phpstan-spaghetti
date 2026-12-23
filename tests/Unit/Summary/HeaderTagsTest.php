@@ -3,10 +3,16 @@
 namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
-use PHPUnit\Framework\TestCase;
+use PHPStan\Testing\PHPStanTestCase;
 
-final class HeaderTagsTest extends TestCase
+final class HeaderTagsTest extends PHPStanTestCase
 {
+
+	protected function setUp(): void
+	{
+		// PHPStan's own phpdoc-parser has to be loaded before an older one of the vendor directory.
+		self::getContainer();
+	}
 
 	/**
 	 * @return iterable<string, array{string, int}>

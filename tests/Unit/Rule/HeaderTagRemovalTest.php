@@ -7,7 +7,7 @@ use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use PhpParser\Comment\Doc;
 use PHPStan\Analyser\FixedErrorDiff;
 use PHPStan\Fixable\Patcher;
-use PHPUnit\Framework\TestCase;
+use PHPStan\Testing\PHPStanTestCase;
 use function hash;
 use function str_replace;
 use function strlen;
@@ -15,8 +15,14 @@ use function strpos;
 use function strrpos;
 use function substr_count;
 
-final class HeaderTagRemovalTest extends TestCase
+final class HeaderTagRemovalTest extends PHPStanTestCase
 {
+
+	protected function setUp(): void
+	{
+		// PHPStan's own phpdoc-parser has to be loaded before an older one of the vendor directory.
+		self::getContainer();
+	}
 
 	/**
 	 * @return iterable<string, array{string, string|null}>
