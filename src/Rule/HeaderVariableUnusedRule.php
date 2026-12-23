@@ -108,7 +108,7 @@ final class HeaderVariableUnusedRule implements Rule
 				->identifier('orisai.spaghetti.headerVariableUnused')
 				->line($line)
 				->tip(self::isUndeclaredOutput($summary, $name)
-					? 'The file only writes the variable. If an including file reads it afterwards, declare it with '
+					? 'The file only writes or unsets the variable. If an including file reads what it writes, declare it with '
 						. '@orisai-spaghetti-var-out instead of the tag, otherwise remove the tag.'
 					: 'The tag can be removed; while it declares the variable, every include site still has to pass it.')
 				->build();

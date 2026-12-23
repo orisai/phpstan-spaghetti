@@ -192,7 +192,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 	{
 		$files = [self::fixtures() . '/sites/outputs_page.php', self::fixtures() . '/sites/outputs.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$written = 'The file only writes the variable. If an including file reads it afterwards, declare it with '
+		$written = 'The file only writes or unsets the variable. If an including file reads what it writes, declare it with '
 			. '@orisai-spaghetti-var-out instead of the tag, otherwise remove the tag.';
 		$this->analyse($files, [
 			['Variable $read declared by the file header is never read by the file or the files it includes.', 3, $written],
