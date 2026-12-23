@@ -46,6 +46,13 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **The return direction.** References created by the included file are not linked at the include site; an include
   inside a larger expression (`if ((include 'x.php') === false)`) applies its value only.
 - `assert($string)` of a variable holding code (PHP 7 evaluates it) is not read by name.
+- **A header with an unnamed `@var` declares nothing.** Of a doc comment with a `@var int` that names no variable, PHPStan
+  returns only the unnamed tag (`PhpDocNodeResolver::resolveVarTags()`), so neither PHPStan nor this package sees the
+  named ones: no contract, no `headerVariableUnused`. PHPStan reports it from level 2 (`varTag.noVariable`), below
+  nothing does; a finding of its own could build on `Summary\HeaderTags`.
+- **A header variable only a file outside the analysed paths may use** is reported by `headerVariableUnused` as certainly
+  unused, without a fix, although `includedFileNotAnalysed` says the file is not followed; it could be
+  `headerVariableReadsOpaque`.
 - **Fixer and ordering** (not required by the design): if wanted as documentation of the contract, generate or update
   the header from the summaries, in include order, as a PHPStan fixable error on the header.
 

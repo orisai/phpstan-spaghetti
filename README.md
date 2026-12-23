@@ -174,7 +174,7 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `includedVariableUndefined` | The site does not define a variable the header declares, or one the included file reads unguarded without defining it itself ("Included file row.php reads $item, which is not defined here."; the tip names the read). | Define the variable before the include, or declare it `@orisai-spaghetti-var-optional` and give it a default. |
 | `includedVariablePossiblyUndefined` | The same, where the site may not define it, or something before the include or the read may have: `extract()`, `$$name`, `eval`, an include the extension cannot follow. A write of a known name (`extract(['a' => 1])`, `$name = 'a'; $$name = 1;`) weakens only the findings about that variable. | Define the variable on every path before the include. |
 | `headerVariableAssignType` | An assignment at the included file's top level gives a header variable a type the header does not accept ("Variable $count declared by the file header expects int, string assigned."). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, or widen the header. |
-| `headerVariableUnused` | Neither the file nor any file it includes at its top level reads the header variable; a read after the file assigned it on every path does not count. | Remove the tag; while it is there the include sites still have to pass the variable. |
+| `headerVariableUnused` | Neither the file nor any file it includes at its top level reads the header variable; a read after the file assigned it on every path does not count. | Remove the tag, by hand or with [`--fix`](#removing-unused-header-tags); while it is there the include sites still have to pass the variable. |
 | `headerVariableReadsOpaque` | No known code reads the header variable, but the file, or one it includes, has an include that cannot be resolved to a file or reads variables by a name that is not known (`$$name`, `compact($names)`, `get_defined_vars()`, `$GLOBALS[$key]`, `eval`; not `extract($row)` or `$$name = …`, which only write, nor a name PHPStan knows, as after `$name = 'title'`): whether the variable is used is not judged. The message names the first such place. | Resolve the include path or name the variable where it is used, or remove the tag if nothing uses the variable there. |
 | `headerOutputUndefined`, `headerOutputPossiblyUndefined` | A declared output is (possibly) not defined where the file goes back to its includer. | Define it on every path, or remove the `@orisai-spaghetti-var-out` tag. |
 | `headerOutputType` | A declared output has a wrong type where the file goes back, reported at the writes that give it ("… expects string, string\|null given at the end of the file, written here."; "… written by included file fill.php on line 2."; "… bound here." for a reference binding). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, narrow it (`assert()`, a condition), or widen the tag. |
@@ -188,6 +188,17 @@ might not be defined.") and, when the file never defines the variable itself, al
 always pass it. When the file defines it itself on some paths, only the file is reported: define the variable on every
 path there. Declare it in the header instead to state that the includers pass it: only the sites that do not are
 reported then.
+
+### Removing unused header tags
+
+`vendor/bin/phpstan analyse --fix` removes the tags `headerVariableUnused` reports, and the doc block when nothing is
+left in it; `--fix-ignored` also those in the baseline. The variable's `@var` (`@phpstan-var`, `@psalm-var`) and
+`@orisai-spaghetti-var-optional` tags go together, an `@orisai-spaghetti-var-out` tag stays.
+
+- An import (`use`) only the removed tag needed stays; remove it with your coding standard.
+- A tag whose removal could give another finding is reported without a fix, among others where an included file declares
+  the variable too or is not analysed, or where the file writes the variable and an including file may read it
+  afterwards. Remove it by hand.
 
 ## Assumptions
 

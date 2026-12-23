@@ -15,7 +15,7 @@ use function sha1;
  * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
  * @phpstan-type OpaqueRead array{string, int, string|null, bool}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
  */
 final class FileSummary
 {
@@ -78,6 +78,9 @@ final class FileSummary
 	 */
 	public array $opaqueReads;
 
+	/** @var list<string> the header variables whose tags can go without a new finding here or in another file */
+	public array $removableTags;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -96,6 +99,7 @@ final class FileSummary
 	 * @param list<string> $ends
 	 * @param list<string> $declaredWrites
 	 * @param array<string, OpaqueRead> $opaqueReads
+	 * @param list<string> $removableTags
 	 */
 	public function __construct(
 		array $entry,
@@ -116,9 +120,11 @@ final class FileSummary
 		array $writeLines = [],
 		array $ends = [],
 		array $declaredWrites = [],
-		array $opaqueReads = []
+		array $opaqueReads = [],
+		array $removableTags = []
 	)
 	{
+		$this->removableTags = $removableTags;
 		$this->opaqueReads = $opaqueReads;
 		$this->declaredWrites = $declaredWrites;
 		$this->writeLines = $writeLines;
@@ -165,12 +171,18 @@ final class FileSummary
 			$data['ends'],
 			$data['declaredWrites'],
 			$data['opaqueReads'],
+			$data['removableTags'],
 		);
 	}
 
 	public function entryDigest(): string
 	{
-		return sha1(serialize([$this->entry, $this->included, array_keys($this->requires)]));
+		return sha1(serialize([
+			$this->entry,
+			$this->included,
+			array_keys($this->requires),
+			$this->removableTags,
+		]));
 	}
 
 	public function headerDigest(): string
@@ -222,6 +234,7 @@ final class FileSummary
 			'ends' => $this->ends,
 			'declaredWrites' => $this->declaredWrites,
 			'opaqueReads' => $this->opaqueReads,
+			'removableTags' => $this->removableTags,
 		];
 	}
 

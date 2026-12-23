@@ -333,7 +333,8 @@ the extension is classified in [object-identity.md](object-identity.md), under t
 4. **Result cache.** The extensions declare value dependencies (`Summary\SummaryValueExtension`): an included file
    depends on `entry:<file>` (its entry), an includer on `exit:<target>@<context>` (the result of the context each
    include site passes) and, through the include-site rule, on `header:<target>` (the header with its read flags; a
-   file with a header also depends on its own, for `HeaderVariableUnusedRule`). The values are digests of the
+   file with a header also depends on its own, for `HeaderVariableUnusedRule`, whose `$removableTags` are part of its
+   `entry:<file>`: no includer needs them). The values are digests of the
    summaries, so editing an includer re-analyses the files it includes, and editing an included file (its header
    included, `Integration\HeaderInvalidationTest`) re-analyses its includers; the first read of a header variable, in
    the file or in a file it includes, re-analyses the file. `SummaryResultCacheMeta` (the deprecated meta extension,
@@ -345,7 +346,7 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
    header does not accept, or not defining it (with the scope PHPStan analyses the including file with), whether the
    file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the
-   tag's line; `HeaderVariableAssignTypeRule` (on PHPStan's `VariableAssignNode`, internal, the node its
+   tag's line, with a fix made in the text (`Rule\HeaderTagRemoval`, `Rule\TextFix`); `HeaderVariableAssignTypeRule` (on PHPStan's `VariableAssignNode`, internal, the node its
    `parameterByRef.type` rule checks) an assignment at the top level of an included file giving a header variable a
    type the header does not accept, the outward half of the contract.
 

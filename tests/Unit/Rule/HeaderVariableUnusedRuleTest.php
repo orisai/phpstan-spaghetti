@@ -7,6 +7,10 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use function basename;
+use function dirname;
+use function glob;
+use function in_array;
 
 /**
  * @extends RuleTestCase<HeaderVariableUnusedRule>
@@ -15,6 +19,8 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 {
 
 	private const Fixtures = __DIR__ . '/Fixtures/HeaderReads';
+
+	private const Fix = 'tests/Integration/Fixtures/HeaderFix';
 
 	private const Files = ['page', 'header', 'part', 'hidden', 'by_name', 'qualified', 'parsed', 'called', 'dynamic'];
 
@@ -171,6 +177,68 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			// $GLOBALS has no variable of the function the file runs in.
 			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
 		]);
+	}
+
+	public function testATagOfAMultiLineTypeIsReportedOnItsLine(): void
+	{
+		$files = self::fixFiles();
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse([self::fixtures() . '/src/multi_line.php'], [
+			['Variable $multi declared by the file header is never read by the file or the files it includes.', 5, self::Tip],
+		]);
+	}
+
+	public function testAVariableAFileWithOutputsOnlyWritesMayBeAnOutput(): void
+	{
+		$files = [self::fixtures() . '/sites/outputs_page.php', self::fixtures() . '/sites/outputs.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$written = 'The file only writes the variable. If an including file reads it afterwards, declare it with '
+			. '@orisai-spaghetti-var-out instead of the tag, otherwise remove the tag.';
+		$this->analyse($files, [
+			['Variable $read declared by the file header is never read by the file or the files it includes.', 3, $written],
+			['Variable $unread declared by the file header is never read by the file or the files it includes.', 4, $written],
+			['Variable $gone declared by the file header is never read by the file or the files it includes.', 5, $written],
+			['Variable $removable declared by the file header is never read by the file or the files it includes.', 6, self::Tip],
+		]);
+	}
+
+	/**
+	 * @return iterable<array{string}>
+	 */
+	public static function provideFixes(): iterable
+	{
+		foreach (self::fixFiles() as $file) {
+			// The later rounds of fix() analyse a copy nothing includes: the last tag of a doc comment stays there.
+			if (!in_array(basename($file), ['several_only.php', 'header_only.php'], true)) {
+				yield basename($file) => [basename($file)];
+			}
+		}
+	}
+
+	/**
+	 * @dataProvider provideFixes
+	 */
+	public function testTheFixRemovesTheTags(string $name): void
+	{
+		self::getContainer()->getByType(SummaryStore::class)->build(self::fixFiles());
+
+		$this->fix(self::fixtures() . '/src/' . $name, self::fixtures() . '/expected/' . $name);
+	}
+
+	private static function fixtures(): string
+	{
+		return dirname(__DIR__, 3) . '/' . self::Fix;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function fixFiles(): array
+	{
+		$files = glob(self::fixtures() . '/src/*.php');
+		self::assertNotFalse($files);
+
+		return $files;
 	}
 
 	/**

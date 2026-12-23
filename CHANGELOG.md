@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   are defined in the global scope
 - Header variables nothing reads reported on their tag; not judged (`headerVariableReadsOpaque`) beside an include or a
   read by name that may read any variable, a name PHPStan knows (`$name = 'title'; echo $$name;`) being a read of that
-  variable only
+  variable only; `phpstan analyse --fix` removes the tags of the unused ones
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileNotAnalysed`,
   `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,

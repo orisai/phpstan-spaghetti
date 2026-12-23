@@ -4,15 +4,24 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\FileSummary;
+use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
+use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\FileNode;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\LineRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Rules\TipRuleError;
+use function array_slice;
+use function count;
+use function file_get_contents;
+use function in_array;
+use function sort;
 use function sprintf;
 use function strlen;
 use function strpos;
@@ -28,10 +37,21 @@ final class HeaderVariableUnusedRule implements Rule
 
 	private SummaryStore $store;
 
+	private HeaderTags $tags;
+
+	private TextFix $textFix;
+
 	private string $currentWorkingDirectory;
 
-	public function __construct(SummaryStore $store, string $currentWorkingDirectory)
+	public function __construct(
+		SummaryStore $store,
+		HeaderTags $tags,
+		TextFix $textFix,
+		string $currentWorkingDirectory
+	)
 	{
+		$this->textFix = $textFix;
+		$this->tags = $tags;
 		$this->currentWorkingDirectory = $currentWorkingDirectory;
 		$this->store = $store;
 	}
@@ -48,12 +68,14 @@ final class HeaderVariableUnusedRule implements Rule
 	{
 		$file = SiteFile::of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);
 		if ($summary === null) {
 			return [];
 		}
 
 		$errors = [];
+		$unused = [];
 		foreach ($summary->header as $name => [, $line, $read]) {
 			if ($read) {
 				continue;
@@ -65,19 +87,98 @@ final class HeaderVariableUnusedRule implements Rule
 				continue;
 			}
 
-			$errors[] = RuleErrorBuilder::message(sprintf(
+			$unused[] = [$line, $name];
+		}
+
+		// The order PHPStan applies the fixes in.
+		sort($unused);
+		$removable = [];
+		foreach ($unused as [, $name]) {
+			if (in_array($name, $summary->removableTags, true)) {
+				$removable[] = $name;
+			}
+		}
+
+		$removal = $removable !== [] ? $this->removal($node, $file) : null;
+		foreach ($unused as [$line, $name]) {
+			$error = RuleErrorBuilder::message(sprintf(
 				'Variable $%s declared by the file header is never read by the file or the files it includes.',
 				$name,
 			))
 				->identifier('orisai.spaghetti.headerVariableUnused')
 				->line($line)
-				->tip(
-					'The tag can be removed; while it declares the variable, every include site still has to pass it.',
-				)
+				->tip(self::isUndeclaredOutput($summary, $name)
+					? 'The file only writes the variable. If an including file reads it afterwards, declare it with '
+						. '@orisai-spaghetti-var-out instead of the tag, otherwise remove the tag.'
+					: 'The tag can be removed; while it declares the variable, every include site still has to pass it.')
 				->build();
+			$errors[] = $removal !== null && in_array($name, $removable, true)
+				? $this->fixed($error, $node, $scope, $removal, $name, $removable)
+				: $error;
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * Whether the file writes the variable and declares outputs, but not this one (`undeclaredIncludeOutput`).
+	 */
+	private static function isUndeclaredOutput(FileSummary $summary, string $name): bool
+	{
+		return $summary->outputs !== []
+			&& !isset($summary->outputs[$name])
+			&& in_array($name, $summary->writes ?? [], true);
+	}
+
+	private function removal(FileNode $node, string $file): ?HeaderTagRemoval
+	{
+		$docs = SeedVisitor::headerDocs($node->getNodes());
+		$code = @file_get_contents($file);
+		if ($docs === [] || $code === false) {
+			return null; // @codeCoverageIgnore IO: PHPStan parsed the header from this file
+		}
+
+		$alone = true;
+		foreach (array_slice($docs, 1) as [$doc, $assigned]) {
+			foreach ($this->tags->of($doc->getText()) as $tag) {
+				$alone = $alone && isset($assigned[$tag['variable']]);
+			}
+		}
+
+		return new HeaderTagRemoval($this->tags, $code, $docs[0][0], $alone);
+	}
+
+	/**
+	 * @param IdentifierRuleError&LineRuleError&TipRuleError $error
+	 * @param non-empty-list<string> $removable the variables whose findings have a fix, in the order they are applied
+	 */
+	private function fixed(
+		IdentifierRuleError $error,
+		FileNode $node,
+		Scope $scope,
+		HeaderTagRemoval $removal,
+		string $name,
+		array $removable
+	): IdentifierRuleError
+	{
+		$fixed = $removal->without([$name]);
+		if ($fixed === null) {
+			return $error;
+		}
+
+		// The last fix waits for the others: applied in one round they would leave an empty doc comment.
+		$last = count($removable) > 1
+			&& $name === $removable[count($removable) - 1]
+			&& $removal->emptiesDoc($removable);
+
+		return $this->textFix->of(
+			$error,
+			$node,
+			$scope,
+			$removal->getCode(),
+			$fixed,
+			$removal->diffTo($fixed, $last),
+		);
 	}
 
 	/**

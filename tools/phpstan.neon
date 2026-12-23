@@ -87,11 +87,30 @@ parameters:
 				- phpstanApi.method
 			path: ../src/Typing/SeedStatementHandler.php
 
+		# PHPStan's fixes of nodes reprint a changed doc comment; its own text fixes are internal.
+		-
+			identifiers:
+				- method.internalClass
+				- new.internalClass
+				- phpstanApi.classConstant
+				- phpstanApi.constructor
+				- phpstanApi.method
+			path: ../src/Rule/TextFix.php
+		-
+			identifiers:
+				- phpstanApi.constructor
+				- phpstanApi.method
+			path: ../tests/Unit/Rule/HeaderTagRemovalTest.php
+		-
+			identifier: phpstanApi.constructor
+			path: ../tests/Unit/Rule/TextFixTest.php
+
 		# The API freshness test checks the internal API the package relies on, as the package uses it.
 		-
 			identifiers:
 				- classConstant.deprecatedInterface
 				- classConstant.internalClass
+				- method.internal
 				- method.internalClass
 				- new.internalClass
 				- phpstanApi.classConstant

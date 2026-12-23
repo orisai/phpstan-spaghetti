@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\PhpstanApi;
 
+use OriPhpstan\Spaghetti\Rule\TextFix;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedStatementHandler;
@@ -10,10 +11,12 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PHPStan\Analyser\ExpressionResultStorage;
+use PHPStan\Analyser\FixedErrorDiff;
 use PHPStan\Analyser\InternalStatementResult;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\ResultCache\ResultCacheMetaExtension;
+use PHPStan\Analyser\RuleErrorTransformer;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
@@ -28,12 +31,14 @@ use PHPStan\Dependency\ResolvedDependencies;
 use PHPStan\DependencyInjection\NeonAdapter;
 use PHPStan\File\FileFinder;
 use PHPStan\File\FileFinderResult;
+use PHPStan\Fixable\Patcher;
 use PHPStan\Internal\ComposerHelper;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Parser\Parser;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Rules\DeadCode\UnreachableStatementRule;
+use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\IntegerType;
@@ -48,6 +53,9 @@ use ReflectionNamedType;
 use ReflectionType;
 use Tests\OriPhpstan\Spaghetti\Extension;
 use Tests\OriPhpstan\Spaghetti\Integration\SyntheticTree;
+use function array_diff_key;
+use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_slice;
 use function class_exists;
@@ -55,6 +63,7 @@ use function count;
 use function implode;
 use function interface_exists;
 use function sprintf;
+use const ARRAY_FILTER_USE_BOTH;
 
 /**
  * Each internal PHPStan symbol the package relies on (docs/internals/phpstan-internals.md), checked as it is used.
@@ -320,6 +329,46 @@ final class ApiFreshnessTest extends PHPStanTestCase
 		$configuration = (new NeonAdapter([]))->load(__DIR__ . '/../../../extension.neon');
 		self::assertArrayHasKey('parameters', $configuration, self::message('NeonAdapter::load()'));
 		self::assertArrayHasKey('services', $configuration, self::message('NeonAdapter::load()'));
+	}
+
+	public function testATextFixIsTheErrorWithADiff(): void
+	{
+		self::assertSignature(
+			RuleErrorTransformer::class,
+			'createFixedErrorDiff',
+			['string', 'string', 'string'],
+			FixedErrorDiff::class,
+		);
+
+		$transformer = self::getContainer()->getByType(RuleErrorTransformer::class);
+		$node = new Stmt\Nop(['startLine' => 1]);
+		$error = RuleErrorBuilder::message('Message.')->identifier('tests.message')->line(3)->tip('Tip.')->build();
+		$scope = $this->scope();
+		$fixed = (new TextFix(self::getContainer()))->of($error, $node, $scope, "a\nb\n", "b\n");
+		self::assertNotSame($error, $fixed, self::message('the error has no fix'));
+
+		$plain = $transformer->transform($error, $scope, [], $node, true);
+		$transformed = $transformer->transform($fixed, $scope, [], $node, true);
+		self::assertTrue($transformed->isFixable(), self::message('TransformedRuleError lost its fix'));
+		$data = $transformed->jsonSerialize();
+		self::assertIsArray($data);
+		$plainData = $plain->jsonSerialize();
+		self::assertIsArray($plainData);
+		$fixes = array_diff_key($plainData, array_filter(
+			$plainData,
+			static fn ($value, $key): bool => $value === $data[$key],
+			ARRAY_FILTER_USE_BOTH,
+		));
+		self::assertCount(
+			1,
+			$fixes,
+			self::message('a transformed error differs from the reported one in ' . implode(', ', array_keys($fixes))),
+		);
+
+		$diffs = $transformed->getFixedErrorDiffs();
+		self::assertCount(1, $diffs);
+		$patched = (new Patcher())->apply([$scope->getFile() => "a\nb\n"], [$diffs]);
+		self::assertSame([$scope->getFile() => "b\n"], $patched['contents'], self::message('Patcher::apply()'));
 	}
 
 	public function testInternalServices(): void

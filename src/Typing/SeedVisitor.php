@@ -20,6 +20,7 @@ use PHPStan\Php\PhpVersion;
 use function array_fill_keys;
 use function array_pop;
 use function array_push;
+use function array_reverse;
 use function array_slice;
 use function array_splice;
 use function array_unshift;
@@ -567,26 +568,44 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 */
 	public static function header(array $nodes): ?array
 	{
+		$docs = self::headerDocs($nodes, true);
+		if ($docs === []) {
+			return null;
+		}
+
+		[$doc, $assigned] = $docs[0];
+
+		return [$doc->getText(), $doc->getStartLine(), $assigned];
+	}
+
+	/**
+	 * The header and, after it, the doc comments one of which is the header where those before it are gone.
+	 *
+	 * @param array<Node> $nodes
+	 * @param bool $first whether to stop at the header
+	 * @return list<array{Doc, array<string, true>}> each with the variables its statement assigns
+	 */
+	public static function headerDocs(array $nodes, bool $first = false): array
+	{
+		$docs = [];
 		foreach ($nodes as $node) {
 			if ($node instanceof Stmt\Namespace_) {
-				return self::header($node->stmts);
+				return [...$docs, ...self::headerDocs($node->stmts, $first)];
 			}
 
 			if ($node->getAttribute(self::SyntheticAttribute) === true) {
 				continue;
 			}
 
-			$doc = null;
-			foreach ($node->getComments() as $comment) {
+			$assigned = $node instanceof Stmt ? self::assignedNames($node) ?? [] : [];
+			foreach (array_reverse($node->getComments()) as $comment) {
 				if ($comment instanceof Doc) {
-					$doc = $comment;
+					$docs[] = [$comment, $assigned];
 				}
 			}
 
-			if ($doc !== null) {
-				return [$doc->getText(), $doc->getStartLine(), $node instanceof Stmt ? self::assignedNames(
-					$node,
-				) ?? [] : []];
+			if ($first && $docs !== []) {
+				break;
 			}
 
 			if (
@@ -594,12 +613,13 @@ final class SeedVisitor extends NodeVisitorAbstract
 				&& !$node instanceof Stmt\InlineHTML
 				&& !$node instanceof Stmt\Use_
 				&& !$node instanceof Stmt\GroupUse
+				&& ($first || !$node instanceof Stmt\Nop || $node->getAttribute(self::HeaderAttribute) !== true)
 			) {
-				return null;
+				break;
 			}
 		}
 
-		return null;
+		return $docs;
 	}
 
 	/**

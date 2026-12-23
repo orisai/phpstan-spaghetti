@@ -216,6 +216,31 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   every path (`$title = 'Home'; echo $title;`, an include after the assignment included). Such a tag
   gives both this finding and the contract findings of the include sites that violate it: while the tag declares the
   variable, the includers must pass it. The read flags are part of the `header:<file>` value.
+- **The line is the tag's first**, that of `@phpstan-var` before `@psalm-var`, `@phan-var` and `@var`
+  (`Summary\HeaderTags`), also where its type takes several lines.
+- **`--fix` removes the variable's tags and nothing else**: whole lines with a multi-line type and the description up to
+  the first blank line, every byte beside them kept. `@orisai-spaghetti-var-optional` goes with the `@var` tags,
+  `@orisai-spaghetti-var-out` stays: it declares something else. An empty doc comment goes with one of the blank lines
+  around it. A tag on the same line as another one is not removed: the parser reads the second as the first's
+  description.
+- **Several tags are fixed in one round, the comment in the next.** Each finding removes only its own tag, as an ignored
+  one must stay. Where all of them together empty the comment, the last one's diff covers every line of it: PHPStan
+  skips a fix overlapping an applied one, and in the next round the last tag is alone and takes the comment with it.
+- **A fix never gives another finding.** `FileSummary::$removableTags` leaves out a variable
+  - the file, or what it includes, writes without declaring it as an output, where the file declares outputs (an
+    includer reading it would get `undeclaredIncludeOutput`) or no includer is sure to have it afterwards
+    (`variable.undefined` of PHPStan);
+  - a file included at its top level declares too (its include site would no longer define it; that file is fixed first,
+    this one in the next round), or a file outside the analysed paths may read;
+  - that keeps an include a bootstrap include, for which a variable a `@var` names counts as read
+    (`variableDefinedByInclude`).
+
+  The rule adds the doc comment that has to stay because the one after it would become the header.
+- **A variable a file with outputs only writes may be an output with the wrong tag.** The tag hides
+  `undeclaredIncludeOutput` at the includers reading the variable afterwards. The finding stays, as the input is not
+  used, and its tip names `@orisai-spaghetti-var-out`.
+- The fix is pinned by `Rule\HeaderVariableUnusedRuleTest`, `Rule\HeaderTagRemovalTest` and
+  `Integration\CliHeaderFixTest` (`Fixtures/HeaderFix`).
 - **A file run in a function reads the header's variables as globals.** What a function, method or closure of the file
   (or of a file it includes at its top level) includes sees that function's variables, so a plain read of the name there
   is no read; `global $x`, `$GLOBALS['x']` and the functions it declares reading either are (`ReadVariables::$globals`),

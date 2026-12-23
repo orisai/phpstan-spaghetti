@@ -53,6 +53,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_push;
 use function array_sum;
 use function array_unique;
 use function array_values;
@@ -927,6 +928,7 @@ final class SummaryBuilder
 
 			$header = [];
 			$opaqueReads = [];
+			$removableTags = [];
 			$global = $own['header'] !== [] && $this->mayRunAtTopLevel($graph, $file);
 			foreach ($own['header'] as $name => [$description, $line]) {
 				$array = !$this->descriptions->resolve($description)->isArray()->no();
@@ -934,6 +936,18 @@ final class SummaryBuilder
 				$header[$name] = [$description, $line, $read];
 				if ($opaqueRead !== null) {
 					$opaqueReads[$name] = $opaqueRead;
+				} elseif (
+					!$read
+					&& $this->isTagRemovable(
+						$graph,
+						$file,
+						$name,
+						$own['outputs'],
+						$writes[$file],
+						isset($certainWrites[$file][$name]) || ($entries[$file][$name][1] ?? false),
+					)
+				) {
+					$removableTags[] = $name;
 				}
 			}
 
@@ -957,8 +971,125 @@ final class SummaryBuilder
 				$own['result']['ends'],
 				$declaredWrites[$file],
 				$opaqueReads,
+				$removableTags,
 			));
 		}
+	}
+
+	/**
+	 * Whether no file has a new finding when the header no longer declares the variable nothing reads.
+	 *
+	 * @param array<string, mixed> $outputs
+	 * @param array<string, true>|null $writes
+	 * @param bool $defined whether an includer has the variable after the file on every path
+	 */
+	private function isTagRemovable(
+		IncludeGraph $graph,
+		string $file,
+		string $name,
+		array $outputs,
+		?array $writes,
+		bool $defined
+	): bool
+	{
+		if (
+			($writes === null || isset($writes[$name]))
+			&& !isset($outputs[$name])
+			&& ($outputs !== [] || (!$defined && $graph->getSitesOf($file) !== []))
+		) {
+			return false;
+		}
+
+		return !$this->isPassedOn($graph, $file, $name) && !$this->marksBootstrap($graph, $file, $name);
+	}
+
+	/**
+	 * Whether a file it includes at its top level declares the variable too, or is not analysed.
+	 */
+	private function isPassedOn(IncludeGraph $graph, string $file, string $name): bool
+	{
+		$seen = [];
+		$left = [$file];
+		while ($left !== []) {
+			$current = array_pop($left);
+			if (isset($seen[$current])) {
+				continue;
+			}
+
+			$seen[$current] = true;
+			$facts = $this->facts->of($current);
+			if (!array_key_exists($current, $this->reads)) {
+				return $facts['php'];
+			}
+
+			$inputs = $current !== $file
+				? $this->headerTypes->inputs($current, $facts['header']) + $facts['optionals']
+				: [];
+			if (isset($inputs[$name])) {
+				return true;
+			}
+
+			foreach ($graph->getSitesIn($current) as $site) {
+				if (!$site->inFunction && !isset($facts['assignedBefore'][$site->position][$name])) {
+					array_push($left, ...$site->targets ?? []);
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether an include of the file, or of one including it, may be a bootstrap include only while the variable, which
+	 * the including code assigns before it, counts as read (`variableDefinedByInclude`).
+	 */
+	private function marksBootstrap(IncludeGraph $graph, string $file, string $name): bool
+	{
+		assert($this->store !== null);
+		$reach = $this->store->getIncludeReach();
+		$seen = [];
+		$left = [$file];
+		while ($left !== []) {
+			$current = array_pop($left);
+			if (isset($seen[$current])) {
+				continue;
+			}
+
+			$seen[$current] = true;
+			// The include of a file declaring an output is none.
+			$writes = $this->facts->of($current)['outputs'] === [] ? $this->writes[$current] : [];
+			foreach ($graph->getSitesOf($current) as $site) {
+				if (!$site->inFunction) {
+					$left[] = $site->file;
+				}
+
+				$facts = $this->facts->of($site->file);
+				if (
+					$writes === []
+					|| ($facts['mentions'] !== null && !isset($facts['mentions'][$name]) && !$site->inFunction)
+				) {
+					continue;
+				}
+
+				if ($writes === null || $site->inFunction || $facts['dynamicReads'] !== []) {
+					return true;
+				}
+
+				$readAfter = $facts['values'];
+				foreach ($graph->getSitesIn($site->file) as $later) {
+					foreach ($later->targets ?? [] as $target) {
+						$readAfter += array_fill_keys($reach->undeclaredFirstReads($target), true);
+					}
+				}
+
+				// The variable itself is one the includer has, or a finding whatever the header says.
+				if (array_intersect_key($writes, array_diff_key($readAfter, [$name => true])) !== []) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**

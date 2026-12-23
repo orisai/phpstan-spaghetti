@@ -465,6 +465,8 @@ public API would replace each:
   caps it): an `@api` resolved value;
 - reading a configuration file as PHPStan does (`NeonAdapter::load()`) and PHPStan's version
   (`Internal\ComposerHelper::getPhpStanVersion()`), for the package's cache salts: `@api` accessors;
+- a fix not made through nodes (`RuleErrorTransformer::createFixedErrorDiff()`, `TransformedRuleError`), as PHPStan's
+  own removal of a comment is: a method of `RuleErrorBuilder` taking the new code of the file, or of a comment;
 - whether a core rule is registered (`UnreachableStatementRule`, to mirror `deadCode.unreachable` past the markers):
   not needed with a statement hook that does not put nodes into the AST.
 

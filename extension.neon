@@ -253,6 +253,7 @@ services:
 			- phpstan.rules.rule
 
 	- OriPhpstan\Spaghetti\Rule\HeaderAssignmentCheck
+	- OriPhpstan\Spaghetti\Rule\TextFix
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector
