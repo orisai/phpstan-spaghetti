@@ -66,6 +66,7 @@ final class HeaderReadsExactRuleTest extends RuleTestCase
 		// What only writes reads nothing.
 		yield 'an assignment by name' => ['$$n = 1;', self::Unused];
 		yield 'a destructuring by name' => ['[$$n] = [1];', self::Unused];
+		yield 'a nested destructuring by name' => ['[[$y, $$n]] = [[1, 2]];', self::Unused];
 		yield 'a foreach target by name' => ['foreach ([1] as $$n) {}', self::Unused];
 		yield 'a reference bound by name' => ['$y = 1; $$n = &$y;', self::Unused];
 		yield 'an unset by name' => ['unset($$n);', self::Unused];
@@ -104,6 +105,13 @@ final class HeaderReadsExactRuleTest extends RuleTestCase
 		yield 'an increment of a variable variable' => ['$$n++;', 'a variable variable'];
 		yield 'an offset of a variable variable written' => ['$$n[] = 1;', 'a variable variable'];
 		yield 'a reference to a variable variable' => ['$y = &$$n;', 'a variable variable'];
+		yield 'a default of a variable variable' => ['$$n ??= 1;', 'a variable variable'];
+		yield 'a default of a key of $GLOBALS' => ['$GLOBALS[$n] ??= 1;', '$GLOBALS'];
+		yield 'an iterated variable variable' => ['foreach ($$n as $y) {}', 'a variable variable'];
+		yield 'a property of a variable variable written' => ['$$n->p = 1;', 'a variable variable'];
+		yield 'a called variable variable' => ['$$n();', 'a variable variable'];
+		yield 'an interpolated variable variable' => ['echo "a{$$n}";', 'a variable variable'];
+		yield 'a key of $GLOBALS in an arrow function' => ['$f = static fn (string $n) => $GLOBALS[$n];', '$GLOBALS'];
 		yield 'an argument by name' => ['var_dump($$n);', 'a variable variable'];
 		yield 'compact()' => ['var_dump(compact($n));', 'compact()'];
 		yield 'compact() by call_user_func()' => ["call_user_func('compact', \$n);", 'call_user_func()'];
@@ -150,6 +158,40 @@ final class HeaderReadsExactRuleTest extends RuleTestCase
 		yield 'a name extract() may change in a function' => [
 			"function f(array \$row): void { \$k = 'y'; extract(\$row); echo \$GLOBALS[\$k]; }",
 			'$GLOBALS',
+		];
+
+		yield 'a name a write of known names replaces' => [
+			"\$k = 'y'; extract(['k' => 'x']); echo \$\$k;",
+			self::Read,
+		];
+
+		yield 'a name a reference changes' => ["\$k = 'y'; \$r = &\$k; \$r = 'x'; echo \$\$k;", self::Read];
+		yield 'a name a write in a block may change' => [
+			"\$k = 'y'; if (\$n) extract(\$_GET); echo \$\$k;",
+			'a variable variable',
+		];
+
+		yield 'a name in a trait' => [
+			"trait T { function m(): void { \$k = 'y'; echo \$GLOBALS[\$k]; } } class C { use T; }",
+			'$GLOBALS',
+		];
+
+		yield 'extract() of known flags in a variable' => ['$flags = EXTR_PREFIX_ALL; extract($_GET, $flags);', self::Unused];
+		yield 'compact() of nested names not known' => ["\$k = ['y', [\$n]]; var_dump(compact(\$k));", 'compact()'];
+
+		yield 'extract() of flags another one may change' => [
+			'$flags = EXTR_OVERWRITE; extract($_GET); extract($_GET, $flags);',
+			'extract()',
+		];
+
+		yield 'a global by name of a body including a file' => [
+			"function f(string \$n): void { global \$\$n; include __DIR__ . '/missing.php'; }",
+			'a variable variable',
+		];
+
+		yield 'a global by name an arrow function reads' => [
+			'function f(string $n): Closure { global $$n; return static fn () => $x; }',
+			'a variable variable',
 		];
 
 		// The value passed is gone.

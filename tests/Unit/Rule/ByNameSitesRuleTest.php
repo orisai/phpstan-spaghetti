@@ -9,6 +9,7 @@ use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
 use function array_map;
 use function glob;
+use function in_array;
 use function sprintf;
 use function strlen;
 use function strpos;
@@ -55,6 +56,23 @@ final class ByNameSitesRuleTest extends RuleTestCase
 	 */
 	public static function provideSites(): iterable
 	{
+		yield 'a file writing the variable by a known name, another one, any' => ['page_own', [
+			[2, 'own_other', self::Not],
+			[3, 'own_any', self::MightNot],
+		]];
+
+		yield 'the condition of a switch' => ['page_switch', [
+			[2, 'needs', self::Not],
+			[5, 'needs', self::MightNot],
+		]];
+
+		yield 'arguments of methods, by value and by reference' => ['page_arguments', [
+			[9, 'needs', self::Not],
+			[11, 'needs', self::MightNot],
+			[17, 'needs', self::MightNot],
+			[26, 'needs', self::MightNot],
+		]];
+
 		yield 'extract(), before and after it, and through a file that includes the reading one' => ['page_any', [
 			[2, 'needs', self::Not],
 			[3, 'declares', self::Not],
@@ -146,7 +164,9 @@ final class ByNameSitesRuleTest extends RuleTestCase
 			];
 		}
 
-		$read = $file === 'through' ? self::relative(self::Fixtures . '/needs.php') : $included;
+		$read = in_array($file, ['through', 'own_other', 'own_any'], true)
+			? self::relative(self::Fixtures . '/needs.php')
+			: $included;
 
 		return [
 			sprintf('Included file %s reads $needed, which %s here.', $included, $tier),

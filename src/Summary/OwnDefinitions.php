@@ -3,8 +3,6 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
-use function array_fill_keys;
-use function array_key_exists;
 
 /**
  * Whether the file being walked may have defined a variable itself before a read or an include: the origins of the
@@ -21,10 +19,7 @@ final class OwnDefinitions
 	/** @var array<int, array<string, true>> */
 	private array $includes = [];
 
-	/** @var array<int, true> */
-	private array $opaqueIncludes = [];
-
-	/** @var array<int, array<string, true>|null> */
+	/** @var array<int, array<string, true>> */
 	private array $named = [];
 
 	/**
@@ -36,30 +31,26 @@ final class OwnDefinitions
 	}
 
 	/**
-	 * What a write by name there may define.
+	 * What a write by name there may define, by its known names.
 	 *
-	 * @param list<string>|null $names null for any
+	 * @param list<string> $names
 	 */
-	public function named(int $position, ?array $names): void
+	public function named(int $position, array $names): void
 	{
-		$known = array_key_exists($position, $this->named) ? $this->named[$position] : [];
-		$this->named[$position] = $names !== null && $known !== null ? $known + array_fill_keys($names, true) : null;
+		foreach ($names as $name) {
+			$this->named[$position][$name] = true;
+		}
 	}
 
 	/**
 	 * What a file included there leaves defined.
 	 *
 	 * @param list<string> $names
-	 * @param bool $any whether it may have defined others
 	 */
-	public function included(int $position, array $names, bool $any): void
+	public function included(int $position, array $names): void
 	{
 		foreach ($names as $name) {
 			$this->includes[$position][$name] = true;
-		}
-
-		if ($any) {
-			$this->opaqueIncludes[$position] = true;
 		}
 	}
 
@@ -90,32 +81,6 @@ final class OwnDefinitions
 
 		foreach ($origins['byName'] as $position) {
 			if (isset($this->named[$position][$name])) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * Whether a write of a name not known, there or in an included file, may have defined the variable.
-	 *
-	 * @param Origins|null $origins
-	 */
-	public function mayDefine(?array $origins): bool
-	{
-		if ($origins === null) {
-			return false;
-		}
-
-		foreach ($origins['includes'] as $position) {
-			if (isset($this->opaqueIncludes[$position])) {
-				return true;
-			}
-		}
-
-		foreach ($origins['byName'] as $position) {
-			if (!isset($this->named[$position])) {
 				return true;
 			}
 		}

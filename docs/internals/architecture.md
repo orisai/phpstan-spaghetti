@@ -427,11 +427,12 @@ that a write further down a loop is known, `SummaryBuilder::requires()` drops th
 
 - the per-file facts hold the origins of the variable at each read and, per name, at each include (`readOrigins`,
   `includeOrigins`; the name `''` stands for the names the file does not mention): the writes that may be the last there;
-- `OwnDefinitions` adds what only the walk knows: the arguments PHPStan wrote back, by position, and what each included
-  file's context defines (`defines`, and `definesAny` where it may write any variable).
+- `OwnDefinitions` adds what only the walk knows: the arguments PHPStan wrote back, by position, the known names a
+  write by name has there (`WrittenNames`), and what each included file's context defines (`defines`). Whether a write
+  may have defined any variable is the scope's flag's to say, in the certainty of the read.
 
 The rest are the context result's `requires` (name: certain, file, line of the first read), part of the
-`exit:<file>@<context>` value; `defines` and `definesAny` are part of the digest an includer's cached walk checks.
+`exit:<file>@<context>` value; `defines` is part of the digest an includer's cached walk checks.
 `IncludeHeaderRule` reports them at each site from the site's context (`IncludeContexts::after()`), not at a site inside
 an include-only, reached file at its top level which itself requires the variable (the gap is reported at that file's
 includers; the names it requires are part of its `entry:<file>` value). PHPStan reports the read inside the included

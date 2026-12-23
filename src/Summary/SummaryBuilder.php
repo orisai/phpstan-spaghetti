@@ -87,7 +87,7 @@ use const FNM_PATHNAME;
  *     forks: int,
  *     spawns: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, definesAny: bool, lineTypes: array<string, array<int, string>>, names: array<string, list<string>|null>, optional: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, lineTypes: array<string, array<int, string>>, names: array<string, list<string>|null>, optional: list<string>}
  * @phpstan-type Reads list<array{string, bool, string, int, Origins|null, bool}>
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
@@ -1823,7 +1823,6 @@ final class SummaryBuilder
 			'included' => $included,
 			'result' => $result,
 			'defines' => $defines,
-			'definesAny' => $mayWrite === null,
 			'header' => $inputs,
 			'optional' => array_keys($optional),
 			'outputs' => $outputs,
@@ -1876,7 +1875,7 @@ final class SummaryBuilder
 		foreach ($writes as [$write, $call, $argument, $settled]) {
 			$definitions->named(
 				$write->getStartFilePos(),
-				$settled ? $this->writtenNames->of($write, $call, $argument, $scope) : null,
+				$settled ? $this->writtenNames->of($write, $call, $argument, $scope) ?? [] : [],
 			);
 		}
 	}
@@ -1912,7 +1911,6 @@ final class SummaryBuilder
 			$definitions->included(
 				$position,
 				$walked !== null ? $walked['defines'] : array_keys($result['exit'] ?? []),
-				$walked !== null && $walked['definesAny'],
 			);
 			foreach ($result !== null ? $result['requires'] : [] as $name => [$certain, $in, $line]) {
 				if (($entry[$name][1] ?? false) || isset($optional[$name])) {
@@ -1943,7 +1941,7 @@ final class SummaryBuilder
 				continue;
 			}
 
-			$certain = $certain && !$defines && !$definitions->mayDefine($origins);
+			$certain = $certain && !$defines;
 			$requires[$name] = isset($requires[$name])
 				? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
 				: [$certain, $file, $line];

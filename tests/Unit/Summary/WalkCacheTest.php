@@ -349,7 +349,6 @@ final class WalkCacheTest extends PHPStanTestCase
 			'typedWrites' => [],
 			'typedCertain' => [],
 			'defines' => [],
-			'definesAny' => false,
 			'lineTypes' => [],
 			'names' => [],
 			'optional' => [],
