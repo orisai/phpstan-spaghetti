@@ -3,10 +3,7 @@
 namespace OriPhpstan\Spaghetti\Summary;
 
 use PHPStan\Type\FileTypeMapper;
-use function explode;
 use function is_string;
-use function preg_match;
-use function preg_quote;
 
 /**
  * The types a file's header declares: its inputs (`@var`) and its outputs (`@orisai-spaghetti-var-out`), resolved in
@@ -21,8 +18,11 @@ final class HeaderTypes
 
 	private TypeDescriptions $descriptions;
 
-	public function __construct(FileTypeMapper $fileTypeMapper, TypeDescriptions $descriptions)
+	private HeaderTags $tags;
+
+	public function __construct(FileTypeMapper $fileTypeMapper, TypeDescriptions $descriptions, HeaderTags $tags)
 	{
+		$this->tags = $tags;
 		$this->fileTypeMapper = $fileTypeMapper;
 		$this->descriptions = $descriptions;
 	}
@@ -49,7 +49,7 @@ final class HeaderTypes
 			if (is_string($name) && !isset($assigned[$name])) {
 				$declared[$name] = [
 					$this->descriptions->describe($varTag->getType()),
-					self::tagLine($doc, $line, $name),
+					$line + $this->tags->lineOf($doc, $name),
 				];
 			}
 		}
@@ -78,28 +78,6 @@ final class HeaderTypes
 		}
 
 		return $declared;
-	}
-
-	private static function tagLine(string $doc, int $line, string $name): int
-	{
-		$found = null;
-		foreach (explode("\n", $doc) as $offset => $text) {
-			if (preg_match(
-				'~@(phpstan-|psalm-)?var\s[^\n]*?\$' . preg_quote($name, '~') . '\b~',
-				$text,
-				$match,
-			) !== 1) {
-				continue;
-			}
-
-			// PHPStan takes @phpstan-var over @psalm-var over @var.
-			$rank = ['phpstan-' => 0, 'psalm-' => 1, '' => 2][$match[1] ?? ''];
-			if ($found === null || $rank < $found[0]) {
-				$found = [$rank, $line + $offset];
-			}
-		}
-
-		return $found !== null ? $found[1] : $line;
 	}
 
 }
