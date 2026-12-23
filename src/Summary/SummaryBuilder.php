@@ -23,9 +23,11 @@ use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeEnds;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
+use OriPhpstan\Spaghetti\Typing\ReadNames;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
+use OriPhpstan\Spaghetti\Typing\WrittenNames;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
@@ -85,7 +87,7 @@ use const FNM_PATHNAME;
  *     forks: int,
  *     spawns: int,
  * }
- * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, definesAny: bool, lineTypes: array<string, array<int, string>>, optional: list<string>}
+ * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, definesAny: bool, lineTypes: array<string, array<int, string>>, names: array<string, list<string>|null>, optional: list<string>}
  * @phpstan-type Reads list<array{string, bool, string, int, Origins|null, bool}>
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
@@ -218,6 +220,8 @@ final class SummaryBuilder
 
 	private IncludeEnds $includeEnds;
 
+	private WrittenNames $writtenNames;
+
 	/** @var list<string> */
 	private array $entryScripts;
 
@@ -247,6 +251,7 @@ final class SummaryBuilder
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
 		IncludeEnds $includeEnds,
+		WrittenNames $writtenNames,
 		string $currentWorkingDirectory,
 		?array $entryScripts,
 		bool $checkMaybeUndefinedVariables,
@@ -265,6 +270,7 @@ final class SummaryBuilder
 		$this->runs = $runs;
 		$this->contexts = $contexts;
 		$this->includeEnds = $includeEnds;
+		$this->writtenNames = $writtenNames;
 		$this->flows = $flows;
 		$this->dependencies = $dependencies;
 		$this->summarySalt = $summarySalt;
@@ -923,7 +929,8 @@ final class SummaryBuilder
 			$opaqueReads = [];
 			$global = $own['header'] !== [] && $this->mayRunAtTopLevel($graph, $file);
 			foreach ($own['header'] as $name => [$description, $line]) {
-				[$read, $opaqueRead] = $this->headerRead($graph, $file, $name, $global);
+				$array = !$this->descriptions->resolve($description)->isArray()->no();
+				[$read, $opaqueRead] = $this->headerRead($graph, $file, $name, $array, $global);
 				$header[$name] = [$description, $line, $read];
 				if ($opaqueRead !== null) {
 					$opaqueReads[$name] = $opaqueRead;
@@ -958,10 +965,11 @@ final class SummaryBuilder
 	 * Whether the file, or a file it includes, reads its variable, and the first place that may where none is known to.
 	 * What runs in a function reads the variable as a global.
 	 *
+	 * @param bool $array whether the variable may hold an array
 	 * @param bool $global whether the file's variables may be globals
 	 * @return array{bool, OpaqueRead|null}
 	 */
-	private function headerRead(IncludeGraph $graph, string $file, string $name, bool $global): array
+	private function headerRead(IncludeGraph $graph, string $file, string $name, bool $array, bool $global): array
 	{
 		$opaque = [];
 		$seen = [];
@@ -974,13 +982,29 @@ final class SummaryBuilder
 
 			$seen[$current][(int) $inFunction] = true;
 			$facts = $this->facts->of($current);
-			if (isset($facts[$inFunction ? 'globals' : 'values'][$name]) || (!$global && $facts['mentions'] === null)) {
+			if (isset($facts[$inFunction ? 'globals' : 'values'][$name])) {
 				return [true, null];
 			}
 
 			$included = $current !== $file;
-			foreach ($facts[$inFunction ? 'dynamicGlobals' : 'dynamicReads'] as $position => [$what, $line]) {
-				$opaque[] = [$included, $current, $position, $inFunction, $line, $what];
+			foreach ($facts[$inFunction ? 'dynamicGlobals' : 'dynamicReads'] as $position => $use) {
+				if (
+					($use['global'] && !$global)
+					|| ($use['arrays'] && !$array)
+					|| ($use['of'] !== null && !in_array($name, $use['of'], true))
+					|| isset($use['assigned'][$name])
+				) {
+					continue;
+				}
+
+				$reads = $this->readsByName($current, $use['keys'], $name);
+				if ($reads === true) {
+					return [true, null];
+				}
+
+				if ($reads === null) {
+					$opaque[] = [$included, $current, $position, $inFunction, $use['line'], $use['what']];
+				}
 			}
 
 			foreach ($graph->getSitesIn($current) as $site) {
@@ -1009,6 +1033,37 @@ final class SummaryBuilder
 		[, $where, , $asGlobal, $line, $what] = $opaque[0];
 
 		return [false, [$where, $line, $what, $asGlobal]];
+	}
+
+	/**
+	 * Whether a use by name reads the variable, by the names its expressions have in the file's walks.
+	 *
+	 * @param list<string> $keys
+	 * @return bool|null null where it may
+	 */
+	private function readsByName(string $file, array $keys, string $name): ?bool
+	{
+		$known = $keys !== [];
+		foreach ($keys as $key) {
+			$seen = false;
+			foreach ($this->memo[$file] ?? [] as $walked) {
+				if (!array_key_exists($key, $walked['names'])) {
+					continue;
+				}
+
+				$seen = true;
+				$names = $walked['names'][$key];
+				if ($names === null) {
+					$known = false;
+				} elseif (in_array($name, $names, true)) {
+					return true;
+				}
+			}
+
+			$known = $known && $seen;
+		}
+
+		return $known ? false : null;
 	}
 
 	/**
@@ -1507,6 +1562,9 @@ final class SummaryBuilder
 		$resolved = [];
 		$reads = [];
 		$definitions = new OwnDefinitions();
+		$names = [];
+		$expressions = $facts['nameExpressions'];
+		$settled = $facts['settled'];
 		$typedWrites = [];
 		$lineNames = $this->lineNames[$file] ?? [];
 		$lineTypes = [];
@@ -1540,6 +1598,9 @@ final class SummaryBuilder
 					$typedEntry,
 					$optional,
 					$definitions,
+					$expressions,
+					$settled,
+					&$names,
 					&$reads,
 					&$resolved,
 					&$typedWrites,
@@ -1552,6 +1613,10 @@ final class SummaryBuilder
 					&$base,
 					&$flow
 				): void {
+					if ($expressions !== [] && $node instanceof Expr) {
+						$this->nameRead($node, $scope, $file, $expressions, $settled, $names);
+					}
+
 					if ($node instanceof Include_) {
 						if ($this->pathResolver->resolve($node->expr, $file) === null) {
 							foreach ($this->pathResolver->resolve($node->expr, $file, $scope) ?? [] as $target) {
@@ -1669,6 +1734,12 @@ final class SummaryBuilder
 						return;
 					}
 
+					if ($node instanceof SeedStatement && $node->seed === Seed::Named) {
+						$this->nameWritten($node, $scope, $definitions);
+
+						return;
+					}
+
 					if (self::isMarker($node, Seed::Enter)) {
 						$entered = true;
 						// This walk's own answers of the calls, apart from another context's walk of the same parse.
@@ -1761,9 +1832,53 @@ final class SummaryBuilder
 			'typedWrites' => self::sortedNames($typedWrites) ?? [],
 			'typedCertain' => self::sortedNames($typedCertain) ?? [],
 			'lineTypes' => $this->describedLines($lineTypes),
+			'names' => $names,
 			'digest' => sha1(serialize([$result, $defines, $mayWrite === null])),
 			'dependencies' => $this->dependencies->resolve($found),
 		];
+	}
+
+	/**
+	 * Keeps the names an expression naming the variables of a read by name has here, null for any.
+	 *
+	 * @param array<string, string> $expressions
+	 * @param array<int, true> $settled
+	 * @param array<string, list<string>|null> $names
+	 */
+	private function nameRead(
+		Expr $node,
+		Scope $scope,
+		string $file,
+		array $expressions,
+		array $settled,
+		array &$names
+	): void
+	{
+		$key = ReadNames::key($node);
+		if (!isset($expressions[$key]) || SiteFile::of($scope) !== $file) {
+			return;
+		}
+
+		// A trait's body has the names of every class using it, which this walk does not see.
+		$here = !$scope->isInTrait()
+			? ReadNames::of($node, $expressions[$key], $scope, $this->onceTargets, $settled)
+			: null;
+		$before = array_key_exists($key, $names) ? $names[$key] : [];
+		$names[$key] = $here !== null && $before !== null
+			? array_values(array_unique(array_merge($before, $here)))
+			: null;
+	}
+
+	private function nameWritten(SeedStatement $marker, Scope $scope, OwnDefinitions $definitions): void
+	{
+		/** @var list<array{Expr, Expr\CallLike|null, int, bool}> $writes */
+		$writes = $marker->getAttribute(SeedVisitor::WritesAttribute);
+		foreach ($writes as [$write, $call, $argument, $settled]) {
+			$definitions->named(
+				$write->getStartFilePos(),
+				$settled ? $this->writtenNames->of($write, $call, $argument, $scope) : null,
+			);
+		}
 	}
 
 	/**

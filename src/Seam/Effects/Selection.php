@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
+use OriPhpstan\Spaghetti\Typing\ReadNames;
 use OriPhpstan\Trace\Facts\Call;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\Declaration;
@@ -19,10 +20,16 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
+use function array_fill_keys;
+use function array_keys;
+use function array_slice;
 use function count;
 use function in_array;
 use function is_string;
+use function ltrim;
 use function spl_object_id;
+use function strtolower;
 use function usort;
 
 /**
@@ -30,6 +37,7 @@ use function usort;
  * effects.
  *
  * @phpstan-import-type Origins from ReadVariables
+ * @phpstan-import-type ByName from ReadVariables
  */
 final class Selection
 {
@@ -106,7 +114,7 @@ final class Selection
 		$ops = [];
 		foreach ($parts as $index => $part) {
 			if ($part->stmt !== null) {
-				self::readOps($effects->effectsIn([$part->stmt]), $part->calls, [], $index, $ops, $read);
+				self::readOps($effects->effectsIn([$part->stmt]), $part->calls, null, $index, $ops, $read);
 			}
 
 			self::annotationOps($part->annotations, $index, $ops);
@@ -115,7 +123,10 @@ final class Selection
 			}
 		}
 
-		[$read->globals, $read->dynamicGlobals] = self::globalsReadInAFunction($effects);
+		$inFunction = self::globalsReadInAFunction($effects);
+		$read->globals = array_fill_keys(array_keys($inFunction->values), true);
+		$read->dynamicGlobals = $inFunction->dynamicReads;
+		$read->nameExpressions += $inFunction->nameExpressions;
 		self::sort($ops);
 		$flow = $effects->flow();
 		[$fromEntry, $firstFromEntry] = $flow->isOpen() ? [null, null] : self::readFromEntry($effects, $flow);
@@ -158,7 +169,8 @@ final class Selection
 		$read->defined = self::definedNames($effects);
 		if ($fromEntry !== null) {
 			$captured = self::capturedByReference($effects);
-			$read->readOrigins = self::readOrigins($effects, $flow, $captured);
+			[$read->readOrigins, $read->settled] = self::readOrigins($effects, $flow, $captured);
+			self::assignBefore($read, $flow, $parts);
 			[$read->assignedBefore, $read->includeOrigins] = self::beforeIncludes(
 				$effects,
 				$flow,
@@ -206,11 +218,12 @@ final class Selection
 
 	/**
 	 * @param array<string, list<VariableEffect>> $captured
-	 * @return array<int, Origins>
+	 * @return array{array<int, Origins>, array<int, true>} `ReadVariables::$readOrigins` and `$settled`
 	 */
 	private static function readOrigins(VariableEffects $effects, ControlFlow $flow, array $captured): array
 	{
 		$origins = [];
+		$settled = [];
 		foreach ($effects->effects() as $effect) {
 			$variable = $effect->getVariable();
 			$name = $effect->getName();
@@ -223,15 +236,24 @@ final class Selection
 				continue;
 			}
 
-			$origins[$variable->getStartFilePos()] ??= self::origins(
+			$writes = $flow->reachingWritesBefore($effect);
+			$position = $variable->getStartFilePos();
+			$origins[$position] ??= self::origins(
 				$flow,
-				$flow->reachingWritesBefore($effect),
+				$writes,
 				$effect->getPoint()->getNode(),
 				$captured[$name] ?? [],
 			);
+			if (
+				!self::entryReaches($writes)
+				&& $origins[$position]['byName'] === []
+				&& $origins[$position]['includes'] === []
+			) {
+				$settled[$position] = true;
+			}
 		}
 
-		return $origins;
+		return [$origins, $settled];
 	}
 
 	/**
@@ -243,7 +265,7 @@ final class Selection
 		$origins = [
 			'unset' => !self::passedReaches($writes) && $writes->getUndefined() !== Tier::NEVER,
 			'defined' => false,
-			'byName' => false,
+			'byName' => [],
 			'arguments' => [],
 			'includes' => [],
 		];
@@ -257,7 +279,7 @@ final class Selection
 			if ($node instanceof Expr\Include_ && $write->getName() === null) {
 				$origins['includes'][] = $node->getStartFilePos();
 			} elseif ($write->getName() === null) {
-				$origins['byName'] = true;
+				$origins['byName'][] = ($variable ?? $node)->getStartFilePos();
 			} elseif ($variable !== null && $write->getReason()->is(Reason::BY_REFERENCE)) {
 				$origins['arguments'][] = $variable->getStartFilePos();
 			} elseif (self::defines($write)) {
@@ -793,13 +815,13 @@ final class Selection
 	/**
 	 * @param list<VariableEffect> $list
 	 * @param list<Call> $calls
-	 * @param array<string, true> $parameters
+	 * @param array<string, true>|null $parameters of the arrow functions around it, null outside one
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
 	 */
 	private static function readOps(
 		array $list,
 		array $calls,
-		array $parameters,
+		?array $parameters,
 		int $index,
 		array &$ops,
 		ReadVariables $read
@@ -808,7 +830,7 @@ final class Selection
 		foreach ($calls as $call) {
 			$node = $call->getNode();
 			if ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name) {
-				self::callReads($node, $node->name, $list, $index, $ops, $read);
+				self::callReads($node, $node->name, $list, $parameters !== null, $index, $ops, $read);
 			}
 		}
 
@@ -834,7 +856,7 @@ final class Selection
 			if ($variable === null) {
 				if ($reason->is(Reason::EVAL)) {
 					$read->all = true;
-					self::readsAny($read, $at, 'eval');
+					$read->dynamicReads[$at->getStartFilePos()] = self::byName($at, 'eval', [], $parameters !== null);
 				}
 
 				continue;
@@ -847,7 +869,13 @@ final class Selection
 		foreach ($byVariable as [$variable, $written]) {
 			if (!is_string($variable->name)) {
 				$read->all = true;
-				self::readsAny($read, $variable, self::VariableVariable);
+				if (!$written && $parameters === null) {
+					$read->dynamicReads[$variable->getStartFilePos()] = self::byName(
+						$variable,
+						self::VariableVariable,
+						[self::nameOf($read, $variable->name, ReadNames::Name)],
+					);
+				}
 
 				continue;
 			}
@@ -871,22 +899,57 @@ final class Selection
 		self::globalsKeyReads($list, $index, $ops, $read);
 	}
 
-	private static function readsAny(ReadVariables $read, Node $at, string $what): void
+	/**
+	 * @param list<string> $keys
+	 * @param list<string>|null $of
+	 * @return ByName
+	 */
+	private static function byName(
+		Node $at,
+		string $what,
+		array $keys = [],
+		bool $global = false,
+		?array $of = null,
+		bool $arrays = false
+	): array
 	{
-		$read->dynamicReads[$at->getStartFilePos()] = [$what, $at->getStartLine()];
+		return [
+			'what' => $what,
+			'line' => $at->getStartLine(),
+			'keys' => $keys,
+			'of' => $of,
+			'arrays' => $arrays,
+			'global' => $global,
+			'assigned' => [],
+		];
+	}
+
+	/**
+	 * A key of the expression giving the names, and its kind for the walk.
+	 *
+	 * @param ReadNames::* $kind
+	 */
+	private static function nameOf(ReadVariables $read, Expr $names, string $kind): string
+	{
+		$key = ReadNames::key($names);
+		$read->nameExpressions[$key] = $kind;
+
+		return $key;
 	}
 
 	/**
 	 * What a call of PHP's global function reads, by its name: `compact()` its literal names, a function reading by name
-	 * everything, `call_user_func()` of a scope function's literal name what the core gives the function it calls.
+	 * what it is given, `call_user_func()` of a scope function's literal name what the core gives the function it calls.
 	 *
 	 * @param list<VariableEffect> $list
+	 * @param bool $arrow whether it stands in an arrow function, whose scope has none of the variables around it by name
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
 	 */
 	private static function callReads(
 		Expr\FuncCall $call,
 		Node\Name $name,
 		array $list,
+		bool $arrow,
 		int $index,
 		array &$ops,
 		ReadVariables $read
@@ -897,7 +960,13 @@ final class Selection
 			[$names, $any] = self::compactedNames($call, $list);
 			if ($any) {
 				$read->all = true;
-				self::readsAny($read, $call, $function . '()');
+				if (!$arrow) {
+					$read->dynamicReads[$call->getStartFilePos()] = self::byName(
+						$call,
+						$function . '()',
+						self::compactedKeys($read, $call->getArgs()),
+					);
+				}
 			}
 
 			foreach ($names as $compacted) {
@@ -910,27 +979,99 @@ final class Selection
 		if ($function === 'call_user_func' || $function === 'call_user_func_array') {
 			foreach (self::calledByName($call, $list) as $effect) {
 				$called = $effect->getName();
-				if ($called === null) {
-					$read->all = true;
-					self::readsAny($read, $call, $function . '()');
-				} elseif ($effect->getKind() === VariableEffect::READ) {
-					$ops[] = [$index, self::at($call), 1, count($ops), $called, self::Names | self::Values];
+				if ($called !== null) {
+					if ($effect->getKind() === VariableEffect::READ) {
+						$ops[] = [$index, self::at($call), 1, count($ops), $called, self::Names | self::Values];
+					}
+
+					continue;
+				}
+
+				$read->all = true;
+				$use = $arrow ? null : self::calledRead($read, $call, $function);
+				if ($use !== null) {
+					$read->dynamicReads[$call->getStartFilePos()] = $use;
 				}
 			}
 
 			return;
 		}
 
-		if (
-			self::readsByName($function, $call->args)
-			&& (!in_array($function, ['parse_str', 'mb_parse_str', 'assert'], true) || self::reachesTheScope(
-				$call,
-				$list,
-			))
-		) {
-			$read->all = true;
-			self::readsAny($read, $call, $function . '()');
+		if (!self::readsByName($function, $call->args)) {
+			return;
 		}
+
+		$parses = $function === 'parse_str' || $function === 'mb_parse_str';
+		if (($parses || $function === 'assert') && !self::reachesTheScope($call, $list)) {
+			return;
+		}
+
+		$read->all = true;
+		if ($function === 'assert') {
+			$read->dynamicReads[$call->getStartFilePos()] = self::byName($call, 'assert()', [], $arrow);
+		} elseif (!$arrow && ($function !== 'extract' || !self::overwritesOnly($call->getArgs()))) {
+			$read->dynamicReads[$call->getStartFilePos()] = self::byName(
+				$call,
+				$function . '()',
+				$function === 'get_defined_vars'
+					? []
+					: [self::nameOf($read, $call, $parses ? ReadNames::Parsed : ReadNames::Extracted)],
+				false,
+				null,
+				$parses,
+			);
+		}
+	}
+
+	/**
+	 * What a scope function called by `call_user_func()` of its literal name reads by name.
+	 *
+	 * @return ByName|null null where it only writes
+	 */
+	private static function calledRead(ReadVariables $read, Expr\FuncCall $call, string $function): ?array
+	{
+		$args = $call->getArgs();
+		$called = $args[0]->value ?? null;
+		$name = $called instanceof String_ ? strtolower(ltrim($called->value, '\\')) : null;
+		$rest = array_slice($args, 1);
+		if ($name === 'extract' && $function === 'call_user_func' && self::overwritesOnly($rest)) {
+			return null;
+		}
+
+		return self::byName(
+			$call,
+			$function . '()',
+			$name === 'compact' ? self::compactedKeys($read, $rest) : [],
+			false,
+			null,
+			$name === 'parse_str' || $name === 'mb_parse_str',
+		);
+	}
+
+	/**
+	 * Whether the arguments of extract() leave its default flags, with which it replaces whatever exists.
+	 *
+	 * @param array<Node\Arg> $args
+	 */
+	private static function overwritesOnly(array $args): bool
+	{
+		return count($args) === 1 && !$args[0]->unpack;
+	}
+
+	/**
+	 * @param array<Node\Arg> $args
+	 * @return list<string>
+	 */
+	private static function compactedKeys(ReadVariables $read, array $args): array
+	{
+		$keys = [];
+		foreach ($args as $arg) {
+			if (!$arg->value instanceof String_) {
+				$keys[] = self::nameOf($read, $arg->value, ReadNames::Compacted);
+			}
+		}
+
+		return $keys;
 	}
 
 	/**
@@ -1059,15 +1200,40 @@ final class Selection
 	}
 
 	/**
-	 * The values of the top level a function-like reads by `global $x` and `$GLOBALS['x']` (not where it only assigns
-	 * `$GLOBALS['x'] = …`), everything by `global $$x` or `$GLOBALS` otherwise, itself and the function-likes inside.
+	 * The globals a function-like and those inside it read: by `global`, a key of `$GLOBALS` it does not only write, and
+	 * code it evaluates.
 	 *
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
+	 * @param bool $function whether the body is a function's, whose variables only it reads
 	 */
-	private static function globalReads(VariableEffects $body, int $index, array &$ops, ReadVariables $read): void
+	private static function globalReads(
+		VariableEffects $body,
+		int $index,
+		array &$ops,
+		ReadVariables $read,
+		bool $function = true
+	): void
 	{
 		$list = $body->effects();
+		foreach ($body->calls() as $call) {
+			$node = $call->getNode();
+			if (
+				$node instanceof Expr\FuncCall
+				&& $node->name instanceof Node\Name
+				&& $node->name->toLowerString() === 'assert'
+				&& self::readsByName('assert', $node->args)
+				&& self::reachesTheScope($node, $list)
+			) {
+				$read->dynamicReads[$node->getStartFilePos()] = self::byName($node, 'assert()', [], true);
+			}
+		}
+
 		foreach ($list as $effect) {
+			if ($effect->getReason()->is(Reason::EVAL)) {
+				$node = $effect->getPoint()->getNode();
+				$read->dynamicReads[$node->getStartFilePos()] = self::byName($node, 'eval', [], true);
+			}
+
 			if ($effect->getKind() !== VariableEffect::EXPOSED || !$effect->getReason()->is(Reason::GLOBAL)) {
 				continue;
 			}
@@ -1075,7 +1241,16 @@ final class Selection
 			$name = $effect->getName();
 			$at = $effect->getVariable() ?? $effect->getPoint()->getNode();
 			if ($name === null) {
-				self::readsAny($read, $at, self::VariableVariable);
+				$read->reachesAny = true;
+				$read->dynamicReads[$at->getStartFilePos()] = self::byName(
+					$at,
+					self::VariableVariable,
+					$at instanceof Expr\Variable && $at->name instanceof Expr
+						? [self::nameOf($read, $at->name, ReadNames::Name)]
+						: [],
+					true,
+					$function ? self::namesRead($body) : null,
+				);
 			} else {
 				$ops[] = [$index, self::at($at), 1, count($ops), $name, self::Values | self::Unordered];
 			}
@@ -1088,7 +1263,43 @@ final class Selection
 	}
 
 	/**
-	 * The globals read by a literal key of `$GLOBALS` (not where it only assigns `$GLOBALS['x'] = …`), any by another.
+	 * The variables of its scope a function's body reads.
+	 *
+	 * @return list<string>|null null where it may read any
+	 */
+	private static function namesRead(VariableEffects $body): ?array
+	{
+		foreach ($body->effects() as $effect) {
+			if ($effect->getReason()->is(Reason::INCLUDE)) {
+				return null;
+			}
+		}
+
+		$ops = [];
+		$read = new ReadVariables();
+		self::readOps($body->effects(), $body->calls(), null, 0, $ops, $read);
+		foreach ($body->declarations() as $declaration) {
+			if ($declaration->getKind() === Declaration::ARROW_FUNCTION) {
+				self::declaredReads($declaration, [], 0, $ops, $read);
+			}
+		}
+
+		if ($read->dynamicReads !== []) {
+			return null;
+		}
+
+		$names = [];
+		foreach ($ops as [, , , , $name, $kind]) {
+			if (($kind & self::Values) !== 0) {
+				$names[$name] = true;
+			}
+		}
+
+		return ScopeVariables::names($names);
+	}
+
+	/**
+	 * The globals read by a literal key of `$GLOBALS` (not where it only writes it), by name through another.
 	 *
 	 * @param list<VariableEffect> $list
 	 * @param list<array{int, array{int, int}, int, int, string, int}> $ops
@@ -1107,40 +1318,97 @@ final class Selection
 			$first = $steps[0] ?? null;
 			$key = $first !== null && $first->getKind() === PlaceStep::OFFSET ? $first->getKey() : null;
 			$assigned = $effect->getKind() === VariableEffect::WRITE_THROUGH
-				&& $reason->is(Reason::ASSIGN)
-				&& count($steps) === 1;
+				&& count($steps) === 1
+				&& (
+					$reason->is(Reason::ASSIGN)
+					|| $reason->is(Reason::LIST)
+					|| $reason->is(Reason::FOREACH)
+					|| $reason->is(Reason::REFERENCE)
+					|| $reason->is(Reason::UNSET)
+				);
 			$id = spl_object_id($variable);
 			$globals[$id] = [
 				$variable,
 				$first,
-				is_string($key) && !$first->isDynamic() ? $key : null,
+				$key !== null && !$first->isDynamic() ? (string) $key : null,
 				($globals[$id][3] ?? false) || $assigned,
 			];
 		}
 
 		foreach ($globals as [$variable, $first, $key, $assigned]) {
 			if ($key === null || $first === null) {
-				self::readsAny($read, $variable, '$GLOBALS');
-			} elseif (!$assigned) {
+				$read->reachesAny = true;
+			}
+
+			if ($assigned) {
+				continue;
+			}
+
+			if ($key === null || $first === null) {
+				$name = $first !== null ? $first->getDynamic() : null;
+				$read->dynamicReads[$variable->getStartFilePos()] = self::byName(
+					$variable,
+					'$GLOBALS',
+					$name !== null ? [self::nameOf($read, $name, ReadNames::Name)] : [],
+					true,
+				);
+			} else {
 				$ops[] = [$index, self::at($first->getNode()), 1, count($ops), $key, self::Values | self::Unordered];
 			}
 		}
 	}
 
 	/**
-	 * @return array{array<string, true>, array<int, array{string, int}>} `ReadVariables::$globals` and `$dynamicGlobals`
+	 * What the file reads of the globals where it runs in a function, as `values`, `dynamicReads` and `nameExpressions`.
 	 */
-	private static function globalsReadInAFunction(VariableEffects $effects): array
+	private static function globalsReadInAFunction(VariableEffects $effects): ReadVariables
 	{
 		$ops = [];
 		$read = new ReadVariables();
-		self::globalReads($effects, 0, $ops, $read);
-		$names = [];
+		self::globalReads($effects, 0, $ops, $read, false);
 		foreach ($ops as [, , , , $name]) {
-			$names[$name] = true;
+			$read->values[$name] = true;
 		}
 
-		return [$names, $read->dynamicReads];
+		return $read;
+	}
+
+	/**
+	 * Gives each read by name at the top level the names assigned on every path before it.
+	 *
+	 * @param list<FilePart> $parts
+	 */
+	private static function assignBefore(ReadVariables $read, ControlFlow $flow, array $parts): void
+	{
+		if ($read->dynamicReads === []) {
+			return;
+		}
+
+		$uses = static fn (Node $node): bool => (
+			($node instanceof Expr\Variable && !is_string($node->name))
+			|| ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name)
+			|| $node instanceof Expr\Eval_
+		)
+			&& isset($read->dynamicReads[$node->getStartFilePos()])
+			&& !$read->dynamicReads[$node->getStartFilePos()]['global'];
+		foreach ($parts as $part) {
+			foreach ($part->stmt !== null ? (new NodeFinder())->find([$part->stmt], $uses) : [] as $node) {
+				if (!$flow->knows($node)) {
+					continue;
+				}
+
+				$assigned = [];
+				foreach (ScopeVariables::names($read->names) as $name) {
+					if (!self::entryReaches($flow->reachingWrites($node, $name))) {
+						$assigned[$name] = true;
+					}
+				}
+
+				$use = $read->dynamicReads[$node->getStartFilePos()];
+				$use['assigned'] = $assigned;
+				$read->dynamicReads[$node->getStartFilePos()] = $use;
+			}
+		}
 	}
 
 	private static function isWritten(VariableEffect $effect): bool

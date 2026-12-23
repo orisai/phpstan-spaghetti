@@ -124,8 +124,11 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    target (an assignment, a destructuring, `foreach`, `catch`, `unset()`, `static`, `global` at the top level), an
    arrow function's own parameters and the names of PHPDoc tags, plus what a function, method or closure declared in
    the file reads of the top level (`global $x`, `$GLOBALS['x']`; `$GLOBALS` by another key may read any), and without
-   a read that only sees the file's own writes ([below](#assigned-before-any-read)). What may read any value is kept
-   beside it with its position (`ReadVariables::$dynamicReads`, `$dynamicGlobals`). `SummaryBuilder::headerRead()`
+   a read that only sees the file's own writes ([below](#assigned-before-any-read)). The reads by name are kept beside
+   it with their positions (`ReadVariables::$dynamicReads`, `$dynamicGlobals`) and the expressions giving their names
+   (`$nameExpressions`), which the walks type (`Typing\ReadNames`, `names` of a walk's result; the scope's type holds
+   where the variable is `$settled` or no write by name may have changed it, `OnceFlags::mayBeDefinedByName()`). The
+   names are no value of their own: they decide the read flags of the `header:` value. `SummaryBuilder::headerRead()`
    follows the include edges per header variable and gives it its read flag (`Header` of `FileSummary`: description, the
    tag's line, read) or the first place that may read it (`$opaqueReads`), which `HeaderVariableUnusedRule` reports. Both
    sets are pinned per construct by `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by
@@ -505,8 +508,8 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | W-reach | which top-level writes of a declared output reach a stopping point | `HeaderOutputEndRule` | the core's reaching writes (`FileFlow::reaching()`, `ControlFlow::reachingWrites()` at the scope tier, [below](#reaching-writes-of-an-output)) |
 | IDX | the reads an include's value may reach and the assignments that may reach an include, every function-like its own body | `Rule\IncludeDefinedVariableRule` | the core's reaching writes and flow (`IncludedValueReads`) |
 | R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
-| R-values | the value-read set, without the reads that only see the file's own writes; beside it the reads by name that may read any (`$dynamicReads`) | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
-| R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares); beside it those that may read any (`$dynamicGlobals`) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
+| R-values | the value-read set, without the reads that only see the file's own writes; beside it the reads by name (`$dynamicReads`) | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
+| R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares); beside it those by name (`$dynamicGlobals`) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
 | R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the file does not define the variable for itself (`Summary\OwnDefinitions`) | `IncludeHeaderRule` | PHPStan's scope, the core's reaching writes (`ReadVariables::$readOrigins`, `$includeOrigins`) |
 | First | the names whose value on entry may reach a read (R-values without a read by name and without what declared bodies read) | `IncludeReach::readsFirstUndeclared()`, `variableDefinedByInclude`; closed over the target's includes but what the target assigned on every path before each, without the inputs each file's header declares | `readAsPerFileFacts()`, the core's reaching writes |
 | Assigned | the names a statement assigns, binds or updates | the header's placement (`Typing\SeedVisitor`) | `Selection::assignedAsHeaderPlacement()` |

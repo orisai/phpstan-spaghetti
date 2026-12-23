@@ -25,8 +25,12 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **A header variable of a file that runs only in functions**, read by no known code, is silent beside an unresolved
   include of the top level or a read by name (`SummaryBuilder::headerRead()`, `$global` false), although both see the
   function's variable: `headerVariableReadsOpaque` would fit there too.
-- **A use by name that only writes** (`$$name = $value`, `extract()`) counts as one that may read the variable
-  (`ReadVariables::$dynamicReads`), so `headerVariableUnused` is not judged beside it.
+- **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
+  judged by what the body reads (`Selection::globalReads()`).
+- **`compact('x')` in an arrow function** counts as a read of the file's `$x`, which PHP does not give it.
+- **Files that use variables by name** pass every variable on to their includes and are taken to read any where
+  `variableDefinedByInclude` and the forms ask (`mentions`, `reads` and `writes` of the facts `null`), also where the
+  names are known.
 - **`unset($x)` after a write by name** leaves the "not defined" of a later include site in the weaker tier, although
   the variable is certainly undefined; the per-file facts know it (`includeOrigins`, `unset`).
 - **A site in an arrow function** is in the weaker tier wherever the project writes by name: PHPStan's arrow function

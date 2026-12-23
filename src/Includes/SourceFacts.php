@@ -70,12 +70,15 @@ use const T_INLINE_HTML;
  *     reads: array<string, true>|null,
  *     mentions: array<string, true>|null,
  *     values: array<string, true>,
- *     dynamicReads: array<int, array{string, int}>,
+ *     dynamicReads: array<int, ByName>,
+ *     reachesAny: bool,
+ *     nameExpressions: array<string, string>,
+ *     settled: array<int, true>,
  *     assignedBefore: array<int, array<string, true>>,
  *     writes: array<string, true>|null,
  *     assigns: array<string, true>,
  *     globals: array<string, true>,
- *     dynamicGlobals: array<int, array{string, int}>,
+ *     dynamicGlobals: array<int, ByName>,
  *     readFirst: array<string, true>,
  *     defines: array<string, true>,
  *     readOrigins: array<int, Origins>,
@@ -93,6 +96,7 @@ use const T_INLINE_HTML;
  * }
  * @phpstan-import-type Encoded from PathExpressions
  * @phpstan-import-type Origins from ReadVariables
+ * @phpstan-import-type ByName from ReadVariables
  */
 final class SourceFacts
 {
@@ -333,6 +337,9 @@ final class SourceFacts
 			'mentions' => $reads->all ? null : $reads->names,
 			'values' => $reads->values,
 			'dynamicReads' => $reads->dynamicReads,
+			'reachesAny' => $reads->reachesAny,
+			'nameExpressions' => $reads->nameExpressions,
+			'settled' => $reads->settled,
 			'assignedBefore' => $reads->assignedBefore,
 			'writes' => $writes->mayWrite(),
 			'assigns' => $writes->names,

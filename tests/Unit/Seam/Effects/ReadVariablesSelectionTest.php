@@ -8,7 +8,6 @@ use PhpParser\ParserFactory;
 use PhpParser\PhpVersion;
 use PHPUnit\Framework\TestCase;
 use function array_keys;
-use function array_values;
 use function sort;
 use function strcspn;
 use function strpos;
@@ -53,12 +52,15 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'top-level $GLOBALS' => ["\$GLOBALS['a'];\n\$GLOBALS['b'] = 1;\n\$GLOBALS['c']['d'] = 1;", ['a', 'c']];
 		yield 'top-level $GLOBALS of any key' => ['$GLOBALS[$a];', null];
 		yield 'variable variable' => ['$$a;', null];
-		yield 'extract' => ['extract([]);', null];
+		yield 'extract' => ['extract([]);', []];
+		yield 'extract with flags' => ['extract([], EXTR_SKIP);', null];
+		yield 'call_user_func of extract with flags' => ["call_user_func('extract', [], EXTR_SKIP);", null];
+		yield 'call_user_func_array of extract' => ["call_user_func_array('extract', \$a);", null];
 		yield 'call of a variable name' => ['$f($a);', ['a', 'f']];
 		yield 'method call of a variable name' => ['$o->$m();', ['m', 'o']];
 		yield 'call_user_func of a variable name' => ['call_user_func($f);', ['f']];
 		yield 'array_map of extract' => ['array_map(\'extract\', $a);', ['a']];
-		yield 'call_user_func of extract' => ["call_user_func('extract', []);", null];
+		yield 'call_user_func of extract' => ["call_user_func('extract', []);", []];
 		yield 'call_user_func_array of compact' => ["call_user_func_array('\\\\Compact', []);", null];
 		yield 'assert of a string' => ['assert(\'$a = 1;\');', null];
 		yield 'assert of an expression' => ['assert($a > 1);', ['a']];
@@ -99,7 +101,13 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'assert of code on PHP 7.4' => ["assert('\$a > 0');", 70_400, null];
 		yield 'assert of code on PHP 8.0' => ["assert('\$a > 0');", 80_000, []];
 		yield 'call_user_func of compact, compiled as a direct call' => ["call_user_func('compact', 'b');", 80_400, ['b']];
-		yield 'call_user_func of extract in a namespace on PHP 7.0' => ["namespace N;\ncall_user_func('extract', \$a);", 70_000, null];
+		yield 'call_user_func of extract with flags in a namespace on PHP 7.0' => [
+			"namespace N;\ncall_user_func('extract', \$a, 1);",
+			70_000,
+			null,
+		];
+
+		yield 'call_user_func of extract in a namespace on PHP 7.0' => ["namespace N;\ncall_user_func('extract', \$a);", 70_000, ['a']];
 		yield 'call_user_func of extract in a namespace on PHP 7.1' => ["namespace N;\ncall_user_func('extract', \$a);", 70_100, ['a']];
 	}
 
@@ -236,7 +244,6 @@ final class ReadVariablesSelectionTest extends TestCase
 
 		if ($forwarded === null || $values === null) {
 			self::assertTrue($visitor->all);
-			self::assertNotSame([], $visitor->dynamicReads);
 
 			return;
 		}
@@ -331,7 +338,7 @@ final class ReadVariablesSelectionTest extends TestCase
 		$source = '<?php ' . $code;
 		$reads = [];
 		foreach (self::visit($code)->readOrigins as $position => $origins) {
-			if (!$origins['byName']) {
+			if ($origins['byName'] === []) {
 				continue;
 			}
 
@@ -348,8 +355,8 @@ final class ReadVariablesSelectionTest extends TestCase
 		$below = self::visit($code, PhpVersion::fromComponents(7, 4), 70_400);
 		$since = self::visit($code, PhpVersion::fromComponents(8, 4), 80_400);
 
-		self::assertTrue($below->readOrigins[$position]['byName']);
-		self::assertFalse($since->readOrigins[$position]['byName']);
+		self::assertSame([6], $below->readOrigins[$position]['byName']);
+		self::assertSame([], $since->readOrigins[$position]['byName']);
 	}
 
 	/**
@@ -432,7 +439,7 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'a variable variable' => ["\necho \$a . \$\$b;", 'a variable variable', ['a', 'b']];
 		yield 'compact' => ["\n\\Compact('a', \$b);", 'compact()', ['a', 'b']];
 		yield 'get_defined_vars' => ["\nget_defined_vars();", 'get_defined_vars()', []];
-		yield 'extract' => ["\nextract(\$a);", 'extract()', ['a']];
+		yield 'extract' => ["\nextract(\$a, EXTR_SKIP);", 'extract()', ['a']];
 		yield 'call_user_func' => [
 			"\ncall_user_func('compact', 'a', \$b);",
 			'call_user_func()',
@@ -443,7 +450,7 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield '$GLOBALS' => ["\necho \$GLOBALS['a'], \$GLOBALS[\$b];", '$GLOBALS', ['a', 'b']];
 		yield 'a function using $GLOBALS' => ["function f(\$p) {\nreturn \$GLOBALS[\$p]; }", '$GLOBALS', []];
 		yield 'a function importing any global' => ["function f(\$p) {\nglobal \$\$p; }", 'a variable variable', []];
-		yield 'an arrow function' => ["fn () =>\n\$GLOBALS['a'] . \$\$b;", 'a variable variable', ['a', 'b']];
+		yield 'an arrow function' => ["fn () =>\n\$GLOBALS['a'] . \$GLOBALS[\$b] . \$\$c;", '$GLOBALS', ['a', 'b', 'c']];
 	}
 
 	/**
@@ -459,7 +466,12 @@ final class ReadVariablesSelectionTest extends TestCase
 	{
 		$visitor = self::visit($code);
 
-		self::assertSame([[$what, 2]], array_values($visitor->dynamicReads));
+		$uses = [];
+		foreach ($visitor->dynamicReads as $use) {
+			$uses[] = [$use['what'], $use['line']];
+		}
+
+		self::assertSame([[$what, 2]], $uses);
 		$values = array_keys($visitor->values);
 		sort($values);
 		self::assertSame($expected, $values);

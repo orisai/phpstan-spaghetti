@@ -44,7 +44,6 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			['Variable $written declared by the file header is never read by the file or the files it includes.', 5, $tip],
 			['Variable $unset declared by the file header is never read by the file or the files it includes.', 7, $tip],
 			['Variable $absent declared by the file header is never read by the file or the files it includes.', 8, $tip],
-			self::byName('hidden', 'a variable variable', self::Fixtures . '/by_name.php', 4, 2),
 			// Foo\compact() and Bar\extract() are user functions, no access to the file's variables.
 			['Variable $compacted declared by the file header is never read by the file or the files it includes.', 3, $tip],
 			['Variable $extracted declared by the file header is never read by the file or the files it includes.', 4, $tip],
@@ -161,12 +160,15 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			self::byName('unread', '$GLOBALS', $fixtures . '/globals.php', 7, 4),
 			['Variable $keyed declared by the file header is never read by the file or the files it includes.', 4, self::Tip],
 			self::byName('unread', 'eval', $fixtures . '/evaluated.php', 7, 4),
-			self::byName('unread', 'extract()', $fixtures . '/extracted.php', 3, 2),
-			self::byName('viaFunction', 'a variable variable', $fixtures . '/declared.php', 5, 2),
+			['Variable $unread declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			// The function imports a global it does not read.
+			['Variable $viaFunction declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
 			self::byName('viaFunction', '$GLOBALS', $fixtures . '/anyGlobals.php', 3, 2),
 			// The first cause of the file itself, in source order, before those of the files it includes.
 			self::byInclude('twice', $fixtures . '/twice.php', 6, 2, ' through global'),
 			['Variable $assigned declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			// $GLOBALS has no variable of the function the file runs in.
+			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
 		]);
 	}
 

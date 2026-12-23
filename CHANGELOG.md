@@ -19,8 +19,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   back to its includer
 - Variables an included file reads without defining or declaring them, reported at the include sites that do not pass
   them; one it defines itself on some paths only is reported in the file by PHPStan; after a write by name
-  (`extract($row)`, `$$name = …`, `eval`) in the weaker tier, unless the names are known and others; `$argc` and `$argv`
+  (`extract($row)`, `$$name = …`, `eval`) in the weaker tier, unless it is known to write other names; `$argc` and `$argv`
   are defined in the global scope
+- Header variables nothing reads reported on their tag; not judged (`headerVariableReadsOpaque`) beside an include or a
+  read by name that may read any variable, a name PHPStan knows (`$name = 'title'; echo $$name;`) being a read of that
+  variable only
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileNotAnalysed`,
   `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,

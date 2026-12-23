@@ -187,6 +187,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     argument, `eval`, an unresolved include, and an included file with one of these may define any variable: nothing
     says it is this one, and the site that forgot to pass it would lose its finding. So the read stays reported at the
     sites and in the file, in the weaker tier, which is right in both cases.
+    One of known names (`extract(['x' => 1])`) is a definition of these and of no other.
   - **The site keeps the finding where PHPStan reports none in the file**, so that no such read is silent: without
     `checkMaybeUndefinedVariables` (level 0), and for `$argc` and `$argv` in a file run in a function where the PHP
     running PHPStan registers them (`cliArgumentsVariablesRegistered`): PHPStan takes the file for one of the global
@@ -227,10 +228,29 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     on every path does not count, as it cannot see the value passed;
   - such an include in a function, which may run a file reading the variable through `global` ("… which may read it
     through global.");
-  - a use of variables by name that may reach any (`$$name`, `compact($names)`, `get_defined_vars()`, `extract()`,
-    `eval`, `$GLOBALS[$key]`, `global $$name` in a function, …: `ReadVariables::$dynamicReads`), in the top level or,
-    of the globals, in a function ("… but get_defined_vars() in lib/debug.php on line 4 may use it by name."). A literal
-    key of `$GLOBALS` reads that variable only. The order of an assignment and a use by name in one file is not judged.
+  - a use of variables by name that may read it, in the top level or, of the globals, in a function ("… but
+    get_defined_vars() in lib/debug.php on line 4 may use it by name."): the table below.
+- **A use by name is judged by what PHP does with it.** What only writes reads nothing; a known name is a read of that
+  variable and of no other; only a read of a name not known may be of any.
+
+  | Use | Reads |
+  |---|---|
+  | `$$name = …`, `[$$name] = …`, `foreach (… as $$name)`, `$$name = &$x`, `unset($$name)`; the same of `$GLOBALS[$key]` | nothing |
+  | `extract($row)`, with `EXTR_OVERWRITE`, `EXTR_PREFIX_ALL`, `EXTR_PREFIX_INVALID`, each with `EXTR_REFS` | nothing |
+  | `extract()` with `EXTR_SKIP`, `EXTR_IF_EXISTS`, `EXTR_PREFIX_SAME`, `EXTR_PREFIX_IF_EXISTS` | the keys of the array: what it writes depends on whether they exist |
+  | `$$name` as a value, in `isset()` and `??`, with an operator (`.=`, `++`), an offset or a property of it written, a reference to it, an argument | the names of its type |
+  | `compact($names)` | the names of its type, nested arrays included |
+  | `$GLOBALS[$key]` read, updated or its offset written | the global of that name |
+  | `$GLOBALS` as a whole, `get_defined_vars()`, `eval`; `assert()` of code below PHP 8.0 | any |
+  | `global $$name` in a function | the global of that name, where the body reads a variable of that name (any, where it reads by name or includes a file); nothing at the top level |
+  | `parse_str($query)` below PHP 8.0 | a variable declared as an array, which it may append to (`a[]=1`) |
+
+  - A name is known where PHPStan's type of the expression is a constant string or a union of them (at most 32), in
+    every context the file is included in; a trait's body is not judged by the walk of its file. A type of a variable a
+    write by name may have changed since is not trusted (`$name = 'a'; extract($row); echo $$name;` may read any).
+  - A use after the file assigned the variable on every path does not count: it cannot see the value passed.
+  - An arrow function sees no variable around it by name; `eval` and `$GLOBALS` in one reach the globals.
+  - Pinned by `Rule\HeaderReadsExactRuleTest` and `Integration\HeaderInvalidationTest` (a name that changes).
 - **One finding per variable, naming the first such place**: the file's own by position, then those of the files it
   includes by path and position. A variable a known read uses is not reported.
 - **Never silent**: a finding of its own identifier can be ignored apart from the certain one. The suffix is the one

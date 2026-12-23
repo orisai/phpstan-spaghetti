@@ -263,6 +263,87 @@ final class HeaderInvalidationTest extends TestCase
 	 *
 	 * @dataProvider provideRuns
 	 */
+	public function testTheNameOfAReadByNameReanalysesTheHeader(array $options): void
+	{
+		$own = "<?php\n/** @var int \$count */\ninclude __DIR__ . '/part.php';\n\$name = '%s';\nvar_dump(\$GLOBALS[\$name]);\n";
+		file_put_contents($this->directory . '/src/part.php', "<?php\ninclude __DIR__ . '/other.php';\n");
+		file_put_contents($this->directory . '/src/header.php', sprintf($own, 'count'));
+		self::assertSame(self::Mismatch, $this->messages($options), 'the name is the variable');
+		self::assertSame(self::Mismatch, $this->messages($options), 'warm');
+
+		file_put_contents($this->directory . '/src/header.php', sprintf($own, 'other'));
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'the name is another');
+
+		$deep = "<?php\n\$key = '%s';\nvar_dump(\$GLOBALS[\$key]);\n";
+		file_put_contents($this->directory . '/src/other.php', sprintf($deep, 'count'));
+		self::assertSame(self::Mismatch, $this->messages($options), 'a file two includes deep reads it');
+
+		file_put_contents($this->directory . '/src/other.php', sprintf($deep, 'other'));
+		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'it reads another');
+
+		file_put_contents($this->directory . '/src/other.php', sprintf($deep, 'count'));
+		self::assertSame(self::Mismatch, $this->messages($options), 'it reads it again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testTheNameTheIncluderPassesReanalysesTheHeader(array $options): void
+	{
+		$page = "<?php\n\$count = 5;\n\$key = '%s';\ninclude __DIR__ . '/header.php';\n";
+		file_put_contents(
+			$this->directory . '/src/header.php',
+			"<?php\n/** @var int \$count */\necho 'part';\nvar_dump(\$GLOBALS[\$key]);\n",
+		);
+		file_put_contents($this->directory . '/src/page.php', sprintf($page, 'count'));
+		self::assertSame([], $this->messages($options), 'the name is the variable');
+
+		file_put_contents($this->directory . '/src/page.php', sprintf($page, 'other'));
+		self::assertSame(self::Unused, $this->messages($options), 'the name is another');
+
+		file_put_contents($this->directory . '/src/page.php', sprintf($page, 'count'));
+		self::assertSame([], $this->messages($options), 'the name is the variable again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testAWriteByNameInAnIncludedFileReanalysesTheSitesAfterIt(array $options): void
+	{
+		file_put_contents($this->directory . '/src/header.php', "<?php\nvar_dump(\$count);\n");
+		file_put_contents(
+			$this->directory . '/src/page.php',
+			"<?php\ninclude __DIR__ . '/other.php';\ninclude __DIR__ . '/header.php';\n",
+		);
+		$inFile = 'header.php:2 variable.undefined Variable $count might not be defined.';
+		$certain = [
+			$inFile,
+			'page.php:3 orisai.spaghetti.includedVariableUndefined Included file src/header.php reads $count, which is not'
+			. ' defined here.',
+		];
+		$possible = [
+			$inFile,
+			'page.php:3 orisai.spaghetti.includedVariablePossiblyUndefined Included file src/header.php reads $count, which'
+			. ' might not be defined here.',
+		];
+		self::assertSame($certain, $this->messages($options), 'nothing is written by name');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\nextract(\$_GET);\n");
+		self::assertSame($possible, $this->messages($options), 'any variable may be');
+
+		file_put_contents($this->directory . '/src/other.php', "<?php\nextract(['other' => 1]);\n");
+		self::assertSame($certain, $this->messages($options), 'another variable is');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
 	public function testAnAssignmentMovedBeforeEveryReadOfAHeaderVariableGivesTheUnusedFinding(array $options): void
 	{
 		file_put_contents($this->directory . '/src/part.php', "<?php\necho \$count;\n");
