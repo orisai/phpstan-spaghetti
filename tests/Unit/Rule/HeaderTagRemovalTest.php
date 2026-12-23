@@ -20,6 +20,8 @@ final class HeaderTagRemovalTest extends PHPStanTestCase
 
 	protected function setUp(): void
 	{
+		parent::setUp();
+
 		// PHPStan's own phpdoc-parser has to be loaded before an older one of the vendor directory.
 		self::getContainer();
 	}
