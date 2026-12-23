@@ -16,8 +16,9 @@ include __DIR__ . '/twice.php';
 include __DIR__ . '/before.php';
 function render(string $file): void
 {
-	$local = 1;
+	$local = $deepLocal = 1;
 	include __DIR__ . '/localInclude.php';
 	include __DIR__ . '/localName.php';
 	include __DIR__ . '/localKey.php';
+	include __DIR__ . '/localDeep.php';
 }

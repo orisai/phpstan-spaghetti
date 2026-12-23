@@ -220,7 +220,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   (or of a file it includes at its top level) includes sees that function's variables, so a plain read of the name there
   is no read; `global $x`, `$GLOBALS['x']` and the functions it declares reading either are (`ReadVariables::$globals`),
   followed through its own includes. A file that itself runs only in functions has no global header variables: none of
-  this applies to it.
+  this applies to it. What its top level, or that of a file it includes there, cannot name (an unresolved include,
+  `get_defined_vars()`, `$$name`, `eval`) sees the function's variables and is a cause as elsewhere; `$GLOBALS` is not.
 - **Where unknown code may read the variable, "never read" is not judged.** A header variable no known code reads is
   reported on its tag as `orisai.spaghetti.headerVariableReadsOpaque` instead where the file, or what it includes, has
   - an include of the top level that cannot be resolved ("… is not read by the known code, but the include in

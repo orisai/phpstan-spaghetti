@@ -142,6 +142,7 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 				'localInclude',
 				'localName',
 				'localKey',
+				'localDeep',
 			] as $name
 		) {
 			$files[] = $fixtures . '/' . $name . '.php';
@@ -167,6 +168,10 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			// The first cause of the file itself, in source order, before those of the files it includes.
 			self::byInclude('twice', $fixtures . '/twice.php', 6, 2, ' through global'),
 			['Variable $assigned declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			// The top level of a file run in a function sees the function's variables.
+			self::byInclude('local', $fixtures . '/localInclude.php', 3, 2),
+			self::byName('local', 'get_defined_vars()', $fixtures . '/localName.php', 3, 2),
+			self::byName('deepLocal', 'get_defined_vars()', $fixtures . '/innerName.php', 2, 2),
 			// $GLOBALS has no variable of the function the file runs in.
 			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
 		]);

@@ -1025,8 +1025,8 @@ final class SummaryBuilder
 			}
 		}
 
-		if ($opaque === [] || !$global) {
-			return [$opaque !== [], null];
+		if ($opaque === []) {
+			return [false, null];
 		}
 
 		sort($opaque);

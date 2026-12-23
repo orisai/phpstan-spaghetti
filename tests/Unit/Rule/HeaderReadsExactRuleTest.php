@@ -191,6 +191,57 @@ final class HeaderReadsExactRuleTest extends RuleTestCase
 		yield 'a known string appending to another' => ['array<string>', 'parse_str("y[]=1");', self::Unused];
 	}
 
+	/**
+	 * @dataProvider provideLocal
+	 */
+	public function testAFileRunInAFunctionIsJudgedByWhatSeesTheFunctionsVariables(string $code, string $expected): void
+	{
+		$this->judge(
+			"function run(string \$n): void { \$x = 1; include __DIR__ . '/part.php'; }",
+			'int',
+			$code,
+			$expected,
+		);
+	}
+
+	/**
+	 * @return iterable<string, array{string, string}>
+	 */
+	public static function provideLocal(): iterable
+	{
+		yield 'a read by name' => ['echo $$n;', 'a variable variable'];
+		yield 'a write by name' => ['$$n = 1;', self::Unused];
+		yield 'the known name' => ["\$k = 'x'; echo \$\$k;", self::Read];
+		yield 'the scope' => ['var_dump(get_defined_vars());', 'get_defined_vars()'];
+		yield 'eval' => ['eval($n);', 'eval'];
+		yield 'an operator on another known name' => ["\$k = 'y'; \$\$k .= 'a';", self::Unused];
+		yield 'a function reading its own scope by name' => [
+			'function f(): void { var_dump(get_defined_vars()); }',
+			self::Unused,
+		];
+
+		yield 'a function evaluating code' => ['function f(string $c): void { eval($c); }', self::Unused];
+		yield '$GLOBALS' => ['var_dump($GLOBALS);', self::Unused];
+		yield 'a global by name in a function it declares' => [
+			'function f(string $n): void { global $$n; echo $x; }',
+			self::Unused,
+		];
+	}
+
+	public function testAFileRunInAFunctionAndAtTheTopLevelIsJudgedByBoth(): void
+	{
+		$page = "\$x = 1;\ninclude __DIR__ . '/part.php';\n"
+			. "function run(string \$n): void { \$x = 1; include __DIR__ . '/part.php'; }";
+		$this->judge($page, 'int', 'var_dump(get_defined_vars());', 'get_defined_vars()');
+	}
+
+	public function testAGlobalOfAFileRunInAFunctionAndAtTheTopLevelIsJudged(): void
+	{
+		$page = "\$x = 1;\ninclude __DIR__ . '/part.php';\n"
+			. "function run(string \$n): void { \$x = 1; include __DIR__ . '/part.php'; }";
+		$this->judge($page, 'int', 'var_dump($GLOBALS);', '$GLOBALS');
+	}
+
 	private function judge(string $page, string $type, string $code, string $expected): void
 	{
 		$part = $this->directory . '/part.php';

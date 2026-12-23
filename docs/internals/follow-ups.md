@@ -22,9 +22,8 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   include-only file is analysed once, with the union of its contexts.
 - **Type findings after an unresolved include** ([design.md](design.md#include-model)) keep their tier; dropping or
   weakening them would need the fully sound model of such an include.
-- **A header variable of a file that runs only in functions**, read by no known code, is silent beside an unresolved
-  include of the top level or a read by name (`SummaryBuilder::headerRead()`, `$global` false), although both see the
-  function's variable: `headerVariableReadsOpaque` would fit there too.
+- **`global $x` and `$GLOBALS['x']` in a file that runs only in functions** count as reads of its header variable `$x`,
+  which is no global there (`ReadVariables::$values`): the tag is not reported.
 - **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
   judged by what the body reads (`Selection::globalReads()`).
 - **`compact('x')` in an arrow function** counts as a read of the file's `$x`, which PHP does not give it.
