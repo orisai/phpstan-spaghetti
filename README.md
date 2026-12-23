@@ -193,8 +193,8 @@ The analysis is only as good as these assumptions hold for your code:
 - **A file with a single include site runs there**, also through `include_once` or `require_once`.
 - **The working directory and the include path are fixed**: `workingDirectory` (default the including file's
   directory) and `includePath` (default `.`). `chdir()` and `set_include_path()` are not followed.
-- **A variable used by name holds what PHPStan types it as.** `$k = 'y'; echo $$k;` reads `$y`. A name changed out
-  of sight, by a called function through `global` or by reference without a declared type, is not followed.
+- **A variable used by name holds what PHPStan types it as.** `$k = 'y'; echo $$k;` reads `$y`. A name a called
+  function changes through `global` is not followed.
 
 ## Known limitations
 
