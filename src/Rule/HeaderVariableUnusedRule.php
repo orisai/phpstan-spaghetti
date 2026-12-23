@@ -186,25 +186,33 @@ final class HeaderVariableUnusedRule implements Rule
 	 */
 	private function notJudged(string $name, int $line, array $read): IdentifierRuleError
 	{
-		[$file, $readLine, $byName, $asGlobal] = $read;
+		[$file, $readLine, $byName, $asGlobal, $outside] = $read;
 		$place = sprintf('%s on line %d', $this->relative($file), $readLine);
 
+		if ($byName !== null) {
+			$cause = sprintf('%s in %s may use it by name', $byName, $place);
+			$tip = 'Name the variable where it is used, or remove the tag if nothing uses it there.';
+		} elseif ($outside !== null) {
+			$cause = sprintf(
+				'the include in %s runs %s, which is outside the analysed paths and may read it',
+				$place,
+				$this->relative($outside),
+			);
+			$tip = 'Add the file to the analysed paths, or remove the tag if nothing included there reads the variable.';
+		} else {
+			$cause = sprintf('the include in %s cannot be resolved to a file, which may read it', $place);
+			$tip = 'Resolve the include path, or remove the tag if nothing included there reads the variable.';
+		}
+
 		return RuleErrorBuilder::message(sprintf(
-			'Variable $%s declared by the file header is not read by the known code, but %s.',
+			'Variable $%s declared by the file header is not read by the known code, but %s%s.',
 			$name,
-			$byName !== null
-				? sprintf('%s in %s may use it by name', $byName, $place)
-				: sprintf(
-					'the include in %s cannot be resolved to a file, which may read it%s',
-					$place,
-					$asGlobal ? ' through global' : '',
-				),
+			$cause,
+			$byName === null && $asGlobal ? ' through global' : '',
 		))
 			->identifier('orisai.spaghetti.headerVariableReadsOpaque')
 			->line($line)
-			->tip('Whether the variable is used is not judged. ' . ($byName !== null
-				? 'Name the variable where it is used, or remove the tag if nothing uses it there.'
-				: 'Resolve the include path, or remove the tag if nothing included there reads the variable.'))
+			->tip('Whether the variable is used is not judged. ' . $tip)
 			->build();
 	}
 

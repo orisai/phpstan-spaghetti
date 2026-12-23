@@ -179,6 +179,31 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnIncludedFileOutsideTheAnalysedPathsMakesTheReadNotJudged(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/HeaderReadsOutside';
+		$files = glob($fixtures . '/app/*.php');
+		self::assertNotFalse($files);
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$app = $fixtures . '/app';
+		$code = $fixtures . '/outside/code.php';
+		$this->analyse($files, [
+			// Assigned on every path before the include, which cannot see the value passed.
+			['Variable $assigned declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			self::byOutside('deep', $app . '/middle.php', 3, $code),
+			self::byOutside('direct', $app . '/direct.php', 3, $code),
+			// A path of two files, the first of which is analysed and includes another file outside.
+			self::byOutside('either', $app . '/either.php', 3, $fixtures . '/outside/contract.php'),
+			self::byOutside('global', $app . '/function.php', 5, $code, ' through global'),
+			// The file runs in a function itself: its header variable is no global.
+			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			['Variable $missing declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			// A file without PHP code reads nothing.
+			['Variable $static declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			self::byOutside('twice', $app . '/twice.php', 3, $fixtures . '/outside/contract.php'),
+		]);
+	}
+
 	public function testATagOfAMultiLineTypeIsReportedOnItsLine(): void
 	{
 		$files = self::fixFiles();
@@ -252,6 +277,20 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 			$line,
 			'Whether the variable is used is not judged. Resolve the include path, or remove the tag if nothing included'
 			. ' there reads the variable.',
+		];
+	}
+
+	/**
+	 * @return array{string, int, string}
+	 */
+	private static function byOutside(string $name, string $file, int $at, string $target, string $how = ''): array
+	{
+		return [
+			'Variable $' . $name . ' declared by the file header is not read by the known code, but the include in ' . $file
+			. ' on line ' . $at . ' runs ' . $target . ', which is outside the analysed paths and may read it' . $how . '.',
+			2,
+			'Whether the variable is used is not judged. Add the file to the analysed paths, or remove the tag if nothing'
+			. ' included there reads the variable.',
 		];
 	}
 

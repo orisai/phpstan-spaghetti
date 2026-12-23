@@ -14,7 +14,7 @@ use function sha1;
  * @phpstan-type Requires array<string, array{bool, string, int}>
  * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
- * @phpstan-type OpaqueRead array{string, int, string|null, bool}
+ * @phpstan-type OpaqueRead array{string, int, string|null, bool, string|null}
  * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
  */
 final class FileSummary
@@ -74,7 +74,8 @@ final class FileSummary
 
 	/**
 	 * @var array<string, OpaqueRead> per header variable no known code reads, the first place that may read it: its file
-	 *     and line, what reads by name (null for an unresolved include) and whether it sees the variable as a global only
+	 *     and line, what reads by name (null for an include), whether it sees the variable as a global only and the included
+	 *     file outside the analysed paths (null for an unresolved include)
 	 */
 	public array $opaqueReads;
 

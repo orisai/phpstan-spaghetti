@@ -8,8 +8,10 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function getenv;
+use function in_array;
 use function is_array;
 use function is_dir;
 use function is_resource;
@@ -20,6 +22,7 @@ use function proc_close;
 use function proc_open;
 use function rmdir;
 use function sort;
+use function str_replace;
 use function stream_get_contents;
 use function strpos;
 use function substr;
@@ -36,6 +39,13 @@ final class NotAnalysedFilesTest extends TestCase
 	private const Root = __DIR__ . '/../..';
 
 	private const Message = ' is outside the analysed paths: what it does is not followed.';
+
+	private const NotAnalysed = ['orisai.spaghetti.includedFileNotAnalysed'];
+
+	private const Header = ['orisai.spaghetti.headerVariableUnused', 'orisai.spaghetti.headerVariableReadsOpaque'];
+
+	private const Unused = 'part.php:2 Variable $count declared by the file header is never read by the file or the files it'
+		. ' includes.';
 
 	private string $directory;
 
@@ -121,6 +131,78 @@ final class NotAnalysedFilesTest extends TestCase
 		self::assertSame($outside, $this->messages($options), 'static again');
 	}
 
+	/**
+	 * @return iterable<string, array{string, bool}>
+	 */
+	public static function provideOutsideFiles(): iterable
+	{
+		yield 'excluded' => ['src/excluded/skipped.php', true];
+		yield 'scanned' => ['scanned/scanned.php', true];
+		yield 'of a package' => ['vendor/lib/lib.php', true];
+		yield 'of another extension' => ['src/legacy.inc', true];
+		yield 'without code' => ['src/banner.html', false];
+		yield 'Composer\'s autoloader' => ['vendor/autoload.php', false];
+		yield 'missing' => ['src/missing.php', false];
+	}
+
+	/**
+	 * @dataProvider provideOutsideFiles
+	 */
+	public function testWhetherAnOutsideFileMayReadAHeaderVariable(string $file, bool $mayRead): void
+	{
+		$this->writeHeaderIncluding($file);
+
+		self::assertSame(
+			[$mayRead ? self::mayRead($file) : self::Unused],
+			$this->messages([], null, null, self::Header),
+		);
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testAFileThatGetsCodeOrIsAnalysedChangesTheFindingOfTheHeader(array $options): void
+	{
+		$this->writeHeaderIncluding('src/banner.html');
+		self::assertSame([self::Unused], $this->messages($options, null, null, self::Header), 'static');
+
+		file_put_contents($this->directory . '/src/banner.html', "<?php echo 'now code'; ?>\n");
+		$mayRead = [self::mayRead('src/banner.html')];
+		self::assertSame($mayRead, $this->messages($options, null, null, self::Header), 'with code');
+		self::assertSame($mayRead, $this->messages($options, null, null, self::Header), 'warm');
+
+		$this->writeHeaderIncluding('scanned/scanned.php');
+		self::assertSame(
+			[self::mayRead('scanned/scanned.php')],
+			$this->messages($options, null, null, self::Header),
+			'a file not analysed',
+		);
+
+		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			str_replace("\t\t- src\n\texclude", "\t\t- src\n\t\t- scanned\n\texclude", $configuration),
+		);
+		self::assertSame([self::Unused], $this->messages($options, null, null, self::Header), 'the file analysed');
+	}
+
+	private function writeHeaderIncluding(string $file): void
+	{
+		file_put_contents($this->directory . '/src/page.php', "<?php\n\$count = 1;\ninclude __DIR__ . '/part.php';\n");
+		file_put_contents(
+			$this->directory . '/src/part.php',
+			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/../" . $file . "';\n",
+		);
+	}
+
+	private static function mayRead(string $file): string
+	{
+		return 'part.php:2 Variable $count declared by the file header is not read by the known code, but the include in'
+			. ' src/part.php on line 3 runs ' . $file . ', which is outside the analysed paths and may read it.';
+	}
+
 	public function testComposersAutoloaderInTheConfiguredVendorDirectoryIsNotReported(): void
 	{
 		$project = $this->directory . '/custom';
@@ -166,9 +248,15 @@ final class NotAnalysedFilesTest extends TestCase
 
 	/**
 	 * @param list<string> $options
+	 * @param list<string> $identifiers
 	 * @return list<string>
 	 */
-	private function messages(array $options, ?string $project = null, ?string $vendorDirectory = null): array
+	private function messages(
+		array $options,
+		?string $project = null,
+		?string $vendorDirectory = null,
+		array $identifiers = self::NotAnalysed
+	): array
 	{
 		// The project's Composer configuration alone decides; the profile's own COMPOSER and COMPOSER_VENDOR_DIR do not.
 		$environment = getenv();
@@ -220,7 +308,7 @@ final class NotAnalysedFilesTest extends TestCase
 			self::assertIsArray($fileMessages);
 			foreach ($fileMessages as $message) {
 				self::assertIsArray($message);
-				if (($message['identifier'] ?? null) !== 'orisai.spaghetti.includedFileNotAnalysed') {
+				if (!in_array($message['identifier'] ?? null, $identifiers, true)) {
 					continue;
 				}
 

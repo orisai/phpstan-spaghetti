@@ -1004,7 +1004,7 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Whether a file it includes at its top level declares the variable too, or is not analysed.
+	 * Whether a file it includes at its top level declares the variable too.
 	 */
 	private function isPassedOn(IncludeGraph $graph, string $file, string $name): bool
 	{
@@ -1018,10 +1018,6 @@ final class SummaryBuilder
 
 			$seen[$current] = true;
 			$facts = $this->facts->of($current);
-			if (!array_key_exists($current, $this->reads)) {
-				return $facts['php'];
-			}
-
 			$inputs = $current !== $file
 				? $this->headerTypes->inputs($current, $facts['header']) + $facts['optionals']
 				: [];
@@ -1134,7 +1130,7 @@ final class SummaryBuilder
 				}
 
 				if ($reads === null) {
-					$opaque[] = [$included, $current, $position, $inFunction, $use['line'], $use['what']];
+					$opaque[] = [$included, $current, $position, $inFunction, $use['line'], $use['what'], null];
 				}
 			}
 
@@ -1145,12 +1141,14 @@ final class SummaryBuilder
 				}
 
 				if ($site->targets === null) {
-					$opaque[] = [$included, $current, $site->position, $siteInFunction, $site->line, null];
+					$opaque[] = [$included, $current, $site->position, $siteInFunction, $site->line, null, null];
 				}
 
 				foreach ($site->targets ?? [] as $target) {
 					if (array_key_exists($target, $this->reads)) {
 						$left[] = [$target, $siteInFunction];
+					} elseif ($this->mayReadUnseen($target)) {
+						$opaque[] = [$included, $current, $site->position, $siteInFunction, $site->line, null, $target];
 					}
 				}
 			}
@@ -1161,9 +1159,17 @@ final class SummaryBuilder
 		}
 
 		sort($opaque);
-		[, $where, , $asGlobal, $line, $what] = $opaque[0];
+		[, $where, , $asGlobal, $line, $what, $outside] = $opaque[0];
 
-		return [false, [$where, $line, $what, $asGlobal]];
+		return [false, [$where, $line, $what, $asGlobal, $outside]];
+	}
+
+	/**
+	 * Whether a file outside the analysed paths has code that may read its includer's variables.
+	 */
+	private function mayReadUnseen(string $file): bool
+	{
+		return $this->facts->of($file)['php'] && !$this->vendorDirectories->isAutoloadFile($file);
 	}
 
 	/**

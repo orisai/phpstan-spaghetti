@@ -231,7 +231,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     includer reading it would get `undeclaredIncludeOutput`) or no includer is sure to have it afterwards
     (`variable.undefined` of PHPStan);
   - a file included at its top level declares too (its include site would no longer define it; that file is fixed first,
-    this one in the next round), or a file outside the analysed paths may read;
+    this one in the next round);
   - that keeps an include a bootstrap include, for which a variable a `@var` names counts as read
     (`variableDefinedByInclude`).
 
@@ -254,6 +254,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     on every path does not count, as it cannot see the value passed;
   - such an include in a function, which may run a file reading the variable through `global` ("… which may read it
     through global.");
+  - such an include, of either kind, of a file outside the analysed paths ("… but the include in lib/load.php on line 9
+    runs vendor/lib/x.php, which is outside the analysed paths and may read it."), whatever the header of that file
+    declares; not of a file without PHP code, a missing one or Composer's autoloader, which read nothing of it;
   - a use of variables by name that may read it, in the top level or, of the globals, in a function ("… but
     get_defined_vars() in lib/debug.php on line 4 may use it by name."): the table below.
 - **A use by name is judged by what PHP does with it.** What only writes reads nothing; a known name is a read of that
@@ -282,7 +285,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **Never silent**: a finding of its own identifier can be ignored apart from the certain one. The suffix is the one
   orisai/phpstan-nette gives what its analysis cannot judge (`…Opaque`). `SummaryBuilder::headerRead()`,
   `FileSummary::$opaqueReads` (part of the `header:<file>` value). Pinned by `Rule\HeaderVariableUnusedRuleTest`
-  (`Fixtures/HeaderReadsOpaque`, `Fixtures/HeaderReadsByName`) and `Integration\HeaderInvalidationTest`.
+  (`Fixtures/HeaderReadsOpaque`, `Fixtures/HeaderReadsByName`, `Fixtures/HeaderReadsOutside`),
+  `Integration\HeaderInvalidationTest` and `Integration\NotAnalysedFilesTest`.
 - **A call of a dynamic name does not read by name.** PHP refuses a dynamic call of `extract()`, `compact()`,
   `get_defined_vars()`, and of `parse_str()`/`mb_parse_str()` with one argument and `assert()` of a string (PHP 7.4: a
   warning, the call does nothing; PHP 8: an `Error`), so `$callback()` reads only `$callback`. The exception PHP makes
