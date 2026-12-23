@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Seam\BuildJob;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
@@ -47,6 +48,7 @@ use function mkdir;
 use function rename;
 use function serialize;
 use function sha1_file;
+use function strpos;
 use function strtolower;
 use function substr;
 use function token_get_all;
@@ -63,6 +65,8 @@ use const T_INLINE_HTML;
  *     constants: list<array{string, Encoded}>,
  *     sites: list<array{int, int, bool, bool, Encoded, int}>,
  *     script: bool,
+ *     byName: bool,
+ *     arguments: list<string>,
  *     reads: array<string, true>|null,
  *     mentions: array<string, true>|null,
  *     values: array<string, true>,
@@ -320,6 +324,11 @@ final class SourceFacts
 			'constants' => self::constants($nodes),
 			'sites' => $sites,
 			'script' => $script,
+			'byName' => (new NodeFinder())->findFirst(
+				$nodes,
+				static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::Named,
+			) !== null,
+			'arguments' => self::arguments($file),
 			'reads' => $reads->all ? null : $reads->forwarded,
 			'mentions' => $reads->all ? null : $reads->names,
 			'values' => $reads->values,
@@ -349,6 +358,21 @@ final class SourceFacts
 		}
 
 		return $facts;
+	}
+
+	/**
+	 * @return list<string> the variables PHP defines for a script (`$argc`, `$argv`) the file may name
+	 */
+	private static function arguments(string $file): array
+	{
+		$names = [];
+		foreach (OnceFlags::Arguments as $name) {
+			if (strpos((string) @file_get_contents($file), $name) !== false) {
+				$names[] = $name;
+			}
+		}
+
+		return $names;
 	}
 
 	/**

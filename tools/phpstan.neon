@@ -125,7 +125,7 @@ parameters:
 		-
 			identifiers:
 				- orisai.spaghetti.includedFileNotAnalysed
-				- orisai.spaghetti.includedVariablePossiblyUndefined
+				- orisai.spaghetti.includedVariableUndefined
 				- orisai.spaghetti.includeNotDiscoverable
 				- function.notFound
 				- greater.alwaysFalse

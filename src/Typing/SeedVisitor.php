@@ -6,7 +6,9 @@ use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\Selection;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
@@ -15,8 +17,12 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PHPStan\Php\PhpVersion;
+use function array_fill_keys;
+use function array_pop;
+use function array_push;
 use function array_slice;
 use function array_splice;
+use function array_unshift;
 use function array_values;
 use function count;
 use function explode;
@@ -36,7 +42,22 @@ final class SeedVisitor extends NodeVisitorAbstract
 
 	public const AssignedAttribute = 'orisai.spaghetti.assigned';
 
+	/** The writes by name before a Seed::Named marker. */
+	public const WritesAttribute = 'orisai.spaghetti.writes';
+
+	/** The flags a Seed::Reset marker sets. */
+	public const FlagsAttribute = 'orisai.spaghetti.flags';
+
 	private PhpVersion $phpVersion;
+
+	/**
+	 * @var list<array{list<array{Expr, CallLike|null, int}>, bool}> per open statement its writes by name so far, and
+	 *     whether an include follows one
+	 */
+	private array $statements = [];
+
+	/** @var array<int, bool> per open function-like whether it includes a file or uses variables by name */
+	private array $functions = [];
 
 	public function __construct(PhpVersion $phpVersion)
 	{
@@ -49,6 +70,8 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 */
 	public function beforeTraverse(array $nodes): ?array
 	{
+		$this->statements = [];
+		$this->functions = [];
 		$namespace = null;
 		foreach ($nodes as $node) {
 			if ($node instanceof Stmt\Namespace_) {
@@ -154,15 +177,238 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 	}
 
+	public function enterNode(Node $node): ?Node
+	{
+		if (self::isListed($node)) {
+			$this->statements[] = [[], false];
+		}
+
+		if ($node instanceof Node\FunctionLike) {
+			$this->functions[] = false;
+		}
+
+		$function = count($this->functions) - 1;
+		if ($function >= 0 && ($node instanceof Include_ || ByNameWrites::isByName($node))) {
+			$this->functions[$function] = true;
+		}
+
+		$statement = count($this->statements) - 1;
+		if ($node instanceof Include_ && $statement >= 0 && $this->statements[$statement][0] !== []) {
+			$this->statements[$statement][1] = true;
+		}
+
+		return null;
+	}
+
 	/**
 	 * @return array<Node>|null
 	 */
 	public function leaveNode(Node $node): ?array
 	{
-		if (!$node instanceof Stmt\Expression) {
+		$statement = count($this->statements) - 1;
+		if ($statement >= 0) {
+			array_push(
+				$this->statements[$statement][0],
+				...ByNameWrites::of($node, $this->phpVersion->getVersionId()),
+			);
+		}
+
+		if ($node instanceof Node\FunctionLike) {
+			$marked = array_pop($this->functions) ?? false;
+			if ($node instanceof Expr\ArrowFunction) {
+				$outer = count($this->functions) - 1;
+				if ($marked && $outer >= 0) {
+					$this->functions[$outer] = true;
+				}
+			} elseif ($marked) {
+				$this->resetFlags($node);
+			}
+		}
+
+		if (!$node instanceof Stmt || !self::isListed($node)) {
 			return null;
 		}
 
+		[$writes, $between] = array_pop($this->statements) ?? [[], false];
+		$after = $node instanceof Stmt\Expression ? $this->leaveInclude($node) : [];
+		$included = $after !== [] ? $after[0]->getAttribute(self::IncludeAttribute) : null;
+		$settled = [];
+		foreach ($writes as [$write, $call, $argument]) {
+			if ($write !== $included) {
+				$settled[] = [
+					$write,
+					$call,
+					$argument,
+					!$node instanceof Stmt\Expression || !ByNameWrites::dependsOnAssigned($write, $node),
+				];
+			}
+		}
+
+		$before = $between ? [$this->named($settled, $node->getStartLine(), self::anchorBefore($node))] : [];
+		if ($settled !== []) {
+			$this->nameInBlocks($node, $settled);
+			$after[] = $this->named($settled, $node->getEndLine(), $node->getEndTokenPos() + 1);
+		}
+
+		if ($node instanceof Stmt\Foreach_) {
+			$targets = $node->byRef ? [$node->valueVar, $node->expr] : [$node->valueVar];
+			if ($node->keyVar !== null) {
+				$targets[] = $node->keyVar;
+			}
+
+			$written = [];
+			foreach (ByNameWrites::ofTargets($targets) as [$write, $call, $argument]) {
+				$written[] = [$write, $call, $argument, true];
+			}
+
+			if ($written !== [] && $node->stmts !== []) {
+				$this->nameInBlocks($node, $written);
+			} elseif ($written !== []) {
+				$after[] = $this->named($written, $node->getEndLine(), $node->getEndTokenPos() + 1);
+			}
+		}
+
+		$unset = $node instanceof Stmt\Unset_ ? self::unsetArguments($node) : [];
+		if ($unset !== []) {
+			$after[] = $this->reset($unset, $node->getEndLine(), $node->getEndTokenPos() + 1);
+		}
+
+		if ($before === [] && ($after === [] || $node instanceof Stmt\Return_)) {
+			return null;
+		}
+
+		return [...$before, $node, ...($node instanceof Stmt\Return_ ? [] : $after)];
+	}
+
+	/**
+	 * Whether the node is a statement of a statement list, not a part of one (`else`, `case`, `catch`).
+	 */
+	private static function isListed(Node $node): bool
+	{
+		return $node instanceof Stmt
+			&& !$node instanceof Stmt\ElseIf_
+			&& !$node instanceof Stmt\Else_
+			&& !$node instanceof Stmt\Case_
+			&& !$node instanceof Stmt\Catch_
+			&& !$node instanceof Stmt\Finally_;
+	}
+
+	/**
+	 * Before the statements of each block the conditions of a statement lead to.
+	 *
+	 * @param list<array{Expr, CallLike|null, int, bool}> $writes
+	 */
+	private function nameInBlocks(Stmt $stmt, array $writes): void
+	{
+		$blocks = [];
+		if ($stmt instanceof Stmt\If_) {
+			$blocks = [$stmt, ...$stmt->elseifs];
+			if ($stmt->else !== null) {
+				$blocks[] = $stmt->else;
+			}
+		} elseif ($stmt instanceof Stmt\Switch_) {
+			$blocks = $stmt->cases;
+		} elseif (
+			$stmt instanceof Stmt\While_
+			|| $stmt instanceof Stmt\Do_
+			|| $stmt instanceof Stmt\For_
+			|| $stmt instanceof Stmt\Foreach_
+		) {
+			$blocks = [$stmt];
+		}
+
+		foreach ($blocks as $block) {
+			$first = $block->stmts[0] ?? null;
+			if ($first !== null) {
+				array_unshift(
+					$block->stmts,
+					$this->named($writes, $first->getStartLine(), self::anchorBefore($first)),
+				);
+			}
+		}
+	}
+
+	private function resetFlags(Node\FunctionLike $function): void
+	{
+		if (
+			!$function instanceof Stmt\Function_
+			&& !$function instanceof Stmt\ClassMethod
+			&& !$function instanceof Expr\Closure
+		) {
+			return; // @codeCoverageIgnore an arrow function and a property hook have no statement list of their own
+		}
+
+		$first = $function->stmts[0] ?? null;
+		if ($first === null || $function->stmts === null) {
+			return; // @codeCoverageIgnore what marks the function is in its body
+		}
+
+		array_unshift(
+			$function->stmts,
+			$this->reset(
+				[OnceFlags::Unresolved, ...OnceFlags::argumentFlags()],
+				$first->getStartLine(),
+				self::anchorBefore($first),
+			),
+		);
+	}
+
+	/**
+	 * @return list<string> the flags of the variables of the script the statement removes
+	 */
+	private static function unsetArguments(Stmt\Unset_ $stmt): array
+	{
+		$flags = [];
+		foreach ($stmt->vars as $variable) {
+			if (
+				$variable instanceof Variable
+				&& is_string($variable->name)
+				&& in_array($variable->name, OnceFlags::Arguments, true)
+			) {
+				$flags[] = OnceFlags::argument($variable->name);
+			}
+		}
+
+		return $flags;
+	}
+
+	/**
+	 * @param list<array{Expr, CallLike|null, int, bool}> $writes
+	 */
+	private function named(array $writes, int $line, int $anchor): SeedStatement
+	{
+		return new SeedStatement(
+			Seed::Named,
+			$this->attributes($line, $anchor, null) + [self::WritesAttribute => $writes],
+		);
+	}
+
+	/**
+	 * @param list<string> $flags
+	 */
+	private function reset(array $flags, int $line, int $anchor): SeedStatement
+	{
+		return new SeedStatement(
+			Seed::Reset,
+			$this->attributes($line, $anchor, null) + [self::FlagsAttribute => array_fill_keys($flags, false)],
+		);
+	}
+
+	/** The token a marker before the statement stands at: its first comment's, else its own. */
+	private static function anchorBefore(Stmt $stmt): int
+	{
+		$comments = $stmt->getComments();
+
+		return $comments !== [] ? $comments[0]->getStartTokenPos() : $stmt->getStartTokenPos();
+	}
+
+	/**
+	 * The markers after an include statement.
+	 *
+	 * @return list<SeedStatement>
+	 */
+	private function leaveInclude(Stmt\Expression $node): array
+	{
 		$include = $node->expr;
 		if ($include instanceof Assign && $include->expr instanceof Include_) {
 			if ($include->var instanceof Variable && is_string($include->var->name)) {
@@ -173,14 +419,13 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		if (!$include instanceof Include_) {
-			return null;
+			return [];
 		}
 
 		$line = $node->getEndLine();
 		$anchor = $node->getEndTokenPos() + 1;
 
 		return [
-			$node,
 			$this->call(Seed::Leave, $line, $anchor, $include),
 			$this->call(Seed::LeaveMaybe, $line, $anchor, $include),
 			$this->call(Seed::LeaveFlags, $line, $anchor, $include),
@@ -223,8 +468,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 				$line = $stmts[$first]->getStartLine();
 				$last = $stmts[count($stmts) - 1];
 				$stmts[] = $this->call(Seed::End, $last->getEndLine(), $last->getEndTokenPos() + 1, null);
-				$comments = $stmts[$first]->getComments();
-				$anchor = $comments !== [] ? $comments[0]->getStartTokenPos() : $stmts[$first]->getStartTokenPos();
+				$anchor = self::anchorBefore($stmts[$first]);
 				$header = $this->takeHeader($stmts[$first]);
 				if ($header !== null) {
 					$anchor = $header->getStartTokenPos();

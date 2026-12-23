@@ -5,6 +5,8 @@ namespace OriPhpstan\Spaghetti\Summary;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\Type;
+use function array_keys;
+use function array_map;
 use function in_array;
 
 /**
@@ -56,13 +58,24 @@ final class ScopeVariables
 		}
 
 		$readable = [];
-		foreach ($variables as $name => $variable) {
-			if (isset($reads[$name]) || $name === 'this' || OnceFlags::fileOf((string) $name) !== null) {
-				$readable[$name] = $variable;
+		foreach (self::names($variables) as $name) {
+			if (isset($reads[$name]) || $name === 'this' || OnceFlags::fileOf($name) !== null) {
+				$readable[$name] = $variables[$name];
 			}
 		}
 
 		return $readable;
+	}
+
+	/**
+	 * The names of a map by variable: PHP makes the key of a numeric name an int.
+	 *
+	 * @param array<string, mixed> $variables
+	 * @return list<string>
+	 */
+	public static function names(array $variables): array
+	{
+		return array_map('strval', array_keys($variables));
 	}
 
 }

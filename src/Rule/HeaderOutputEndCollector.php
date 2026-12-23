@@ -30,7 +30,6 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_keys;
-use function in_array;
 use function sprintf;
 use const PHP_INT_MAX;
 
@@ -268,11 +267,12 @@ final class HeaderOutputEndCollector implements Collector
 				'The header declares it on line %d; the include sites continue with the declared type.',
 				$line,
 			);
-			if (in_array($name, $scope->getDefinedVariables(), true)) {
+			$certainty = OnceFlags::certaintyOf($scope, $this->store->getOnceTargets(), $name);
+			if ($certainty->yes()) {
 				$certain = true;
 			} elseif (
-				in_array($name, $scope->getMaybeDefinedVariables(), true)
-				|| OnceFlags::mayHaveRunUnresolved($scope, $this->store->getOnceTargets())
+				$certainty->maybe()
+				|| OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name)
 			) {
 				$certain = false;
 			} else {

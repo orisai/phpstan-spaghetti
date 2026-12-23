@@ -93,6 +93,22 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 		];
 	}
 
+	public function testAnOutputAWriteByNameMayHaveDefinedIsNotCertainlyUndefined(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/ByNameSites';
+		$files = [];
+		foreach (['out_any', 'out_known', 'page_outputs', 'page_known_outputs'] as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$tip = sprintf(RuleFixtures::OutputTip, 3);
+		$this->analyse($files, [
+			['Variable $result declared as output by the file header might not be defined at the end of the file.', 5, $tip],
+			['Variable $result declared as output by the file header is not defined at the end of the file.', 7, $tip],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
+use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Trace\Facts\Call;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\Declaration;
@@ -429,8 +430,8 @@ final class Selection
 			$before = [];
 			$others = self::origins($flow, $flow->reachingWrites($include, ''), $include, []);
 			$ofNames = ['' => $others];
-			foreach ($names as $name => $_) {
-				$writes = $flow->reachingWrites($include, (string) $name);
+			foreach (ScopeVariables::names($names) as $name) {
+				$writes = $flow->reachingWrites($include, $name);
 				if (!self::entryReaches($writes)) {
 					$before[$name] = true;
 				}

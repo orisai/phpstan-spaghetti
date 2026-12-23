@@ -3,9 +3,12 @@
 namespace Tests\OriPhpstan\Spaghetti\Unit\Typing;
 
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use PHPStan\Testing\TypeInferenceTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use function array_filter;
 use function array_keys;
+use function array_values;
 
 final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
 {
@@ -95,7 +98,10 @@ final class ReadSetTypeInferenceTest extends TypeInferenceTestCase
 		$summary = $store->get(self::Fixtures . '/' . $name . '.php');
 		self::assertNotNull($summary);
 
-		return array_keys($summary->entry);
+		return array_values(array_filter(
+			array_keys($summary->entry),
+			static fn (string $variable): bool => OnceFlags::fileOf($variable) === null,
+		));
 	}
 
 }

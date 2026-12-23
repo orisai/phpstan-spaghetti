@@ -27,14 +27,10 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   function's variable: `headerVariableReadsOpaque` would fit there too.
 - **A use by name that only writes** (`$$name = $value`, `extract()`) counts as one that may read the variable
   (`ReadVariables::$dynamicReads`), so `headerVariableUnused` is not judged beside it.
-- **A certain "not defined" where the including code writes by name.** `extract($row); include 'part.php';` reports a
-  variable `part.php` reads or its header declares as "is not defined here": the site's certainty is PHPStan's scope,
-  which does not know the call. The origins at each include of a top level say so (`includeOrigins`, the name `''`);
-  `IncludeHeaderRule` should take the weaker tier there. A site in a function needs the same facts of its body.
-- **`$argc` and `$argv`** read by an included file are reported at a site of the global scope as not defined, where PHP
-  defines them (`register_argc_argv`); in a function they are undefined, as reported.
-- **A numeric name in `compact()`** (`compact('1')`) beside an include stops the per-file facts with a `TypeError`: PHP
-  turns the array key into an int, which the tracing core's `reachingWrites()` refuses.
+- **`unset($x)` after a write by name** leaves the "not defined" of a later include site in the weaker tier, although
+  the variable is certainly undefined; the per-file facts know it (`includeOrigins`, `unset`).
+- **A site in an arrow function** is in the weaker tier wherever the project writes by name: PHPStan's arrow function
+  scope drops the flag of the enclosing scope.
 - **A header split by lines.** The header on the first assignment is split off the assignment's own `@var` tags by
   lines (`Typing\SeedVisitor::split()`); a doc with a tag on its first or last line (`/** @var int $a */`, two tags on
   one line) stays whole with the statement, its other variables applied after the sites' types.

@@ -22,6 +22,12 @@ final class Seed
 
 	public const Defaulted = 'defaulted';
 
+	/** After a statement that may define variables by name. */
+	public const Named = 'named';
+
+	/** Where a flag of the scope is false: the start of a function, an unset() of `$argc` or `$argv`. */
+	public const Reset = 'reset';
+
 	public const Included = 'included';
 
 	public const Optional = 'optional';

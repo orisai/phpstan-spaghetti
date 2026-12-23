@@ -78,7 +78,6 @@ final class IncludeHeaderRule implements Rule
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$errors = [];
-		$unresolved = OnceFlags::mayHaveRunUnresolved($scope, $this->store->getOnceTargets());
 		foreach ($targets as $target) {
 			$runs = $this->runs->of($node, $target, $scope);
 			if ($runs === IncludeRuns::NoOp) {
@@ -92,20 +91,25 @@ final class IncludeHeaderRule implements Rule
 			}
 
 			if ($runs !== IncludeRuns::Unfollowed) {
-				foreach ($this->requirementErrors($node, $target, $contract[0], $scope, $unresolved) as $error) {
+				foreach ($this->requirementErrors($node, $target, $contract[0], $scope) as $error) {
 					$errors[] = $error;
 				}
 			}
 
 			foreach ($contract[0] as $name => [$description, $line]) {
-				$certainty = self::certainty($scope, $name);
+				$certainty = $this->certainty($scope, $name);
 				$optional = in_array($name, $contract[2], true);
 				if ($optional && $certainty->no()) {
 					continue;
 				}
 
 				if ($certainty->no()) {
-					$errors[] = $this->undefinedError($name, $unresolved, $target, $line);
+					$errors[] = $this->undefinedError(
+						$name,
+						OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name),
+						$target,
+						$line,
+					);
 
 					continue;
 				}
@@ -153,8 +157,7 @@ final class IncludeHeaderRule implements Rule
 		Include_ $node,
 		string $target,
 		array $declared,
-		Scope $scope,
-		bool $unresolved
+		Scope $scope
 	): array
 	{
 		$result = $this->contexts->after($node, $target, $scope);
@@ -171,10 +174,11 @@ final class IncludeHeaderRule implements Rule
 
 		$errors = [];
 		foreach ($result['requires'] as $name => [$certain, $file, $line]) {
-			$certain = $certain && !$unresolved;
+			$certainty = $this->certainty($scope, $name);
+			$certain = $certain && !OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name);
 			if (
 				isset($declared[$name])
-				|| self::certainty($scope, $name)->yes()
+				|| $certainty->yes()
 				|| ($includer !== null && isset($includer->requires[$name]))
 			) {
 				continue;
@@ -196,20 +200,11 @@ final class IncludeHeaderRule implements Rule
 		return $errors;
 	}
 
-	private static function certainty(Scope $scope, string $name): TrinaryLogic
+	private function certainty(Scope $scope, string $name): TrinaryLogic
 	{
-		// After an include any variable may exist for PHPStan; only the variables the scope knows count.
-		if (in_array($name, $scope->getDefinedVariables(), true)) {
-			return TrinaryLogic::createYes();
-		}
-
-		if (in_array($name, $scope->getMaybeDefinedVariables(), true)) {
-			return TrinaryLogic::createMaybe();
-		}
-
 		return $name === 'this' && $scope->isInClass()
 			? $scope->hasVariableType($name)
-			: TrinaryLogic::createNo();
+			: OnceFlags::certaintyOf($scope, $this->store->getOnceTargets(), $name);
 	}
 
 	private function undefinedError(string $name, bool $possibly, string $target, int $line): IdentifierRuleError

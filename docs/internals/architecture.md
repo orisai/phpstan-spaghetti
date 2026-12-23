@@ -435,12 +435,23 @@ includers; the names it requires are part of its `entry:<file>` value). PHPStan 
 file by itself; `requires()` keeps a requirement PHPStan would not report there, so `checkMaybeUndefinedVariables` and
 `cliArgumentsVariablesRegistered` are inputs of the summaries and part of their salt.
 
-### After an unresolved include
+### After an unresolved include or a write by name
 
-When the include graph has a site without a static target, the walks and PHPStan's analysis carry the flag
-`Seed::included("\0unresolved")` (`OnceFlags`), `true` after such a site, passed into included files and back with the
-contexts like a `_once` flag; `IncludeHeaderRule` and `HeaderOutputEndCollector` report a certain "undefined" finding
-in its weaker tier where the flag is not `false`.
+When the include graph has a site without a static target, or a file of it writes by name, the walks and PHPStan's
+analysis carry the flag `Seed::included("\0unresolved")` (`OnceFlags`), passed into included files and back with the
+contexts like a `_once` flag: `true` after a site or a write that may define anything, joined with the constant strings
+of the names a write of known names defined unseen by the scope. `RequirementRead`, `IncludeHeaderRule` and
+`HeaderOutputEndCollector` report a certain "undefined" finding in its weaker tier where the flag may be `true` or the
+variable's name (`OnceFlags::mayBeDefinedByName()`).
+
+- `SeedVisitor` finds the writes (`ByNameWrites`, by syntax) and puts a `named` marker after the statement they are in,
+  at the start of each block its condition leads to (the body of an `if`, a loop, a `case`; for a target of `foreach`
+  the body only), and before the statement when an include follows the write in the same expression. The marker carries
+  the write nodes; `SeedEffects::named()` types their names in the scope there (`WrittenNames`).
+- A `reset` marker sets flags to `false`: at the start of a function, method or closure that includes a file or uses
+  variables by name, and after `unset($argc)` or `unset($argv)`.
+- `SummaryBuilder::scopeFlags()` lists the flags in use (part of the `graph` value and of every walk's key);
+  `OnceFlags::certaintyOf()` answers whether the scope has a variable, PHP's `$argc` and `$argv` included.
 
 ### Entry scripts
 

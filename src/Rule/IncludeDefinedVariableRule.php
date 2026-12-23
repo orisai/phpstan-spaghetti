@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReads;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReadsFactory;
+use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
@@ -143,7 +144,9 @@ final class IncludeDefinedVariableRule implements Rule
 
 			$result = $this->contexts->after($node, $target, $scope);
 			$summary = $this->store->get($target);
-			foreach ($result['exit'] ?? [] as $name => $variable) {
+			$exit = $result['exit'] ?? [];
+			foreach (ScopeVariables::names($exit) as $name) {
+				$variable = $exit[$name];
 				$existed = in_array($name, $scope->getDefinedVariables(), true)
 					|| in_array($name, $scope->getMaybeDefinedVariables(), true);
 				if (

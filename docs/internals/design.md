@@ -70,13 +70,35 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     known ones too) is not built: every typed variable after such an include would be `mixed` and the package's type
     findings would diverge from PHPStan's own `argument.type` & co., which keep the type.
   - "After it on the path" is a flag of the scope, the type of `Seed::included("\0unresolved")`, carried like a `_once`
-    flag: `false` at the start of an entry point, `true` after such an include, `bool` after a join where only some
-    paths passed one, passed into included files and back with their contexts (so an included file's unresolved
-    include downgrades its includer's later findings). A finding after a join where only the other path passed the
-    include is downgraded too (the scope merged). The flag exists only when the include graph has a site without a
-    static target (not discoverable without a scope, or naming no file); a project whose only such case is a path of
-    which some strings name no file gets no flag, and those findings stay certain. Pinned by
-    `Rule\IncludeUnresolvedRuleTest` and `Rule\HeaderOutputEndRuleTest` (`Fixtures/Unresolved`).
+    flag: `false` at the start of an entry point and of a function, `true` after such an include, `bool` after a join
+    where only some paths passed one, passed into included files and back with their contexts (so an included file's
+    unresolved include downgrades its includer's later findings). A finding after a join where only the other path
+    passed the include is downgraded too (the scope merged). The flag exists only when the include graph has a site
+    without a static target (not discoverable without a scope, or naming no file) or a file of it writes by name; a
+    project whose only such case is a path of which some strings name no file gets no flag, and those findings stay
+    certain. Pinned by `Rule\IncludeUnresolvedRuleTest` and `Rule\HeaderOutputEndRuleTest` (`Fixtures/Unresolved`).
+- **After a write by name, only what it cannot have defined is certainly undefined.** `extract($row); include
+  'part.php';`: the including code may have defined what `part.php` needs, so the findings above are reported in the
+  same weaker tier on the paths after it, at the top level and in a function, a closure or a method (each sees its own
+  writes only), in the file and across includes both ways. The same flag carries it.
+  - A write by name is `extract()`, a write of `$$name` (an assignment, `list()`, a target of `foreach`, a reference,
+    `global $$name`, an argument the callee may take by reference), below PHP 8.0 `parse_str()` of one argument and
+    `assert()` of code, these by `call_user_func()` of a literal name, `eval`, and in the global scope a write of a key
+    of `$GLOBALS`. Reading `$$name`, `compact()` and `unset($$name)` define nothing. An include in a larger expression
+    (`if ((include 'a.php') === false)`), which gives the scope its value only, counts as a write of what it defines.
+  - **The names are exact where PHPStan's type of the name is one**: a constant string or a union of them, the keys of
+    a constant array for `extract()` (at most 32, `WrittenNames`). PHPStan's scope then has the variable; where it does
+    not (a key of `$GLOBALS`), the flag's type holds the name, and only the findings about that variable are weaker.
+    Every other finding stays certain.
+  - An arrow function's scope keeps no flag (PHPStan drops what a static call gave there), so a site in one is in the
+    weaker tier once the flag exists. A write that depends on a variable its own statement assigns counts as one of any
+    name. `unset($x)` after `extract()` does not make `$x` certainly undefined again.
+  - Pinned by `Rule\ByNameSitesRuleTest`.
+- **`$argc` and `$argv` are PHP's own in the global scope.** Where the PHP running PHPStan registers them
+  (`cliArgumentsVariablesRegistered`, PHPStan's own condition), a site of the global scope has them, with PHPStan's types
+  (`int`, `list<string>`), however many files it includes them through; in a function, a method or a closure they are
+  undefined; after `unset()` too. A file included from both gets the weaker tier in its own reads. A flag per variable
+  (`OnceFlags::Arguments`), only where a file of the graph names it. Pinned by `Rule\ArgumentsSitesRuleTest`.
 
 ## Typing included files
 
@@ -166,8 +188,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     says it is this one, and the site that forgot to pass it would lose its finding. So the read stays reported at the
     sites and in the file, in the weaker tier, which is right in both cases.
   - **The site keeps the finding where PHPStan reports none in the file**, so that no such read is silent: without
-    `checkMaybeUndefinedVariables` (level 0), and for `$argc` and `$argv` at the top level where the PHP running PHPStan
-    registers them (`cliArgumentsVariablesRegistered`).
+    `checkMaybeUndefinedVariables` (level 0), and for `$argc` and `$argv` in a file run in a function where the PHP
+    running PHPStan registers them (`cliArgumentsVariablesRegistered`): PHPStan takes the file for one of the global
+    scope.
   - The top level of a file with `goto` is not followed: its reads stay reported at both places.
 - **A read of a variable the file never defines is reported in the file too.** PHPStan's own `variable.undefined`
   ("Variable $x might not be defined.") on a read in an included file is kept beside the findings of the sites, as for

@@ -4,10 +4,12 @@ namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PHPStan\Analyser\DependencyTracker;
@@ -17,6 +19,7 @@ use PHPStan\Analyser\TypeSpecifier;
 use PHPStan\Analyser\TypeSpecifierContext;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -43,15 +46,19 @@ final class SeedEffects
 
 	private IncludeContexts $contexts;
 
+	private WrittenNames $writtenNames;
+
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
 		TypeSpecifier $typeSpecifier,
-		IncludeContexts $contexts
+		IncludeContexts $contexts,
+		WrittenNames $writtenNames
 	)
 	{
+		$this->writtenNames = $writtenNames;
 		$this->contexts = $contexts;
 		$this->typeSpecifier = $typeSpecifier;
 		$this->store = $store;
@@ -83,8 +90,8 @@ final class SeedEffects
 		$certain = $method === Seed::Enter || $method === Seed::Leave || $method === Seed::LeaveFlags;
 		$sure = [];
 		$sureNot = [];
-		foreach ($variables as $name => [$type, $isCertain, $mayUnset]) {
-			$name = (string) $name;
+		foreach (ScopeVariables::names($variables) as $name) {
+			[$type, $isCertain, $mayUnset] = $variables[$name];
 			$flag = OnceFlags::fileOf($name);
 			if ($include !== null && ($flag !== null) !== ($method === Seed::LeaveFlags)) {
 				continue;
@@ -127,6 +134,86 @@ final class SeedEffects
 		}
 
 		return (new SpecifiedTypes($sure, $sureNot))->setAlwaysOverwriteTypes();
+	}
+
+	/**
+	 * After a statement that may define variables by name: the flag holds the names it may have defined that the scope
+	 * does not know, true for any.
+	 *
+	 * @param list<array{Expr, CallLike|null, int, bool}> $writes each write (ByNameWrites) and whether its names are known
+	 *     where the marker stands
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function named(array $writes, Scope $scope): ?SpecifiedTypes
+	{
+		$onceTargets = $this->store->getOnceTargets();
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
+		if (!in_array(OnceFlags::Unresolved, $onceTargets, true)) {
+			return null;
+		}
+
+		$known = [...$scope->getDefinedVariables(), ...$scope->getMaybeDefinedVariables()];
+		$types = [];
+		foreach ($writes as [$write, $call, $argument, $settled]) {
+			$names = null;
+			if ($write instanceof Include_) {
+				$names = [];
+				$exit = $this->exitVariables($write, $scope);
+				foreach (ScopeVariables::names($exit) as $name) {
+					$type = $exit[$name][0];
+					if ($name === OnceFlags::variableName(OnceFlags::Unresolved) && $type !== null) {
+						$types[] = $type;
+					} elseif ($type !== null && OnceFlags::fileOf($name) === null) {
+						$names[] = $name;
+					}
+				}
+			} elseif ($settled) {
+				$names = $this->writtenNames->of($write, $call, $argument, $scope);
+			}
+
+			if ($names === null) {
+				return $this->flags([OnceFlags::Unresolved => true], $scope);
+			}
+
+			foreach ($names as $name) {
+				if (!in_array($name, $known, true)) {
+					$types[] = new ConstantStringType($name);
+				}
+			}
+		}
+
+		if ($types === []) {
+			return null;
+		}
+
+		$before = $scope->getType(OnceFlags::expression(OnceFlags::Unresolved));
+
+		return $this->flag(OnceFlags::Unresolved, TypeCombinator::union($before, ...$types), $scope);
+	}
+
+	/**
+	 * @param array<string, bool> $flags
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function flags(array $flags, Scope $scope): ?SpecifiedTypes
+	{
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
+		$specified = null;
+		foreach ($flags as $flag => $value) {
+			if (in_array($flag, $this->store->getOnceTargets(), true)) {
+				$types = $this->flag($flag, new ConstantBooleanType($value), $scope);
+				$specified = $specified !== null ? $specified->unionWith($types)->setAlwaysOverwriteTypes() : $types;
+			}
+		}
+
+		return $specified;
+	}
+
+	private function flag(string $flag, Type $type, Scope $scope): SpecifiedTypes
+	{
+		return $this->typeSpecifier
+			->create(OnceFlags::expression($flag), $type, TypeSpecifierContext::createTrue(), $scope)
+			->setAlwaysOverwriteTypes();
 	}
 
 	/**
@@ -313,7 +400,11 @@ final class SeedEffects
 		$variables = [];
 		if ($summary === null || !$summary->included) {
 			foreach ($this->store->getOnceTargets() as $target) {
-				$variables[OnceFlags::variableName($target)] = [new ConstantBooleanType(false), true, false];
+				$variables[OnceFlags::variableName($target)] = [
+					new ConstantBooleanType(in_array($target, OnceFlags::argumentFlags(), true)),
+					true,
+					false,
+				];
 			}
 
 			return $variables;
@@ -385,8 +476,9 @@ final class SeedEffects
 
 			$targetVariables = [];
 			if ($runs !== IncludeRuns::NoOp) {
-				foreach ($exit ?? [] as $name => $variable) {
-					if ((string) $name === $include->getAttribute(SeedVisitor::AssignedAttribute)) {
+				foreach (ScopeVariables::names($exit ?? []) as $name) {
+					$variable = $exit[$name] ?? null;
+					if ($name === $include->getAttribute(SeedVisitor::AssignedAttribute)) {
 						continue;
 					}
 
@@ -445,7 +537,8 @@ final class SeedEffects
 		}
 
 		foreach ($perTarget as $targetVariables) {
-			foreach ($merged as $name => [$type]) {
+			foreach (ScopeVariables::names($merged) as $name) {
+				$type = $merged[$name][0];
 				if (isset($targetVariables[$name])) {
 					continue;
 				}
@@ -456,7 +549,6 @@ final class SeedEffects
 					continue;
 				}
 
-				$name = (string) $name;
 				$flag = OnceFlags::fileOf($name);
 				if ($flag !== null) {
 					// A target another path of the site includes may not have run here.

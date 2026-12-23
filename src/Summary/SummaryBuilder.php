@@ -457,10 +457,11 @@ final class SummaryBuilder
 	{
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
+		$this->onceTargets = $this->scopeFlags($graph);
 		$store->putGraph(
 			$graph->getNoOpSites(),
 			$graph->getCycleSites(),
-			$graph->getOnceTargets(),
+			$this->onceTargets,
 			$graph->getUnfollowedSites(),
 		);
 		$foreign = $this->foreign($graph);
@@ -473,7 +474,6 @@ final class SummaryBuilder
 		$store->putIncludeReach(
 			IncludeReach::build($graph, $this->facts, $foreignReach, $this->declaredInputs($graph)),
 		);
-		$this->onceTargets = $graph->getOnceTargets();
 		$order = [];
 		$this->summarized = [];
 		foreach ($graph->getOrder() as $file) {
@@ -547,6 +547,41 @@ final class SummaryBuilder
 		$this->touched = [];
 
 		return $order;
+	}
+
+	/**
+	 * What the scopes of the walks and of PHPStan's analysis keep per path: the `_once` targets, whether a write by name
+	 * or an include the package cannot follow ran, whether PHP's `$argc` and `$argv` are there.
+	 *
+	 * @return list<string>
+	 */
+	private function scopeFlags(IncludeGraph $graph): array
+	{
+		$flags = $graph->getOnceTargets();
+		$added = [];
+		foreach ($graph->getFiles() as $file) {
+			if ($graph->getSitesIn($file) === [] && !$graph->isIncludeOnly($file)) {
+				continue;
+			}
+
+			$facts = $this->facts->of($file);
+			if ($facts['byName']) {
+				$added[OnceFlags::Unresolved] = true;
+			}
+
+			foreach ($this->cliArgumentsVariablesRegistered ? $facts['arguments'] : [] as $name) {
+				$added[OnceFlags::argument($name)] = true;
+			}
+		}
+
+		ksort($added);
+		foreach (array_keys($added) as $flag) {
+			if (!in_array($flag, $flags, true)) {
+				$flags[] = $flag;
+			}
+		}
+
+		return $flags;
 	}
 
 	/**
@@ -694,7 +729,7 @@ final class SummaryBuilder
 			return null;
 		}
 
-		$sorted = array_map('strval', array_keys($names));
+		$sorted = ScopeVariables::names($names);
 		sort($sorted);
 
 		return $sorted;
@@ -1848,9 +1883,9 @@ final class SummaryBuilder
 		}
 
 		$demanded = [];
-		foreach ($variables as $name => $variable) {
-			if (isset($demand[$name]) || OnceFlags::fileOf((string) $name) !== null) {
-				$demanded[$name] = $variable;
+		foreach (ScopeVariables::names($variables) as $name) {
+			if (isset($demand[$name]) || OnceFlags::fileOf($name) !== null) {
+				$demanded[$name] = $variables[$name];
 			}
 		}
 
@@ -2080,8 +2115,9 @@ final class SummaryBuilder
 	{
 		$atEnd = $this->merge($this->asSites($ends));
 		$names = $written;
-		foreach ($atEnd as $name => [$type, $certain]) {
-			if ($mayWrite !== null && !isset($mayWrite[$name]) && OnceFlags::fileOf((string) $name) === null) {
+		foreach (ScopeVariables::names($atEnd) as $name) {
+			[$type, $certain] = $atEnd[$name];
+			if ($mayWrite !== null && !isset($mayWrite[$name]) && OnceFlags::fileOf($name) === null) {
 				// PHPStan's scope holds a variable the file only tests (isset(), empty(), ??); PHP creates nothing.
 				if (!isset($entry[$name])) {
 					continue;

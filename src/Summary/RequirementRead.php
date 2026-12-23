@@ -32,13 +32,16 @@ final class RequirementRead
 			|| ($entry[$name][1] ?? false)
 			|| $scope->isInExpressionAssign($node)
 			|| $scope->isUndefinedExpressionAllowed($node)
-			|| in_array($name, $scope->getDefinedVariables(), true)
 		) {
 			return null;
 		}
 
-		return !in_array($name, $scope->getMaybeDefinedVariables(), true)
-			&& !OnceFlags::mayHaveRunUnresolved($scope, $onceTargets);
+		$certainty = OnceFlags::certaintyOf($scope, $onceTargets, $name);
+		if ($certainty->yes()) {
+			return null;
+		}
+
+		return $certainty->no() && !OnceFlags::mayBeDefinedByName($scope, $onceTargets, $name);
 	}
 
 }

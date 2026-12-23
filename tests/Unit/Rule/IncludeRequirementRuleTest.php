@@ -164,11 +164,11 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		];
 		$this->analyse($files, [
 			// page.php: an include that only unsets the variable or may define any does not define it, a read before the
-			// file's own definition needs the includer's.
+			// file's own definition needs the includer's; what includes.php includes may define any after it.
 			$read(3, 'includes', 'cleared', 'is not', 'includes', 6),
 			$read(3, 'includes', 'unknown', 'might not be', 'includes', 11),
-			$read(4, 'first', 'first', 'is not', 'first', 2),
-			$required(5, 'is not'),
+			$read(4, 'first', 'first', 'might not be', 'first', 2),
+			$required(5, 'might not be'),
 			// A file with goto is not followed.
 			$read(7, 'jumps', 'jumped', 'might not be', 'jumps', 8),
 			// page_maybe.php
@@ -185,16 +185,11 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		]);
 	}
 
-	public function testAnArgumentsVariablePhpStanDoesNotReportInTheFileIsReportedAtTheSite(): void
+	public function testAnArgumentsVariableOfTheScriptIsNoRequirementInTheGlobalScope(): void
 	{
 		$files = [RuleFixtures::RequiresDefined . '/page_arguments.php', RuleFixtures::RequiresDefined . '/arguments.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$arguments = self::relative(RuleFixtures::RequiresDefined) . '/arguments.php';
-		// PHPStan takes $argv for defined where the running PHP registers it.
-		$registered = self::getContainer()->getParameter('cliArgumentsVariablesRegistered') === true;
-		$this->analyse($files, $registered ? [
-			['Included file ' . $arguments . ' reads $argv, which might not be defined here.', 2, 'It is read in ' . $arguments . ' on line 6.'],
-		] : []);
+		$this->analyse($files, []);
 	}
 
 	private static function relative(string $path): string

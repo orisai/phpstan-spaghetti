@@ -179,6 +179,7 @@ services:
 	- OriPhpstan\Spaghetti\Typing\IncludeContexts
 	- OriPhpstan\Spaghetti\Typing\IncludeEnds
 
+	- OriPhpstan\Spaghetti\Typing\WrittenNames
 	- OriPhpstan\Spaghetti\Typing\SeedEffects
 
 	# Not covered by PHPStan's backward compatibility promise: the only way to give a variable a type without making

@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Typing;
 
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
@@ -51,6 +52,14 @@ final class SeedStatementHandler implements StmtHandler
 		$default = $stmt->getAttribute(OptionalDefaults::Attribute);
 		if ($stmt->seed === Seed::Defaulted && $default !== null) {
 			$specified = $this->effects->defaulted($default, $scope);
+		} elseif ($stmt->seed === Seed::Named) {
+			/** @var list<array{Expr, CallLike|null, int, bool}> $writes */
+			$writes = $stmt->getAttribute(SeedVisitor::WritesAttribute);
+			$specified = $this->effects->named($writes, $scope);
+		} elseif ($stmt->seed === Seed::Reset) {
+			/** @var array<string, bool> $flags */
+			$flags = $stmt->getAttribute(SeedVisitor::FlagsAttribute);
+			$specified = $this->effects->flags($flags, $scope);
 		} else {
 			$specified = $this->effects->specify(
 				$stmt->seed,
