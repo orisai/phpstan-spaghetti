@@ -694,7 +694,7 @@ final class SummaryBuilder
 			return null;
 		}
 
-		$sorted = array_keys($names);
+		$sorted = array_map('strval', array_keys($names));
 		sort($sorted);
 
 		return $sorted;
@@ -1849,7 +1849,7 @@ final class SummaryBuilder
 
 		$demanded = [];
 		foreach ($variables as $name => $variable) {
-			if (isset($demand[$name]) || OnceFlags::fileOf($name) !== null) {
+			if (isset($demand[$name]) || OnceFlags::fileOf((string) $name) !== null) {
 				$demanded[$name] = $variable;
 			}
 		}
@@ -2081,7 +2081,7 @@ final class SummaryBuilder
 		$atEnd = $this->merge($this->asSites($ends));
 		$names = $written;
 		foreach ($atEnd as $name => [$type, $certain]) {
-			if ($mayWrite !== null && !isset($mayWrite[$name]) && OnceFlags::fileOf($name) === null) {
+			if ($mayWrite !== null && !isset($mayWrite[$name]) && OnceFlags::fileOf((string) $name) === null) {
 				// PHPStan's scope holds a variable the file only tests (isset(), empty(), ??); PHP creates nothing.
 				if (!isset($entry[$name])) {
 					continue;

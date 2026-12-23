@@ -84,6 +84,7 @@ final class SeedEffects
 		$sure = [];
 		$sureNot = [];
 		foreach ($variables as $name => [$type, $isCertain, $mayUnset]) {
+			$name = (string) $name;
 			$flag = OnceFlags::fileOf($name);
 			if ($include !== null && ($flag !== null) !== ($method === Seed::LeaveFlags)) {
 				continue;
@@ -385,7 +386,7 @@ final class SeedEffects
 			$targetVariables = [];
 			if ($runs !== IncludeRuns::NoOp) {
 				foreach ($exit ?? [] as $name => $variable) {
-					if ($name === $include->getAttribute(SeedVisitor::AssignedAttribute)) {
+					if ((string) $name === $include->getAttribute(SeedVisitor::AssignedAttribute)) {
 						continue;
 					}
 
@@ -455,6 +456,7 @@ final class SeedEffects
 					continue;
 				}
 
+				$name = (string) $name;
 				$flag = OnceFlags::fileOf($name);
 				if ($flag !== null) {
 					// A target another path of the site includes may not have run here.

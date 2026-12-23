@@ -430,7 +430,7 @@ final class Selection
 			$others = self::origins($flow, $flow->reachingWrites($include, ''), $include, []);
 			$ofNames = ['' => $others];
 			foreach ($names as $name => $_) {
-				$writes = $flow->reachingWrites($include, $name);
+				$writes = $flow->reachingWrites($include, (string) $name);
 				if (!self::entryReaches($writes)) {
 					$before[$name] = true;
 				}

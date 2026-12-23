@@ -57,7 +57,7 @@ final class ScopeVariables
 
 		$readable = [];
 		foreach ($variables as $name => $variable) {
-			if (isset($reads[$name]) || $name === 'this' || OnceFlags::fileOf($name) !== null) {
+			if (isset($reads[$name]) || $name === 'this' || OnceFlags::fileOf((string) $name) !== null) {
 				$readable[$name] = $variable;
 			}
 		}
