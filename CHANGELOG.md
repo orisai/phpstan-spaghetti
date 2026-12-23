@@ -32,8 +32,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Options `bootstrapFiles` and `entryScripts`
 - orisai/phpstan-nette told which locals each include may reach, so an include that never touches a form keeps its
   fields
-- The types are computed before the analysis in parallel processes (option `workers`) and cached per file and
+- The types are computed before the analysis in parallel processes, following PHPStan's
+  `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`, and cached per file and
   configuration
+- An unknown option under `orisai.spaghetti` is an error
 
 ### Internal
 

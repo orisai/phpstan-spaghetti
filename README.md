@@ -54,11 +54,6 @@ parameters:
 			workingDirectory: null
 			# include_path the scripts run with; null: ['.']
 			includePath: null
-			# Processes computing the types before the analysis; null: as many as PHPStan's parallel analysis may use
-			# (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: only the main process.
-			# Without the pcntl and posix extensions (e.g. on Windows) subprocesses are spawned instead of forks,
-			# when there is enough to compute for them
-			workers: null
 			# Files whose includes are bootstrap includes (relative to the working directory or absolute): a variable
 			# they define and the includer reads is not reported; null: the first include on its path in the
 			# including code, where that code assigned before it only variables the included file reads
@@ -68,6 +63,19 @@ parameters:
 			# * and ? as in fnmatch()); null: none
 			entryScripts: null
 ```
+
+The types are computed before the analysis, in processes that follow PHPStan's settings for the analysis:
+
+```neon
+parameters:
+	parallel:
+		maximumNumberOfProcesses: 4 # fewer processes use less memory; 1: only the main process
+		loadLimit: 0.5 # the part of the CPU cores to use
+		processTimeout: 1800.0 # seconds one process may take over one file; PHPStan raises less than 600 to 600
+```
+
+Without the pcntl and posix extensions (e.g. on Windows) subprocesses are spawned instead of forks, when there is
+enough to compute for them.
 
 ## What it does
 

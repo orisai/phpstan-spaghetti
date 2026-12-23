@@ -151,7 +151,7 @@ final class ParallelBuildTest extends TestCase
 	}
 
 	/**
-	 * The build PHPStan's main process runs from the result-cache hook, without the workers configured: PHPStan's
+	 * The build PHPStan's main process runs from the result-cache hook, without the number of workers forced: PHPStan's
 	 * parallel.maximumNumberOfProcesses is 'auto', a string `min()` with the CPU cores takes for 0 on PHP 7.4.
 	 */
 	public function testTheDefaultBuildForks(): void

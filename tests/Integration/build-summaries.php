@@ -3,7 +3,7 @@
 // php build-summaries.php <tmpDir> <workers|-> [--include=<config>] [--require=<file>] [--composer=<root>]
 //     [--package=<name>@<reference>[@<install path>]] [--fault=segv|kill|exit|truncate|all] <path>...
 // Builds the summaries standalone, from the result-cache meta hook as PHPStan's main process does, and prints their
-// digest; '-' leaves the workers default, --composer gives PHPStan the Composer project of <root> as
+// digest; '-' leaves the workers default, a number is forced past the CPU cores of the machine, --composer gives PHPStan the Composer project of <root> as
 // `phpstan analyse` does with the project's (a file of its installed packages is then a package dependency), --package adds an installed package as Composer
 // would record it, --fault ends the first worker (all: every worker) at its first file of every run.
 
@@ -12,6 +12,7 @@ use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Summary\SummaryBuilder;
 use OriPhpstan\Spaghetti\Summary\SummaryResultCacheMeta;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
+use OriPhpstan\Trace\Support\ForkedRunner;
 use PHPStan\DependencyInjection\ContainerFactory;
 use Tests\OriPhpstan\Spaghetti\Extension;
 
@@ -74,9 +75,17 @@ file_put_contents(
 	. implode('', array_map(static fn (string $include): string => "\t- $include\n", $includes))
 	. "\nparameters:\n\tlevel: max\n\tpaths:\n"
 	. implode('', array_map(static fn (string $path): string => "\t\t- $path\n", $paths))
-	. ($workers !== '-' ? "\torisai:\n\t\tspaghetti:\n\t\t\tworkers: $workers\n" : ''),
+	. ($workers === '1' ? "\tparallel:\n\t\tmaximumNumberOfProcesses: 1\n" : ''),
 );
 $container = (new ContainerFactory((string) getcwd()))->create($tmpDir, [$config], $paths, $composer);
+if ((int) $workers > 1) {
+	$forked = $container->getService('orisai.spaghetti.forkedRunner');
+	assert($forked instanceof ForkedRunner);
+	$forced = new ReflectionProperty(ForkedRunner::class, 'workers');
+	$forced->setAccessible(true);
+	$forced->setValue($forked, (int) $workers);
+}
+
 $runner = $container->getByType(BuildWorkers::class);
 if ($fault !== null) {
 	$runner->injectWorkerFault(static function (string $file, int $worker, string $resultFile) use ($fault): void {

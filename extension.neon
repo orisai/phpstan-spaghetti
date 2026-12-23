@@ -5,8 +5,6 @@ parameters:
 			workingDirectory: null
 			# The include_path the scripts run with, PHP's order: its entries, the including file's directory, the working directory; null: ['.'].
 			includePath: null
-			# How many processes extract the facts and walk the entry points (and with them the files they include) when the summaries are built; null: as many as PHPStan's parallel analysis may use (parallel.maximumNumberOfProcesses; auto: the CPU cores, at most 20), 1: the main process alone. Forked where PHP can fork, else spawned subprocesses booting the configuration when the build has enough to do for them.
-			workers: null
 			# The files whose includes are bootstrap includes: a variable such an include defines and the including file
 			# reads is not reported (orisai.spaghetti.variableDefinedByInclude). Paths relative to the working directory of
 			# the analysis; null: an include is a bootstrap include when it is the first of the including code and that
@@ -17,23 +15,21 @@ parameters:
 			# absolute, * and ? as in fnmatch(); null: none.
 			entryScripts: null
 
-	# The number of processes does not change what the analysis reports.
-	parametersNotInvalidatingCache:
-		-
-			- parameters
-			- orisai
-			- spaghetti
-			- workers
-
 parametersSchema:
 	orisai: arrayOf(array(), string())
 
 services:
+	orisai.spaghetti.configuration:
+		class: OriPhpstan\Spaghetti\SpaghettiConfiguration
+		arguments:
+			config: %orisai.spaghetti%
+		autowired: false
+
 	-
 		class: OriPhpstan\Spaghetti\Includes\IncludePathResolver
 		arguments:
-			workingDirectory: %orisai.spaghetti.workingDirectory%
-			includePath: %orisai.spaghetti.includePath%
+			workingDirectory: @orisai.spaghetti.configuration::get(workingDirectory)
+			includePath: @orisai.spaghetti.configuration::get(includePath)
 
 	- OriPhpstan\Spaghetti\Includes\ConstantTable
 
@@ -83,8 +79,8 @@ services:
 	-
 		class: OriPhpstan\Spaghetti\Seam\IncludeResolver
 		arguments:
-			workingDirectory: %orisai.spaghetti.workingDirectory%
-			includePath: %orisai.spaghetti.includePath%
+			workingDirectory: @orisai.spaghetti.configuration::get(workingDirectory)
+			includePath: @orisai.spaghetti.configuration::get(includePath)
 		tags:
 			- orisai.trace.includeResolver
 		autowired: false
@@ -103,7 +99,7 @@ services:
 		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
 		arguments:
 			currentWorkingDirectory: %currentWorkingDirectory%
-			entryScripts: %orisai.spaghetti.entryScripts%
+			entryScripts: @orisai.spaghetti.configuration::get(entryScripts)
 			checkMaybeUndefinedVariables: %checkMaybeUndefinedVariables%
 			cliArgumentsVariablesRegistered: %cliArgumentsVariablesRegistered%
 
@@ -141,7 +137,7 @@ services:
 	orisai.spaghetti.forkedRunner:
 		class: OriPhpstan\Trace\Support\ForkedRunner
 		arguments:
-			workers: %orisai.spaghetti.workers%
+			workers: null
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-spaghetti/workers
 			label: orisai/phpstan-spaghetti
@@ -150,7 +146,7 @@ services:
 	orisai.spaghetti.spawnedRunner:
 		factory: OriPhpstan\Trace\Support\SpawnedRunner::create
 		arguments:
-			workers: %orisai.spaghetti.workers%
+			workers: null
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-spaghetti/workers
 			label: orisai/phpstan-spaghetti
@@ -300,6 +296,6 @@ services:
 		arguments:
 			parser: @currentPhpVersionRichParser
 			currentWorkingDirectory: %currentWorkingDirectory%
-			bootstrapFiles: %orisai.spaghetti.bootstrapFiles%
+			bootstrapFiles: @orisai.spaghetti.configuration::get(bootstrapFiles)
 		tags:
 			- phpstan.rules.rule

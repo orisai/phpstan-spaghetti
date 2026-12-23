@@ -99,7 +99,7 @@ final class BuildSpawnTest extends TestCase
 			self::markTestSkipped('Forking needs the pcntl extension.');
 		}
 
-		$alone = $this->analyse('alone', ['workers' => 1]);
+		$alone = $this->analyse('alone', ['processes' => 1]);
 		$log = $this->directory . '/workers.log';
 		$first = $this->analyse('workers', ['log' => $log, 'spawned' => $spawned]);
 		$jobs = LoggedBuildJob::read($log);
@@ -139,7 +139,7 @@ final class BuildSpawnTest extends TestCase
 			self::assertSame(LoggedBuildJob::Main, $origin, $run['errorOutput'] . print_r($jobs, true));
 		}
 
-		self::assertSame($this->analyse('alone', ['workers' => 1])['findings'], $run['findings']);
+		self::assertSame($this->analyse('alone', ['processes' => 1])['findings'], $run['findings']);
 	}
 
 	/**
@@ -158,7 +158,7 @@ final class BuildSpawnTest extends TestCase
 	 */
 	public function testPathsOnTheCommandLineSpawnAsPathsInTheConfiguration(array $paths): void
 	{
-		$alone = $this->analyse('alone', ['workers' => 1, 'paths' => $paths]);
+		$alone = $this->analyse('alone', ['processes' => 1, 'paths' => $paths]);
 		$log = $this->directory . '/workers.log';
 		$run = $this->analyse('paths', ['log' => $log, 'spawned' => true, 'paths' => $paths]);
 		$jobs = LoggedBuildJob::read($log);
@@ -188,7 +188,7 @@ final class BuildSpawnTest extends TestCase
 
 	public function testTheMainProcessRunsAgainTheJobsOfAFailedSpawnedWorker(): void
 	{
-		$alone = $this->analyse('alone', ['workers' => 1]);
+		$alone = $this->analyse('alone', ['processes' => 1]);
 		$log = $this->directory . '/workers.log';
 		$run = $this->analyse('failing', ['log' => $log, 'spawned' => true, 'fail' => 'page_0.php']);
 		$jobs = LoggedBuildJob::read($log);
@@ -248,7 +248,7 @@ final class BuildSpawnTest extends TestCase
 	}
 
 	/**
-	 * @param array{workers?: int, log?: string, spawned?: bool, thresholds?: bool, paths?: list<string>, fail?: string} $options
+	 * @param array{processes?: int, log?: string, spawned?: bool, thresholds?: bool, paths?: list<string>, fail?: string} $options
 	 * @return array{findings: array<string, list<string>>, summaries: string, errorOutput: string}
 	 */
 	private function analyse(string $name, array $options): array
@@ -270,8 +270,7 @@ final class BuildSpawnTest extends TestCase
 				'level' => 'max',
 				'tmpDir' => $directory . '/tmp',
 				'paths' => [$this->directory . '/tree'],
-				'parallel' => ['maximumNumberOfProcesses' => 3],
-				'orisai' => ['spaghetti' => ['workers' => $options['workers'] ?? null]],
+				'parallel' => ['maximumNumberOfProcesses' => $options['processes'] ?? 3],
 			],
 			'services' => [
 				'orisai.spaghetti.buildWorkers' => ['arguments' => $workers],

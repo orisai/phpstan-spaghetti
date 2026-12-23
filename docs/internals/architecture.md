@@ -134,11 +134,11 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    sets are pinned per construct by `Seam\Effects\ReadVariablesSelectionTest`, the forwarding by
    `Typing\ReadSetTypeInferenceTest`.
 
-   **Workers.** `Seam\BuildWorkers` forks (`pcntl_fork`, through the tracing core's `Support\ForkedRunner`) up to
-   `orisai.spaghetti.workers` processes for the facts of the changed files, step (1) and again for step (3); each
-   takes the next file from a lock-protected queue, the largest first. The default is as many as PHPStan's parallel
-   analysis may use: `parallel.maximumNumberOfProcesses`, `auto` by default, resolved as PHPStan's scheduler does, CPU
-   cores up to 20 ([Default workers and cache keys](#default-workers-and-cache-keys)). Each file is a job of
+   **Workers.** `Seam\BuildWorkers` forks (`pcntl_fork`, through the tracing core's `Support\ForkedRunner`) as
+   many processes as PHPStan's parallel analysis may use for the facts of the changed files, step (1) and again for
+   step (3); each takes the next file from a lock-protected queue, the largest first. The number is
+   `parallel.maximumNumberOfProcesses`, `auto` by default, resolved as PHPStan's scheduler does
+   ([The number of workers and cache keys](#the-number-of-workers-and-cache-keys)). Each file is a job of
    `Seam\BuildJob` (the facts of a file, or the builder's job of a page or of an included file). Where PHP cannot fork,
    spawned subprocesses run them ([below](#spawned-workers-where-php-cannot-fork)).
    - The main process walks nothing while the workers run, it waits for them: walking, it would store into OPcache's
@@ -178,12 +178,13 @@ the extension is classified in [object-identity.md](object-identity.md), under t
      `BuildWorkers::getWorkerFailures()` and `getRedone()` count them. A worker's result file and its temporary are
      deleted whatever the worker left, the temporary walk files of a worker that died writing one are deleted by the
      next `WalkCache::finish()`, a lock a dead worker held is released by the kernel, and every child is reaped
-     (`pcntl_waitpid` again on `EINTR`). There is no timeout: a worker that hangs would hang the one-process build
-     too, and no limit tells a slow walk under load from a stuck one. Pinned by the core's `ForkedRunnerTest`
+     (`pcntl_waitpid` again on `EINTR`). A worker that takes longer over one job than PHPStan's
+     `parallel.processTimeout` ends the build with an error, its jobs not run again (the core's `Support\ProcessTimeout`,
+     autowired into both runners); a build in the main process alone has no timeout. Pinned by the core's `ForkedRunnerTest`
      (SIGSEGV, SIGKILL, a non-zero exit, an exception, a truncated result, every worker dying, a failure repeated by
      the main process) and `Integration\ParallelBuildTest::testTheMainProcessRedoesTheWalksOfAFailedWorker` (the whole
      build with a fault injected through `BuildWorkers::injectWorkerFault()`, compared with a one-process build).
-   - `workers: 1` walks in the main process; a PHP without `pcntl_fork`, `pcntl_waitpid` and `posix_kill` spawns its
+   - `maximumNumberOfProcesses: 1` walks in the main process; a PHP without `pcntl_fork`, `pcntl_waitpid` and `posix_kill` spawns its
      workers instead, or walks in the main process where that is not worth it.
 
    **Per-file facts** (`Includes\SourceFacts`). What the rich parse of a file gives the build besides the walk: the
@@ -735,6 +736,12 @@ the main process).
 type-carrying filter and the wording (`HeaderOutputEndRule`), the include places with their lines and through-chains
 (`HeaderOutputIncludeCollector`, `FileSummary::$writeLines`), the unresolved-include tip, the catch filter.
 
+## Options
+
+The services read `parameters.orisai.spaghetti` through `SpaghettiConfiguration`, which rejects an unknown option:
+PHPStan's schema takes anything under `orisai`, as the packages extending PHPStan there share the key and a schema
+cannot be composed of several files. Pinned by `SpaghettiConfigurationTest`.
+
 ## Caches and what invalidates them
 
 Everything is under `%tmpDir%/orisai-spaghetti/`. A summary's content is a function of: the universe's files (their
@@ -758,7 +765,7 @@ configuration and its package's version rebuild, a warm build then giving what a
 | `summaries-<salt>.ser` and every walk key, the walk salt (`SummarySalt::walks()`) | the parse salt | as above, and the walks run this package's code |
 | | the running PHP's major and minor version | the reflection of internal symbols: PHP 7.4 and 8.4 can give different summaries of the same tree with the same `phpVersion` |
 | | the universe's roots (`paths`, `analysedPaths`) | which files form the graph; a run over other roots keeps its own summaries file |
-| | the container's parameters, without those naming one run (`tmpDir`, the working directory, the command line's paths, …), PHPStan's and the project's `parametersNotInvalidatingCache` at any depth (`ignoreErrors`, `errorFormat`, `editorUrl`, `parallel`, `orisai.spaghetti.workers`, …) and `SummarySalt::ReportingParameters`, the `check*`/`report*` options PHPStan reads only in rules, the stub validation and the output (`Unit\PhpstanApi\ReportingParametersTest` checks PHPStan's sources for every other reader) | the inference: `phpVersion`, `treatPhpDocTypesAsCertain`, `polluteScope*`, `earlyTerminating*Calls`, `universalObjectCratesClasses`, `dynamicConstantNames`, `featureToggles`, `exceptions`, `checkMaybeUndefinedVariables` (read by `compact()`'s return type extension), `scanDirectories`, `excludePaths`, and every extension's own parameters, which may configure its type extensions |
+| | the container's parameters, without those naming one run (`tmpDir`, the working directory, the command line's paths, …), PHPStan's and the project's `parametersNotInvalidatingCache` at any depth (`ignoreErrors`, `errorFormat`, `editorUrl`, `parallel`, …) and `SummarySalt::ReportingParameters`, the `check*`/`report*` options PHPStan reads only in rules, the stub validation and the output (`Unit\PhpstanApi\ReportingParametersTest` checks PHPStan's sources for every other reader) | the inference: `phpVersion`, `treatPhpDocTypesAsCertain`, `polluteScope*`, `earlyTerminating*Calls`, `universalObjectCratesClasses`, `dynamicConstantNames`, `featureToggles`, `exceptions`, `checkMaybeUndefinedVariables` (read by `compact()`'s return type extension), `scanDirectories`, `excludePaths`, and every extension's own parameters, which may configure its type extensions |
 | | the contents of `bootstrapFiles`, `stubFiles`, `scanFiles` | declarations, stub types, constants defined at runtime |
 | | every configuration file, without its `includes` (each included file is a row of its own), `parameters` and `parametersSchema` sections (dropped when nothing else is left, so a baseline adds nothing) | the services and their arguments; the level, whose configuration files register services |
 | | the classes of the services under the type-affecting tags (dynamic return and throw types, type-specifying, expression type resolvers, class reflection, closure and out types, PHPDoc type nodes, stub files, statement and expression handlers): file, parents, and the version and reference of the package they belong to | what those extensions infer; a package's version stands for the code the class runs besides its file (the sibling, orisai/phpstan-nette, registers expression type resolvers, so its update rebuilds) |
@@ -1031,13 +1038,14 @@ more workers than there are walks left, none when every walk is a hit: forking e
 more than the walk. With the facts cache a warm build parses nothing, and what is left of an edit is the hashing of the
 universe, the salt and the container, the walks the edit invalidates and the parse of the files they walk.
 
-### Default workers and cache keys
+### The number of workers and cache keys
 
-- **`auto` workers resolve as PHPStan's scheduler does**: the CPU cores, at most 20. PHPStan's
+- **The workers are PHPStan's number of processes**; the package has no option for it. `auto` resolves as PHPStan's
+  scheduler does: the usable CPU cores (`parallel.loadLimit` applied), at most its `AUTO_PROCESSES_LIMIT`.
   `parallel.maximumNumberOfProcesses` is the string `auto` by default, and `min($cores, 'auto')` is `0` on PHP 7.4
   (`'auto'` compares as `0`) and every core on PHP 8, so it must not be passed to `min()`. Pinned by the core's
   `ForkedRunnerTest` and `Integration\ParallelBuildTest::testTheDefaultBuildForks` (the build through
-  `SummaryResultCacheMeta::getHash()`, the restore path, without `workers`).
+  `SummaryResultCacheMeta::getHash()`, the restore path, no number forced).
 - **The salt holds only what can change a summary**
   ([Caches and what invalidates them](#caches-and-what-invalidates-them)). The baseline file is included from the
   project's configuration, so it is not among `additionalConfigFiles` (only the `-c` file is); digesting it with the
@@ -1117,7 +1125,8 @@ builds it anyway), so no walk subprocess rebuilds it.
   the file universe (`paths` and the analysed paths), the excludes and the class hierarchy's snapshot are the main
   process's.
 - **Nothing is spawned** on a warm run (no facts missing, every job answered by the walk cache), where a step has
-  fewer files than two workers are worth, outside PHPStan's CLI (`SpawnedRunner::create()`), and with `workers: 1`.
+  fewer files than two workers are worth, outside PHPStan's CLI (`SpawnedRunner::create()`), and with
+  `maximumNumberOfProcesses: 1`.
 - **A failed subprocess's** jobs are run again in the main process, with a note on stderr
   (`orisai/phpstan-spaghetti: a spawned worker failed (…)`).
 - **Thresholds** (`BuildWorkers` arguments `factsPerSpawnedWorker`, `walksPerSpawnedWorker`): a subprocess is spawned
@@ -1130,10 +1139,10 @@ builds it anyway), so no walk subprocess rebuilds it.
   wall time over 512 and 32 (40.0 / 42.6 s against 39.9 / 40.2 s) and cost 9–23 s of user CPU more.
 
 Pinned by `Integration\BuildSpawnTest` in both modes (each file's facts and each page's job run once, in a worker
-forked or spawned, never in the main process; the findings and the summaries those of `workers: 1`; a warm run runs
+forked or spawned, never in the main process; the findings and the summaries those of one process; a warm run runs
 no job; a project below the thresholds spawns nothing; paths on the command line, the configured directory relative
 to the working directory and a single file, spawn as the configured paths do, each job once in a subprocess, the
-findings and summaries those of `workers: 1` and of the configured paths; the jobs of a failed spawned worker run again
+findings and summaries those of one process and of the configured paths; the jobs of a failed spawned worker run again
 in the main process) and `Unit\Seam\BuildWorkersTest`.
 
 ## Forked workers and OPcache on PHP 7.4
