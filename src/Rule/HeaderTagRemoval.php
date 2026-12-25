@@ -78,7 +78,7 @@ final class HeaderTagRemoval
 	public function without(array $variables): ?string
 	{
 		$doc = $this->docWithout($variables);
-		if ($doc === null || !$this->mayBecome($doc)) {
+		if ($doc === null || !$this->staysHeader($doc)) {
 			return null;
 		}
 
@@ -96,10 +96,10 @@ final class HeaderTagRemoval
 	{
 		$doc = $this->docWithout($variables);
 
-		return $doc !== null && (self::isEmpty($doc) || !$this->mayBecome($doc));
+		return $doc !== null && (self::isEmpty($doc) || !$this->staysHeader($doc));
 	}
 
-	private function mayBecome(string $doc): bool
+	private function staysHeader(string $doc): bool
 	{
 		return $this->alone || $this->headerTags->declares($doc, $this->written);
 	}

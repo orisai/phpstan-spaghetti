@@ -158,7 +158,8 @@ final class HeaderVariableUnusedRule implements Rule
 			return $error;
 		}
 
-		// The last fix waits for the others: applied in one round they would leave a doc comment that is empty or no longer the header.
+		// The last fix waits for the others: applied in one round they would leave a doc comment that is empty or no
+		// longer the header.
 		$last = count($removable) > 1
 			&& $name === $removable[count($removable) - 1]
 			&& $removal->endsDoc($removable);
