@@ -186,21 +186,21 @@ final class HeaderVariableUnusedRule implements Rule
 	 */
 	private function notJudged(string $name, int $line, array $read): IdentifierRuleError
 	{
-		[$file, $readLine, $byName, $asGlobal, $outside] = $read;
-		$place = sprintf('%s on line %d', $this->relative($file), $readLine);
+		[$file, $byName, $asGlobal, $outside] = $read;
+		$file = $this->relative($file);
 
 		if ($byName !== null) {
-			$cause = sprintf('%s in %s may use it by name', $byName, $place);
+			$cause = sprintf('%s in %s may use it by name', $byName, $file);
 			$tip = 'Name the variable where it is used, or remove the tag if nothing uses it there.';
 		} elseif ($outside !== null) {
 			$cause = sprintf(
-				'the include in %s runs %s, which is outside the analysed paths and may read it',
-				$place,
+				'%s includes %s, which is outside the analysed paths and may read it',
+				$file,
 				$this->relative($outside),
 			);
 			$tip = 'Add the file to the analysed paths, or remove the tag if nothing included there reads the variable.';
 		} else {
-			$cause = sprintf('the include in %s cannot be resolved to a file, which may read it', $place);
+			$cause = sprintf('an include in %s cannot be resolved to a file, which may read it', $file);
 			$tip = 'Resolve the include path, or remove the tag if nothing included there reads the variable.';
 		}
 

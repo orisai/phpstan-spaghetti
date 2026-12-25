@@ -13,7 +13,6 @@ use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 use const PHP_VERSION_ID;
 
 /**
@@ -35,17 +34,17 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 			[
 				'Variable $late declared as output by the file header is not defined when the file throws.',
 				7,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $late declared as output by the file header is not defined when the file throws.',
 				31,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $late declared as output by the file header is not defined when the file throws.',
 				39,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -58,12 +57,12 @@ final class HeaderOutputCaughtRuleTest extends RuleTestCase
 
 		$files = [RuleFixtures::ThrowExpression . '/page.php', RuleFixtures::ThrowExpression . '/throws.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$message = 'Variable $label declared as output by the file header expects int, string given at the throw on line %d, written here.';
-		$tip = sprintf(RuleFixtures::OutputTip, 4);
+		$message = 'Variable $label declared as output by the file header expects int, string given when the file throws, written here.';
+		$tip = RuleFixtures::OutputTip;
 		$this->analyse($files, [
-			[sprintf($message, 7), 6, $tip],
-			[sprintf($message, 9), 8, $tip],
-			[sprintf($message, 13), 12, $tip],
+			[$message, 6, $tip],
+			[$message, 8, $tip],
+			[$message, 12, $tip],
 			// Line 7 made $input non-null: the throw on line 25 never runs, PHPStan's walk visits it; no finding there.
 		]);
 	}

@@ -7,7 +7,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 
 /**
  * @extends RuleTestCase<HeaderVariableAssignTypeRule>
@@ -31,14 +30,8 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/part.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			['Variable $s declared by the file header expects string, int assigned.', 9, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				6,
-			)],
-			['Variable $s declared by the file header expects string, int assigned.', 13, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				6,
-			)],
+			['Variable $s declared by the file header expects string, int assigned.', 9, RuleFixtures::HeaderAssignTip],
+			['Variable $s declared by the file header expects string, int assigned.', 13, RuleFixtures::HeaderAssignTip],
 		]);
 	}
 
@@ -48,31 +41,16 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/part.php', $fixtures . '/sub.php', $fixtures . '/entry.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			['Variable $count declared by the file header expects int, string assigned.', 11, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				3,
-			)],
-			['Variable $title declared by the file header expects string, null assigned.', 14, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				5,
-			)],
+			['Variable $count declared by the file header expects int, string assigned.', 11, RuleFixtures::HeaderAssignTip],
+			['Variable $title declared by the file header expects string, null assigned.', 14, RuleFixtures::HeaderAssignTip],
 			[
 				'Variable $items declared by the file header expects list<int>, non-empty-list<\'x\'|int> assigned.',
 				16,
-				sprintf(RuleFixtures::HeaderAssignTip, 6),
+				RuleFixtures::HeaderAssignTip,
 			],
-			['Variable $counter declared by the file header expects int, string assigned.', 18, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				8,
-			)],
-			['Variable $count declared by the file header expects int, string assigned.', 19, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				3,
-			)],
-			['Variable $count declared by the file header expects int, string|null assigned.', 24, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				3,
-			)],
+			['Variable $counter declared by the file header expects int, string assigned.', 18, RuleFixtures::HeaderAssignTip],
+			['Variable $count declared by the file header expects int, string assigned.', 19, RuleFixtures::HeaderAssignTip],
+			['Variable $count declared by the file header expects int, string|null assigned.', 24, RuleFixtures::HeaderAssignTip],
 		]);
 	}
 
@@ -82,18 +60,9 @@ final class HeaderVariableAssignTypeRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/defaults.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			['Variable $wrongCoalesce declared by the file header expects int, int|string assigned.', 22, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				9,
-			)],
-			['Variable $wrongTernary declared by the file header expects int, int|string assigned.', 23, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				10,
-			)],
-			['Variable $wrongAssignOp declared by the file header expects int, string assigned.', 24, sprintf(
-				RuleFixtures::HeaderAssignTip,
-				11,
-			)],
+			['Variable $wrongCoalesce declared by the file header expects int, int|string assigned.', 22, RuleFixtures::HeaderAssignTip],
+			['Variable $wrongTernary declared by the file header expects int, int|string assigned.', 23, RuleFixtures::HeaderAssignTip],
+			['Variable $wrongAssignOp declared by the file header expects int, string assigned.', 24, RuleFixtures::HeaderAssignTip],
 		]);
 	}
 

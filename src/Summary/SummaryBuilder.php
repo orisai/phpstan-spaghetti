@@ -89,7 +89,7 @@ use const FNM_PATHNAME;
  *     spawns: int,
  * }
  * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, lineTypes: array<string, array<int, string>>, names: array<string, list<string>|null>, optional: list<string>}
- * @phpstan-type Reads list<array{string, bool, string, int, Origins|null, bool}>
+ * @phpstan-type Reads list<array{string, bool, string, Origins|null, bool}>
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
  * @phpstan-type Reached list<array{string, string}>
  * @phpstan-type Job array{contexts: list<array{string, string, Context, Reached}>, walks: array<string, int>, hits: int}
@@ -908,7 +908,7 @@ final class SummaryBuilder
 	private function assemble(IncludeGraph $graph, array $order, array $entries, array $real): void
 	{
 		[$writes, $certainWrites] = $this->writtenByFiles($graph, $order);
-		$writeLines = $this->writeLines($graph, $order, $writes, $certainWrites);
+		$lastWrites = $this->lastWrites($graph, $order, $writes, $certainWrites);
 		$declaredWrites = $this->declaredWrites($graph, $order);
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
@@ -967,7 +967,7 @@ final class SummaryBuilder
 				$own['result']['requires'],
 				$own['optional'],
 				$this->facts->of($file)['optionals'],
-				$writeLines[$file] ?? [],
+				$lastWrites[$file] ?? [],
 				$own['result']['ends'],
 				$declaredWrites[$file],
 				$opaqueReads,
@@ -1130,7 +1130,7 @@ final class SummaryBuilder
 				}
 
 				if ($reads === null) {
-					$opaque[] = [$included, $current, $position, $inFunction, $use['line'], $use['what'], null];
+					$opaque[] = [$included, $current, $position, $inFunction, $use['what'], null];
 				}
 			}
 
@@ -1141,14 +1141,14 @@ final class SummaryBuilder
 				}
 
 				if ($site->targets === null) {
-					$opaque[] = [$included, $current, $site->position, $siteInFunction, $site->line, null, null];
+					$opaque[] = [$included, $current, $site->position, $siteInFunction, null, null];
 				}
 
 				foreach ($site->targets ?? [] as $target) {
 					if (array_key_exists($target, $this->reads)) {
 						$left[] = [$target, $siteInFunction];
 					} elseif ($this->mayReadUnseen($target)) {
-						$opaque[] = [$included, $current, $site->position, $siteInFunction, $site->line, null, $target];
+						$opaque[] = [$included, $current, $site->position, $siteInFunction, null, $target];
 					}
 				}
 			}
@@ -1159,9 +1159,9 @@ final class SummaryBuilder
 		}
 
 		sort($opaque);
-		[, $where, , $asGlobal, $line, $what, $outside] = $opaque[0];
+		[, $where, , $asGlobal, $what, $outside] = $opaque[0];
 
-		return [false, [$where, $line, $what, $asGlobal, $outside]];
+		return [false, [$where, $what, $asGlobal, $outside]];
 	}
 
 	/**
@@ -1305,17 +1305,17 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Where each file last writes, at its top level, the outputs its includers declare (transitively, for a file
+	 * The last writes of each file, at its top level, of the outputs its includers declare (transitively, for a file
 	 * included by such a file at its top level).
 	 *
 	 * @param list<string> $order
 	 * @param array<string, array<string, true>|null> $writes
 	 * @param array<string, array<string, true>> $certainWrites
-	 * @return array<string, array<string, list<array{int, list<string>, string|null}>>> per file and name the lines of
-	 *     the writes that may be the last on a path back to the includer, each with the files an include there runs
-	 *     that may write it (none for the file's own write)
+	 * @return array<string, array<string, list<array{list<string>, string|null}>>> per file and name the writes that
+	 *     may be the last on a path back to the includer, each with the files an include there runs that may write it
+	 *     (none for the file's own write) and the type it assigns
 	 */
-	private function writeLines(IncludeGraph $graph, array $order, array $writes, array $certainWrites): array
+	private function lastWrites(IncludeGraph $graph, array $order, array $writes, array $certainWrites): array
 	{
 		$needed = [];
 		do {
@@ -1347,7 +1347,7 @@ final class SummaryBuilder
 			}
 		} while ($changed);
 
-		$lines = [];
+		$last = [];
 		foreach ($needed as $file => $names) {
 			$sites = [];
 			foreach ($graph->getSitesIn($file) as $site) {
@@ -1384,14 +1384,15 @@ final class SummaryBuilder
 				}
 
 				foreach ($at as $line => $targets) {
-					$lines[$file][$name][] = $targets === null
-						? [$line, [], $this->lineType($file, $name, $line)]
-						: [$line, $targets, null];
+					$write = $targets === null ? [[], $this->lineType($file, $name, $line)] : [$targets, null];
+					if (!in_array($write, $last[$file][$name] ?? [], true)) {
+						$last[$file][$name][] = $write;
+					}
 				}
 			}
 		}
 
-		return $lines;
+		return $last;
 	}
 
 	/**
@@ -1830,7 +1831,6 @@ final class SummaryBuilder
 								$node->name,
 								$certain,
 								$file,
-								$node->getStartLine(),
 								$this->facts->of($file)['readOrigins'][$position] ?? null,
 								false,
 							];
@@ -2049,12 +2049,12 @@ final class SummaryBuilder
 				$position,
 				$walked !== null ? $walked['defines'] : array_keys($result['exit'] ?? []),
 			);
-			foreach ($result !== null ? $result['requires'] : [] as $name => [$certain, $in, $line]) {
+			foreach ($result !== null ? $result['requires'] : [] as $name => [$certain, $in]) {
 				if (($entry[$name][1] ?? false) || isset($optional[$name])) {
 					continue;
 				}
 
-				$reads[] = [$name, $certain, $in, $line, $origins[$name] ?? $origins[''] ?? null, true];
+				$reads[] = [$name, $certain, $in, $origins[$name] ?? $origins[''] ?? null, true];
 			}
 		}
 	}
@@ -2069,7 +2069,7 @@ final class SummaryBuilder
 	private function requires(array $reads, OwnDefinitions $definitions): array
 	{
 		$requires = [];
-		foreach ($reads as [$name, $certain, $file, $line, $origins, $passedOn]) {
+		foreach ($reads as [$name, $certain, $file, $origins, $passedOn]) {
 			$defines = $definitions->defines($origins, $name);
 			if (
 				($origins !== null && $origins['unset'])
@@ -2080,8 +2080,8 @@ final class SummaryBuilder
 
 			$certain = $certain && !$defines;
 			$requires[$name] = isset($requires[$name])
-				? [$requires[$name][0] || $certain, $requires[$name][1], $requires[$name][2]]
-				: [$certain, $file, $line];
+				? [$requires[$name][0] || $certain, $requires[$name][1]]
+				: [$certain, $file];
 		}
 
 		return $requires;

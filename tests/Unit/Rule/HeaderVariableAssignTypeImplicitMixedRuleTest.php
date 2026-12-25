@@ -7,7 +7,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 
 /**
  * @extends RuleTestCase<HeaderVariableAssignTypeRule>
@@ -27,19 +26,10 @@ final class HeaderVariableAssignTypeImplicitMixedRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/defaults.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			['Variable $wrongCoalesce declared by the file header expects int, int|string assigned.', 22, sprintf(
-				$tip,
-				9,
-			)],
-			['Variable $wrongTernary declared by the file header expects int, int|string assigned.', 23, sprintf(
-				$tip,
-				10,
-			)],
-			['Variable $wrongAssignOp declared by the file header expects int, string assigned.', 24, sprintf(
-				$tip,
-				11,
-			)],
-			['Variable $unguarded declared by the file header expects int, mixed assigned.', 25, sprintf($tip, 12)],
+			['Variable $wrongCoalesce declared by the file header expects int, int|string assigned.', 22, $tip],
+			['Variable $wrongTernary declared by the file header expects int, int|string assigned.', 23, $tip],
+			['Variable $wrongAssignOp declared by the file header expects int, string assigned.', 24, $tip],
+			['Variable $unguarded declared by the file header expects int, mixed assigned.', 25, $tip],
 		]);
 	}
 

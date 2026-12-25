@@ -31,7 +31,7 @@ final class OptionalInputRuleTest extends RuleTestCase
 			[
 				'Variable $requiresLogin of included file ' . $init . ' expects bool, string given.',
 				3,
-				'The header of the included file declares it on line 3.',
+				'The header of the included file declares it.',
 			],
 		]);
 	}

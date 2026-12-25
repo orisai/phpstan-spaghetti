@@ -84,12 +84,7 @@ final class ArgumentsSitesRuleTest extends RuleTestCase
 	{
 		$included = self::relative(self::Fixtures . '/' . $file . '.php');
 		if ($file === 'declares') {
-			$declared = strpos($message, '$argc') !== false ? 3 : 4;
-
-			return [sprintf($message, $included), $line, sprintf(
-				'The header of the included file declares it on line %d.',
-				$declared,
-			)];
+			return [sprintf($message, $included), $line, 'The header of the included file declares it.'];
 		}
 
 		$read = $file === 'shared' ? self::relative(self::Fixtures . '/reads.php') : $included;
@@ -97,7 +92,7 @@ final class ArgumentsSitesRuleTest extends RuleTestCase
 		return [
 			sprintf($message, $included),
 			$line,
-			sprintf('It is read in %s on line %d.', $read, strpos($message, '$argc') !== false ? 2 : 3),
+			sprintf('It is read in %s.', $read),
 		];
 	}
 

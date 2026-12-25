@@ -13,7 +13,6 @@ use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 
 /**
  * @extends RuleTestCase<HeaderOutputEndRule>
@@ -32,37 +31,37 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 			[
 				'Variable $value declared as output by the file header is not defined when the file returns.',
 				8,
-				sprintf(RuleFixtures::OutputTip, 2),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $total declared as output by the file header expects string, int<0, max> given at the end of the file, written here.',
 				7,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $n declared as output by the file header expects string, int|string given at the end of the file.',
 				8,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $m declared as output by the file header expects string, int given at the end of the file.',
 				6,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $maybe declared as output by the file header might not be defined at the end of the file.',
 				13,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $never declared as output by the file header is not defined at the end of the file.',
 				13,
-				sprintf(RuleFixtures::OutputTip, 6),
+				RuleFixtures::OutputTip,
 			],
 			[
 				'Variable $wrong declared as output by the file header expects string, string|null given at the end of the file, written here.',
 				13,
-				sprintf(RuleFixtures::OutputTip, 5),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -75,7 +74,7 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 			[
 				'Variable $value declared as output by the file header might not be defined at the end of the file.',
 				5,
-				sprintf(RuleFixtures::OutputTip, 2),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -102,7 +101,7 @@ final class HeaderOutputEndRuleTest extends RuleTestCase
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$tip = sprintf(RuleFixtures::OutputTip, 3);
+		$tip = RuleFixtures::OutputTip;
 		$this->analyse($files, [
 			['Variable $result declared as output by the file header might not be defined at the end of the file.', 5, $tip],
 			['Variable $result declared as output by the file header is not defined at the end of the file.', 7, $tip],

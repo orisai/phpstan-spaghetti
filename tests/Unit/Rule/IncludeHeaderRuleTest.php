@@ -7,7 +7,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 use function strlen;
 use function strpos;
 use function substr;
@@ -32,17 +31,14 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		$fixtures = self::relative(self::Fixtures);
 
 		$header = $fixtures . '/header.php';
-		$tip = 'The header of the included file declares it on line %d.';
+		$tip = 'The header of the included file declares it.';
 		$this->analyse($files, [
-			['Variable $count of included file ' . $header . ' expects int, string given.', 6, sprintf($tip, 3)],
-			['Variable $missing of included file ' . $header . ' is not defined.', 6, sprintf($tip, 7)],
-			['Variable $count of included file ' . $header . ' expects int, string given.', 7, sprintf($tip, 3)],
-			['Variable $missing of included file ' . $header . ' is not defined.', 7, sprintf($tip, 7)],
-			['Variable $maybe of included file ' . $header . ' might not be defined.', 10, sprintf($tip, 6)],
-			['Variable $title of included file ' . $header . ' expects string, string|null given.', 10, sprintf(
-				$tip,
-				4,
-			)],
+			['Variable $count of included file ' . $header . ' expects int, string given.', 6, $tip],
+			['Variable $missing of included file ' . $header . ' is not defined.', 6, $tip],
+			['Variable $count of included file ' . $header . ' expects int, string given.', 7, $tip],
+			['Variable $missing of included file ' . $header . ' is not defined.', 7, $tip],
+			['Variable $maybe of included file ' . $header . ' might not be defined.', 10, $tip],
+			['Variable $title of included file ' . $header . ' expects string, string|null given.', 10, $tip],
 		]);
 	}
 
@@ -52,7 +48,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/int_header.php', $fixtures . '/string_header.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$header = self::relative($fixtures) . '/string_header.php';
-		$tip = 'The header of the included file declares it on line 2.';
+		$tip = 'The header of the included file declares it.';
 		$this->analyse($files, [
 			['Variable $count of included file ' . $header . ' expects string, int given.', 4, $tip],
 			['Variable $count of included file ' . $header . ' expects string, int given.', 6, $tip],
@@ -69,7 +65,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 			[
 				'Variable $b of included file ' . self::relative($fixtures) . '/inc.php expects int, string given.',
 				4,
-				'The header of the included file declares it on line 2.',
+				'The header of the included file declares it.',
 			],
 		]);
 	}
@@ -85,7 +81,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 					$fixtures,
 				) . '/outside/contract.php expects int, string given.',
 				8,
-				'The header of the included file declares it on line 3.',
+				'The header of the included file declares it.',
 			],
 		]);
 	}
@@ -96,7 +92,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		$files = [$fixtures . '/main.php', $fixtures . '/a.php', $fixtures . '/b.php', $fixtures . '/none.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$header = self::relative($fixtures) . '/b.php';
-		$tip = 'The header of the included file declares it on line 2.';
+		$tip = 'The header of the included file declares it.';
 		$this->analyse($files, [
 			['Variable $x of included file ' . $header . ' expects string, int given.', 3, $tip],
 			['Variable $x of included file ' . $header . ' is not defined.', 2, $tip],
@@ -112,44 +108,44 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$fixtures = self::relative(self::Fixtures . 'Reads');
-		$tip = 'The header of the included file declares it on line %d.';
+		$tip = 'The header of the included file declares it.';
 		$this->analyse($files, [
 			[
 				'Variable $viaPart of included file ' . $fixtures . '/header.php expects int, string given.',
 				7,
-				sprintf($tip, 3),
+				$tip,
 			],
 			[
 				'Variable $hidden of included file ' . $fixtures . '/header.php expects int, string given.',
 				7,
-				sprintf($tip, 4),
+				$tip,
 			],
 			[
 				'Variable $written of included file ' . $fixtures . '/header.php expects int, string given.',
 				7,
-				sprintf($tip, 5),
+				$tip,
 			],
 			[
 				'Variable $global of included file ' . $fixtures . '/header.php expects int, string given.',
 				7,
-				sprintf($tip, 6),
+				$tip,
 			],
 			[
 				'Variable $unset of included file ' . $fixtures . '/header.php expects int, string given.',
 				7,
-				sprintf($tip, 7),
+				$tip,
 			],
-			['Variable $absent of included file ' . $fixtures . '/header.php is not defined.', 7, sprintf($tip, 8)],
+			['Variable $absent of included file ' . $fixtures . '/header.php is not defined.', 7, $tip],
 			[
 				'Variable $hidden of included file ' . $fixtures . '/by_name.php expects int, string given.',
 				8,
-				sprintf($tip, 2),
+				$tip,
 			],
 			// load() includes it in its own scope, which has no $hidden.
 			[
 				'Included file ' . $fixtures . '/hidden.php reads $hidden, which is not defined here.',
 				17,
-				'It is read in ' . $fixtures . '/hidden.php on line 2.',
+				'It is read in ' . $fixtures . '/hidden.php.',
 			],
 		]);
 	}

@@ -139,10 +139,10 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   did not define it first, is the file's requirement. Each include site whose scope does not certainly define it is
   reported: `orisai.spaghetti.includedVariableUndefined` ("Included file row.php reads $item, which is not defined
   here.") where the read sees it undefined, the weaker `orisai.spaghetti.includedVariablePossiblyUndefined` ("… which
-  might not be defined here.") where the read sees it possibly undefined; the tip names the read ("It is read in
-  row.php on line 14."). The identifiers are the header contract's, whose meaning this is (the site does not provide
+  might not be defined here.") where the read sees it possibly undefined; the tip names the file reading it ("It is
+  read in row.php."). The identifiers are the header contract's, whose meaning this is (the site does not provide
   what the included file needs); a header-declared variable keeps the header's message and tip ("Variable $x of
-  included file h.php is not defined." / "The header of the included file declares it on line N."), so the message says
+  included file h.php is not defined." / "The header of the included file declares it."), so the message says
   which kind of requirement it is, and a declared variable is never reported twice.
   - "Guarded" is what PHPStan's own `variable.undefined` rule (`DefinedVariableRule`) skips: `isset()`, `empty()`, the
     left side of `??` and `??=`, an assignment target (`Scope::isInExpressionAssign()`,
@@ -165,7 +165,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     (`RequirementRead`), and at each top-level include site the requirements of the target's context the context does
     not certainly define (`SummaryBuilder::readByIncluded()`). Those the includer has to satisfy
     (`SummaryBuilder::requires()`, the rules below) are the context result's `requires` (name:
-    certain, file, line of the first read; part of the `exit:<file>@<context>` value, so the includers are re-analysed
+    certain, file of the first read; part of the `exit:<file>@<context>` value, so the includers are re-analysed
     when they change). `IncludeHeaderRule` reports them at the site from the site's context
     (`IncludeContexts::after()`).
 - **A read no value of the includer reaches is the file's own.** PHPStan's scope certainly defines the variable there
@@ -249,16 +249,16 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `get_defined_vars()`, `$$name`, `eval`) sees the function's variables and is a cause as elsewhere; `$GLOBALS` is not.
 - **Where unknown code may read the variable, "never read" is not judged.** A header variable no known code reads is
   reported on its tag as `orisai.spaghetti.headerVariableReadsOpaque` instead where the file, or what it includes, has
-  - an include of the top level that cannot be resolved ("… is not read by the known code, but the include in
-    lib/load.php on line 9 cannot be resolved to a file, which may read it."); one the file assigns the variable before
+  - an include of the top level that cannot be resolved ("… is not read by the known code, but an include in
+    lib/load.php cannot be resolved to a file, which may read it."); one the file assigns the variable before
     on every path does not count, as it cannot see the value passed;
   - such an include in a function, which may run a file reading the variable through `global` ("… which may read it
     through global.");
-  - such an include, of either kind, of a file outside the analysed paths ("… but the include in lib/load.php on line 9
-    runs vendor/lib/x.php, which is outside the analysed paths and may read it."), whatever the header of that file
+  - such an include, of either kind, of a file outside the analysed paths ("… but lib/load.php includes
+    vendor/lib/x.php, which is outside the analysed paths and may read it."), whatever the header of that file
     declares; not of a file without PHP code, a missing one or Composer's autoloader, which read nothing of it;
   - a use of variables by name that may read it, in the top level or, of the globals, in a function ("… but
-    get_defined_vars() in lib/debug.php on line 4 may use it by name."): the table below.
+    get_defined_vars() in lib/debug.php may use it by name."): the table below.
 - **A use by name is judged by what PHP does with it.** What only writes reads nothing; a known name is a read of that
   variable and of no other; only a read of a name not known may be of any.
 
@@ -649,7 +649,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `catch`, by-reference arguments PHPStan writes back) that reach the stopping point and whose assigned type is not
   accepted and still carries some of that part (`TypeCombinator::intersect()` not `never`, so a part a later narrowing
   removed does not count): one `headerOutputType` per write line and output, the first stopping point naming it:
-  "Variable $label declared as output by the file header expects string, string|false given at the throw on line 24,
+  "Variable $label declared as output by the file header expects string, string|false given when the file throws,
   written here." When no write explains it (the incoming value never written, a join), it is reported at the stopping
   point ("… expects string, int given at the end of the file.").
 - **The writes that reach a stopping point are the tracing core's control flow.** A write reaches a stopping point
@@ -766,9 +766,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **One finding for a write and an include the package cannot follow.** In `$row = null; include $path;` with
   `@orisai-spaghetti-var-out int $row` only the write giving the type is reported, and the include is named in the
   finding's tip: "Variable $row declared as output by the file header expects int, null given at the end of the file,
-  written here." with the tips "The header declares it on line 4; …" and "Includes the package cannot follow on lines 8,
-  10 may also have written it." (one include: "An include the package cannot follow on line 8 may also have written
-  it."). When no write of the file explains the type and only such includes do, one finding stays, at the first of them
+  written here." with the tips "The include sites continue with the declared type." and "An include the package cannot
+  follow may also have written it.", one for several such includes. When no write of the file explains the type and only such includes do, one finding stays, at the first of them
   ("… possibly written by an include the package cannot follow.", the header's tip, the others in its tip).
   `HeaderOutputEndRule` sets the includes the package cannot follow apart from the offending writes of a stopping point.
   Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput`
@@ -776,60 +775,49 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `only.php`, an output given its type only on entry and two includes of `$path`: one finding, the second include in its
   tip).
 
-### Naming the lines of an included file
+### Naming the writes of an included file
 
-- **The include-site finding names the line in the included file.** "Variable $row declared as output by the file
-  header expects int, int|null given at the end of the file, written by included file fill.php on line 2." Several
-  targets or lines name each, at most three in all, then "and N more" ("… written by included files fill.php on line 3,
-  either.php on line 2.", "… written by included file many.php on lines 3, 7, 11 and 1 more."); a target whose write has
-  no line kept (a by-reference argument, a write by name) is named without one. The tip is the header's alone.
-  - What a line is: the top-level writes of the variable that may be the last one on a path back to the includer, in
+- **The include-site finding names the file that writes the output.** "Variable $row declared as output by the file
+  header expects int, int|null given at the end of the file, written by included file fill.php." Several files are
+  named each once, at most three, then "and N more" ("… written by included files fill.php, either.php."). The tip is
+  the header's alone.
+  - Which writes count: the top-level writes of the variable that may be the last one on a path back to the includer, in
     the order of the statements. A statement that assigns, unsets or declares global the variable directly, before any
-    statement that may return, replaces the lines before (as an include statement there whose every target certainly
+    statement that may return, replaces the writes before (as an include statement there whose every target certainly
     writes it, not `_once`); any other write (in a branch, a loop, a condition, after a possible return) is added.
-  - Lines are kept per file only for what is needed: the names an includer declares as outputs
+  - The writes are kept per file only for what is needed: the names an includer declares as outputs
     (`@orisai-spaghetti-var-out`), and transitively the names a file passing them on through a top-level include needs,
     for the files that may write them.
   - The per-file facts keep the write events of the top level (`writeLines`: line, name or an include, whether it
     replaces; the write set's selection records the lines of its targets and the include lines);
-    `SummaryBuilder::writeLines()` reduces them after the build into `FileSummary::$writeLines` (name: list of line and
-    the files an include there runs, in `header:<file>`, so an includer re-analyses when the lines change), and
-    `HeaderOutputIncludeCollector` names them. A change of the summary format invalidates the store by itself: the facts
-    cache (`facts-<salt>`), the walks and the summaries file (`summaries-<salt>`) are keyed by salts that hash every
-    file of `src/` (`SummarySalt::parse()`, `'code'`).
+    `SummaryBuilder::lastWrites()` reduces them after the build into `FileSummary::$lastWrites` (name: list of the files
+    an include there runs and the type written, without lines, in `header:<file>`, so an includer re-analyses when a
+    write changes, not when it moves), and `HeaderOutputIncludeCollector` names them. A change of the summary format
+    invalidates the store by itself: the facts cache (`facts-<salt>`), the walks and the summaries file
+    (`summaries-<salt>`) are keyed by salts that hash every file of `src/` (`SummarySalt::parse()`, `'code'`).
   - Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeIsTheLastWriteOfWhatItsTargetsWrite`
     (`Fixtures/IncludeReach`, with `deep.php`: `outer.php` including `inner.php`, and `many.php` writing in four
-    branches).
-- **A write through an include is named at its real line.** "… written by included file inner.php on line 2, through
-  outer.php on line 2." The includes are followed from the site's target at most three deep, the nearest include last
-  ("hop4.php on line 2 … and deeper, through hop3.php on line 2, through hop2.php on line 2, through hop1.php on line 2."
-  for a write a fourth include further down); an include back into a file already followed ends the descent the same
-  way, so a cycle terminates. Lines of one file reached through the same includes share a mention ("inner.php on lines
-  2, 5, through outer.php on line 2"); the limit of three named lines and "and N more" counts the real lines. A line
-  marked as going deeper has no decided type, so (below) it is named only when no decided line explains the type.
-  `HeaderOutputIncludeCollector` descends through the targets' `FileSummary::$writeLines` (tracking each file's header
+    branches) and `testAtMostThreeOfTheFilesWritingAnOutputAreNamed` (`Fixtures/IncludeReachMany`).
+- **A write through an include is named at the file that makes it.** "… written by included file inner.php, through
+  outer.php." The includes are followed from the site's target at most three deep, the nearest include last ("hop4.php …
+  and deeper, through hop3.php, through hop2.php, through hop1.php." for a write a fourth include further down); an
+  include back into a file already followed ends the descent the same way, so a cycle terminates. A write marked as
+  going deeper has no decided type, so (below) it is named only when no decided one explains the type.
+  `HeaderOutputIncludeCollector` descends through the targets' `FileSummary::$lastWrites` (tracking each file's header
   value, so an edit of a file further down re-analyses the includer), `HeaderOutputEndRule` renders. Pinned on
   `Fixtures/IncludeReach`: `hops.php` (`hop1.php` … `hop5.php`, cut after three includes) and `looped.php` (`loop1.php`
-  and `loop2.php` including each other with `include_once`: the include back is not named, `loop2.php` line 4 is).
-- **Only the lines whose write carries the offending type are named.** For `partly.php` = `$part = 1; if ($c) { $part =
-  null; }` included by a file declaring `@orisai-spaghetti-var-out int $part`: "… expects int, int|null given at the end
-  of the file, written by included file partly.php on line 4." (line 2 assigns an `int`, which the declaration accepts).
-  A line is named when the type its write assigns is not accepted by the declaration and shares a part with what is
-  given (the given type without the declared one, as for the file's own writes); a line whose type is not decided
-  (`mixed`, no typed write there: `unset()`, `global`, `static`, a target that keeps no line such as a by-reference
-  argument or a write by name) is named only when no decided line is, and every line when neither is.
+  and `loop2.php` including each other with `include_once`: the include back is not named, `loop2.php` is).
+- **Only the files with a write that carries the offending type are named.** A write is taken when the type it assigns
+  is not accepted by the declaration and shares a part with what is given (the given type without the declared one, as
+  for the file's own writes); a write whose type is not decided (`mixed`, no typed write there: `unset()`, `global`,
+  `static`, a target that keeps no write such as a by-reference argument or a write by name) only when no decided one
+  is, and every write when neither is.
   - The walks record, for the names an includer declares as outputs (directly or through top-level includes,
     `SummaryBuilder::lineNames()`, part of the walk key), the union of the types PHPStan assigns on each line
     (`VariableAssignNode`, the variable's line), in the walk's `lineTypes` as guarded descriptions;
-    `FileSummary::$writeLines` carries per line the union over the file's contexts (null for an include's line and a
-    line without a typed write); `HeaderOutputIncludeCollector` passes the lines with their types and
-    `HeaderOutputEndRule` filters and names them. Pinned on `Fixtures/IncludeReach`: `part.php` including `partly.php`
-    (line 4 only) and `dropped.php` (`unset()` on line 4 not named, lines 2 and 5 are).
-  - Size, counted on the rule fixtures (every directory of `tests/Unit/Rule/Fixtures` built alone, serialized
-    summaries): 9 of 125 summaries carry lines, 1,006 of 116,061 bytes (0.87 %); without the line types 787 bytes; about
-    50 bytes per variable and line of its own, an include's line adds the absolute paths of its files, a line type about
-    14 bytes for a short literal type; a file no includer with outputs reaches costs nothing (an empty array). The walk
-    cache grows 2.7 % by the line types (the key on every context, the types where an includer needs them).
+    `FileSummary::$lastWrites` carries per write the union over the file's contexts (null for an include and a write
+    without a type); `HeaderOutputIncludeCollector` passes them on and `HeaderOutputEndRule` filters and names their
+    files.
 
 ### Tags and their checks
 
@@ -850,6 +838,13 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   with PHPStan's tip) and "… contains unresolvable type." (`varTag.unresolvableType`: an error type or an implicit
   `never` inside). Not mirrored: generics, missing iterable value types, a trait as a type and class-name case,
   PHPStan's own helpers for them being outside its promise.
+
+### Messages
+
+- **No message or tip holds a line number.** A line moves with every edit above it and says nothing about the problem;
+  in a message it would also invalidate baselines. PHPStan's tips name no line either. What tells two findings of one
+  line apart is the variable, the file or the construct (`compact()`, `$$name`) the message names. Pinned by
+  `Architecture\MessagesTest`.
 
 ### PHPStan's limits
 

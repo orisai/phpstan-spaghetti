@@ -32,6 +32,8 @@ use function substr;
 final class IncludeHeaderRule implements Rule
 {
 
+	private const DeclaredTip = 'The header of the included file declares it.';
+
 	private SummaryStore $store;
 
 	private TypeDescriptions $descriptions;
@@ -96,7 +98,7 @@ final class IncludeHeaderRule implements Rule
 				}
 			}
 
-			foreach ($contract[0] as $name => [$description, $line]) {
+			foreach ($contract[0] as $name => [$description]) {
 				$certainty = $this->certainty($scope, $name);
 				$optional = in_array($name, $contract[2], true);
 				if ($optional && $certainty->no()) {
@@ -108,14 +110,13 @@ final class IncludeHeaderRule implements Rule
 						$name,
 						OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name),
 						$target,
-						$line,
 					);
 
 					continue;
 				}
 
 				if ($certainty->maybe() && !$optional) {
-					$errors[] = $this->undefinedError($name, true, $target, $line);
+					$errors[] = $this->undefinedError($name, true, $target);
 				}
 
 				$declared = $this->descriptions->resolve($description);
@@ -137,7 +138,7 @@ final class IncludeHeaderRule implements Rule
 					$given->describe($verbosity),
 				))
 					->identifier('orisai.spaghetti.includedVariableType')
-					->tip(sprintf('The header of the included file declares it on line %d.', $line))
+					->tip(self::DeclaredTip)
 					->build();
 			}
 		}
@@ -173,7 +174,7 @@ final class IncludeHeaderRule implements Rule
 		}
 
 		$errors = [];
-		foreach ($result['requires'] as $name => [$certain, $file, $line]) {
+		foreach ($result['requires'] as $name => [$certain, $file]) {
 			$certainty = $this->certainty($scope, $name);
 			$certain = $certain && !OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name);
 			if (
@@ -193,7 +194,7 @@ final class IncludeHeaderRule implements Rule
 				->identifier(
 					$certain ? 'orisai.spaghetti.includedVariableUndefined' : 'orisai.spaghetti.includedVariablePossiblyUndefined',
 				)
-				->tip(sprintf('It is read in %s on line %d.', $this->relative($file), $line))
+				->tip(sprintf('It is read in %s.', $this->relative($file)))
 				->build();
 		}
 
@@ -207,7 +208,7 @@ final class IncludeHeaderRule implements Rule
 			: OnceFlags::certaintyOf($scope, $this->store->getOnceTargets(), $name);
 	}
 
-	private function undefinedError(string $name, bool $possibly, string $target, int $line): IdentifierRuleError
+	private function undefinedError(string $name, bool $possibly, string $target): IdentifierRuleError
 	{
 		return RuleErrorBuilder::message(sprintf(
 			'Variable $%s of included file %s %s.',
@@ -218,7 +219,7 @@ final class IncludeHeaderRule implements Rule
 			->identifier(
 				$possibly ? 'orisai.spaghetti.includedVariablePossiblyUndefined' : 'orisai.spaghetti.includedVariableUndefined',
 			)
-			->tip(sprintf('The header of the included file declares it on line %d.', $line))
+			->tip(self::DeclaredTip)
 			->build();
 	}
 

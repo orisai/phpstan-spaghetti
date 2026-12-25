@@ -458,7 +458,7 @@ final class ReadVariablesSelectionTest extends TestCase
 	 *
 	 * @dataProvider provideDynamicReads
 	 */
-	public function testAReadByNameIsNamedWithItsLineBesideTheValuesKnownToBeRead(
+	public function testAReadByNameIsNamedBesideTheValuesKnownToBeRead(
 		string $code,
 		string $what,
 		array $expected
@@ -468,10 +468,10 @@ final class ReadVariablesSelectionTest extends TestCase
 
 		$uses = [];
 		foreach ($visitor->dynamicReads as $use) {
-			$uses[] = [$use['what'], $use['line']];
+			$uses[] = $use['what'];
 		}
 
-		self::assertSame([[$what, 2]], $uses);
+		self::assertSame([$what], $uses);
 		$values = array_keys($visitor->values);
 		sort($values);
 		self::assertSame($expected, $values);

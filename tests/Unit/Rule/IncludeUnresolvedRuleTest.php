@@ -34,8 +34,8 @@ final class IncludeUnresolvedRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$fixtures = self::relative(self::Fixtures);
 		$row = $fixtures . '/row.php';
-		$read = 'It is read in ' . $row . ' on line 2.';
-		$declared = 'The header of the included file declares it on line 2.';
+		$read = 'It is read in ' . $row . '.';
+		$declared = 'The header of the included file declares it.';
 		$this->analyse($files, [
 			['Included file ' . $row . ' reads $item, which might not be defined here.', 3, $read],
 			['Variable $count of included file ' . $fixtures . '/header.php might not be defined.', 4, $declared],

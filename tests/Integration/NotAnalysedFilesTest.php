@@ -199,8 +199,8 @@ final class NotAnalysedFilesTest extends TestCase
 
 	private static function mayRead(string $file): string
 	{
-		return 'part.php:2 Variable $count declared by the file header is not read by the known code, but the include in'
-			. ' src/part.php on line 3 runs ' . $file . ', which is outside the analysed paths and may read it.';
+		return 'part.php:2 Variable $count declared by the file header is not read by the known code, but'
+			. ' src/part.php includes ' . $file . ', which is outside the analysed paths and may read it.';
 	}
 
 	public function testComposersAutoloaderInTheConfiguredVendorDirectoryIsNotReported(): void

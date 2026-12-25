@@ -380,9 +380,9 @@ reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` reso
   point. Which writes reach is the tracing core's control flow of the file's top level
   ([Reaching writes of an output](#reaching-writes-of-an-output)). It blames the reaching writes whose assigned type
   carries the offending part (`VariableAssignNode`s, an include's exit type), and a reaching binding as a write of no
-  type of its own ("bound here"). An include's finding names the lines of the writes in its targets from
-  `FileSummary::$writeLines` (the last top-level writes of each name an includer declares as output, reduced by
-  `SummaryBuilder::writeLines()` from the facts' `writeLines` events). Collectors, so the decision sees the whole file
+  type of its own ("bound here"). An include's finding names the files of the writes in its targets from
+  `FileSummary::$lastWrites` (the last top-level writes of each name an includer declares as output, reduced by
+  `SummaryBuilder::lastWrites()` from the facts' `writeLines` events). Collectors, so the decision sees the whole file
   and the result cache keeps all parts per file.
 - **Placement.** `HeaderTagPlacementRule` (on `FileNode`, every file) reports an `@orisai-spaghetti-var-out` or
   `@orisai-spaghetti-var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`). A doc
@@ -433,7 +433,7 @@ that a write further down a loop is known, `SummaryBuilder::requires()` drops th
   write by name has there (`WrittenNames`), and what each included file's context defines (`defines`). Whether a write
   may have defined any variable is the scope's flag's to say, in the certainty of the read.
 
-The rest are the context result's `requires` (name: certain, file, line of the first read), part of the
+The rest are the context result's `requires` (name: certain, file of the first read), part of the
 `exit:<file>@<context>` value; `defines` is part of the digest an includer's cached walk checks.
 `IncludeHeaderRule` reports them at each site from the site's context (`IncludeContexts::after()`), not at a site inside
 an include-only, reached file at its top level which itself requires the variable (the gap is reported at that file's
@@ -505,7 +505,7 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 | Id | Notion | Used by | Computed by |
 |---|---|---|---|
 | W-syn | the write set (`names`, `unset`, `arguments`; may write = names + arguments, `null` = anything), closed over top-level includes (`SummaryBuilder::closeOverIncludes()`) | the exit filter, the include resolver, the closed-outputs check (without call arguments: `FileSummary::$writes`) | `Selection::writtenAsPerFileFacts()` |
-| W-lines | the writes per top-level statement in order, each `[line, name, whether it replaces]`, an include `[line, null, …]` (`SourceFacts::writeLines()`) | "written on line N" of an output finding | which variables and includes a statement writes: `writtenAsPerFileFacts()` of one statement (`FileVariables::writtenIn()`); whether it replaces: the certain region |
+| W-lines | the writes per top-level statement in order, each `[line, name, whether it replaces]`, an include `[line, null, …]` (`SourceFacts::writeLines()`) | "written by included file …" of an output finding | which variables and includes a statement writes: `writtenAsPerFileFacts()` of one statement (`FileVariables::writtenIn()`); whether it replaces: the certain region |
 | W-typed | PHPStan's `VariableAssignNode`s seen by the walk (`SummaryBuilder::walk()`, `typedWrites`) and by `HeaderAssignmentCheck` | `headerVariableAssignType`, an output's writes | PHPStan |
 | W-certain | the certain region, `SourceFacts::certainRegion()` (top-level statements before the first that may return), plus the callee's promise for by-reference arguments, closed over the region's includes (`SummaryBuilder::writtenByFiles()`) | the certain tier of the closed-outputs check | the region: the package; the promise: the core's scope tier (`OutputFlows::promised()`, `FileFlow::promises()`) |
 | W-reach | which top-level writes of a declared output reach a stopping point | `HeaderOutputEndRule` | the core's reaching writes (`FileFlow::reaching()`, `ControlFlow::reachingWrites()` at the scope tier, [below](#reaching-writes-of-an-output)) |
@@ -725,7 +725,7 @@ What the core's reaching writes answer, by fixture:
 
 **Store keys.** No store of the package keeps a scope-tier or assumption answer: the attribution is collector data in
 PHPStan's result cache, invalidated by the value dependencies `includeWrites()` tracks (`headerKey` of every target:
-its `writes`, `certainWrites` and `writeLines` are in `headerDigest()`, and the graph), which are exactly what the
+its `writes`, `certainWrites` and `lastWrites` are in `headerDigest()`, and the graph), which are exactly what the
 assumptions are computed from; the walks' certain by-reference writes are answered by a fresh flow per walk from that
 walk's own feeding, so they are a function of the walk's inputs (the parse salt hashes the core's `Facts/`, the scope
 feed included). Pinned by
@@ -734,8 +734,8 @@ file's write turned from possible to certain moves the includer's finding to the
 the main process).
 
 **Package-specific**: the include assumptions (from the summaries), the by-reference write-backs above, the
-type-carrying filter and the wording (`HeaderOutputEndRule`), the include places with their lines and through-chains
-(`HeaderOutputIncludeCollector`, `FileSummary::$writeLines`), the unresolved-include tip, the catch filter.
+type-carrying filter and the wording (`HeaderOutputEndRule`), the include places with their through-chains
+(`HeaderOutputIncludeCollector`, `FileSummary::$lastWrites`), the unresolved-include tip, the catch filter.
 
 ## Options
 

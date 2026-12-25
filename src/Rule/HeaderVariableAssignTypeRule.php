@@ -39,7 +39,7 @@ final class HeaderVariableAssignTypeRule implements Rule
 			return [];
 		}
 
-		['name' => $name, 'declared' => $declared, 'assigned' => $assigned, 'line' => $line] = $violation;
+		['name' => $name, 'declared' => $declared, 'assigned' => $assigned] = $violation;
 		$verbosity = VerbosityLevel::getRecommendedLevelByType($declared, $assigned);
 
 		return [
@@ -50,10 +50,7 @@ final class HeaderVariableAssignTypeRule implements Rule
 				$assigned->describe($verbosity),
 			))
 				->identifier('orisai.spaghetti.headerVariableAssignType')
-				->tip(sprintf(
-					'The header declares it on line %d; the include sites continue with what the file assigns.',
-					$line,
-				))
+				->tip('The include sites continue with what the file assigns.')
 				->build(),
 		];
 	}

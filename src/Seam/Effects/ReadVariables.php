@@ -15,7 +15,6 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
  * }
  * @phpstan-type ByName array{
  *     what: string,
- *     line: int,
  *     keys: list<string>,
  *     of: list<string>|null,
  *     arrays: bool,
@@ -38,7 +37,7 @@ final class ReadVariables
 	public array $values = [];
 
 	/**
-	 * @var array<int, ByName> by position, the reads by name: what reads, its line, the expressions giving the names (none:
+	 * @var array<int, ByName> by position, the reads by name: what reads, the expressions giving the names (none:
 	 *     it reads any), the only variables it may concern, whether only one holding an array, whether it reads a global
 	 *     and not the scope it stands in, the names assigned on every path before it
 	 */

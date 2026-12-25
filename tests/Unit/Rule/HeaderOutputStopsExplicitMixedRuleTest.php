@@ -13,7 +13,6 @@ use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 
 /**
  * @extends RuleTestCase<HeaderOutputEndRule>
@@ -32,19 +31,19 @@ final class HeaderOutputStopsExplicitMixedRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
 			[
-				'Variable $id declared as output by the file header expects int, mixed given at the throw on line 24, written here.',
+				'Variable $id declared as output by the file header expects int, mixed given when the file throws, written here.',
 				10,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
-				'Variable $label declared as output by the file header expects string, string|false given at the throw on line 24, written here.',
+				'Variable $label declared as output by the file header expects string, string|false given when the file throws, written here.',
 				11,
-				sprintf(RuleFixtures::OutputTip, 5),
+				RuleFixtures::OutputTip,
 			],
 			[
-				'Variable $count declared as output by the file header expects int, null given at the throw on line 24, written here.',
+				'Variable $count declared as output by the file header expects int, null given when the file throws, written here.',
 				23,
-				sprintf(RuleFixtures::OutputTip, 6),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -59,7 +58,7 @@ final class HeaderOutputStopsExplicitMixedRuleTest extends RuleTestCase
 			[
 				'Variable $maybe declared as output by the file header might not be defined at the end of the file.',
 				9,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}

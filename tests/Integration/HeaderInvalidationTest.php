@@ -205,7 +205,7 @@ final class HeaderInvalidationTest extends TestCase
 		$part = "<?php\nfunction load(string \$file): void\n{\n\tinclude %s;\n}\n";
 		$opaque = [
 			'header.php:2 orisai.spaghetti.headerVariableReadsOpaque Variable $count declared by the file header is not read by'
-			. ' the known code, but the include in src/part.php on line 4 cannot be resolved to a file, which may read it'
+			. ' the known code, but an include in src/part.php cannot be resolved to a file, which may read it'
 			. ' through global.',
 		];
 		$notDiscoverable = [
@@ -239,18 +239,17 @@ final class HeaderInvalidationTest extends TestCase
 		self::assertSame([...self::Unused, ...self::Mismatch], $this->messages($options), 'cold');
 
 		file_put_contents($this->directory . '/src/other.php', "<?php\necho count(get_defined_vars());\n");
-		$byName = sprintf($opaque, 'get_defined_vars() in src/other.php on line 2 may use it by name');
+		$byName = sprintf($opaque, 'get_defined_vars() in src/other.php may use it by name');
 		self::assertSame([$byName, ...self::Mismatch], $this->messages($options), 'a read by name is added');
 		self::assertSame([$byName, ...self::Mismatch], $this->messages($options), 'warm');
 
 		file_put_contents($this->directory . '/src/other.php', "<?php\n\necho count(get_defined_vars());\n");
-		$moved = sprintf($opaque, 'get_defined_vars() in src/other.php on line 3 may use it by name');
-		self::assertSame([$moved, ...self::Mismatch], $this->messages($options), 'it moved a line down');
+		self::assertSame([$byName, ...self::Mismatch], $this->messages($options), 'it moved a line down');
 
 		file_put_contents($this->directory . '/src/other.php', "<?php\ninclude \$_SERVER['FILE'];\n");
 		$include = sprintf(
 			$opaque,
-			'the include in src/other.php on line 2 cannot be resolved to a file, which may read it',
+			'an include in src/other.php cannot be resolved to a file, which may read it',
 		);
 		self::assertContains($include, $this->messages($options), 'an unresolved include instead');
 
@@ -408,11 +407,11 @@ final class HeaderInvalidationTest extends TestCase
 			'row.php:3 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'
 			. ' int|null given at the end of the file, written here.',
 			'row.php:4 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'
-			. ' int|null given at the end of the file, written by included file src/part.php on line 3.',
+			. ' int|null given at the end of the file, written by included file src/part.php.',
 		];
 		$certainly = [
 			'row.php:4 orisai.spaghetti.headerOutputType Variable $row declared as output by the file header expects int,'
-			. ' null given at the end of the file, written by included file src/part.php on line 2.',
+			. ' null given at the end of the file, written by included file src/part.php.',
 		];
 		file_put_contents($this->directory . '/src/part.php', "<?php\nif (rand(0, 1) === 1) {\n\t\$row = 2;\n}\n");
 		self::assertSame($possibly, $this->messages($options), 'cold');

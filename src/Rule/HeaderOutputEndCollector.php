@@ -44,6 +44,8 @@ use const PHP_INT_MAX;
 final class HeaderOutputEndCollector implements Collector
 {
 
+	private const Tip = 'The include sites continue with the declared type.';
+
 	private SummaryStore $store;
 
 	private TypeDescriptions $descriptions;
@@ -255,18 +257,11 @@ final class HeaderOutputEndCollector implements Collector
 		}
 
 		$where = $atEnd ? 'at the end of the file' : ($throws ? 'when the file throws' : 'when the file returns');
-		$stop = $atEnd
-			? 'at the end of the file'
-			: sprintf($throws ? 'at the throw on line %d' : 'at the return on line %d', $node->getStartLine());
 		// The end marker stands after the last statement: every write precedes it.
 		$position = $atEnd ? PHP_INT_MAX : $node->getStartFilePos();
 		$thrown = $node instanceof Expr\Throw_ ? $this->descriptions->describe($scope->getType($node->expr)) : null;
 		$errors = [];
-		foreach ($summary->outputs as $name => [$description, $line]) {
-			$tip = sprintf(
-				'The header declares it on line %d; the include sites continue with the declared type.',
-				$line,
-			);
+		foreach ($summary->outputs as $name => [$description]) {
 			$certainty = OnceFlags::certaintyOf($scope, $this->store->getOnceTargets(), $name);
 			if ($certainty->yes()) {
 				$certain = true;
@@ -279,12 +274,12 @@ final class HeaderOutputEndCollector implements Collector
 				$errors[] = [
 					'orisai.spaghetti.headerOutputUndefined',
 					sprintf('Variable $%s declared as output by the file header is not defined %s.', $name, $where),
-					$tip,
+					self::Tip,
 					$node->getStartLine(),
 					$name,
 					null,
 					$position,
-					$stop,
+					$where,
 					$description,
 					'',
 					null,
@@ -303,12 +298,12 @@ final class HeaderOutputEndCollector implements Collector
 						$name,
 						$where,
 					),
-					$tip,
+					self::Tip,
 					$node->getStartLine(),
 					$name,
 					null,
 					$position,
-					$stop,
+					$where,
 					$description,
 					'',
 					null,
@@ -345,12 +340,12 @@ final class HeaderOutputEndCollector implements Collector
 					$given->describe($verbosity),
 					$where,
 				),
-				$tip,
+				self::Tip,
 				$node->getStartLine(),
 				$name,
 				$this->descriptions->describe(TypeCombinator::remove($given, $declared)),
 				$position,
-				$stop,
+				$where,
 				$description,
 				$this->descriptions->describe($given),
 				null,

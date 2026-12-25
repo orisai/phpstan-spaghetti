@@ -60,7 +60,7 @@ final class HeaderAssignmentCheck
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return array{name: string, declared: Type, assigned: Type, line: int}|null
+	 * @return array{name: string, declared: Type, assigned: Type}|null
 	 */
 	public function violation(VariableAssignNode $node, Scope $scope): ?array
 	{
@@ -82,7 +82,7 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		[$description, $line] = $summary->header[$name];
+		[$description] = $summary->header[$name];
 		$declared = $this->descriptions->resolve($description);
 		$assignedExpr = $node->getAssignedExpr();
 		$found = $this->ruleLevelHelper->findTypeToCheck(
@@ -101,7 +101,7 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		return ['name' => $name, 'declared' => $declared, 'assigned' => $assigned, 'line' => $line];
+		return ['name' => $name, 'declared' => $declared, 'assigned' => $assigned];
 	}
 
 }

@@ -32,12 +32,12 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		$need = $fixtures . '/need.php';
 		// self.php defines $project itself on some paths: reported in it only.
 		$this->analyse($files, [
-			['Included file ' . $list . ' reads $item, which is not defined here.', 2, 'It is read in ' . $row . ' on line 14.'],
-			['Included file ' . $need . ' reads $needed, which is not defined here.', 2, 'It is read in ' . $need . ' on line 2.'],
-			['Included file ' . $need . ' reads $needed, which might not be defined here.', 6, 'It is read in ' . $need . ' on line 2.'],
-			['Included file ' . $row . ' reads $item, which might not be defined here.', 7, 'It is read in ' . $row . ' on line 14.'],
-			['Included file ' . $row . ' reads $item, which is not defined here.', 3, 'It is read in ' . $row . ' on line 14.'],
-			['Included file ' . $row . ' reads $item, which is not defined here.', 5, 'It is read in ' . $row . ' on line 14.'],
+			['Included file ' . $list . ' reads $item, which is not defined here.', 2, 'It is read in ' . $row . '.'],
+			['Included file ' . $need . ' reads $needed, which is not defined here.', 2, 'It is read in ' . $need . '.'],
+			['Included file ' . $need . ' reads $needed, which might not be defined here.', 6, 'It is read in ' . $need . '.'],
+			['Included file ' . $row . ' reads $item, which might not be defined here.', 7, 'It is read in ' . $row . '.'],
+			['Included file ' . $row . ' reads $item, which is not defined here.', 3, 'It is read in ' . $row . '.'],
+			['Included file ' . $row . ' reads $item, which is not defined here.', 5, 'It is read in ' . $row . '.'],
 		]);
 	}
 
@@ -49,7 +49,7 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		$ends = self::relative($dir) . '/ends.php';
 		// $after on line 9 runs after require die.php on line 7: no requirement.
 		$this->analyse($files, [
-			['Included file ' . $ends . ' reads $before, which is not defined here.', 3, 'It is read in ' . $ends . ' on line 5.'],
+			['Included file ' . $ends . ' reads $before, which is not defined here.', 3, 'It is read in ' . $ends . '.'],
 		]);
 	}
 
@@ -81,37 +81,37 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 			[
 				'Included file ' . $relative . '/unsetMaybe.php reads $title, which is not defined here.',
 				3,
-				'It is read in ' . $relative . '/unsetMaybe.php on line 2.',
+				'It is read in ' . $relative . '/unsetMaybe.php.',
 			],
 			[
 				'Included file ' . $relative . '/assignedMaybe.php reads $name, which is not defined here.',
 				4,
-				'It is read in ' . $relative . '/assignedMaybe.php on line 2.',
+				'It is read in ' . $relative . '/assignedMaybe.php.',
 			],
 			[
 				'Included file ' . $relative . '/argued.php reads $passed, which might not be defined here.',
 				9,
-				'It is read in ' . $relative . '/argued.php on line 4.',
+				'It is read in ' . $relative . '/argued.php.',
 			],
 			[
 				'Included file ' . $relative . '/arguedThrough.php reads $codes, which might not be defined here.',
 				16,
-				'It is read in ' . $relative . '/arguedThrough.php on line 5.',
+				'It is read in ' . $relative . '/arguedThrough.php.',
 			],
 			[
 				'Included file ' . $relative . '/unresolved.php reads $found, which might not be defined here.',
 				17,
-				'It is read in ' . $relative . '/unresolved.php on line 3.',
+				'It is read in ' . $relative . '/unresolved.php.',
 			],
 			[
 				'Included file ' . $relative . '/extracted.php reads $extracted, which might not be defined here.',
 				18,
-				'It is read in ' . $relative . '/extracted.php on line 3.',
+				'It is read in ' . $relative . '/extracted.php.',
 			],
 			[
 				'Included file ' . $relative . '/property.php reads $object, which might not be defined here.',
 				20,
-				'It is read in ' . $relative . '/property.php on line 3.',
+				'It is read in ' . $relative . '/property.php.',
 			],
 		]);
 	}
@@ -121,15 +121,15 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		$files = RuleFixtures::requiresPartlyFiles();
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$fixtures = self::relative(RuleFixtures::RequiresPartly);
-		$read = static fn (string $name, int $line, string $target, int $site, string $in, string $how = 'might not be'): array => [
+		$read = static fn (string $name, string $target, int $site, string $in, string $how = 'might not be'): array => [
 			'Included file ' . $fixtures . '/' . $target . '.php reads $' . $name . ', which ' . $how . ' defined here.',
 			$site,
-			'It is read in ' . $fixtures . '/' . $in . '.php on line ' . $line . '.',
+			'It is read in ' . $fixtures . '/' . $in . '.php.',
 		];
 		$declared = static fn (int $site, string $how): array => [
 			'Variable $declared of included file ' . $fixtures . '/partly.php ' . $how . ' defined.',
 			$site,
-			'The header of the included file declares it on line 2.',
+			'The header of the included file declares it.',
 		];
 		// partly.php and what it includes define its other variables on some paths: neither its own sites nor the page
 		// through.php passes them on from are reported.
@@ -137,13 +137,13 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 			$declared(2, 'is not'),
 			$declared(6, 'might not be'),
 			$declared(6, 'is not'),
-			$read('property', 4, 'weak', 2, 'weak', 'is not'),
-			$read('passed', 6, 'weak', 2, 'weak', 'is not'),
-			$read('found', 9, 'weak', 2, 'weak'),
-			$read('extracted', 11, 'weak', 2, 'weak'),
+			$read('property', 'weak', 2, 'weak', 'is not'),
+			$read('passed', 'weak', 2, 'weak', 'is not'),
+			$read('found', 'weak', 2, 'weak'),
+			$read('extracted', 'weak', 2, 'weak'),
 			// extract() or $$name before the read may define the variable.
-			$read('byName', 3, 'named', 2, 'named'),
-			$read('byVariable', 6, 'named', 2, 'named'),
+			$read('byName', 'named', 2, 'named'),
+			$read('byVariable', 'named', 2, 'named'),
 		]);
 	}
 
@@ -152,36 +152,36 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		$files = RuleFixtures::requiresDefinedFiles();
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$fixtures = self::relative(RuleFixtures::RequiresDefined);
-		$read = static fn (int $site, string $target, string $name, string $how, string $in, int $line): array => [
+		$read = static fn (int $site, string $target, string $name, string $how, string $in): array => [
 			'Included file ' . $fixtures . '/' . $target . '.php reads $' . $name . ', which ' . $how . ' defined here.',
 			$site,
-			'It is read in ' . $fixtures . '/' . $in . '.php on line ' . $line . '.',
+			'It is read in ' . $fixtures . '/' . $in . '.php.',
 		];
 		$required = static fn (int $site, string $how): array => [
 			'Variable $required of included file ' . $fixtures . '/required.php ' . $how . ' defined.',
 			$site,
-			'The header of the included file declares it on line 2.',
+			'The header of the included file declares it.',
 		];
 		$this->analyse($files, [
 			// page.php: an include that only unsets the variable or may define any does not define it, a read before the
 			// file's own definition needs the includer's; what includes.php includes may define any after it.
-			$read(3, 'includes', 'cleared', 'is not', 'includes', 6),
-			$read(3, 'includes', 'unknown', 'might not be', 'includes', 11),
-			$read(4, 'first', 'first', 'might not be', 'first', 2),
+			$read(3, 'includes', 'cleared', 'is not', 'includes'),
+			$read(3, 'includes', 'unknown', 'might not be', 'includes'),
+			$read(4, 'first', 'first', 'might not be', 'first'),
 			$required(5, 'might not be'),
 			// A file with goto is not followed.
-			$read(7, 'jumps', 'jumped', 'might not be', 'jumps', 8),
+			$read(7, 'jumps', 'jumped', 'might not be', 'jumps'),
 			// page_maybe.php
-			$read(9, 'includes', 'cleared', 'is not', 'includes', 6),
-			$read(9, 'includes', 'unknown', 'might not be', 'includes', 11),
+			$read(9, 'includes', 'cleared', 'is not', 'includes'),
+			$read(9, 'includes', 'unknown', 'might not be', 'includes'),
 			$required(10, 'might not be'),
 			// The file that defines or unsets the variable before it includes needs.php is reported, not its includer.
-			$read(6, 'needs', 'needed', 'might not be', 'needs', 2),
-			$read(6, 'needs', 'needed', 'might not be', 'needs', 2),
-			$read(3, 'needs', 'needed', 'is not', 'needs', 2),
-			$read(3, 'needs', 'needed', 'might not be', 'needs', 2),
+			$read(6, 'needs', 'needed', 'might not be', 'needs'),
+			$read(6, 'needs', 'needed', 'might not be', 'needs'),
+			$read(3, 'needs', 'needed', 'is not', 'needs'),
+			$read(3, 'needs', 'needed', 'might not be', 'needs'),
 			// page_extracts.php: extract() in the including file may define it.
-			$read(2, 'extracts', 'needed', 'might not be', 'needs', 2),
+			$read(2, 'extracts', 'needed', 'might not be', 'needs'),
 		]);
 	}
 
@@ -214,8 +214,8 @@ final class IncludeRequirementRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$writes = self::relative($dir) . '/writes.php';
 		$this->analyse($files, [
-			['Included file ' . $writes . ' reads $needExited, which is not defined here.', 3, 'It is read in ' . $writes . ' on line 46.'],
-			['Included file ' . $writes . ' reads $needOther, which is not defined here.', 3, 'It is read in ' . $writes . ' on line 30.'],
+			['Included file ' . $writes . ' reads $needExited, which is not defined here.', 3, 'It is read in ' . $writes . '.'],
+			['Included file ' . $writes . ' reads $needOther, which is not defined here.', 3, 'It is read in ' . $writes . '.'],
 		]);
 	}
 

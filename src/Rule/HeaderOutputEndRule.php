@@ -15,13 +15,13 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
+use function array_keys;
 use function array_shift;
 use function array_slice;
 use function count;
 use function implode;
 use function in_array;
 use function is_array;
-use function serialize;
 use function sprintf;
 use function usort;
 
@@ -29,7 +29,7 @@ use function usort;
  * What HeaderOutputEndCollector found where an included file goes back to its includer (the end, a return, a throw no
  * top-level try catches): a wrong type at the writes that give it, otherwise at that point.
  *
- * @phpstan-type Places list<array{list<array{string, int}>, bool, string|null}>
+ * @phpstan-type Places list<array{list<string>, bool, string|null}>
  *
  * @implements Rule<CollectedDataNode>
  */
@@ -165,7 +165,7 @@ final class HeaderOutputEndRule implements Rule
 							->identifier($identifier)
 							->tip($tip);
 						if ($unfollowed !== []) {
-							$error->addTip(self::unfollowed($unfollowed));
+							$error->addTip('An include the package cannot follow may also have written it.');
 						}
 
 						$errors[] = $error->file($file)->line($writeLine)->build();
@@ -203,19 +203,6 @@ final class HeaderOutputEndRule implements Rule
 	}
 
 	/**
-	 * @param list<int> $lines
-	 */
-	private static function unfollowed(array $lines): string
-	{
-		return count($lines) === 1
-			? sprintf('An include the package cannot follow on line %d may also have written it.', $lines[0])
-			: sprintf(
-				'Includes the package cannot follow on lines %s may also have written it.',
-				implode(', ', $lines),
-			);
-	}
-
-	/**
 	 * Whether the enclosing tries catch what is thrown, as PHPStan decides a catch: a class that accepts the thrown type
 	 * catches it, one that accepts a part of it catches that part, the rest goes on to the next try out.
 	 *
@@ -244,8 +231,8 @@ final class HeaderOutputEndRule implements Rule
 	 * @param list<array{int, int, Type, Places|''|'&'|null}> $writes
 	 * @param list<int>|null $reaching the positions of the reaching writes; null for a stopping point the top level's
 	 *     flow does not know: the writes before it in the source
-	 * @return array<int, Places|''|'&'|null> the lines, each with where an include there writes ('' for the write itself,
-	 *     '&' for a binding, null for an include the package cannot follow)
+	 * @return array<int, Places|''|'&'|null> the lines, each with the files where an include there writes ('' for the
+	 *     write itself, '&' for a binding, null for an include the package cannot follow)
 	 */
 	private function offendingWrites(
 		array $writes,
@@ -276,8 +263,8 @@ final class HeaderOutputEndRule implements Rule
 	}
 
 	/**
-	 * The lines of the targets whose assigned type carries what the declaration does not accept; the lines whose type is
-	 * not decided only when no decided line explains it, all of them when none does.
+	 * The writes of the targets whose assigned type carries what the declaration does not accept; those whose type is
+	 * not decided only when no decided one explains it, all of them when none does.
 	 *
 	 * @param Places $places
 	 * @return Places
@@ -306,55 +293,31 @@ final class HeaderOutputEndRule implements Rule
 	}
 
 	/**
-	 * "included file inner.php on line 2, through outer.php on line 2": the files with their lines, at most three in all,
-	 * each with the include lines that run it from the includer's target.
+	 * "included file inner.php, through outer.php": at most three files, each with the files whose includes run it from
+	 * the includer's target.
 	 *
 	 * @param Places $places
 	 */
 	private function writtenBy(array $places): string
 	{
 		$files = [];
-		$groups = [];
-		$listed = 0;
-		$more = 0;
-		foreach ($places as [$chain, $deeper]) {
-			[$file, $line] = $chain[0];
-			$files[$file] = true;
-			if ($listed === self::Listed) {
-				$more++;
-
-				continue;
-			}
-
-			$listed++;
-			$through = array_slice($chain, 1);
-			$key = serialize([$file, $deeper, $through]);
-			$groups[$key] ??= [$file, $deeper, $through, []];
-			if ($line !== 0) {
-				$groups[$key][3][] = $line;
-			}
-		}
-
 		$parts = [];
-		foreach ($groups as [$file, $deeper, $through, $lines]) {
-			$part = $lines === []
-				? $file
-				: sprintf('%s on %s %s', $file, count($lines) === 1 ? 'line' : 'lines', implode(', ', $lines));
-			if ($deeper) {
-				$part .= ' … and deeper';
+		foreach ($places as [$chain, $deeper]) {
+			$part = $chain[0] . ($deeper ? ' … and deeper' : '');
+			foreach (array_slice($chain, 1) as $includer) {
+				$part .= ', through ' . $includer;
 			}
 
-			foreach ($through as [$includer, $line]) {
-				$part .= sprintf(', through %s on line %d', $includer, $line);
-			}
-
-			$parts[] = $part;
+			$files[$chain[0]] = true;
+			$parts[$part] = true;
 		}
+
+		$more = count($parts) - self::Listed;
 
 		return sprintf(
 			'included %s %s%s',
 			count($files) === 1 ? 'file' : 'files',
-			implode(', ', $parts),
+			implode(', ', array_slice(array_keys($parts), 0, self::Listed)),
 			$more > 0 ? sprintf(' and %d more', $more) : '',
 		);
 	}

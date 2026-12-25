@@ -160,7 +160,7 @@ final class ByNameSitesRuleTest extends RuleTestCase
 			return [
 				sprintf('Variable $declared of included file %s %s.', $included, $tier),
 				$line,
-				'The header of the included file declares it on line 2.',
+				'The header of the included file declares it.',
 			];
 		}
 
@@ -171,7 +171,7 @@ final class ByNameSitesRuleTest extends RuleTestCase
 		return [
 			sprintf('Included file %s reads $needed, which %s here.', $included, $tier),
 			$line,
-			sprintf('It is read in %s on line %d.', $read, 2),
+			sprintf('It is read in %s.', $read),
 		];
 	}
 

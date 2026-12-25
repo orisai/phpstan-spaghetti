@@ -13,7 +13,6 @@ use PHPStan\Collectors\Collector;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 use const PHP_VERSION_ID;
 
 /**
@@ -33,9 +32,9 @@ final class HeaderOutputCaughtNativeTypesRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
 			[
-				'Variable $label declared as output by the file header expects int, string given at the throw on line 8, written here.',
+				'Variable $label declared as output by the file header expects int, string given when the file throws, written here.',
 				6,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -49,12 +48,12 @@ final class HeaderOutputCaughtNativeTypesRuleTest extends RuleTestCase
 		// Line 7's ?? leaves $input non-null natively too: the throw on line 25 never runs either way.
 		$files = [RuleFixtures::ThrowExpression . '/page.php', RuleFixtures::ThrowExpression . '/throws.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$message = 'Variable $label declared as output by the file header expects int, string given at the throw on line %d, written here.';
-		$tip = sprintf(RuleFixtures::OutputTip, 4);
+		$message = 'Variable $label declared as output by the file header expects int, string given when the file throws, written here.';
+		$tip = RuleFixtures::OutputTip;
 		$this->analyse($files, [
-			[sprintf($message, 7), 6, $tip],
-			[sprintf($message, 9), 8, $tip],
-			[sprintf($message, 13), 12, $tip],
+			[$message, 6, $tip],
+			[$message, 8, $tip],
+			[$message, 12, $tip],
 		]);
 	}
 

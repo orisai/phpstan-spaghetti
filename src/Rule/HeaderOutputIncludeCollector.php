@@ -26,7 +26,7 @@ use function substr;
 /**
  * Every include at the top level of an included file whose targets write one of its outputs.
  *
- * @implements Collector<Stmt, list<array{string, int, int, string, list<array{list<array{string, int}>, bool, string|null}>|null}>>
+ * @implements Collector<Stmt, list<array{string, int, int, string, list<array{list<string>, bool, string|null}>|null}>>
  */
 final class HeaderOutputIncludeCollector implements Collector
 {
@@ -61,7 +61,7 @@ final class HeaderOutputIncludeCollector implements Collector
 
 	/**
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<array{string, int, int, string, list<array{list<array{string, int}>, bool, string|null}>|null}>|null
+	 * @return list<array{string, int, int, string, list<array{list<string>, bool, string|null}>|null}>|null
 	 *     per output the name, the line and position of the include, the type the targets leave and where they write it
 	 *     (null for an include the package cannot follow, which may write every output)
 	 */
@@ -105,15 +105,15 @@ final class HeaderOutputIncludeCollector implements Collector
 	}
 
 	/**
-	 * Where the targets write the variable: each line a target keeps of its last writes, followed into the files an
-	 * include there runs, at most three includes deep.
+	 * Where the targets write the variable: the last writes a target keeps, followed into the files an include there
+	 * runs, at most three includes deep.
 	 *
 	 * @param list<string> $targets
 	 * @param Scope&DependencyTracker $scope
-	 * @return list<array{list<array{string, int}>, bool, string|null}> each line with the include lines it went through
-	 *     (the nearest first), whether it goes deeper (past three includes, or back into a file already followed) and
-	 *     the type the line assigns (null: not decided); a target that keeps no line (a by-reference argument, a write
-	 *     by name) with line 0
+	 * @return list<array{list<string>, bool, string|null}> each write as its file and the files whose includes run it (the
+	 *     nearest first), whether it goes deeper (past three includes, or back into a file already followed) and the
+	 *     type it assigns (null: not decided, also for a target that keeps no write: a by-reference argument, a write by
+	 *     name)
 	 */
 	private function places(string $name, array $targets, Scope $scope): array
 	{
@@ -126,10 +126,10 @@ final class HeaderOutputIncludeCollector implements Collector
 	}
 
 	/**
-	 * @param list<array{string, int}> $through
+	 * @param list<string> $through
 	 * @param array<string, true> $followed
 	 * @param Scope&DependencyTracker $scope
-	 * @param list<array{list<array{string, int}>, bool, string|null}> $places
+	 * @param list<array{list<string>, bool, string|null}> $places
 	 */
 	private function descend(
 		string $name,
@@ -141,17 +141,17 @@ final class HeaderOutputIncludeCollector implements Collector
 	): void
 	{
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
-		$known = $this->store->get($file)->writeLines[$name] ?? [];
+		$known = $this->store->get($file)->lastWrites[$name] ?? [];
 		$relative = $this->relative($file);
 		if ($known === []) {
-			$places[] = [[[$relative, 0], ...$through], false, null];
+			$places[] = [[$relative, ...$through], false, null];
 
 			return;
 		}
 
 		$followed[$file] = true;
-		foreach ($known as [$line, $included, $type]) {
-			$here = [[$relative, $line], ...$through];
+		$here = [$relative, ...$through];
+		foreach ($known as [$included, $type]) {
 			if ($included === []) {
 				$places[] = [$here, false, $type];
 

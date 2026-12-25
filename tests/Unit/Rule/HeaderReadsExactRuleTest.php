@@ -301,7 +301,7 @@ final class HeaderReadsExactRuleTest extends RuleTestCase
 			[$expected === self::Unused
 				? 'Variable $x declared by the file header is never read by the file or the files it includes.'
 				: sprintf(
-					'Variable $x declared by the file header is not read by the known code, but %s in %s on line 4 may use it by name.',
+					'Variable $x declared by the file header is not read by the known code, but %s in %s may use it by name.',
 					$expected,
 					$part,
 				)],

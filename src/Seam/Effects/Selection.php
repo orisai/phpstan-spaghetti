@@ -856,7 +856,7 @@ final class Selection
 			if ($variable === null) {
 				if ($reason->is(Reason::EVAL)) {
 					$read->all = true;
-					$read->dynamicReads[$at->getStartFilePos()] = self::byName($at, 'eval', [], $parameters !== null);
+					$read->dynamicReads[$at->getStartFilePos()] = self::byName('eval', [], $parameters !== null);
 				}
 
 				continue;
@@ -871,7 +871,6 @@ final class Selection
 				$read->all = true;
 				if (!$written && $parameters === null) {
 					$read->dynamicReads[$variable->getStartFilePos()] = self::byName(
-						$variable,
 						self::VariableVariable,
 						[self::nameOf($read, $variable->name, ReadNames::Name)],
 					);
@@ -905,7 +904,6 @@ final class Selection
 	 * @return ByName
 	 */
 	private static function byName(
-		Node $at,
 		string $what,
 		array $keys = [],
 		bool $global = false,
@@ -915,7 +913,6 @@ final class Selection
 	{
 		return [
 			'what' => $what,
-			'line' => $at->getStartLine(),
 			'keys' => $keys,
 			'of' => $of,
 			'arrays' => $arrays,
@@ -962,7 +959,6 @@ final class Selection
 				$read->all = true;
 				if (!$arrow) {
 					$read->dynamicReads[$call->getStartFilePos()] = self::byName(
-						$call,
 						$function . '()',
 						self::compactedKeys($read, $call->getArgs()),
 					);
@@ -1008,10 +1004,9 @@ final class Selection
 
 		$read->all = true;
 		if ($function === 'assert') {
-			$read->dynamicReads[$call->getStartFilePos()] = self::byName($call, 'assert()', [], $arrow);
+			$read->dynamicReads[$call->getStartFilePos()] = self::byName('assert()', [], $arrow);
 		} elseif (!$arrow && ($function !== 'extract' || !self::overwritesOnly($call->getArgs()))) {
 			$read->dynamicReads[$call->getStartFilePos()] = self::byName(
-				$call,
 				$function . '()',
 				$function === 'get_defined_vars'
 					? []
@@ -1039,7 +1034,6 @@ final class Selection
 		}
 
 		return self::byName(
-			$call,
 			$function . '()',
 			$name === 'compact' ? self::compactedKeys($read, $rest) : [],
 			false,
@@ -1224,14 +1218,14 @@ final class Selection
 				&& self::readsByName('assert', $node->args)
 				&& self::reachesTheScope($node, $list)
 			) {
-				$read->dynamicReads[$node->getStartFilePos()] = self::byName($node, 'assert()', [], true);
+				$read->dynamicReads[$node->getStartFilePos()] = self::byName('assert()', [], true);
 			}
 		}
 
 		foreach ($list as $effect) {
 			if ($effect->getReason()->is(Reason::EVAL)) {
 				$node = $effect->getPoint()->getNode();
-				$read->dynamicReads[$node->getStartFilePos()] = self::byName($node, 'eval', [], true);
+				$read->dynamicReads[$node->getStartFilePos()] = self::byName('eval', [], true);
 			}
 
 			if ($effect->getKind() !== VariableEffect::EXPOSED || !$effect->getReason()->is(Reason::GLOBAL)) {
@@ -1243,7 +1237,6 @@ final class Selection
 			if ($name === null) {
 				$read->reachesAny = true;
 				$read->dynamicReads[$at->getStartFilePos()] = self::byName(
-					$at,
 					self::VariableVariable,
 					$at instanceof Expr\Variable && $at->name instanceof Expr
 						? [self::nameOf($read, $at->name, ReadNames::Name)]
@@ -1347,7 +1340,6 @@ final class Selection
 			if ($key === null || $first === null) {
 				$name = $first !== null ? $first->getDynamic() : null;
 				$read->dynamicReads[$variable->getStartFilePos()] = self::byName(
-					$variable,
 					'$GLOBALS',
 					$name !== null ? [self::nameOf($read, $name, ReadNames::Name)] : [],
 					true,

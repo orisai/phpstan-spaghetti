@@ -11,11 +11,11 @@ use function sha1;
  * @phpstan-type Exit array<string, array{string, bool, bool}|null>
  * @phpstan-type Declared array<string, array{string, int}>
  * @phpstan-type Header array<string, array{string, int, bool}>
- * @phpstan-type Requires array<string, array{bool, string, int}>
- * @phpstan-type WriteLines array<string, list<array{int, list<string>, string|null}>>
+ * @phpstan-type Requires array<string, array{bool, string}>
+ * @phpstan-type LastWrites array<string, list<array{list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
- * @phpstan-type OpaqueRead array{string, int, string|null, bool, string|null}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, writeLines: WriteLines, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
+ * @phpstan-type OpaqueRead array{string, string|null, bool, string|null}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
  */
 final class FileSummary
 {
@@ -63,8 +63,8 @@ final class FileSummary
 	/** @var array<string, array{string, int, string}> */
 	public array $optionalTags;
 
-	/** @var WriteLines */
-	public array $writeLines;
+	/** @var LastWrites */
+	public array $lastWrites;
 
 	/** @var list<string> how the top level ends where it never returns (Typing\IncludeEnds) */
 	public array $ends;
@@ -73,8 +73,8 @@ final class FileSummary
 	public array $declaredWrites;
 
 	/**
-	 * @var array<string, OpaqueRead> per header variable no known code reads, the first place that may read it: its file
-	 *     and line, what reads by name (null for an include), whether it sees the variable as a global only and the included
+	 * @var array<string, OpaqueRead> per header variable no known code reads, the first place that may read it: its file,
+	 *     what reads by name (null for an include), whether it sees the variable as a global only and the included
 	 *     file outside the analysed paths (null for an unresolved include)
 	 */
 	public array $opaqueReads;
@@ -96,7 +96,7 @@ final class FileSummary
 	 * @param Requires $requires
 	 * @param list<string> $optional
 	 * @param array<string, array{string, int, string}> $optionalTags
-	 * @param WriteLines $writeLines
+	 * @param LastWrites $lastWrites
 	 * @param list<string> $ends
 	 * @param list<string> $declaredWrites
 	 * @param array<string, OpaqueRead> $opaqueReads
@@ -118,7 +118,7 @@ final class FileSummary
 		array $requires = [],
 		array $optional = [],
 		array $optionalTags = [],
-		array $writeLines = [],
+		array $lastWrites = [],
 		array $ends = [],
 		array $declaredWrites = [],
 		array $opaqueReads = [],
@@ -128,7 +128,7 @@ final class FileSummary
 		$this->removableTags = $removableTags;
 		$this->opaqueReads = $opaqueReads;
 		$this->declaredWrites = $declaredWrites;
-		$this->writeLines = $writeLines;
+		$this->lastWrites = $lastWrites;
 		$this->ends = $ends;
 		$this->optional = $optional;
 		$this->optionalTags = $optionalTags;
@@ -168,7 +168,7 @@ final class FileSummary
 			$data['requires'],
 			$data['optional'],
 			$data['optionalTags'],
-			$data['writeLines'],
+			$data['lastWrites'],
 			$data['ends'],
 			$data['declaredWrites'],
 			$data['opaqueReads'],
@@ -197,7 +197,7 @@ final class FileSummary
 			$this->outputTags,
 			$this->optional,
 			$this->optionalTags,
-			$this->writeLines,
+			$this->lastWrites,
 			$this->declaredWrites,
 			$this->opaqueReads,
 		]));
@@ -231,7 +231,7 @@ final class FileSummary
 			'requires' => $this->requires,
 			'optional' => $this->optional,
 			'optionalTags' => $this->optionalTags,
-			'writeLines' => $this->writeLines,
+			'lastWrites' => $this->lastWrites,
 			'ends' => $this->ends,
 			'declaredWrites' => $this->declaredWrites,
 			'opaqueReads' => $this->opaqueReads,

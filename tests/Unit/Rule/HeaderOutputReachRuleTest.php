@@ -33,24 +33,24 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
 			[
-				'Variable $row declared as output by the file header expects int, int|null given at the return on line 31, written here.',
+				'Variable $row declared as output by the file header expects int, int|null given when the file returns, written here.',
 				18,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
-				'Variable $over declared as output by the file header expects int, int|null given at the return on line 31, written here.',
+				'Variable $over declared as output by the file header expects int, int|null given when the file returns, written here.',
 				23,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
-				'Variable $passed declared as output by the file header expects int, string given at the return on line 31, written here.',
+				'Variable $passed declared as output by the file header expects int, string given when the file returns, written here.',
 				26,
-				sprintf(RuleFixtures::OutputTip, 6),
+				RuleFixtures::OutputTip,
 			],
 			[
-				'Variable $looped declared as output by the file header expects int, int|string given at the return on line 31, written here.',
+				'Variable $looped declared as output by the file header expects int, int|string given when the file returns, written here.',
 				34,
-				sprintf(RuleFixtures::OutputTip, 5),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -63,22 +63,22 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 
 		$files = [RuleFixtures::ThrowWrites . '/page.php', RuleFixtures::ThrowWrites . '/writes.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
-		$expects = 'Variable $%s declared as output by the file header expects %s, %s given at the throw on line %d, written here.';
+		$expects = 'Variable $%s declared as output by the file header expects %s, %s given when the file throws, written here.';
 		$this->analyse($files, [
-			[sprintf($expects, 'row', 'DateTimeImmutable', 'false', 14), 13, sprintf(RuleFixtures::OutputTip, 4)],
+			[sprintf($expects, 'row', 'DateTimeImmutable', 'false'), 13, RuleFixtures::OutputTip],
 			// $b = strpos() may not run before the throw: the write before it still reaches; $a's does not.
-			[sprintf($expects, 'b', 'int', 'int|false', 17), 15, sprintf(RuleFixtures::OutputTip, 6)],
-			[sprintf($expects, 'a', 'int', 'int<0, max>|false', 17), 16, sprintf(RuleFixtures::OutputTip, 5)],
-			[sprintf($expects, 'b', 'int', 'int|false', 17), 16, sprintf(RuleFixtures::OutputTip, 6)],
-			[sprintf($expects, 'm', 'int', 'false', 19), 19, sprintf(RuleFixtures::OutputTip, 7)],
-			[sprintf($expects, 't', 'int', 'false', 24), 24, sprintf(RuleFixtures::OutputTip, 8)],
+			[sprintf($expects, 'b', 'int', 'int|false'), 15, RuleFixtures::OutputTip],
+			[sprintf($expects, 'a', 'int', 'int<0, max>|false'), 16, RuleFixtures::OutputTip],
+			[sprintf($expects, 'b', 'int', 'int|false'), 16, RuleFixtures::OutputTip],
+			[sprintf($expects, 'm', 'int', 'false'), 19, RuleFixtures::OutputTip],
+			[sprintf($expects, 't', 'int', 'false'), 24, RuleFixtures::OutputTip],
 			// The left side of || on line 26 is always false (line 16's strpos() made $input a non-falsy string, PHPStan
 			// reports the comparison): its right side always runs, line 25's 'early' never reaches the end. PHPStan's
 			// scope still gives int|string there: reported at the end, no write gives the string.
 			[
 				'Variable $c declared as output by the file header expects int, int|string given at the end of the file.',
 				26,
-				sprintf(RuleFixtures::OutputTip, 9),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -87,7 +87,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	{
 		// unset() on line 6 ends the write on line 5: only line 7's write reaches the end.
 		$this->analyse(self::reachingWrites('unset'), [
-			[self::endType('gone', 'string', 'float', 'written here'), 7, sprintf(RuleFixtures::OutputTip, 3)],
+			[self::endType('gone', 'string', 'float', 'written here'), 7, RuleFixtures::OutputTip],
 		]);
 	}
 
@@ -95,10 +95,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	{
 		// end() on line 6 takes the array by reference, PHPStan does not write it back: a possible write, line 5 reaches.
 		$this->analyse(self::reachingWrites('end'), [
-			[self::endType('pointed', 'list<int>', "array{'a'}", 'written here'), 5, sprintf(
-				RuleFixtures::OutputTip,
-				3,
-			)],
+			[self::endType('pointed', 'list<int>', "array{'a'}", 'written here'), 5, RuleFixtures::OutputTip],
 		]);
 	}
 
@@ -111,9 +108,9 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
 			[
-				'Variable $x declared as output by the file header expects int, string given at the throw on line 8, written here.',
+				'Variable $x declared as output by the file header expects int, string given when the file throws, written here.',
 				5,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -122,7 +119,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 	{
 		// The `??=` on line 6 may write: line 5's 1 still reaches; line 6 assigns only 'none'.
 		$this->analyse(self::reachingWrites('coalesce'), [
-			[self::endType('title', 'string', 'int|string', 'written here'), 5, sprintf(RuleFixtures::OutputTip, 3)],
+			[self::endType('title', 'string', 'int|string', 'written here'), 5, RuleFixtures::OutputTip],
 		]);
 	}
 
@@ -131,7 +128,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		// The binding on line 8 is the last write of $bound (written through $alias on line 9); static and global leave
 		// $kept and $shared mixed, which this level accepts: no finding.
 		$this->analyse(self::reachingWrites('bindings'), [
-			[self::endType('bound', 'string', 'int', 'bound here'), 8, sprintf(RuleFixtures::OutputTip, 3)],
+			[self::endType('bound', 'string', 'int', 'bound here'), 8, RuleFixtures::OutputTip],
 		]);
 	}
 
@@ -142,7 +139,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 			[
 				'Variable $object declared as output by the file header is not defined at the end of the file.',
 				5,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -156,9 +153,9 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		// overwritten by line 12's in the core's flow anyway, line 17's 'stopped' reaches the end only through line 18,
 		// line 23's only through line 24. The include on line 30 throws into the catch: line 29's write reaches the end.
 		$this->analyse($files, [
-			[self::endType('row', 'int', 'int|string', 'written here'), 8, sprintf(RuleFixtures::OutputTip, 3)],
-			[self::endType('left', 'int', 'int|string', 'written here'), 15, sprintf(RuleFixtures::OutputTip, 4)],
-			[self::endType('caught', 'int', 'string', 'written here'), 29, sprintf(RuleFixtures::OutputTip, 6)],
+			[self::endType('row', 'int', 'int|string', 'written here'), 8, RuleFixtures::OutputTip],
+			[self::endType('left', 'int', 'int|string', 'written here'), 15, RuleFixtures::OutputTip],
+			[self::endType('caught', 'int', 'string', 'written here'), 29, RuleFixtures::OutputTip],
 		]);
 	}
 
@@ -208,25 +205,21 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		$expects = 'Variable $%s declared as output by the file header expects int, %s given at the end of the file, %s.';
 		$here = 'written here';
 		$unresolved = 'possibly written by an include the package cannot follow';
-		$also = "• %s\n• An include the package cannot follow on line %d may also have written it.";
+		$also = "• %s\n• An include the package cannot follow may also have written it.";
 		$this->analyse($files, [
 			// Not found: the include may define anything, named in the tip of the write giving the type.
-			[sprintf($expects, 'gone', 'string', $here), 3, sprintf($also, sprintf(RuleFixtures::OutputTip, 2), 4)],
+			[sprintf($expects, 'gone', 'string', $here), 3, sprintf($also, RuleFixtures::OutputTip)],
 			// Outside the analysed paths, without outputs: what it does is ignored, no write.
-			[sprintf($expects, 'other', 'string', $here), 3, sprintf(RuleFixtures::OutputTip, 2)],
+			[sprintf($expects, 'other', 'string', $here), 3, RuleFixtures::OutputTip],
 			// No write of the file gives the type: one finding at the first include.
-			[sprintf($expects, 'only', 'string', $unresolved), 7, sprintf(
-				$also,
-				sprintf(RuleFixtures::OutputTip, 5),
-				8,
-			)],
+			[sprintf($expects, 'only', 'string', $unresolved), 7, sprintf($also, RuleFixtures::OutputTip)],
 			// Not discoverable: added to the writes before, $kept's type is right.
 			[
 				sprintf($expects, 'row', 'null', $here),
 				7,
 				sprintf(
-					"• %s\n• Includes the package cannot follow on lines 8, 10 may also have written it.",
-					sprintf(RuleFixtures::OutputTip, 4),
+					"• %s\n• An include the package cannot follow may also have written it.",
+					RuleFixtures::OutputTip,
 				),
 			],
 		]);
@@ -248,13 +241,13 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'null',
 					$atEnd,
 					sprintf(
-						'written by included file %1$s/hop4.php on line 2 … and deeper, through %1$s/hop3.php on line 2, '
-						. 'through %1$s/hop2.php on line 2, through %1$s/hop1.php on line 2',
+						'written by included file %1$s/hop4.php … and deeper, through %1$s/hop3.php, '
+						. 'through %1$s/hop2.php, through %1$s/hop1.php',
 						$dir,
 					),
 				),
 				4,
-				sprintf(RuleFixtures::OutputTip, 2),
+				RuleFixtures::OutputTip,
 			],
 			// The include of loop1.php back from loop2.php ends the descent; its line, of no decided type, is not named.
 			[
@@ -264,12 +257,12 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'int|null',
 					$atEnd,
 					sprintf(
-						'written by included file %1$s/loop2.php on line 4, through %1$s/loop1.php on line 2',
+						'written by included file %1$s/loop2.php, through %1$s/loop1.php',
 						$dir,
 					),
 				),
 				4,
-				sprintf(RuleFixtures::OutputTip, 2),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf(
@@ -278,12 +271,12 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'null',
 					$atEnd,
 					sprintf(
-						'written by included file %1$s/inner.php on line 2, through %1$s/outer.php on line 2',
+						'written by included file %1$s/inner.php, through %1$s/outer.php',
 						$dir,
 					),
 				),
 				7,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			// Only the line whose write carries the null.
 			[
@@ -292,10 +285,10 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'part',
 					'int|null',
 					$atEnd,
-					'written by included file ' . $dir . '/partly.php on line 4',
+					'written by included file ' . $dir . '/partly.php',
 				),
 				7,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf(
@@ -303,15 +296,15 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'row',
 					'int|null',
 					$atEnd,
-					'written by included file ' . $dir . '/fill.php on line 2',
+					'written by included file ' . $dir . '/fill.php',
 				),
 				8,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf($expects, 'maybe', 'string|null', $atEnd, 'written here'),
 				9,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf(
@@ -319,10 +312,10 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'many',
 					'int|string',
 					$atEnd,
-					'written by included file ' . $dir . '/many.php on lines 3, 7, 11 and 1 more',
+					'written by included file ' . $dir . '/many.php',
 				),
 				9,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			// The unset() on line 4 assigns no type: the decided lines explain the mismatch.
 			[
@@ -331,15 +324,15 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'dropped',
 					'string|null',
 					$atEnd,
-					'written by included file ' . $dir . '/dropped.php on lines 2, 5',
+					'written by included file ' . $dir . '/dropped.php',
 				),
 				9,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
-				sprintf($expects, 'cond', 'string', 'at the return on line 11', 'written here'),
+				sprintf($expects, 'cond', 'string', 'when the file returns', 'written here'),
 				10,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf(
@@ -347,10 +340,10 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'maybe',
 					'string|null',
 					$atEnd,
-					'written by included file ' . $dir . '/maybe.php on line 3',
+					'written by included file ' . $dir . '/maybe.php',
 				),
 				10,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf(
@@ -358,10 +351,10 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'either',
 					'string|false',
 					$atEnd,
-					sprintf('written by included files %s/fill.php on line 3, %s/either.php on line 2', $dir, $dir),
+					sprintf('written by included files %s/fill.php, %s/either.php', $dir, $dir),
 				),
 				12,
-				sprintf(RuleFixtures::OutputTip, 5),
+				RuleFixtures::OutputTip,
 			],
 			[
 				sprintf(
@@ -369,15 +362,38 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 					'row',
 					'int|null',
 					$atEnd,
-					'written by included file ' . $dir . '/fill.php on line 2',
+					'written by included file ' . $dir . '/fill.php',
 				),
 				12,
-				sprintf(RuleFixtures::OutputTip, 3),
+				RuleFixtures::OutputTip,
 			],
 			[
-				sprintf($expects, 'switched', 'string', 'at the return on line 18', 'written here'),
+				sprintf($expects, 'switched', 'string', 'when the file returns', 'written here'),
 				14,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
+			],
+		]);
+	}
+
+	public function testAtMostThreeOfTheFilesWritingAnOutputAreNamed(): void
+	{
+		$dir = __DIR__ . '/Fixtures/IncludeReachMany';
+		$files = [];
+		foreach (['page', 'out', 'a', 'b', 'c', 'd'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				self::endType(
+					'value',
+					'int',
+					'string',
+					sprintf('written by included files %1$s/a.php, %1$s/b.php, %1$s/c.php and 1 more', $dir),
+				),
+				4,
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -392,7 +408,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 			[
 				'Variable $maybe declared as output by the file header might not be defined at the end of the file.',
 				9,
-				sprintf(RuleFixtures::OutputTip, 4),
+				RuleFixtures::OutputTip,
 			],
 		]);
 	}
@@ -424,13 +440,13 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			[self::endType('matching', 'int', 'string', 'written here'), 13, sprintf(RuleFixtures::OutputTip, 3)],
-			[self::endType('supertype', 'int', 'string', 'written here'), 20, sprintf(RuleFixtures::OutputTip, 4)],
-			[self::endType('other', 'int', 'string', 'written here'), 27, sprintf(RuleFixtures::OutputTip, 5)],
-			[self::endType('any', 'int', 'string', 'written here'), 36, sprintf(RuleFixtures::OutputTip, 6)],
-			[self::endType('exited', 'int', 'string', 'written here'), 43, sprintf(RuleFixtures::OutputTip, 7)],
-			[self::endType('two', 'int', 'string', 'written here'), 52, sprintf(RuleFixtures::OutputTip, 8)],
-			[self::endType('transitive', 'int', 'string', 'written here'), 59, sprintf(RuleFixtures::OutputTip, 9)],
+			[self::endType('matching', 'int', 'string', 'written here'), 13, RuleFixtures::OutputTip],
+			[self::endType('supertype', 'int', 'string', 'written here'), 20, RuleFixtures::OutputTip],
+			[self::endType('other', 'int', 'string', 'written here'), 27, RuleFixtures::OutputTip],
+			[self::endType('any', 'int', 'string', 'written here'), 36, RuleFixtures::OutputTip],
+			[self::endType('exited', 'int', 'string', 'written here'), 43, RuleFixtures::OutputTip],
+			[self::endType('two', 'int', 'string', 'written here'), 52, RuleFixtures::OutputTip],
+			[self::endType('transitive', 'int', 'string', 'written here'), 59, RuleFixtures::OutputTip],
 		]);
 	}
 

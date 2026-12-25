@@ -12,7 +12,7 @@ final class RuleFixtures
 
 	public const HeaderAssign = __DIR__ . '/Fixtures/HeaderAssign';
 
-	public const HeaderAssignTip = 'The header declares it on line %d; the include sites continue with what the file assigns.';
+	public const HeaderAssignTip = 'The include sites continue with what the file assigns.';
 
 	public const Defined = __DIR__ . '/Fixtures/Defined';
 
@@ -54,7 +54,7 @@ final class RuleFixtures
 
 	public const ThrowingInclude = __DIR__ . '/Fixtures/ThrowingInclude';
 
-	public const OutputTip = 'The header declares it on line %d; the include sites continue with the declared type.';
+	public const OutputTip = 'The include sites continue with the declared type.';
 
 	/**
 	 * @return list<string>

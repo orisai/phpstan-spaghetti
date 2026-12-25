@@ -7,7 +7,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
-use function sprintf;
 
 /**
  * @extends RuleTestCase<HeaderVariableAssignTypeRule>
@@ -27,17 +26,17 @@ final class HeaderVariableAssignTypeExplicitMixedRuleTest extends RuleTestCase
 		$files = [$fixtures . '/page.php', $fixtures . '/part.php', $fixtures . '/sub.php', $fixtures . '/entry.php'];
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$this->analyse($files, [
-			['Variable $count declared by the file header expects int, string assigned.', 11, sprintf($tip, 3)],
-			['Variable $title declared by the file header expects string, null assigned.', 14, sprintf($tip, 5)],
+			['Variable $count declared by the file header expects int, string assigned.', 11, $tip],
+			['Variable $title declared by the file header expects string, null assigned.', 14, $tip],
 			[
 				'Variable $items declared by the file header expects list<int>, non-empty-list<\'x\'|int> assigned.',
 				16,
-				sprintf($tip, 6),
+				$tip,
 			],
-			['Variable $counter declared by the file header expects int, string assigned.', 18, sprintf($tip, 8)],
-			['Variable $count declared by the file header expects int, string assigned.', 19, sprintf($tip, 3)],
-			['Variable $count declared by the file header expects int, mixed assigned.', 23, sprintf($tip, 3)],
-			['Variable $count declared by the file header expects int, string|null assigned.', 24, sprintf($tip, 3)],
+			['Variable $counter declared by the file header expects int, string assigned.', 18, $tip],
+			['Variable $count declared by the file header expects int, string assigned.', 19, $tip],
+			['Variable $count declared by the file header expects int, mixed assigned.', 23, $tip],
+			['Variable $count declared by the file header expects int, string|null assigned.', 24, $tip],
 		]);
 	}
 
