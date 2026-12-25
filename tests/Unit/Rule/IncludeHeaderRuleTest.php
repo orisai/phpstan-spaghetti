@@ -85,6 +85,7 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 			'own_global',
 			'later',
 			'output',
+			'on_namespace',
 		];
 		$files = [$fixtures . '/page.php'];
 		foreach ($names as $name) {
@@ -103,6 +104,13 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 			];
 		}
 
+		$errors[] = [
+			'Variable $x of included file ' . self::relative(
+				$fixtures,
+			) . '/on_namespace.php expects int, string given.',
+			15,
+			'The header of the included file declares it.',
+		];
 		$this->analyse($files, $errors);
 	}
 

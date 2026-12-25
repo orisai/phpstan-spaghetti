@@ -53,7 +53,7 @@ final class CliHeaderFixTest extends TestCase
 	public function testFixRemovesTheTagsAndNothingElse(): void
 	{
 		$this->prepare('src');
-		self::assertCount(21, array_filter($this->findings(), static fn (array $finding): bool => $finding[1]));
+		self::assertCount(22, array_filter($this->findings(), static fn (array $finding): bool => $finding[1]));
 
 		$this->phpstan(['--fix']);
 		self::assertSame(self::sources(self::Fixtures . '/expected'), self::sources($this->directory . '/src'));

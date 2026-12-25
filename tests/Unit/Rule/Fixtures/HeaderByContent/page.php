@@ -12,4 +12,5 @@ include __DIR__ . '/own_static.php';
 include __DIR__ . '/own_global.php';
 include __DIR__ . '/later.php';
 include __DIR__ . '/output.php';
+include __DIR__ . '/on_namespace.php';
 echo $made;

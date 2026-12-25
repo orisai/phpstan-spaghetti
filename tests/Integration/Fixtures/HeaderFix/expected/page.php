@@ -21,3 +21,4 @@ include __DIR__ . '/multi_line.php';
 include __DIR__ . '/combined.php';
 include __DIR__ . '/own_doc.php';
 include __DIR__ . '/no_stars.php';
+include __DIR__ . '/before_namespace.php';

@@ -87,7 +87,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		if ($namespace !== null) {
-			$namespace->stmts = $this->seedScript($namespace->stmts);
+			$namespace->stmts = $this->seedScript($this->withHeadersBefore($nodes, $namespace));
 
 			return null;
 		}
@@ -515,6 +515,45 @@ final class SeedVisitor extends NodeVisitorAbstract
 		return $names;
 	}
 
+	/**
+	 * The namespace's statements, after the headers that stand up to its `namespace` keyword, which PHPStan does not
+	 * apply in it.
+	 *
+	 * @param array<Node> $nodes
+	 * @return array<Stmt>
+	 */
+	private function withHeadersBefore(array $nodes, Stmt\Namespace_ $namespace): array
+	{
+		if ($namespace->stmts === []) {
+			return [];
+		}
+
+		$anchor = self::anchorBefore($namespace->stmts[0]);
+		$headers = [];
+		foreach ($nodes as $node) {
+			$kept = [];
+			$moved = [];
+			foreach ($node->getComments() as $comment) {
+				if ($comment instanceof Doc && $this->tags->declares($comment->getText(), [])) {
+					$moved[] = $comment;
+				} else {
+					$kept[] = $comment;
+				}
+			}
+
+			if ($moved !== []) {
+				$node->setAttribute('comments', $kept);
+				$headers[] = self::headerStatement($moved, $anchor);
+			}
+
+			if ($node === $namespace) {
+				break;
+			}
+		}
+
+		return [...$headers, ...$namespace->stmts];
+	}
+
 	private function takeHeader(Stmt $first): ?Stmt\Nop
 	{
 		// The header is applied before the sites' types, which may narrow it, so its doc comments move off the first
@@ -562,14 +601,20 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		$first->setAttribute('comments', $kept);
-		$attributes = self::positions(
-			$moved[0]->getStartLine(),
-			$moved[count($moved) - 1]->getEndLine(),
-			$moved[count($moved) - 1]->getEndTokenPos() + 1,
-		) + [self::HeaderAttribute => true];
 
-		// An empty statement with the doc comments: PHPStan applies their @var tags as a file-level PHPDoc.
-		return new Stmt\Nop(['comments' => $moved] + $attributes);
+		return self::headerStatement($moved, $moved[count($moved) - 1]->getEndTokenPos() + 1);
+	}
+
+	/**
+	 * An empty statement with the doc comments: PHPStan applies their @var tags as a file-level PHPDoc.
+	 *
+	 * @param non-empty-list<Doc> $docs
+	 */
+	private static function headerStatement(array $docs, int $anchor): Stmt\Nop
+	{
+		$attributes = self::positions($docs[0]->getStartLine(), $docs[count($docs) - 1]->getEndLine(), $anchor);
+
+		return new Stmt\Nop(['comments' => $docs, self::HeaderAttribute => true] + $attributes);
 	}
 
 	/**
