@@ -16,14 +16,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   applied after the include
 - File header contract: `@var` inputs checked at the include sites and at the file's own assignments,
   `@orisai-spaghetti-var-optional` inputs with defaults, `@orisai-spaghetti-var-out` outputs checked where the file goes
-  back to its includer
+  back to its includer; the header is the first doc comment declaring a variable, whatever stands before it (a licence)
 - Variables an included file reads without defining or declaring them, reported at the include sites that do not pass
   them; one it defines itself on some paths only is reported in the file by PHPStan; after a write by name
   (`extract($row)`, `$$name = …`, `eval`) in the weaker tier, unless it is known to write other names; `$argc` and `$argv`
   are defined in the global scope
-- Header variables nothing reads reported on their tag; not judged (`headerVariableReadsOpaque`) beside an include
-  that cannot be resolved or whose file is not analysed, or a read by name that may read any variable, a name PHPStan
-  knows (`$name = 'title'; echo $$name;`) being a read of that variable only; `phpstan analyse --fix` removes the tags
+- Header variables nothing reads reported on their tag, an included file outside the analysed paths judged by its header
+  or its own code; not judged (`headerVariableReadsOpaque`) beside an include that cannot be resolved, one of a file
+  outside whose code cannot tell, or a read by name that may read any variable, a name PHPStan knows (`$name = 'title'; echo $$name;`) being a read of that variable only; `phpstan analyse --fix` removes the tags
   of the unused ones
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileNotAnalysed`,
   `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,

@@ -472,7 +472,8 @@ context. The graph itself (ordering, the `_once` single-site rule) is unchanged.
 Every target of the graph's sites that is not in the universe gets its per-file facts like any file
 (`SourceFacts::of()`: whether it has PHP code, `token_get_all()` finding a token other than `T_INLINE_HTML`, its header
 doc and its raw `@orisai-spaghetti-var-out` tags), and in `prepare()` a "foreign" record: its content hash, the PHP
-flag, its `@var` and `@orisai-spaghetti-var-out` types (`Summary\HeaderTypes`, in the file's name scope). The records
+flag, its `@var` and `@orisai-spaghetti-var-out` types (`Summary\HeaderTypes`, in the file's name scope). `SummaryBuilder::outsideRead()` answers from the same facts whether the file
+reads a header variable of its includer ([design.md](design.md#unused-header-variables-and-reads-by-name)). The records
 are kept with the summaries (`SummaryStore::getForeign()`); their hashes join the summaries' dependencies (an edit of
 such a file rebuilds), each includer's walk key holds its targets' records, and the `header:<file>` and `exit:<file>@…`
 values of such a file are the record's digest, so its includers are analysed again when it changes. Such a file is never
@@ -853,7 +854,8 @@ Forwarding works, so no header is required:
 - An included file is analysed with the variables of its include sites. Nothing to write.
 - A header is optional. `SeedVisitor` moves its doc comments from the first statement to an empty statement
   (`Stmt\Nop`) of their own before the `enter` markers (not from a first statement a `@var` may describe by itself:
-  `foreach`, `static`, `global`), so PHPStan applies the declared types first. A doc on an assignment that names an
+  `foreach`, `static`, `global`), so PHPStan applies the declared types first. The docs on `namespace` and before it move
+  into the namespace the same way, where PHPStan alone applies none of them. A doc on an assignment that names an
   assigned variable (or has a `@var` without a name) is split by lines (`SeedVisitor::split()`): the `@var` tags of
   the assigned variables stay on the assignment, the rest moves, each part keeping the doc's lines in place; a doc
   whose tags share its first or last line stays whole (`Rule\HeaderSplitVarTagRuleTest`). `enter()` leaves a declared variable alone: the header is the

@@ -110,7 +110,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   including file sees afterwards unless the file writes the variable. Narrowing to the types really passed and dead
   code for types that never arrive need rules of their own ([follow-ups.md](follow-ups.md#deferred)).
 - **A doc comment is a header by what it declares.** The header is the first doc comment up to the first statement
-  (before or on `declare`, inline HTML, an import; of several on one statement the last) that has an
+  (before or on `declare`, `namespace`, inline HTML, an import; of several on one statement the last) that has an
   `@orisai-spaghetti-var-out` or `@orisai-spaghetti-var-optional` tag, or a `@var` (`@phpstan-var`, `@psalm-var`,
   `@phan-var`) naming a variable. A doc without them (a licence, a description, a `@var` naming nothing) says nothing
   about variables, so the file has no header because of it and the next doc is looked at. A `@var` naming what the
@@ -263,11 +263,32 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     on every path does not count, as it cannot see the value passed;
   - such an include in a function, which may run a file reading the variable through `global` ("… which may read it
     through global.");
-  - such an include, of either kind, of a file outside the analysed paths ("… but lib/load.php includes
-    vendor/lib/x.php, which is outside the analysed paths and may read it."), whatever the header of that file
-    declares; not of a file without PHP code, a missing one or Composer's autoloader, which read nothing of it;
+  - such an include, of either kind, of a file outside the analysed paths whose own code cannot tell ("… but
+    lib/load.php includes vendor/lib/x.php, which is outside the analysed paths and includes a further file, which may
+    read it."): the next rule;
   - a use of variables by name that may read it, in the top level or, of the globals, in a function ("… but
     get_defined_vars() in lib/debug.php may use it by name."): the table below.
+- **A file outside the analysed paths is judged by its header, without one by its own code.** Only the included file
+  itself is read (its per-file facts); what it includes is not followed. In this order:
+
+  | The file | The includer's header variable |
+  |---|---|
+  | has no PHP code, does not exist or is Composer's autoloader | not read |
+  | reads it at its top level (in a function that includes it: reads the global) | read |
+  | has a header declaring it, `@var` or `@orisai-spaghetti-var-optional` | read |
+  | has a header not declaring it, or only as `@orisai-spaghetti-var-out` | not read, whatever the file does by name or includes |
+  | has no header and does not parse, reads by a name that may be the variable's, or includes any file | not judged, the first such place named |
+  | has no header and none of that | not read |
+
+  - The declaration counts as a use although nothing checks it there: no finding reports an unused `@var` of a file that
+    is not analysed. In an analysed file it does not count, only the code does; the unused tag is reported there first.
+  - A plain read of a variable the header leaves out counts, as in an analysed file: a certain finding must hold for the
+    code that runs. An optional input may be used, so it counts as `@var` does; an output is what the file gives.
+  - A header describes the variables of the scope including the file. For an include in a function it says nothing about
+    the globals, which are judged by the code (`global $x`, `$GLOBALS`).
+  - An edit of the file changes the answer: its hash is a dependency of the summaries, the answer a part of the
+    `header:<file>` value of the file with the header. Pinned by `Fixtures/HeaderReadsOutside` and
+    `Integration\NotAnalysedFilesTest`.
 - **A use by name is judged by what PHP does with it.** What only writes reads nothing; a known name is a read of that
   variable and of no other; only a read of a name not known may be of any.
 
@@ -925,7 +946,8 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     `orisai.spaghetti.includedFileNotAnalysed`, once per site and target, in the weaker tier ("Included file
     vendor/lib/x.php is outside the analysed paths: what it does is not followed."), whether the file has a header or
     not.
-  - What such a file does is ignored: it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
+  - What such a file does is ignored, except for what it reads of a header variable
+    ([Unused header variables](#unused-header-variables-and-reads-by-name)): it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
     only its header contract counts: its `@var` tags are checked at the include site as for an analysed file (the
     incoming contract), and its `@orisai-spaghetti-var-out` tags are what the includer sees after the include (exactly
     those, certain, with the declared types); without `@orisai-spaghetti-var-out` the includer's variables are unchanged
