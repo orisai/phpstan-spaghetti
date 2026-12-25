@@ -200,14 +200,6 @@
 			"at": "src/Summary/SummaryBuilder.php:1744-1744"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::lineNames#4da068b224",
-			"class": "missing-test",
-			"reason": "output-declaring (or output-needed) file with an include inside a function: lineNames() skips the in-function site",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Summary/SummaryBuilder.php:878-878"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::passOnRequirements#86b9a1d89c",
 			"class": "missing-test",
 			"reason": "chain a.php defines $x, includes b.php, which includes c.php reading $x first: b's entry has $x certain so c's requirement is not passed on",
@@ -374,14 +366,6 @@
 			"effort": "S",
 			"priority": 1,
 			"at": "src/Typing/SeedEffects.php:204-204"
-		},
-		{
-			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::includeWrites#829d33b913~2",
-			"class": "missing-test",
-			"reason": "output-declaring included file with an unresolvable include (`include $path;`) in a project with no unresolved include, so no Unresolved once target",
-			"effort": "S",
-			"priority": 1,
-			"at": "src/Typing/SeedEffects.php:217-217"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Typing\\SeedEffects::includeWrites#aa31efe58c",
