@@ -129,14 +129,6 @@
 			"at": "src/Rule/HeaderOutputEndCollector.php:372-372"
 		},
 		{
-			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputIncludeCollector::descend#765962dbb5",
-			"class": "missing-test",
-			"reason": "target writes the output only via a by-reference call or extract() (no write line kept) with a wrong type: HeaderOutputEndRuleTest fixture",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Rule/HeaderOutputIncludeCollector.php:146-148"
-		},
-		{
 			"key": "OriPhpstan\\Spaghetti\\Rule\\HeaderOutputIncludeCollector::processNode#74c0594248",
 			"class": "missing-test",
 			"reason": "output-declaring included file that includes a target declaring the output but whose every path exits (exit context null, so includeWrites() gives no type)",
@@ -230,14 +222,6 @@
 			"effort": "M",
 			"priority": 3,
 			"at": "src/Summary/SummaryBuilder.php:375-375"
-		},
-		{
-			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryBuilder::writeLines#1bb3f74e34",
-			"class": "missing-test",
-			"reason": "same fixture: output-declaring file with an include inside a function, writeLines() skips the site",
-			"effort": "S",
-			"priority": 3,
-			"at": "src/Summary/SummaryBuilder.php:950-950"
 		},
 		{
 			"key": "OriPhpstan\\Spaghetti\\Summary\\SummaryStore::resume#afa2b018d7",

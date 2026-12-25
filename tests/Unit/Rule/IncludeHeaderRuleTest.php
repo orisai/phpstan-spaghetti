@@ -86,6 +86,8 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 			'later',
 			'output',
 			'on_namespace',
+			'empty_namespace',
+			'multi_line',
 		];
 		$files = [$fixtures . '/page.php'];
 		foreach ($names as $name) {
@@ -109,6 +111,13 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 				$fixtures,
 			) . '/on_namespace.php expects int, string given.',
 			15,
+			'The header of the included file declares it.',
+		];
+		$errors[] = [
+			'Variable $x of included file ' . self::relative(
+				$fixtures,
+			) . '/multi_line.php expects array{a: int}, \'text\' given.',
+			17,
 			'The header of the included file declares it.',
 		];
 		$this->analyse($files, $errors);

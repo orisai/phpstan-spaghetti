@@ -13,4 +13,6 @@ include __DIR__ . '/own_global.php';
 include __DIR__ . '/later.php';
 include __DIR__ . '/output.php';
 include __DIR__ . '/on_namespace.php';
+include __DIR__ . '/empty_namespace.php';
+include __DIR__ . '/multi_line.php';
 echo $made;

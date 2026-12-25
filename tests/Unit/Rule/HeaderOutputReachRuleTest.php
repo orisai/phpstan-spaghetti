@@ -398,6 +398,24 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAFileWritingAnOutputByReferenceIsNamedAndAnIncludeInAFunctionWritesNone(): void
+	{
+		$dir = __DIR__ . '/Fixtures/IncludeReachKept';
+		$files = [];
+		foreach (['page', 'by_reference_out', 'matched', 'in_function_out'] as $name) {
+			$files[] = $dir . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			[
+				self::endType('percent', 'int', 'float', 'written by included file ' . $dir . '/matched.php'),
+				3,
+				RuleFixtures::OutputTip,
+			],
+		]);
+	}
+
 	public function testAByReferenceArgumentWithoutAnOutTypeDefinesTheVariable(): void
 	{
 		// PHPStan defines $info after the call (its write-back of mixed, implicit: not reported), and $maybe only where the
