@@ -353,7 +353,7 @@ the extension is classified in [object-identity.md](object-identity.md), under t
 ### Declared outputs
 
 `@orisai-spaghetti-var-out`, [design.md](design.md#typing-included-files). The per-file facts hold the header doc
-(`SeedVisitor::header()`: the first doc comment before any statement but `declare`, inline HTML and imports) and its
+(`SeedVisitor::header()`: the first doc comment up to the first statement but `declare`, inline HTML and imports that declares a variable) and its
 `@orisai-spaghetti-var-out` tags: PHPStan's PHPDoc parser (the `Lexer` and `PhpDocParser` services) gives them as
 generic tags, each value is parsed again as `@var <value>` for its type and variable, and the type's text is kept with
 the tag's line (`outputs`); a value that does not parse to one named `@var` is kept as invalid (`invalidOutputs`,

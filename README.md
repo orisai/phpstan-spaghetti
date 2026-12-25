@@ -121,6 +121,9 @@ A PHPDoc at the top of an included file is its contract, like the signature of a
  */
 ```
 
+The header is the first doc block, up to the first statement, with one of these tags naming a variable. A licence or a
+description before it is fine, and a `@var` for the variable the first statement assigns is not a header.
+
 - **`@var Type $name`**: inside the file the variable has the declared type; every include site must pass a subtype.
   The file's own top-level assignments of the variable must keep the declared type (narrowing and `unset()` are
   fine). A variable the header does not declare is forwarded with the include sites' type.

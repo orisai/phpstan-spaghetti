@@ -109,6 +109,15 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   site must pass a subtype. There is no mode in which the site's type wins. A header does not change what the
   including file sees afterwards unless the file writes the variable. Narrowing to the types really passed and dead
   code for types that never arrive need rules of their own ([follow-ups.md](follow-ups.md#deferred)).
+- **A doc comment is a header by what it declares.** The header is the first doc comment up to the first statement
+  (before or on `declare`, inline HTML, an import; of several on one statement the last) that has an
+  `@orisai-spaghetti-var-out` or `@orisai-spaghetti-var-optional` tag, or a `@var` (`@phpstan-var`, `@psalm-var`,
+  `@phan-var`) naming a variable. A doc without them (a licence, a description, a `@var` naming nothing) says nothing
+  about variables, so the file has no header because of it and the next doc is looked at. A `@var` naming what the
+  first statement itself writes (an assignment, `foreach`, `static`, `global`) is that statement's own doc, as PHPStan
+  reads it: it stays there, with all of PHPStan's checks. `HeaderTags::declares()` decides it for every reader:
+  analysed files and files outside the analysed paths (`SourceFacts`), the markers, the rules and the fix. Pinned by
+  `Summary\HeaderTagsTest` and `Rule\IncludeHeaderRuleTest` (`Fixtures/HeaderByContent`).
 - **Variables no header declares are forwarded** with the type available at the include. Several includers give the
   union; a variable that does not exist at all sites is possibly undefined.
 - **A mismatch is reported at the include site.** As PHPStan reports `argument.type` at a call, the include statement in
@@ -224,7 +233,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   around it. A tag on the same line as another one is not removed: the parser reads the second as the first's
   description.
 - **Several tags are fixed in one round, the comment in the next.** Each finding removes only its own tag, as an ignored
-  one must stay. Where all of them together empty the comment, the last one's diff covers every line of it: PHPStan
+  one must stay. Where all of them together empty the comment (or leave it declaring nothing while another would become the header), the last one's diff covers every line of it: PHPStan
   skips a fix overlapping an applied one, and in the next round the last tag is alone and takes the comment with it.
 - **A fix never gives another finding.** `FileSummary::$removableTags` leaves out a variable
   - the file, or what it includes, writes without declaring it as an output, where the file declares outputs (an
@@ -235,7 +244,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - that keeps an include a bootstrap include, for which a variable a `@var` names counts as read
     (`variableDefinedByInclude`).
 
-  The rule adds the doc comment that has to stay because the one after it would become the header.
+  The rule adds the doc comment whose last declaring tag has to stay because another one would become the header.
 - **A variable a file with outputs only writes may be an output with the wrong tag.** The tag hides
   `undeclaredIncludeOutput` at the includers reading the variable afterwards. The finding stays, as the input is not
   used, and its tip names `@orisai-spaghetti-var-out`.
