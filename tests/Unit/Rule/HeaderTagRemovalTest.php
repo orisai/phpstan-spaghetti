@@ -106,8 +106,20 @@ final class HeaderTagRemovalTest extends PHPStanTestCase
 		$code = "<?php\n/** @var int \$x */\n";
 
 		self::assertNull(self::removal($code, false)->without(['x']));
-		self::assertTrue(self::removal($code)->emptiesDoc(['x']));
-		self::assertFalse(self::removal("<?php\n/** Text. @var */\n")->emptiesDoc(['x']));
+		self::assertTrue(self::removal($code)->endsDoc(['x']));
+		self::assertFalse(self::removal("<?php\n/** Text. @var */\n")->endsDoc(['x']));
+	}
+
+	public function testADocThatHasToStayTheHeaderKeepsATag(): void
+	{
+		$code = "<?php\n/**\n * Text.\n * @var int \$x\n * @var int \$y\n * @var int \$own\n */\n";
+
+		self::assertNotNull(self::removal($code, false)->without(['x']));
+		self::assertFalse(self::removal($code, false)->endsDoc(['x']));
+		self::assertNull(self::removal($code, false)->without(['x', 'y']));
+		self::assertTrue(self::removal($code, false)->endsDoc(['x', 'y']));
+		self::assertNotNull(self::removal($code)->without(['x', 'y']));
+		self::assertFalse(self::removal($code)->endsDoc(['x', 'y']));
 	}
 
 	/**
@@ -161,6 +173,7 @@ final class HeaderTagRemovalTest extends PHPStanTestCase
 			new HeaderTags(),
 			$code,
 			new Doc('', substr_count($code, "\n", 0, $start) + 1, $start, 0, 0, $end, strlen($code)),
+			['own' => true],
 			$removable,
 		);
 	}

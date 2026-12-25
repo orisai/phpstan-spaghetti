@@ -497,22 +497,45 @@ final class Selection
 	}
 
 	/**
-	 * The names a statement's assignment assigns, binds or updates: what its target writes, not the offsets it reads
-	 * nor what a closure in it mentions.
+	 * The names an assignment, `foreach`, `static` or `global` statement assigns, binds or updates: what its targets
+	 * write, not the offsets they read nor what a closure or the body of the loop mentions.
 	 *
-	 * @return array<string, true>|null
+	 * @return array<string, true>
 	 */
-	public static function assignedAsHeaderPlacement(Stmt $stmt): ?array
+	public static function writtenAsHeaderPlacement(Stmt $stmt): array
 	{
+		$targets = [];
 		if (
-			!$stmt instanceof Stmt\Expression
-			|| (
-				!$stmt->expr instanceof Expr\Assign
-				&& !$stmt->expr instanceof Expr\AssignRef
-				&& !$stmt->expr instanceof Expr\AssignOp
+			$stmt instanceof Stmt\Expression
+			&& (
+				$stmt->expr instanceof Expr\Assign
+				|| $stmt->expr instanceof Expr\AssignRef
+				|| $stmt->expr instanceof Expr\AssignOp
 			)
 		) {
-			return null;
+			$targets[] = $stmt->expr->var;
+		} elseif ($stmt instanceof Stmt\Foreach_) {
+			$targets[] = $stmt->valueVar;
+			if ($stmt->keyVar !== null) {
+				$targets[] = $stmt->keyVar;
+			}
+
+			$stmt = new Stmt\Foreach_(
+				$stmt->expr,
+				$stmt->valueVar,
+				['keyVar' => $stmt->keyVar, 'byRef' => $stmt->byRef],
+				$stmt->getAttributes(),
+			);
+		} elseif ($stmt instanceof Stmt\Global_) {
+			$targets = $stmt->vars;
+		} elseif ($stmt instanceof Stmt\Static_) {
+			foreach ($stmt->vars as $static) {
+				$targets[] = $static->var;
+			}
+		}
+
+		if ($targets === []) {
+			return [];
 		}
 
 		$effects = VariableEffects::of(new Stmt\Function_(new Identifier('{statement}'), ['stmts' => [$stmt]]));
@@ -522,8 +545,8 @@ final class Selection
 			if (
 				$variable !== null
 				&& is_string($variable->name)
-				&& in_array($effect->getKind(), self::WriteKinds, true)
-				&& self::covers($stmt->expr->var, $variable)
+				&& (in_array($effect->getKind(), self::WriteKinds, true) || self::isTarget($effect))
+				&& self::coveringOf($targets, $variable) !== null
 			) {
 				$written[spl_object_id($variable)] = [$variable->getStartFilePos(), $variable->name];
 			}
@@ -785,7 +808,7 @@ final class Selection
 			}
 		}
 
-		return null; // @codeCoverageIgnore the point holds the variable
+		return null;
 	}
 
 	private static function covers(Node $outer, Node $inner): bool

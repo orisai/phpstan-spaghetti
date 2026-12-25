@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Seam\BuildJob;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
+use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
@@ -111,6 +112,8 @@ final class SourceFacts
 
 	private PhpVersion $phpVersion;
 
+	private HeaderTags $headerTags;
+
 	private string $directory;
 
 	private ?string $salt = null;
@@ -130,9 +133,11 @@ final class SourceFacts
 		Lexer $phpDocLexer,
 		PhpDocParser $phpDocParser,
 		PhpVersion $phpVersion,
+		HeaderTags $headerTags,
 		string $cacheDirectory
 	)
 	{
+		$this->headerTags = $headerTags;
 		$this->sources = $sources;
 		$this->phpDocLexer = $phpDocLexer;
 		$this->phpDocParser = $phpDocParser;
@@ -315,7 +320,7 @@ final class SourceFacts
 			}
 		}
 
-		$header = SeedVisitor::header($nodes);
+		$header = SeedVisitor::header($nodes, $this->headerTags);
 		[$outputs, $invalidOutputs] = $this->tagged($header, '@orisai-spaghetti-var-out');
 		[$optionals, $invalidOptionals] = $this->tagged($header, '@orisai-spaghetti-var-optional');
 

@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
@@ -60,6 +61,7 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 			self::getContainer()->getByType(Lexer::class),
 			self::getContainer()->getByType(PhpDocParser::class),
 			self::getContainer()->getByType(PhpVersion::class),
+			self::getContainer()->getByType(HeaderTags::class),
 			$directory,
 		);
 		$facts->useSalt('salt');

@@ -111,6 +111,31 @@ final class HeaderTags
 	}
 
 	/**
+	 * Whether the doc is a file header where its statement stands first: it declares an output or an optional input, or
+	 * names a variable the statement does not write.
+	 *
+	 * @param array<string, true> $written the variables the statement writes
+	 */
+	public function declares(string $doc, array $written): bool
+	{
+		if (preg_match('~^\s*(?:/\*\*|\*)?\s*@orisai-spaghetti-var-(?:out|optional)\b~m', $doc) === 1) {
+			return true;
+		}
+
+		if (preg_match('~@(?:phan-|psalm-|phpstan-)?var\s~', $doc) !== 1) {
+			return false;
+		}
+
+		foreach ($this->of($doc) as $tag) {
+			if (!isset($written[$tag['variable']])) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * The line of the tag PHPStan takes the variable's type from, counted from 0 at the doc's first.
 	 */
 	public function lineOf(string $doc, string $variable): int

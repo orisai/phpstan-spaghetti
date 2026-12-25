@@ -38,4 +38,32 @@ final class HeaderTagsTest extends PHPStanTestCase
 		self::assertSame($line, (new HeaderTags())->lineOf($doc, 'x'));
 	}
 
+	/**
+	 * @return iterable<string, array{string, bool}>
+	 */
+	public static function provideDocs(): iterable
+	{
+		yield 'a licence' => ["/**\n * Licence.\n * @license MIT\n */", false];
+		yield 'a tag without a variable' => ['/** @var int */', false];
+		yield 'a mention' => ['/** Declare it with @orisai-spaghetti-var-out or a var $x. */', false];
+		yield 'what the statement assigns' => ['/** @var int $own */', false];
+		yield 'a variable' => ['/** @var int $x */', true];
+		yield 'a variable beside what the statement assigns' => ["/**\n * @var int \$own\n * @var int \$x\n */", true];
+		yield 'a multi-line type' => ["/**\n * @var array{\n *     a: int,\n * } \$x\n */", true];
+		yield 'phpstan' => ['/** @phpstan-var int $x */', true];
+		yield 'psalm' => ['/** @psalm-var int $x */', true];
+		yield 'phan' => ['/** @phan-var int $x */', true];
+		yield 'an output' => ['/** @orisai-spaghetti-var-out int $own */', true];
+		yield 'an optional input' => ["/**\n * @orisai-spaghetti-var-optional int \$own\n */", true];
+		yield 'an invalid output' => ['/** @orisai-spaghetti-var-out int */', true];
+	}
+
+	/**
+	 * @dataProvider provideDocs
+	 */
+	public function testWhetherADocIsAHeader(string $doc, bool $declares): void
+	{
+		self::assertSame($declares, (new HeaderTags())->declares($doc, ['own' => true]));
+	}
+
 }

@@ -70,6 +70,42 @@ final class IncludeHeaderRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testTheHeaderIsTheFirstDocNamingAVariableTheFirstStatementDoesNotWrite(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/HeaderByContent';
+		$names = [
+			'after_declare',
+			'after_use',
+			'after_html',
+			'after_comment',
+			'before_text',
+			'own_assignment',
+			'own_foreach',
+			'own_static',
+			'own_global',
+			'later',
+			'output',
+		];
+		$files = [$fixtures . '/page.php'];
+		foreach ($names as $name) {
+			$files[] = $fixtures . '/' . $name . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$errors = [];
+		foreach (['after_declare', 'after_use', 'after_html', 'after_comment', 'before_text'] as $i => $name) {
+			$errors[] = [
+				'Variable $x of included file ' . self::relative(
+					$fixtures,
+				) . '/' . $name . '.php expects int, string given.',
+				4 + $i,
+				'The header of the included file declares it.',
+			];
+		}
+
+		$this->analyse($files, $errors);
+	}
+
 	public function testTheHeaderOfAFileOutsideTheAnalysedPathsIsCheckedAtTheIncludeSite(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/NotAnalysed';

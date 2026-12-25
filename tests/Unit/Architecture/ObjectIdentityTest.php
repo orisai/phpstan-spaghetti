@@ -128,7 +128,7 @@ final class ObjectIdentityTest extends TestCase
 			'Seam/Effects/FileFlow.php' => ['assumptions' => 'b', 'positions' => 'b'],
 			'Seam/Effects/FileVariables.php' => ['of' => 'bbcc', 'writtenIn' => 'b'],
 			'Seam/Effects/Selection.php' => [
-				'assignedAsHeaderPlacement' => 'c',
+				'writtenAsHeaderPlacement' => 'c',
 				'globalsKeyReads' => 'c',
 				'readOps' => 'c',
 			],

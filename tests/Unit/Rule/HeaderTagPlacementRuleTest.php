@@ -32,6 +32,14 @@ final class HeaderTagPlacementRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnOutputAfterADocDeclaringNothingIsInTheHeader(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/HeaderByContent';
+		$files = [$fixtures . '/page.php', $fixtures . '/output.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, []);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

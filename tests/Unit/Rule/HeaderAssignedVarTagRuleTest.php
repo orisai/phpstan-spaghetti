@@ -15,7 +15,7 @@ use function array_map;
 final class HeaderAssignedVarTagRuleTest extends RuleTestCase
 {
 
-	private const Files = ['page', 'other_page', 'on_echo', 'on_other_assignment', 'wide', 'on_own_assignment', 'sanity'];
+	private const Files = ['page', 'other_page', 'on_echo', 'on_other_assignment', 'wide', 'on_own_assignment', 'returned', 'sanity'];
 
 	protected function getRule(): Rule
 	{

@@ -119,6 +119,7 @@ final class CliHeaderFixTest extends TestCase
 		self::assertSame(
 			[
 				'certain.php: Variable $certain',
+				'licence.php: Variable $licensed',
 				'output.php: Variable $both',
 				'outputs.php: Variable $removable',
 				'passed.php: Variable $passed',

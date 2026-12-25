@@ -17,7 +17,6 @@ use PHPStan\Rules\LineRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\TipRuleError;
-use function array_slice;
 use function count;
 use function file_get_contents;
 use function in_array;
@@ -132,20 +131,13 @@ final class HeaderVariableUnusedRule implements Rule
 
 	private function removal(FileNode $node, string $file): ?HeaderTagRemoval
 	{
-		$docs = SeedVisitor::headerDocs($node->getNodes());
+		$docs = SeedVisitor::headerDocs($node->getNodes(), $this->tags);
 		$code = @file_get_contents($file);
 		if ($docs === [] || $code === false) {
 			return null; // @codeCoverageIgnore IO: PHPStan parsed the header from this file
 		}
 
-		$alone = true;
-		foreach (array_slice($docs, 1) as [$doc, $assigned]) {
-			foreach ($this->tags->of($doc->getText()) as $tag) {
-				$alone = $alone && isset($assigned[$tag['variable']]);
-			}
-		}
-
-		return new HeaderTagRemoval($this->tags, $code, $docs[0][0], $alone);
+		return new HeaderTagRemoval($this->tags, $code, $docs[0][0], $docs[0][1], count($docs) === 1);
 	}
 
 	/**
@@ -166,10 +158,10 @@ final class HeaderVariableUnusedRule implements Rule
 			return $error;
 		}
 
-		// The last fix waits for the others: applied in one round they would leave an empty doc comment.
+		// The last fix waits for the others: applied in one round they would leave a doc comment that is empty or no longer the header.
 		$last = count($removable) > 1
 			&& $name === $removable[count($removable) - 1]
-			&& $removal->emptiesDoc($removable);
+			&& $removal->endsDoc($removable);
 
 		return $this->textFix->of(
 			$error,

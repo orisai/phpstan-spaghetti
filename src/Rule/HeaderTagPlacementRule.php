@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
@@ -23,6 +24,13 @@ use function sprintf;
 final class HeaderTagPlacementRule implements Rule
 {
 
+	private HeaderTags $tags;
+
+	public function __construct(HeaderTags $tags)
+	{
+		$this->tags = $tags;
+	}
+
 	public function getNodeType(): string
 	{
 		return FileNode::class;
@@ -30,7 +38,7 @@ final class HeaderTagPlacementRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$header = SeedVisitor::header($node->getNodes());
+		$header = SeedVisitor::header($node->getNodes(), $this->tags);
 		$errors = [];
 		$seen = [];
 		foreach ((new NodeFinder())->find($node->getNodes(), static fn (Node $node): bool => true) as $found) {

@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\Selection;
+use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
@@ -60,8 +61,11 @@ final class SeedVisitor extends NodeVisitorAbstract
 	/** @var array<int, bool> per open function-like whether it includes a file or uses variables by name */
 	private array $functions = [];
 
-	public function __construct(PhpVersion $phpVersion)
+	private HeaderTags $tags;
+
+	public function __construct(PhpVersion $phpVersion, HeaderTags $tags)
 	{
+		$this->tags = $tags;
 		$this->phpVersion = $phpVersion;
 	}
 
@@ -458,7 +462,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			}
 
 			if (!$this->isDeclaration($stmt)) {
-				$header = self::header($stmts);
+				$header = self::header($stmts, $this->tags);
 				$outputs = $header !== null ? self::declaredOutputs($header[0]) : [];
 
 				$optionals = $header !== null ? OptionalDefaults::declaredIn($header[0]) : [];
@@ -519,21 +523,27 @@ final class SeedVisitor extends NodeVisitorAbstract
 			return null;
 		}
 
-		$assigned = self::assignedNames($first);
+		if ($first->getDocComment() === null) {
+			return null;
+		}
+
+		$written = self::writtenNames($first);
 		$kept = [];
 		$moved = [];
 		foreach ($first->getComments() as $comment) {
-			if (
-				!$comment instanceof Doc
-				|| preg_match_all(
-					'~@(?:(?:phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional))\s([^\n]*)~',
-					$comment->getText(),
-					$tags,
-				) === 0
-			) {
+			if (!$comment instanceof Doc || !$this->tags->declares($comment->getText(), $written)) {
 				$kept[] = $comment;
-			} elseif ($assigned !== null && $this->describesAssigned($tags[1], $assigned)) {
-				[$own, $header] = $this->split($comment, $assigned);
+
+				continue;
+			}
+
+			preg_match_all(
+				'~@(?:(?:phan-|phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional))\s([^\n]*)~',
+				$comment->getText(),
+				$tags,
+			);
+			if ($written !== [] && $this->describesWritten($tags[1], $written)) {
+				[$own, $header] = $this->split($comment, $written);
 				if ($own !== null) {
 					$kept[] = $own;
 					$first->setAttribute(self::HeaderAttribute, true);
@@ -563,49 +573,47 @@ final class SeedVisitor extends NodeVisitorAbstract
 	}
 
 	/**
+	 * The first doc comment before the end of the first statement that declares a variable (HeaderTags::declares()), of
+	 * a statement's the last.
+	 *
 	 * @param array<Node> $nodes
 	 * @return array{string, int, array<string, true>}|null
 	 */
-	public static function header(array $nodes): ?array
+	public static function header(array $nodes, HeaderTags $tags): ?array
 	{
-		$docs = self::headerDocs($nodes, true);
+		$docs = self::headerDocs($nodes, $tags);
 		if ($docs === []) {
 			return null;
 		}
 
-		[$doc, $assigned] = $docs[0];
+		[$doc, $written] = $docs[0];
 
-		return [$doc->getText(), $doc->getStartLine(), $assigned];
+		return [$doc->getText(), $doc->getStartLine(), $written];
 	}
 
 	/**
 	 * The header and, after it, the doc comments one of which is the header where those before it are gone.
 	 *
 	 * @param array<Node> $nodes
-	 * @param bool $first whether to stop at the header
-	 * @return list<array{Doc, array<string, true>}> each with the variables its statement assigns
+	 * @return list<array{Doc, array<string, true>}> each with the variables its statement writes
 	 */
-	public static function headerDocs(array $nodes, bool $first = false): array
+	public static function headerDocs(array $nodes, HeaderTags $tags): array
 	{
 		$docs = [];
 		foreach ($nodes as $node) {
 			if ($node instanceof Stmt\Namespace_) {
-				return [...$docs, ...self::headerDocs($node->stmts, $first)];
+				return [...$docs, ...self::headerDocs($node->stmts, $tags)];
 			}
 
 			if ($node->getAttribute(self::SyntheticAttribute) === true) {
 				continue;
 			}
 
-			$assigned = $node instanceof Stmt ? self::assignedNames($node) ?? [] : [];
+			$written = $node instanceof Stmt && $node->getDocComment() !== null ? self::writtenNames($node) : [];
 			foreach (array_reverse($node->getComments()) as $comment) {
-				if ($comment instanceof Doc) {
-					$docs[] = [$comment, $assigned];
+				if ($comment instanceof Doc && $tags->declares($comment->getText(), $written)) {
+					$docs[] = [$comment, $written];
 				}
-			}
-
-			if ($first && $docs !== []) {
-				break;
 			}
 
 			if (
@@ -613,7 +621,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 				&& !$node instanceof Stmt\InlineHTML
 				&& !$node instanceof Stmt\Use_
 				&& !$node instanceof Stmt\GroupUse
-				&& ($first || !$node instanceof Stmt\Nop || $node->getAttribute(self::HeaderAttribute) !== true)
+				&& !$node instanceof Stmt\Nop
 			) {
 				break;
 			}
@@ -623,21 +631,23 @@ final class SeedVisitor extends NodeVisitorAbstract
 	}
 
 	/**
-	 * @return array<string, true>|null
+	 * What the statement itself writes, which a doc comment on it describes.
+	 *
+	 * @return array<string, true>
 	 */
-	public static function assignedNames(Stmt $stmt): ?array
+	private static function writtenNames(Stmt $stmt): array
 	{
-		return Selection::assignedAsHeaderPlacement($stmt);
+		return Selection::writtenAsHeaderPlacement($stmt);
 	}
 
 	/**
 	 * @param array<string> $tags
-	 * @param array<string, true> $assigned
+	 * @param array<string, true> $written
 	 */
-	private function describesAssigned(array $tags, array $assigned): bool
+	private function describesWritten(array $tags, array $written): bool
 	{
 		foreach ($tags as $tag) {
-			if (preg_match('~\$(\w+)~', $tag, $match) !== 1 || isset($assigned[$match[1]])) {
+			if (preg_match('~\$(\w+)~', $tag, $match) !== 1 || isset($written[$match[1]])) {
 				return true;
 			}
 		}
@@ -649,10 +659,10 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 * Splits a doc into the `@var` tags describing what the statement assigns and the rest, the header; each keeps the
 	 * doc's lines in place. A doc whose tags cannot be told apart by line stays whole with the statement.
 	 *
-	 * @param array<string, true> $assigned
+	 * @param array<string, true> $written
 	 * @return array{Doc|null, Doc|null} the assignment's doc and the header's
 	 */
-	private function split(Doc $doc, array $assigned): array
+	private function split(Doc $doc, array $written): array
 	{
 		$lines = explode("\n", $doc->getText());
 		$last = count($lines) - 1;
@@ -665,8 +675,8 @@ final class SeedVisitor extends NodeVisitorAbstract
 				}
 
 				$block = count($blocks);
-				$blocks[] = preg_match('~^(?:phpstan-|psalm-)?var$~', $match[1]) === 1
-					&& $this->describesAssigned([$match[2]], $assigned);
+				$blocks[] = preg_match('~^(?:phan-|phpstan-|psalm-)?var$~', $match[1]) === 1
+					&& $this->describesWritten([$match[2]], $written);
 			}
 
 			$lines[$i] = [$line, $i === 0 || $i === $last ? null : $block];

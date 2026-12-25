@@ -41,20 +41,28 @@ final class HeaderTagRemoval
 	/** @var list<Tag> */
 	private array $tags;
 
-	/** Whether the doc comment itself can go when nothing is left in it. */
-	private bool $removable;
+	private HeaderTags $headerTags;
+
+	/** @var array<string, true> */
+	private array $written;
+
+	private bool $alone;
 
 	/**
 	 * @param string $code the code the doc comment was parsed from
+	 * @param array<string, true> $written the variables the statement of the doc comment writes
+	 * @param bool $alone whether no other doc comment would become the header
 	 */
-	public function __construct(HeaderTags $tags, string $code, Doc $doc, bool $removable)
+	public function __construct(HeaderTags $tags, string $code, Doc $doc, array $written, bool $alone)
 	{
+		$this->headerTags = $tags;
+		$this->written = $written;
 		$this->code = $code;
 		$this->start = $doc->getStartFilePos();
 		$this->end = $doc->getEndFilePos() + 1;
 		$this->doc = substr($code, $this->start, $this->end - $this->start);
 		$this->tags = $tags->of($this->doc);
-		$this->removable = $removable;
+		$this->alone = $alone;
 	}
 
 	public function getCode(): string
@@ -64,30 +72,36 @@ final class HeaderTagRemoval
 
 	/**
 	 * @param list<string> $variables
-	 * @return string|null null where the tags cannot be told apart from the rest of the doc comment
+	 * @return string|null null where the tags cannot be told apart from the rest of the doc comment or another doc
+	 *     comment would become the header
 	 */
 	public function without(array $variables): ?string
 	{
 		$doc = $this->docWithout($variables);
-		if ($doc === null) {
+		if ($doc === null || !$this->mayBecome($doc)) {
 			return null;
 		}
 
-		if (!self::isEmpty($doc)) {
-			return substr($this->code, 0, $this->start) . $doc . substr($this->code, $this->end);
-		}
-
-		return $this->removable ? $this->withoutDoc() : null;
+		return self::isEmpty($doc)
+			? $this->withoutDoc()
+			: substr($this->code, 0, $this->start) . $doc . substr($this->code, $this->end);
 	}
 
 	/**
+	 * Whether nothing is left in the doc comment without the tags, or another one would become the header.
+	 *
 	 * @param list<string> $variables
 	 */
-	public function emptiesDoc(array $variables): bool
+	public function endsDoc(array $variables): bool
 	{
 		$doc = $this->docWithout($variables);
 
-		return $doc !== null && self::isEmpty($doc);
+		return $doc !== null && (self::isEmpty($doc) || !$this->mayBecome($doc));
+	}
+
+	private function mayBecome(string $doc): bool
+	{
+		return $this->alone || $this->headerTags->declares($doc, $this->written);
 	}
 
 	/**
