@@ -18,6 +18,9 @@ final class SourceFiles
 	/** @var array<string, array<Stmt>> */
 	private array $asts = [];
 
+	/** @var array<string, true> the files that do not parse */
+	private array $invalid = [];
+
 	private int $parses = 0;
 
 	public function __construct(Parser $parser)
@@ -34,12 +37,20 @@ final class SourceFiles
 			$this->parses++;
 			try {
 				$this->asts[$file] = $this->parser->parseFile($file);
+				unset($this->invalid[$file]);
 			} catch (ParserErrorsException $e) {
 				$this->asts[$file] = [];
+				$this->invalid[$file] = true;
 			}
 		}
 
 		return $this->asts[$file];
+	}
+
+	/** Whether the file parses, known from the last parse(). */
+	public function isValid(string $file): bool
+	{
+		return !isset($this->invalid[$file]);
 	}
 
 	public function getParseCount(): int
@@ -63,6 +74,7 @@ final class SourceFiles
 		}
 
 		$this->asts = [];
+		$this->invalid = [];
 		$this->parses = 0;
 	}
 

@@ -132,30 +132,81 @@ final class NotAnalysedFilesTest extends TestCase
 	}
 
 	/**
-	 * @return iterable<string, array{string, bool}>
+	 * @return iterable<string, array{string}>
 	 */
 	public static function provideOutsideFiles(): iterable
 	{
-		yield 'excluded' => ['src/excluded/skipped.php', true];
-		yield 'scanned' => ['scanned/scanned.php', true];
-		yield 'of a package' => ['vendor/lib/lib.php', true];
-		yield 'of another extension' => ['src/legacy.inc', true];
-		yield 'without code' => ['src/banner.html', false];
-		yield 'Composer\'s autoloader' => ['vendor/autoload.php', false];
-		yield 'missing' => ['src/missing.php', false];
+		yield 'excluded' => ['src/excluded/skipped.php'];
+		yield 'scanned' => ['scanned/scanned.php'];
+		yield 'of a package' => ['vendor/lib/lib.php'];
+		yield 'of another extension' => ['src/legacy.inc'];
 	}
 
 	/**
 	 * @dataProvider provideOutsideFiles
 	 */
-	public function testWhetherAnOutsideFileMayReadAHeaderVariable(string $file, bool $mayRead): void
+	public function testAnEditOfAnOutsideFileChangesTheFindingOfTheHeader(string $file): void
+	{
+		$this->writeHeaderIncluding($file);
+		self::assertSame([self::Unused], $this->messages([], null, null, self::Header), 'reads another variable');
+		self::assertSame([self::Unused], $this->messages([], null, null, self::Header), 'warm');
+
+		file_put_contents($this->directory . '/' . $file, "<?php\necho \$count;\n");
+		self::assertSame([], $this->messages([], null, null, self::Header), 'reads it');
+	}
+
+	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function provideFilesReadingNothing(): iterable
+	{
+		yield 'without code' => ['src/banner.html'];
+		yield 'Composer\'s autoloader' => ['vendor/autoload.php'];
+		yield 'missing' => ['src/missing.php'];
+	}
+
+	/**
+	 * @dataProvider provideFilesReadingNothing
+	 */
+	public function testAFileThatRunsNoCodeOfItsOwnReadsNoHeaderVariable(string $file): void
 	{
 		$this->writeHeaderIncluding($file);
 
-		self::assertSame(
-			[$mayRead ? self::mayRead($file) : self::Unused],
-			$this->messages([], null, null, self::Header),
-		);
+		self::assertSame([self::Unused], $this->messages([], null, null, self::Header));
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testEachAnswerOfAnOutsideFileFollowsItsContent(array $options): void
+	{
+		$file = 'vendor/lib/lib.php';
+		$this->writeHeaderIncluding($file);
+		$contents = [
+			'nothing read' => ['echo 1;', [self::Unused]],
+			'a read' => ['echo $count;', []],
+			'a read by name' => ['echo count(get_defined_vars());', [self::mayRead(
+				$file,
+				'where get_defined_vars() may use it by name',
+			)]],
+			'an include' => ['include $_GET[\'file\'];', [self::mayRead(
+				$file,
+				'includes a further file, which may read it',
+			)]],
+			'a parse error' => ['echo', [self::mayRead($file, 'cannot be parsed, so it may read it')]],
+			'a header declaring it' => ['/** @var int $count */ echo 1;', []],
+			'a header declaring another' => ['/** @var int $other */ include $_GET[\'file\'];', [self::Unused]],
+			'a licence' => ['/** Licence. */ include $_GET[\'file\'];', [self::mayRead(
+				$file,
+				'includes a further file, which may read it',
+			)]],
+		];
+		foreach ($contents as $what => [$code, $expected]) {
+			file_put_contents($this->directory . '/' . $file, "<?php\n" . $code . "\n");
+			self::assertSame($expected, $this->messages($options, null, null, self::Header), $what);
+		}
 	}
 
 	/**
@@ -168,17 +219,15 @@ final class NotAnalysedFilesTest extends TestCase
 		$this->writeHeaderIncluding('src/banner.html');
 		self::assertSame([self::Unused], $this->messages($options, null, null, self::Header), 'static');
 
-		file_put_contents($this->directory . '/src/banner.html', "<?php echo 'now code'; ?>\n");
-		$mayRead = [self::mayRead('src/banner.html')];
-		self::assertSame($mayRead, $this->messages($options, null, null, self::Header), 'with code');
-		self::assertSame($mayRead, $this->messages($options, null, null, self::Header), 'warm');
+		file_put_contents($this->directory . '/src/banner.html', "<?php echo \$count; ?>\n");
+		self::assertSame([], $this->messages($options, null, null, self::Header), 'with code');
 
+		file_put_contents($this->directory . '/scanned/scanned.php', "<?php\ninclude __DIR__ . '/other.html';\n");
+		file_put_contents($this->directory . '/scanned/other.html', "<p>Text</p>\n");
 		$this->writeHeaderIncluding('scanned/scanned.php');
-		self::assertSame(
-			[self::mayRead('scanned/scanned.php')],
-			$this->messages($options, null, null, self::Header),
-			'a file not analysed',
-		);
+		$mayRead = [self::mayRead('scanned/scanned.php', 'includes a further file, which may read it')];
+		self::assertSame($mayRead, $this->messages($options, null, null, self::Header), 'a file not analysed');
+		self::assertSame($mayRead, $this->messages($options, null, null, self::Header), 'warm');
 
 		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
 		file_put_contents(
@@ -197,10 +246,10 @@ final class NotAnalysedFilesTest extends TestCase
 		);
 	}
 
-	private static function mayRead(string $file): string
+	private static function mayRead(string $file, string $how): string
 	{
 		return 'part.php:2 Variable $count declared by the file header is not read by the known code, but'
-			. ' src/part.php includes ' . $file . ', which is outside the analysed paths and may read it.';
+			. ' src/part.php includes ' . $file . ', which is outside the analysed paths and ' . $how . '.';
 	}
 
 	public function testComposersAutoloaderInTheConfiguredVendorDirectoryIsNotReported(): void

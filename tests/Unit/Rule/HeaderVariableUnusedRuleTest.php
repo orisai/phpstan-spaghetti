@@ -179,28 +179,50 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		]);
 	}
 
-	public function testAnIncludedFileOutsideTheAnalysedPathsMakesTheReadNotJudged(): void
+	public function testAnIncludedFileOutsideTheAnalysedPathsIsJudgedByItsHeaderOrItsOwnCode(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/HeaderReadsOutside';
 		$files = glob($fixtures . '/app/*.php');
 		self::assertNotFalse($files);
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$app = $fixtures . '/app';
-		$code = $fixtures . '/outside/code.php';
+		$outside = $fixtures . '/outside';
 		$this->analyse($files, [
 			// Assigned on every path before the include, which cannot see the value passed.
-			['Variable $assigned declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
-			self::byOutside('deep', $app . '/middle.php', $code),
-			self::byOutside('direct', $app . '/direct.php', $code),
-			// A path of two files, the first of which is analysed and includes another file outside.
-			self::byOutside('either', $app . '/either.php', $fixtures . '/outside/contract.php'),
-			self::byOutside('global', $app . '/function.php', $code, ' through global'),
+			self::unused('assigned'),
+			self::byOutside('byName', $app, $outside . '/by_name.php', 'where get_defined_vars() may use it by name'),
+			// The header of the file outside is its contract, whatever its code does by name or includes.
+			self::unused('contract'),
+			self::unused('deep'),
+			self::unused('direct'),
+			self::unused('global'),
+			self::byOutside('further', $app, $outside . '/further.php', 'includes a further file, which may read it'),
+			self::byOutside(
+				'furtherGlobal',
+				$app,
+				$outside . '/further_global.php',
+				'includes a further file, which may read it through global',
+			),
+			self::byOutside(
+				'globalByName',
+				$app,
+				$outside . '/global_by_name.php',
+				'where $GLOBALS may use it by name',
+			),
+			// A header speaks of the variables of the function including the file, not of the globals.
+			self::unused('globalContract'),
+			self::unused('globalLocal'),
+			self::byOutside('invalid', $app, $outside . '/invalid.inc', 'cannot be parsed, so it may read it'),
+			self::unused('licence'),
 			// The file runs in a function itself: its header variable is no global.
-			['Variable $local declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
-			['Variable $missing declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
+			self::unused('local'),
+			self::unused('missing'),
+			// An output is what the file gives, not what it reads.
+			self::unused('output'),
+			self::unused('overwritten'),
 			// A file without PHP code reads nothing.
-			['Variable $static declared by the file header is never read by the file or the files it includes.', 2, self::Tip],
-			self::byOutside('twice', $app . '/twice.php', $fixtures . '/outside/contract.php'),
+			self::unused('static'),
+			self::byInclude('twice', $app . '/twice.php', 2),
 		]);
 	}
 
@@ -283,14 +305,26 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 	/**
 	 * @return array{string, int, string}
 	 */
-	private static function byOutside(string $name, string $file, string $target, string $how = ''): array
+	private static function byOutside(string $name, string $directory, string $target, string $how): array
 	{
 		return [
-			'Variable $' . $name . ' declared by the file header is not read by the known code, but ' . $file . ' includes '
-			. $target . ', which is outside the analysed paths and may read it' . $how . '.',
+			'Variable $' . $name . ' declared by the file header is not read by the known code, but ' . $directory . '/'
+			. $name . '.php includes ' . $target . ', which is outside the analysed paths and ' . $how . '.',
 			2,
-			'Whether the variable is used is not judged. Add the file to the analysed paths, or remove the tag if nothing'
-			. ' included there reads the variable.',
+			'Whether the variable is used is not judged. Add the file to the analysed paths or declare what it reads (@var)'
+			. ' in its header, or remove the tag if nothing there reads the variable.',
+		];
+	}
+
+	/**
+	 * @return array{string, int, string}
+	 */
+	private static function unused(string $name): array
+	{
+		return [
+			'Variable $' . $name . ' declared by the file header is never read by the file or the files it includes.',
+			2,
+			self::Tip,
 		];
 	}
 

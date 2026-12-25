@@ -122,6 +122,7 @@ final class CliHeaderFixTest extends TestCase
 				'licence.php: Variable $licensed',
 				'output.php: Variable $both',
 				'outputs.php: Variable $removable',
+				'outside_reading_nothing.php: Variable $unreadOutside',
 				'passed.php: Variable $passed',
 				'written.php: Variable $written',
 			],

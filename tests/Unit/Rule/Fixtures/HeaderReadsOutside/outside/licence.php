@@ -1,0 +1,3 @@
+<?php
+/** Licence. */
+echo 'Text';

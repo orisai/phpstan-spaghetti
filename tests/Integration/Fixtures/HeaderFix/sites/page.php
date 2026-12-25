@@ -19,3 +19,7 @@ $licensed = 1;
 include __DIR__ . '/licence.php';
 $twoDocsOutput = 1;
 include __DIR__ . '/two_docs_output.php';
+$unreadOutside = 1;
+include __DIR__ . '/outside_reading_nothing.php';
+$namedOutside = 1;
+include __DIR__ . '/outside_by_name.php';

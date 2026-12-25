@@ -28,7 +28,8 @@ final class IncludedFileNotAnalysedRuleTest extends RuleTestCase
 
 	private const Fixtures = __DIR__ . '/Fixtures/NotAnalysed';
 
-	private const Tip = 'Variables it reads or defines are not known here. Add the file to the analysed paths, or declare '
+	private const Tip = 'The variables it defines are not known here and those it reads are not checked. Add the file to'
+		. ' the analysed paths, or declare '
 		. 'what it reads (@var) and defines (@orisai-spaghetti-var-out) in its header.';
 
 	private const Copied = [

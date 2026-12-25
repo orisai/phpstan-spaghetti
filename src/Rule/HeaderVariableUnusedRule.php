@@ -178,29 +178,37 @@ final class HeaderVariableUnusedRule implements Rule
 	 */
 	private function notJudged(string $name, int $line, array $read): IdentifierRuleError
 	{
-		[$file, $byName, $asGlobal, $outside] = $read;
-		$file = $this->relative($file);
+		$file = $this->relative($read['file']);
+		$through = $read['global'] ? ' through global' : '';
+		if ($read['outside'] !== null) {
+			if ($read['byName'] !== null) {
+				$how = sprintf('where %s may use it by name', $read['byName']);
+			} elseif ($read['valid']) {
+				$how = 'includes a further file, which may read it' . $through;
+			} else {
+				$how = 'cannot be parsed, so it may read it' . $through;
+			}
 
-		if ($byName !== null) {
-			$cause = sprintf('%s in %s may use it by name', $byName, $file);
-			$tip = 'Name the variable where it is used, or remove the tag if nothing uses it there.';
-		} elseif ($outside !== null) {
 			$cause = sprintf(
-				'%s includes %s, which is outside the analysed paths and may read it',
+				'%s includes %s, which is outside the analysed paths and %s',
 				$file,
-				$this->relative($outside),
+				$this->relative($read['outside']),
+				$how,
 			);
-			$tip = 'Add the file to the analysed paths, or remove the tag if nothing included there reads the variable.';
+			$tip = 'Add the file to the analysed paths or declare what it reads (@var) in its header, or remove the tag if '
+				. 'nothing there reads the variable.';
+		} elseif ($read['byName'] !== null) {
+			$cause = sprintf('%s in %s may use it by name', $read['byName'], $file);
+			$tip = 'Name the variable where it is used, or remove the tag if nothing uses it there.';
 		} else {
-			$cause = sprintf('an include in %s cannot be resolved to a file, which may read it', $file);
+			$cause = sprintf('an include in %s cannot be resolved to a file, which may read it%s', $file, $through);
 			$tip = 'Resolve the include path, or remove the tag if nothing included there reads the variable.';
 		}
 
 		return RuleErrorBuilder::message(sprintf(
-			'Variable $%s declared by the file header is not read by the known code, but %s%s.',
+			'Variable $%s declared by the file header is not read by the known code, but %s.',
 			$name,
 			$cause,
-			$byName === null && $asGlobal ? ' through global' : '',
 		))
 			->identifier('orisai.spaghetti.headerVariableReadsOpaque')
 			->line($line)

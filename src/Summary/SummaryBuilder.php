@@ -54,6 +54,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_push;
+use function array_shift;
 use function array_sum;
 use function array_unique;
 use function array_values;
@@ -1114,24 +1115,13 @@ final class SummaryBuilder
 			}
 
 			$included = $current !== $file;
-			foreach ($facts[$inFunction ? 'dynamicGlobals' : 'dynamicReads'] as $position => $use) {
-				if (
-					($use['global'] && !$global)
-					|| ($use['arrays'] && !$array)
-					|| ($use['of'] !== null && !in_array($name, $use['of'], true))
-					|| isset($use['assigned'][$name])
-				) {
-					continue;
-				}
+			$uses = $this->usesByName($current, $name, $inFunction, $array, $global);
+			if ($uses === null) {
+				return [true, null];
+			}
 
-				$reads = $this->readsByName($current, $use['keys'], $name);
-				if ($reads === true) {
-					return [true, null];
-				}
-
-				if ($reads === null) {
-					$opaque[] = [$included, $current, $position, $inFunction, $use['what'], null];
-				}
+			foreach ($uses as $position => $what) {
+				$opaque[] = [$included, $current, $position, $inFunction, $what, null, true];
 			}
 
 			foreach ($graph->getSitesIn($current) as $site) {
@@ -1141,14 +1131,24 @@ final class SummaryBuilder
 				}
 
 				if ($site->targets === null) {
-					$opaque[] = [$included, $current, $site->position, $siteInFunction, null, null];
+					$opaque[] = [$included, $current, $site->position, $siteInFunction, null, null, true];
 				}
 
 				foreach ($site->targets ?? [] as $target) {
 					if (array_key_exists($target, $this->reads)) {
 						$left[] = [$target, $siteInFunction];
-					} elseif ($this->mayReadUnseen($target)) {
-						$opaque[] = [$included, $current, $site->position, $siteInFunction, null, $target];
+
+						continue;
+					}
+
+					$read = $this->outsideRead($target, $name, $siteInFunction, $array, $global);
+					if ($read === true) {
+						return [true, null];
+					}
+
+					if ($read !== false) {
+						[$what, $asGlobal, $valid] = $read;
+						$opaque[] = [$included, $current, $site->position, $asGlobal, $what, $target, $valid];
 					}
 				}
 			}
@@ -1159,17 +1159,86 @@ final class SummaryBuilder
 		}
 
 		sort($opaque);
-		[, $where, , $asGlobal, $what, $outside] = $opaque[0];
+		[, $where, , $asGlobal, $what, $outside, $valid] = $opaque[0];
 
-		return [false, [$where, $what, $asGlobal, $outside]];
+		return [
+			false,
+			['file' => $where, 'byName' => $what, 'global' => $asGlobal, 'outside' => $outside, 'valid' => $valid],
+		];
 	}
 
 	/**
-	 * Whether a file outside the analysed paths has code that may read its includer's variables.
+	 * Whether a file outside the analysed paths reads its includer's variable: by its header where it has one and the
+	 * include shares the scope the header describes, by its own code otherwise. The files it includes are not read.
+	 *
+	 * @return bool|array{string|null, bool, bool} where it may, the first use by name that does (null for an include),
+	 *     whether as a global and whether the file parses
 	 */
-	private function mayReadUnseen(string $file): bool
+	private function outsideRead(string $file, string $name, bool $inFunction, bool $array, bool $global)
 	{
-		return $this->facts->of($file)['php'] && !$this->vendorDirectories->isAutoloadFile($file);
+		$facts = $this->facts->of($file);
+		if (!$facts['php'] || $this->vendorDirectories->isAutoloadFile($file)) {
+			return false;
+		}
+
+		if (isset($facts[$inFunction ? 'globals' : 'values'][$name])) {
+			return true;
+		}
+
+		if (!$inFunction && $facts['header'] !== null) {
+			return isset($this->headerTypes->declared($facts['header'])[$name]);
+		}
+
+		if (!$facts['valid']) {
+			return [null, $inFunction, false];
+		}
+
+		$opaque = [];
+		foreach ($this->usesByName($file, $name, $inFunction, $array, $global) ?? [] as $position => $what) {
+			$opaque[$position] = [$what, $inFunction, true];
+		}
+
+		foreach ($facts['sites'] as [, , $siteInFunction, , , $position]) {
+			$siteInFunction = $inFunction || $siteInFunction;
+			if ($siteInFunction ? $global : !isset($facts['assignedBefore'][$position][$name])) {
+				$opaque[$position] = [null, $siteInFunction, true];
+			}
+		}
+
+		ksort($opaque);
+
+		return array_shift($opaque) ?? false;
+	}
+
+	/**
+	 * What of the file may read the variable by a name that is not known, by position.
+	 *
+	 * @return array<int, string>|null null where a known name reads it
+	 */
+	private function usesByName(string $file, string $name, bool $inFunction, bool $array, bool $global): ?array
+	{
+		$uses = [];
+		foreach ($this->facts->of($file)[$inFunction ? 'dynamicGlobals' : 'dynamicReads'] as $position => $use) {
+			if (
+				($use['global'] && !$global)
+				|| ($use['arrays'] && !$array)
+				|| ($use['of'] !== null && !in_array($name, $use['of'], true))
+				|| isset($use['assigned'][$name])
+			) {
+				continue;
+			}
+
+			$reads = $this->readsByName($file, $use['keys'], $name);
+			if ($reads === true) {
+				return null;
+			}
+
+			if ($reads === null) {
+				$uses[$position] = $use['what'];
+			}
+		}
+
+		return $uses;
 	}
 
 	/**

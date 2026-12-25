@@ -58,6 +58,28 @@ final class HeaderTypes
 	}
 
 	/**
+	 * The variables a header declares as an input, optional ones included.
+	 *
+	 * @param array{string, int, array<string, true>} $header
+	 * @return array<string, true>
+	 */
+	public function declared(array $header): array
+	{
+		[$doc, , $written] = $header;
+		$names = [];
+		foreach ($this->tags->of($doc) as $tag) {
+			if (
+				$tag['name'] === HeaderTags::Optional
+				|| ($tag['name'] !== HeaderTags::Output && !isset($written[$tag['variable']]))
+			) {
+				$names[$tag['variable']] = true;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
 	 * @param array<string, array{string, int, string}> $outputs
 	 * @return Declared
 	 */

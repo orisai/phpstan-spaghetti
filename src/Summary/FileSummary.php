@@ -14,7 +14,7 @@ use function sha1;
  * @phpstan-type Requires array<string, array{bool, string}>
  * @phpstan-type LastWrites array<string, list<array{list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
- * @phpstan-type OpaqueRead array{string, string|null, bool, string|null}
+ * @phpstan-type OpaqueRead array{file: string, byName: string|null, global: bool, outside: string|null, valid: bool}
  * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
  */
 final class FileSummary
