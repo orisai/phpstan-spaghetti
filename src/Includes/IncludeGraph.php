@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Includes;
 
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use function array_fill_keys;
+use function array_flip;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
@@ -355,36 +356,43 @@ final class IncludeGraph
 	 */
 	private function sort(array $files, array $edges, array $dropped): array
 	{
-		$pending = [];
-		foreach ($files as $file) {
-			$pending[$file] = [];
-		}
-
+		$positions = array_flip($files);
+		$includers = array_fill_keys($files, []);
+		$included = [];
 		foreach ($edges as $i => [$site, $target]) {
-			if (!isset($dropped[$i]) && isset($pending[$target]) && isset($pending[$site->file])) {
-				$pending[$target][$site->file] = true;
+			if (!isset($dropped[$i]) && isset($includers[$target]) && isset($includers[$site->file])) {
+				$includers[$target][$site->file] = true;
+				$included[$site->file][$target] = true;
 			}
 		}
 
-		$order = [];
-		do {
-			$progress = false;
-			foreach ($pending as $file => $includers) {
-				if ($includers !== []) {
-					continue;
-				}
-
-				$order[] = $file;
-				unset($pending[$file]);
-				foreach (array_keys($pending) as $other) {
-					unset($pending[$other][$file]);
-				}
-
-				$progress = true;
+		$ready = [];
+		foreach ($includers as $file => $pending) {
+			if ($pending === []) {
+				$ready[$positions[$file]] = $file;
 			}
-		} while ($progress);
+		}
 
-		return [$order, array_keys($pending)];
+		// The files whose includers are all in the order, then those that become so, each time in the order of $files.
+		$order = [];
+		while ($ready !== []) {
+			$next = [];
+			foreach ($ready as $file) {
+				$order[] = $file;
+				unset($includers[$file]);
+				foreach ($included[$file] ?? [] as $target => $_) {
+					unset($includers[$target][$file]);
+					if ($includers[$target] === []) {
+						$next[$positions[$target]] = $target;
+					}
+				}
+			}
+
+			ksort($next);
+			$ready = $next;
+		}
+
+		return [$order, array_keys($includers)];
 	}
 
 	/**
