@@ -33,6 +33,13 @@ parameters:
 			identifier: phpstanApi.method
 			path: ../src/Summary/FileUniverse.php
 
+		# The paths of the command line change nothing where PHPStan's own locators find the same declarations.
+		-
+			identifiers:
+				- method.internal
+				- phpstanApi.method
+			path: ../src/Summary/GivenPaths.php
+
 		# The summaries are salted with the version of PHPStan, as PHPStan's own result cache is.
 		-
 			identifier: phpstanApi.method
