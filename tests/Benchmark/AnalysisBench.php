@@ -94,11 +94,11 @@ final class AnalysisBench
 	 * @return array{int, int} the number of the analysed files and of the errors
 	 */
 	#[DataProvider('runs')]
-	#[ExpectedFor(dataSet: 'cold', instructions: '24.53B', cycles: '30.82B', memory: '46.08MiB')]
-	#[ExpectedFor(dataSet: 'edited-page', instructions: '8.011B', cycles: '10.33B', memory: '31.60MiB')]
-	#[ExpectedFor(dataSet: 'edited-template', instructions: '12.62B', cycles: '16.17B', memory: '31.81MiB')]
-	#[ExpectedFor(dataSet: 'long-script', instructions: '23.68B', cycles: '27.88B', memory: '109.2MiB')]
-	#[ExpectedFor(dataSet: 'warm', instructions: '6.538B', cycles: '8.404B', memory: '29.81MiB')]
+	#[ExpectedFor(dataSet: 'cold', instructions: '24.86B', cycles: '31.14B', memory: '46.02MiB')]
+	#[ExpectedFor(dataSet: 'edited-page', instructions: '8.003B', cycles: '10.31B', memory: '32.08MiB')]
+	#[ExpectedFor(dataSet: 'edited-template', instructions: '12.60B', cycles: '16.15B', memory: '32.29MiB')]
+	#[ExpectedFor(dataSet: 'long-script', instructions: '24.00B', cycles: '28.22B', memory: '109.1MiB')]
+	#[ExpectedFor(dataSet: 'warm', instructions: '6.512B', cycles: '8.359B', memory: '29.57MiB')]
 	public function benchAnalyse(bool $analysed, ?string $edited, bool $longScript): array
 	{
 		if ($this->analyse === null) {
