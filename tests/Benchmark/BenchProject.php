@@ -45,22 +45,22 @@ final class BenchProject
 
 	private string $directory;
 
-	/** @var array{int, int, int, int} */
-	private array $sizes;
+	/** @var array<string, string> */
+	private array $files;
 
 	/**
-	 * @param array{int, int, int, int} $sizes pages, parts, libraries and classes
+	 * @param array<string, string> $files the contents of each file by its path
 	 */
-	public function __construct(string $directory, array $sizes)
+	public function __construct(string $directory, array $files)
 	{
 		$this->directory = $directory;
-		$this->sizes = $sizes;
+		$this->files = $files;
 	}
 
 	/** Writes the files of the application that are not as generated. */
 	public function write(): void
 	{
-		foreach (LegacyApplication::files(...$this->sizes) as $path => $contents) {
+		foreach ($this->files as $path => $contents) {
 			$file = $this->directory . '/' . $path;
 			if (is_file($file) && file_get_contents($file) === $contents) {
 				continue;
