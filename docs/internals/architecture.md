@@ -139,7 +139,8 @@ the extension is classified in [object-identity.md](object-identity.md), under t
 
    **Workers.** `Seam\BuildWorkers` forks (`pcntl_fork`, through the tracing core's `Support\ForkedRunner`) as
    many processes as PHPStan's parallel analysis may use for the facts of the changed files, step (1) and again for
-   step (3); each takes the next file from a lock-protected queue, the largest first. The number is
+   step (3); each takes the next file from a lock-protected queue, the largest first (a page
+   counts with the files it includes that no larger page does, as the first page to reach them walks them). The number is
    `parallel.maximumNumberOfProcesses`, `auto` by default, resolved as PHPStan's scheduler does
    ([The number of workers and cache keys](#the-number-of-workers-and-cache-keys)). Each file is a job of
    `Seam\BuildJob` (the facts of a file, or the builder's job of a page or of an included file). Where PHP cannot fork,

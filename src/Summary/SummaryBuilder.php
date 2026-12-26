@@ -811,7 +811,7 @@ final class SummaryBuilder
 			}
 		}
 
-		$real = $this->collect($this->runJobs($pages, null));
+		$real = $this->collect($this->runJobs($graph, $pages, null));
 		foreach ($order as $file) {
 			if (!$this->isIncludeOnly($graph, $file) || isset($real[$file])) {
 				continue;
@@ -887,18 +887,19 @@ final class SummaryBuilder
 			}
 		}
 
-		$this->collect($this->runJobs($files, $entries));
+		$this->collect($this->runJobs(null, $files, $entries));
 	}
 
 	/**
 	 * Runs the jobs the walk cache answers whole in the main process, the others in workers, no more of them than there
 	 * are of those jobs.
 	 *
+	 * @param IncludeGraph|null $graph null where what the files include is walked already
 	 * @param list<string> $files
 	 * @param array<string, Variables>|null $entries
 	 * @return array<string, Job>
 	 */
-	private function runJobs(array $files, ?array $entries): array
+	private function runJobs(?IncludeGraph $graph, array $files, ?array $entries): array
 	{
 		$this->jobEntries = $entries;
 		$this->returned = [];
@@ -920,7 +921,7 @@ final class SummaryBuilder
 		}
 
 		/** @var array<string, Job> $walked */
-		$walked = $this->workers->run(BuildJob::Walk, $left, fn (): array => $this->state());
+		$walked = $this->workers->run(BuildJob::Walk, $left, fn (): array => $this->state(), $graph);
 		$jobs = [];
 		foreach ($files as $file) {
 			$jobs[$file] = $cached[$file] ?? $walked[$file];

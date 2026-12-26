@@ -2,11 +2,14 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Seam;
 
+use OriPhpstan\Spaghetti\Includes\IncludeGraph;
+use OriPhpstan\Spaghetti\Includes\IncludeSite;
 use OriPhpstan\Spaghetti\Seam\BuildJob;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Trace\Support\ForkedRunner;
 use OriPhpstan\Trace\Support\SpawnedJob;
 use OriPhpstan\Trace\Support\SpawnedRunner;
+use PhpParser\Node\Expr\Include_;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
@@ -75,6 +78,30 @@ final class BuildWorkersTest extends PHPStanTestCase
 		self::assertSame(0, $workers->getSpawns());
 	}
 
+	public function testAFileRunsBeforeALargerOneWhenItAloneIncludesTheLargest(): void
+	{
+		$job = new class implements SpawnedJob {
+
+			/** @var list<string> */
+			public array $ran = [];
+
+			public function run(string $job): string
+			{
+				return $this->ran[] = basename(explode("\0", $job, 3)[2]);
+			}
+
+		};
+		$included = __DIR__ . '/../Summary/WalkCacheTest.php';
+		$graph = new IncludeGraph([
+			self::Large => [self::including(self::Large, self::Small)],
+			self::Missing => [self::including(self::Missing, $included)],
+			$included => [self::including($included, self::Missing), self::including($included, null)],
+		]);
+
+		$this->workers(1, $job)->run(BuildJob::Walk, [self::Large, self::Small, self::Missing], null, $graph);
+		self::assertSame(['missing.php', 'BuildWorkersTest.php', 'bootstrap.php'], $job->ran);
+	}
+
 	public function testForkedWorkersRunTheFilesWhereThisProcessCanFork(): void
 	{
 		if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
@@ -113,6 +140,13 @@ final class BuildWorkersTest extends PHPStanTestCase
 		self::assertSame(2, $workers->getForks());
 		self::assertSame(0, $workers->getSpawns());
 		self::assertSame([], $workers->getWorkerFailures());
+	}
+
+	private static function including(string $file, ?string $target): IncludeSite
+	{
+		$targets = $target !== null ? [$target] : null;
+
+		return new IncludeSite($file, 1, Include_::TYPE_INCLUDE, false, false, $targets, 0);
 	}
 
 	private function workers(int $processes, SpawnedJob $job): BuildWorkers

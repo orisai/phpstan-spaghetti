@@ -2,11 +2,13 @@
 
 namespace OriPhpstan\Spaghetti\Seam;
 
+use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Trace\Support\ForkedRunner;
 use OriPhpstan\Trace\Support\SpawnedJob;
 use OriPhpstan\Trace\Support\SpawnedRunner;
 use function array_keys;
 use function array_merge;
+use function array_pop;
 use function count;
 use function file_put_contents;
 use function filesize;
@@ -101,12 +103,13 @@ final class BuildWorkers
 	 * @param list<string> $files
 	 * @param (callable(): array<mixed>)|null $state the state a spawned worker starts from (BuildJob), which a forked
 	 *     one inherits
+	 * @param IncludeGraph|null $graph given where a job runs what its file includes too
 	 * @return array<string, mixed> the results of the files, in their order
 	 */
-	public function run(string $kind, array $files, ?callable $state = null): array
+	public function run(string $kind, array $files, ?callable $state = null, ?IncludeGraph $graph = null): array
 	{
 		$job = $this->job;
-		$queue = self::largestFirst($files);
+		$queue = self::largestFirst($files, $graph);
 		$found = [];
 		if ($this->forked->getWorkers() > 1) {
 			$found = $this->forked->run(
@@ -190,19 +193,56 @@ final class BuildWorkers
 	}
 
 	/**
+	 * The files by their size, that of the files they include and no larger file does added.
+	 *
 	 * @param list<string> $files
 	 * @return list<string>
 	 */
-	private static function largestFirst(array $files): array
+	private static function largestFirst(array $files, ?IncludeGraph $graph): array
 	{
 		$sizes = [];
 		foreach ($files as $file) {
-			$sizes[$file] = is_file($file) ? (int) filesize($file) : 0;
+			$sizes[$file] = self::size($file);
 		}
 
+		$sizes = self::sorted($sizes);
+		if ($graph === null) {
+			return array_keys($sizes);
+		}
+
+		$reached = $sizes;
+		foreach ($sizes as $file => $_) {
+			$left = [$file];
+			while ($left !== []) {
+				foreach ($graph->getSitesIn(array_pop($left)) as $site) {
+					foreach ($site->targets ?? [] as $target) {
+						if (!isset($reached[$target])) {
+							$reached[$target] = self::size($target);
+							$sizes[$file] += $reached[$target];
+							$left[] = $target;
+						}
+					}
+				}
+			}
+		}
+
+		return array_keys(self::sorted($sizes));
+	}
+
+	private static function size(string $file): int
+	{
+		return is_file($file) ? (int) filesize($file) : 0;
+	}
+
+	/**
+	 * @param array<string, int> $sizes
+	 * @return array<string, int>
+	 */
+	private static function sorted(array $sizes): array
+	{
 		uksort($sizes, static fn (string $a, string $b): int => [$sizes[$b], $a] <=> [$sizes[$a], $b]);
 
-		return array_keys($sizes);
+		return $sizes;
 	}
 
 }
