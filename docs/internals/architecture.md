@@ -48,7 +48,9 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    `NodeScopeResolver::processNodes()` with a fresh scope, *with this extension active*, once per **context**: the
    variables an include site passes it, restricted to what the file may read (below), described as strings
    (`Summary\TypeDescriptions`) and keyed by their digest. A file is parsed with the rich parser
-   (`Includes\SourceFiles`) at most once per process of a build. A walk records the scope at every top-level `return` and at the end of the
+   (`Includes\SourceFiles`) at most once per process of a build. The tree is the
+   one everybody reading the file meanwhile gets (the core's living trees), so phpstan-nette's questions about a
+   walked file parse nothing. A walk records the scope at every top-level `return` and at the end of the
    file and gives the context's result:
    - its exit: the variables it writes (assigned or unset syntactically at the top level, or whose type or certainty
      differs between what the file sees after its header and entry markers and its end), with their type at the end
@@ -163,7 +165,8 @@ the extension is classified in [object-identity.md](object-identity.md), under t
      walk cache: each context's key is locked (`flock`) while it is looked up and walked, so a context reached by
      several workers is walked once, and a worker waiting for another's lock then reads its result. Locks are taken
      along include edges only (an includer's context before its target's), an acyclic order, so no two workers wait
-     for each other. Each worker returns every context it reached (walked, or found in the cache and checked); the
+     for each other. A walk asks phpstan-nette, whose values several processes compute once (the core's
+     `Support\ComputedOnce`), so it waits for none of them while it holds a key (`Seam\LockedWalks`). Each worker returns every context it reached (walked, or found in the cache and checked); the
      main process merges them, and since a context's result does not depend on who computed it, the persisted
      summaries are byte-identical for any number of workers (`Integration\ParallelBuildTest`, which compares the
      contexts too). Persistent workers are not needed: within a process a page walk computes what it needs, and the
@@ -980,7 +983,7 @@ The summaries themselves come from PHPStan's own walk, not from the core's traci
 
 | Class | Needed for | Where |
 |---|---|---|
-| `Parse\SharedRichParser`, `RetainingParser` | sharing the build's rich parse with PHPStan's own AST cache; not used: the main process does not analyse files (workers do), so `Includes\SourceFiles` parses once per build instead | the core |
+| `Parse\SharedRichParser`, `RetainingParser` | keeping the build's parses in the core's own store; not used: the main process does not analyse files (workers do), so `Includes\SourceFiles` keeps the parses its walks read and frees them itself; the trees are shared while they live (`Parse\LivingTreeParser`) | the core |
 | `Compose\Composer` (`invokeScript()`), `TraceHooks`, `PathState`, `ConvergingState`, `Flow`, `Frame` | includes reached through a called function (the caller's variables, `global`, `_once` flags changed by the call), `chdir()`/`set_include_path()` followed along the path. `_once` inside a file and along include chains does not need it: PHPStan's own scope carries the flags. | the core |
 | `Includes\IncludeResolver` (used), then `Frame`, phpstan-nette's `Forms\Tracing\TracedFormShapes` | Nette forms across includes: the exposure narrowed to what an include may reach (built), then the trace following an include in the including scope and an included file's form the join of the traces running it ([forms-bridge.md](forms-bridge.md)) | the core; the forms domain in orisai/phpstan-nette |
 | `Summary\MethodSummaries`, `SummaryBuilder`, `MethodSummary` | functions and methods containing includes, called from scripts | the core |

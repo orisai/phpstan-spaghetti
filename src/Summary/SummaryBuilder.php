@@ -18,6 +18,7 @@ use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
+use OriPhpstan\Spaghetti\Seam\LockedWalks;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeEnds;
@@ -136,6 +137,8 @@ final class SummaryBuilder
 
 	private WalkDependencies $dependencies;
 
+	private LockedWalks $lockedWalks;
+
 	private SummarySalt $summarySalt;
 
 	/** @var list<string> */
@@ -248,6 +251,7 @@ final class SummaryBuilder
 		HeaderTypes $headerTypes,
 		ComposerVendorDirectories $vendorDirectories,
 		WalkDependencies $dependencies,
+		LockedWalks $lockedWalks,
 		SummarySalt $summarySalt,
 		OutputFlows $flows,
 		IncludeRuns $runs,
@@ -275,6 +279,7 @@ final class SummaryBuilder
 		$this->writtenNames = $writtenNames;
 		$this->flows = $flows;
 		$this->dependencies = $dependencies;
+		$this->lockedWalks = $lockedWalks;
 		$this->summarySalt = $summarySalt;
 		$this->graphBuilder = $graphBuilder;
 		$this->pathResolver = $pathResolver;
@@ -1599,7 +1604,9 @@ final class SummaryBuilder
 
 			$this->walking[$file] = true;
 			try {
-				[$walked, $reaches] = $this->lookUpOrWalk($file, $entry, $included);
+				[$walked, $reaches] = $this->lockedWalks->run(
+					fn (): array => $this->lookUpOrWalk($file, $entry, $included),
+				);
 			} finally {
 				unset($this->walking[$file]);
 			}

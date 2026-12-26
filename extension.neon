@@ -36,7 +36,11 @@ services:
 	-
 		class: OriPhpstan\Spaghetti\Includes\SourceFiles
 		arguments:
-			parser: @currentPhpVersionRichParser
+			parser: OriPhpstan\Trace\Parse\LivingTreeParser(
+				@currentPhpVersionRichParser
+				@orisai.trace.livingTrees
+				@currentPhpVersionRichParser
+			)
 
 	-
 		class: OriPhpstan\Spaghetti\Includes\SourceFacts
@@ -103,6 +107,8 @@ services:
 			entryScripts: @orisai.spaghetti.configuration::get(entryScripts)
 			checkMaybeUndefinedVariables: %checkMaybeUndefinedVariables%
 			cliArgumentsVariablesRegistered: %cliArgumentsVariablesRegistered%
+
+	- OriPhpstan\Spaghetti\Seam\LockedWalks
 
 	# What each walk of the build depended on, kept with it.
 	-
