@@ -82,7 +82,14 @@ final class EntryReaches
 			$assigned[$position] = [];
 		}
 
-		$other = clone $flow;
+		$other = $flow;
+		foreach ($effects->effects() as $effect) {
+			// Answered before the copies are made, which share what the flow learnt of the whole body.
+			$other->reachingWritesBefore($effect, self::Other);
+
+			break;
+		}
+
 		$others = [];
 		$distinct = [];
 		foreach ($includes as $position => $include) {
