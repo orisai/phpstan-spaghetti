@@ -176,6 +176,9 @@ final class SummaryBuilder
 	/** @var array<string, array{string, string, Context, Reached}> */
 	private array $touched = [];
 
+	/** @var array<string, true> the contexts the jobs of this process returned for the step the build is in */
+	private array $returned = [];
+
 	/** @var list<array<string, array{string, Variables, string, string}>> */
 	private array $consuming = [];
 
@@ -379,6 +382,7 @@ final class SummaryBuilder
 		$this->memo = [];
 		$this->reaches = [];
 		$this->touched = [];
+		$this->returned = [];
 		$this->sources->release();
 	}
 
@@ -412,6 +416,7 @@ final class SummaryBuilder
 		$this->startRound($scopeTargets);
 		$this->memo = $memo;
 		$this->reaches = $reaches;
+		$this->returned = [];
 		$this->jobEntries = $entries;
 	}
 
@@ -898,6 +903,7 @@ final class SummaryBuilder
 	private function runJobs(array $files, ?array $entries): array
 	{
 		$this->jobEntries = $entries;
+		$this->returned = [];
 		$cached = [];
 		$left = [];
 		$this->lookUpOnly = true;
@@ -1549,7 +1555,7 @@ final class SummaryBuilder
 	 * Walks a file in the process the workers give it.
 	 *
 	 * @param Variables $entry
-	 * @return Job every context the walk reached
+	 * @return Job every context the walk reached but those an earlier job of this process returned
 	 */
 	private function job(string $file, array $entry, bool $included): array
 	{
@@ -1584,10 +1590,13 @@ final class SummaryBuilder
 	 */
 	private function takeTouched(): array
 	{
-		$touched = array_values($this->touched);
+		$touched = array_diff_key($this->touched, $this->returned);
 		$this->touched = [];
+		foreach ($touched as $key => $_) {
+			$this->returned[$key] = true;
+		}
 
-		return $touched;
+		return array_values($touched);
 	}
 
 	/**
