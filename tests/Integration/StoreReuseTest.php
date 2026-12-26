@@ -6,6 +6,7 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Toolkit\StoreContents;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_diff;
 use function array_slice;
@@ -16,7 +17,6 @@ use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function glob;
-use function is_array;
 use function is_dir;
 use function is_resource;
 use function is_string;
@@ -34,7 +34,6 @@ use function stream_get_contents;
 use function strlen;
 use function substr;
 use function unlink;
-use function unserialize;
 use const FILE_APPEND;
 use const GLOB_ONLYDIR;
 use const PHP_BINARY;
@@ -307,12 +306,10 @@ final class StoreReuseTest extends TestCase
 	{
 		$stores = $this->glob($this->directory . '/' . $name . '/orisai-spaghetti/summaries-*.ser');
 		self::assertCount(1, $stores);
-		$data = unserialize((string) file_get_contents($stores[0]), ['allowed_classes' => false]);
-		self::assertTrue(is_array($data) && is_array($data['summaries'] ?? null));
-		foreach ($data['summaries'] as $path => $summary) {
+		$summaries = StoreContents::of($stores[0])['summaries'];
+		self::assertIsArray($summaries);
+		foreach ($summaries as $path => $summary) {
 			if (basename((string) $path) === $file) {
-				self::assertIsString($summary);
-				$summary = unserialize($summary, ['allowed_classes' => false]);
 				self::assertIsArray($summary);
 
 				return [$summary['entry'] ?? null, $summary['included'] ?? null];

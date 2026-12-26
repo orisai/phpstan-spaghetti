@@ -8,12 +8,12 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use Tests\OriPhpstan\Spaghetti\Toolkit\StoreContents;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_count_values;
 use function array_keys;
 use function basename;
 use function fclose;
-use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function getenv;
@@ -36,7 +36,6 @@ use function stream_get_contents;
 use function strpos;
 use function substr;
 use function unlink;
-use function unserialize;
 use const PHP_BINARY;
 
 /**
@@ -338,8 +337,7 @@ final class BuildSpawnTest extends TestCase
 		$summaries = glob($directory . '/tmp/orisai-spaghetti/summaries-*.ser');
 		self::assertNotFalse($summaries);
 		self::assertCount(1, $summaries, $errorOutput);
-		$data = unserialize((string) file_get_contents($summaries[0]), ['allowed_classes' => false]);
-		self::assertIsArray($data);
+		$data = StoreContents::of($summaries[0]);
 
 		return [
 			'findings' => $findings,
