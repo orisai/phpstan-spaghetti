@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Lexer\Lexer;
@@ -12,9 +13,11 @@ use PHPStan\Testing\PHPStanTestCase;
 use Tests\OriPhpstan\Spaghetti\Extension;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use WeakReference;
+use function file_put_contents;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
+use function mkdir;
 use function unlink;
 
 /**
@@ -56,14 +59,7 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 	public function testTheFactsAreNotHeldAfterTheBuildPersistedThem(): void
 	{
 		$directory = TempDirectory::path('facts-release');
-		$facts = new SourceFacts(
-			self::getContainer()->getByType(SourceFiles::class),
-			self::getContainer()->getByType(Lexer::class),
-			self::getContainer()->getByType(PhpDocParser::class),
-			self::getContainer()->getByType(PhpVersion::class),
-			self::getContainer()->getByType(HeaderTags::class),
-			$directory,
-		);
+		$facts = self::facts($directory);
 		$facts->useSalt('salt');
 		$facts->of(self::Fixtures . '/page.php');
 		$facts->persist();
@@ -74,6 +70,41 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 		unlink($directory . '/orisai-spaghetti/facts-salt.ser');
 		$facts->of(self::Fixtures . '/page.php');
 		self::assertSame(2, $facts->getMissCount(), 'nothing is held besides the store');
+	}
+
+	public function testTheNamesAreReadFromTheirOwnStoreUntilAFileChanges(): void
+	{
+		$directory = TempDirectory::path('facts-names');
+		mkdir($directory, 0777, true);
+		$file = $directory . '/file.php';
+		file_put_contents($file, "<?php\nstrlen(PHP_EOL);\n");
+		$workers = self::getContainer()->getByType(BuildWorkers::class);
+
+		$facts = self::facts($directory);
+		$facts->useSalt('salt');
+		self::assertSame(['strlen', 'PHP_EOL'], $facts->namesOf([$file], $workers));
+		self::assertSame(1, $facts->getMissCount());
+
+		$facts = self::facts($directory);
+		$facts->useSalt('salt');
+		self::assertSame(['strlen', 'PHP_EOL'], $facts->namesOf([$file], $workers));
+		self::assertSame(0, $facts->getMissCount(), 'no facts are needed');
+
+		file_put_contents($file, "<?php\ncount([]);\n");
+		self::assertSame(['count'], $facts->namesOf([$file], $workers));
+		self::assertSame(1, $facts->getMissCount());
+	}
+
+	private static function facts(string $directory): SourceFacts
+	{
+		return new SourceFacts(
+			self::getContainer()->getByType(SourceFiles::class),
+			self::getContainer()->getByType(Lexer::class),
+			self::getContainer()->getByType(PhpDocParser::class),
+			self::getContainer()->getByType(PhpVersion::class),
+			self::getContainer()->getByType(HeaderTags::class),
+			$directory,
+		);
 	}
 
 	public static function getAdditionalConfigFiles(): array

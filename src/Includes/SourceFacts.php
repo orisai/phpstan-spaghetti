@@ -33,7 +33,10 @@ use function array_merge;
 use function array_pop;
 use function array_slice;
 use function arsort;
+use function basename;
 use function count;
+use function dirname;
+use function explode;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
@@ -48,6 +51,7 @@ use function is_string;
 use function mkdir;
 use function rename;
 use function serialize;
+use function sha1;
 use function sha1_file;
 use function strpos;
 use function strtolower;
@@ -216,6 +220,45 @@ final class SourceFacts
 		}
 	}
 
+	/**
+	 * The names the files use, read from a store of their own while no file changes: a process that builds nothing needs
+	 * no other fact.
+	 *
+	 * @param list<string> $files
+	 * @return list<string>
+	 */
+	public function namesOf(array $files, BuildWorkers $workers): array
+	{
+		$hashes = [];
+		foreach ($files as $file) {
+			$hashes[$file] = (string) @sha1_file($file);
+		}
+
+		$digest = sha1(serialize([$this->salt, $hashes]));
+		$path = $this->path('names');
+		$contents = is_file($path) ? @file_get_contents($path) : false;
+		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : null;
+		if (is_array($data) && ($data['digest'] ?? null) === $digest) {
+			/** @var list<string> $stored */
+			$stored = $data['names'];
+
+			return $stored;
+		}
+
+		$this->prefetch($files, $workers);
+		$names = [];
+		foreach ($files as $file) {
+			foreach ($this->of($file)['names'] as $name) {
+				$names[$name] = true;
+			}
+		}
+
+		$names = array_keys($names);
+		$this->write($path, ['digest' => $digest, 'names' => $names]);
+
+		return $names;
+	}
+
 	public function getMissCount(): int
 	{
 		return $this->misses;
@@ -235,36 +278,42 @@ final class SourceFacts
 	public function save(): void
 	{
 		$used = $this->used;
-		if ($this->salt === null || (!$this->changed && $used === $this->cached)) {
+		if ($this->salt === null || $used === [] || (!$this->changed && $used === $this->cached)) {
 			$this->changed = false;
 
 			return;
 		}
 
+		$this->write($this->path('facts'), ['salt' => $this->salt, 'files' => $used]);
+		$this->cached = $used;
+		$this->changed = false;
+	}
+
+	/**
+	 * Writes a store whole and deletes those of its kind that are not kept.
+	 *
+	 * @param array<string, mixed> $data
+	 */
+	private function write(string $path, array $data): void
+	{
 		if (!is_dir($this->directory)) {
 			@mkdir($this->directory, 0777, true); // @codeCoverageIgnore IO: the directory removed during the run
 		}
 
-		$path = $this->path();
 		$temporary = $path . '.' . getmypid();
-		if (
-			@file_put_contents($temporary, serialize(['salt' => $this->salt, 'files' => $used])) === false
-			|| !@rename($temporary, $path)
-		) {
-			@unlink($temporary); // @codeCoverageIgnore IO: writing or renaming the facts cache failed
+		if (@file_put_contents($temporary, serialize($data)) === false || !@rename($temporary, $path)) {
+			@unlink($temporary); // @codeCoverageIgnore IO: writing or renaming the store failed
 		}
 
-		$this->cached = $used;
-		$this->changed = false;
-
 		// The temporaries of the processes killed writing one.
-		$leftovers = glob($this->directory . '/facts-*.ser.*');
+		$kind = dirname($path) . '/' . explode('-', basename($path))[0];
+		$leftovers = glob($kind . '-*.ser.*');
 		foreach ($leftovers !== false ? $leftovers : [] as $leftover) {
 			@unlink($leftover);
 		}
 
 		$others = [];
-		$paths = glob($this->directory . '/facts-*.ser');
+		$paths = glob($kind . '-*.ser');
 		foreach ($paths !== false ? $paths : [] as $other) {
 			if ($other !== $path) {
 				$others[$other] = (int) @filemtime($other);
@@ -286,7 +335,7 @@ final class SourceFacts
 			return $this->cached;
 		}
 
-		$path = $this->path();
+		$path = $this->path('facts');
 		$contents = is_file($path) ? @file_get_contents($path) : false;
 		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : null;
 		/** @var array<string, array{hash: string, facts: Facts}> $files */
@@ -297,9 +346,9 @@ final class SourceFacts
 		return $this->cached = $files;
 	}
 
-	private function path(): string
+	private function path(string $kind): string
 	{
-		return $this->directory . '/facts-' . substr((string) $this->salt, 0, 16) . '.ser';
+		return $this->directory . '/' . $kind . '-' . substr((string) $this->salt, 0, 16) . '.ser';
 	}
 
 	/**
