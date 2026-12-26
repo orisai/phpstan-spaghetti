@@ -132,6 +132,7 @@ final class ObjectIdentityTest extends TestCase
 				'globalsKeyReads' => 'c',
 				'readOps' => 'c',
 			],
+			'Summary/TypeDescriptions.php' => ['describe' => 'a'],
 		];
 	}
 
