@@ -1,0 +1,3 @@
+<?php
+
+$named = $prefix ?? 'named';

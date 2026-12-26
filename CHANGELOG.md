@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Internal
 
+- An edited comment or function body no longer walks again every script using the file
 - The class hierarchy is built before the workers of the pre-analysis are forked, not in each of them
 - What reaches the includes of a long script is read off each answer of the core once, not once for each variable
 - A walked file is parsed once in a process, phpstan-nette's questions about it included

@@ -40,6 +40,7 @@ use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
+use PHPStan\Dependency\Dependencies;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\NeverType;
@@ -94,6 +95,7 @@ use const FNM_PATHNAME;
  *     forks: int,
  *     spawns: int,
  * }
+ * @phpstan-type WalkedScript array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, lineTypes: array<string, array<int, string>>, names: array<string, list<string>|null>, optional: list<string>}
  * @phpstan-type Context array{entry: Variables, included: bool, result: Result, header: Declared, outputs: Declared, invalidOutputs: list<array{string, string, int}>, resolved: array<int, list<string>>, digest: string, dependencies: Recorded, typedWrites: list<string>, typedCertain: list<string>, defines: list<string>, lineTypes: array<string, array<int, string>>, names: array<string, list<string>|null>, optional: list<string>}
  * @phpstan-type Reads list<array{string, bool, string, Origins|null, bool}>
  * @phpstan-type Consumed list<array{string, Variables, string, string}>
@@ -374,7 +376,7 @@ final class SummaryBuilder
 		}
 
 		// What a file outside the analysed paths declares, and whether it has code, decides what its includers get.
-		$dependencies[] = ['files' => $foreignFiles, 'packages' => []];
+		$dependencies[] = WalkDependencies::ofFiles($foreignFiles);
 		$store->putDependencies(WalkDependencies::union($dependencies));
 
 		$this->statistics = [
@@ -539,10 +541,9 @@ final class SummaryBuilder
 		$this->graphDigest = sha1(serialize([
 			$salt,
 			$this->summarySalt->internalSymbols(array_keys($names)),
-			$graph->getNoOpSites(),
-			$graph->getUnfollowedSites(),
+			// A walk asks of the sites of its own file and of the traits its classes use, both compared whole.
+			$graph->getSpecialSites(),
 			$this->onceTargets,
-			$graph->getCycleSites(),
 			$this->constants->all(),
 		]));
 		$this->keyParts = [];
@@ -557,7 +558,8 @@ final class SummaryBuilder
 						$store->flagsOf($target),
 					];
 					if (isset($foreign[$target])) {
-						$foreignTargets[$target] = $foreign[$target];
+						// Its hash is of no use to a walk, which knows nothing else of it.
+						$foreignTargets[$target] = array_diff_key($foreign[$target], ['hash' => true]);
 					}
 				}
 			}
@@ -1784,6 +1786,19 @@ final class SummaryBuilder
 	 */
 	private function walk(string $file, array $entry, bool $included): array
 	{
+		[$walked, $dependencies] = $this->dependencies->record(
+			fn (): array => $this->walkScript($file, $entry, $included),
+		);
+
+		return $walked + ['dependencies' => $dependencies];
+	}
+
+	/**
+	 * @param Variables $entry
+	 * @return array{WalkedScript, Dependencies|null}
+	 */
+	private function walkScript(string $file, array $entry, bool $included): array
+	{
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
 		$this->walks[$file] = ($this->walks[$file] ?? 0) + 1;
@@ -2086,7 +2101,7 @@ final class SummaryBuilder
 			array_filter($result['exit'] ?? []),
 		)) ?? [];
 
-		return [
+		$walked = [
 			'entry' => $entry,
 			'included' => $included,
 			'result' => $result,
@@ -2101,8 +2116,9 @@ final class SummaryBuilder
 			'lineTypes' => $this->describedLines($lineTypes),
 			'names' => $names,
 			'digest' => sha1(serialize([$result, $defines, $mayWrite === null])),
-			'dependencies' => $this->dependencies->resolve($found),
 		];
+
+		return [$walked, $found];
 	}
 
 	/**

@@ -131,6 +131,17 @@ services:
 		class: OriPhpstan\Trace\Support\RecordedDependencies
 		arguments:
 			packages: @orisai.trace.installedPackages
+			tokenFacts: @orisai.trace.tokenFacts
+			extensionReads: @orisai.spaghetti.extensionReads
+			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
+		autowired: false
+
+	# What the other extensions read during a walk; the build compares its own values itself (WalkCache).
+	orisai.spaghetti.extensionReads:
+		class: OriPhpstan\Trace\Support\ExtensionReads
+		arguments:
+			compared:
+				- OriPhpstan\Spaghetti\Summary\SummaryValueExtension
 		autowired: false
 
 	-

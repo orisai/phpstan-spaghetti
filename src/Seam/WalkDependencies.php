@@ -4,6 +4,8 @@ namespace OriPhpstan\Spaghetti\Seam;
 
 use OriPhpstan\Trace\Support\RecordedDependencies;
 use PHPStan\Dependency\Dependencies;
+use ReflectionClass;
+use function dirname;
 
 /**
  * The files and packages a walk depended on, through the tracing core's record of them.
@@ -29,11 +31,15 @@ final class WalkDependencies
 	}
 
 	/**
-	 * @return Recorded
+	 * Runs the walk and records what it depended on.
+	 *
+	 * @template T
+	 * @param callable(): array{T, Dependencies|null} $walk
+	 * @return array{T, Recorded}
 	 */
-	public function resolve(?Dependencies $dependencies): array
+	public function record(callable $walk): array
 	{
-		return $this->dependencies->resolve($dependencies);
+		return $this->dependencies->record($walk);
 	}
 
 	/**
@@ -42,6 +48,25 @@ final class WalkDependencies
 	public function unchanged($recorded): bool
 	{
 		return $this->dependencies->unchanged($recorded);
+	}
+
+	/**
+	 * The directory of the tracing core's code that makes what a dependency is compared by.
+	 */
+	public static function digestsCode(): string
+	{
+		return dirname((string) (new ReflectionClass(RecordedDependencies::class))->getFileName());
+	}
+
+	/**
+	 * The files compared by their whole content.
+	 *
+	 * @param array<string, string> $hashes
+	 * @return Recorded
+	 */
+	public static function ofFiles(array $hashes): array
+	{
+		return ['files' => $hashes, 'packages' => []];
 	}
 
 	/**

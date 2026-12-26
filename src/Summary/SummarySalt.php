@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Seam\Configuration;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
+use OriPhpstan\Spaghetti\Seam\WalkDependencies;
 use PhpParser\Parser;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Internal\ComposerHelper;
@@ -147,7 +148,12 @@ final class SummarySalt
 
 	public function walks(): string
 	{
-		return sha1(serialize([$this->parse(), $this->configuration()]));
+		return sha1(serialize([
+			$this->parse(),
+			$this->configuration(),
+			// What a file declares is compared by the digests kept with a walk.
+			self::code([WalkDependencies::digestsCode()]),
+		]));
 	}
 
 	/**

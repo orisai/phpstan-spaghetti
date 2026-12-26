@@ -135,6 +135,35 @@ final class IncludeGraph
 	}
 
 	/**
+	 * The sites above by their order in the file, not by their lines: a file whose lines only moved keeps them.
+	 *
+	 * @return array<string, array<int, array<string, array{bool, bool, list<string>|null}>>> by file, site and target:
+	 *     whether it includes nothing, whether it is not followed and the cycle it closes
+	 */
+	public function getSpecialSites(): array
+	{
+		$this->getOrder();
+		$special = [];
+		foreach ($this->sitesByFile as $file => $sites) {
+			foreach ($sites as $index => $site) {
+				foreach ($site->targets ?? [] as $target) {
+					$key = self::siteKey($file, $site->line, $target);
+					$kinds = [
+						isset($this->noOpSites[$key]),
+						isset($this->unfollowedSites[$key]),
+						$this->cycleSites[$key] ?? null,
+					];
+					if ($kinds !== [false, false, null]) {
+						$special[$file][$index][$target] = $kinds;
+					}
+				}
+			}
+		}
+
+		return $special;
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	public function getOnceTargets(): array

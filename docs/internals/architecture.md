@@ -782,6 +782,7 @@ configuration and its package's version rebuild, a warm build then giving what a
 | facts, per file | the file's content hash | its facts |
 | `summaries-<salt>.ser` and every walk key, the walk salt (`SummarySalt::walks()`) | the parse salt | as above, and the walks run this package's code |
 | | the running PHP's major and minor version | the reflection of internal symbols: PHP 7.4 and 8.4 can give different summaries of the same tree with the same `phpVersion` |
+| | the tracing core's `Support/` code (`Seam\WalkDependencies::digestsCode()`) | the digest a walk's dependencies are compared by |
 | | the universe's roots: `paths`, and `analysedPaths` where they add a file or change a declaration ([Files given on the command line](#files-given-on-the-command-line)) | which files form the graph; a run over other roots keeps its own summaries file |
 | | the container's parameters, without those naming one run (`tmpDir`, the working directory, the command line's paths, …), PHPStan's and the project's `parametersNotInvalidatingCache` at any depth (`ignoreErrors`, `errorFormat`, `editorUrl`, `parallel`, …) and `SummarySalt::ReportingParameters`, the `check*`/`report*` options PHPStan reads only in rules, the stub validation and the output (`Unit\PhpstanApi\ReportingParametersTest` checks PHPStan's sources for every other reader) | the inference: `phpVersion`, `treatPhpDocTypesAsCertain`, `polluteScope*`, `earlyTerminating*Calls`, `universalObjectCratesClasses`, `dynamicConstantNames`, `featureToggles`, `exceptions`, `checkMaybeUndefinedVariables` (read by `compact()`'s return type extension), `scanDirectories`, `excludePaths`, and every extension's own parameters, which may configure its type extensions |
 | | the contents of `bootstrapFiles`, `stubFiles`, `scanFiles` | declarations, stub types, constants defined at runtime |
@@ -792,15 +793,21 @@ configuration and its package's version rebuild, a warm build then giving what a
 | `summaries-<salt>.ser`, the salt besides the walk salt | the internal functions, classes and constants the running PHP defines among the names the universe's files mention | a symbol PHPStan's stubs lack is reflected from the running PHP (`Integration\SummarySaltTest`) |
 | summaries, validity | the digest of the universe's contents | facts, graph, walked files |
 | | the dependencies of the walks (the union of the next row) | declarations outside the universe (scanned directories, packages) |
-| `walks/<walk salt>/<file>/<key>.ser`, the key | the walk salt; the internal symbols among the names the walked files (the include graph's files) mention; the graph's digest (no-op, unfollowed and cycle sites, `_once` targets, the constant table); the file, its content, its read and demand sets and the read sets of the files it includes; the context and whether the file is included | the walk |
+| `walks/<walk salt>/<file>/<key>.ser`, the key | the walk salt; the internal symbols among the names the walked files (the include graph's files) mention; the graph's digest (no-op, unfollowed and cycle sites by their order in the file, so moved lines change nothing, `_once` targets, the constant table); the file, its content, its read and demand sets and the read sets of the files it includes; the context and whether the file is included | the walk |
 | walks, a variant's validity | the contexts it consumed give the same results | the exits it applied |
-| | its dependencies: the files declaring what PHPStan reflected while walking it, with their hashes, and the installed packages those belong to, with their versions (PHPStan's own `NodeScopeResolver::processFileNodes()` dependencies resolved by its `DependencyResolver`, as its result cache tracks an analysed file; a package installed from a path repository is tracked by its files) | the types of a class, function or constant the file uses, also when it is declared outside the walked file |
+| | its dependencies: the files declaring what PHPStan reflected while walking it, compared by what they declare where no body of them was read and by content otherwise (the tracing core's `Support\RecordedDependencies`, its internals on declaration dependencies), and the installed packages those belong to, with their versions (PHPStan's own `NodeScopeResolver::processFileNodes()` dependencies resolved by its `DependencyResolver`, as its result cache tracks an analysed file; a package installed from a path repository is tracked by its files) | the types of a class, function or constant the file uses, also when it is declared outside the walked file |
 
 Left out, each because it changes no summary: the baseline and `ignoreErrors` anywhere (a configuration file holding
 only parameters adds nothing), the reporting parameters above and the error format, the number of workers and of
 PHPStan's processes, the temporary and working directories, the PHP extensions loaded but not named by a script
 (a profiler), and the versions of installed packages that register no type-affecting service and declare nothing a walk
 reflected: an unrelated package's update rebuilds nothing.
+
+An edited comment or body of a file changes the content of the universe or of a dependency, so the summaries are built
+again, but only the walks of the file itself run: `Integration\DeclarationDependenciesTest` edits a corpus step by step,
+compares each warm build with a cold one and counts the walks. A value of `SummaryValueExtension` is the one an extension
+declares during a walk that the walk compares itself (the summaries it consumed), so it does not make the dependencies
+whole.
 
 Limits, documented: a declaration found only by name (from a string or a PHPDoc) is tracked as PHPStan's walk records
 it (PHPStan's own result cache follows such found symbols further); the code an extension runs besides its class file is

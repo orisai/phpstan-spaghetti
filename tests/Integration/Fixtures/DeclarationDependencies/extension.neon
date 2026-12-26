@@ -1,0 +1,9 @@
+services:
+	-
+		class: BodyReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+	-
+		class: BodyValueExtension
+		tags:
+			- phpstan.resultCacheValueExtension

@@ -1,0 +1,6 @@
+services:
+	orisai.spaghetti.extensionReads:
+		arguments:
+			compared:
+				- OriPhpstan\Spaghetti\Summary\SummaryValueExtension
+				- BodyValueExtension
