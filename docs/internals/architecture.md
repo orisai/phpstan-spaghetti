@@ -72,7 +72,7 @@ the extension is classified in [object-identity.md](object-identity.md), under t
 
    **Segment-wise walks.** The walk is a PHPStan inference pass, so at every include it holds the real scope. When
    `IncludeTypeExtension` types the include expression, `Typing\IncludeContexts` derives the context the site passes
-   (`Summary\ScopeVariables`, the readable variables, `_once` flags and `$this`), and the store hands it to the builder,
+   (`Summary\ScopeVariables`: the variables, `_once` flags and `$this` the target may use, derived once per scope), and the store hands it to the builder,
    which returns the included file's result for that context: from its memo, from the walk cache, or by walking the
    included file then and there, a `processNodes()` started inside the running one (PHPStan suspends the running walk's
    gatherers for it; `ApiFreshnessTest::testProcessNodesIsReentrant`). The leave markers after the statement take the
@@ -85,7 +85,8 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    (their sites are dead code) follow, in include order, as entry points. These are the **real** contexts, what PHP
    can run. (2) An include-only file's **entry**, what PHPStan analyses it with, is the union of its real contexts
    (sorted by digest; a variable some context lacks is possibly undefined), as
-   [design.md](design.md#typing-included-files) requires. (3) Each include-only file is walked with that entry, unless it is one of its contexts already (common: a
+   [design.md](design.md#typing-included-files) requires; the types of a variable are united at once
+   ([Unions of an entry](#unions-of-an-entry)). (3) Each include-only file is walked with that entry, unless it is one of its contexts already (common: a
    part with one includer); its includes reach further contexts, the ones PHPStan's analysis of the file will ask for,
    which do not count as real. (4) A summary (`FileSummary`) holds the entry, whether the file is include-only and
    reached, the header, the read set, every context's result, and as a fallback the result of the entry's own
@@ -117,7 +118,9 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    (`Behaviour\DynamicCallBehaviourTest`, PHP 7.4 and 8.4). An exit keeps only what an includer needs afterwards (the
    demand set: what the includer mentions, what the other files it includes may read, what the includer's own
    includers need from it; all of it for a site in a function). The read set is what keeps the number of contexts
-   down: a shared file gets a new context only when a site passes another type for a name it mentions. `compact()` of
+   down: a shared file gets a new context only when a site passes another type for a name it mentions. The same holds
+   for what is no variable of the target: a site passes the `_once` flags only of the files the target or what it
+   includes may include, and `$this` only to a target that may use it (`SummaryBuilder::reachesThis()`). `compact()` of
    literal names (strings, arrays of them) mentions those names; of anything else it reads by name.
 
    **What the file reads.** The value-read set is narrower: the mentioned names except where the variable is only a
@@ -160,11 +163,12 @@ the extension is classified in [object-identity.md](object-identity.md), under t
      `Integration\ParallelBuildTest::testARebuildForksOnlyForTheWalksTheCacheDoesNotHold` (an edited page is walked in
      the main process, without a fork).
    - Scopes cannot leave a process, so a worker walks the contexts its pages reach itself, and shares them through the
-     walk cache: each context's key is locked (`flock`) while it is looked up and walked, so a context reached by
-     several workers is walked once, and a worker waiting for another's lock then reads its result. Locks are taken
+     walk cache: a context the cache holds is read without a lock, one it does not is locked by its key (`flock`),
+     looked up again and walked, so a context reached by several workers is walked once, and a worker waiting for
+     another's lock then reads its result. Locks are taken
      along include edges only (an includer's context before its target's), an acyclic order, so no two workers wait
-     for each other. Each worker returns every context it reached (walked, or found in the cache and checked); the
-     main process merges them, and since a context's result does not depend on who computed it, the persisted
+     for each other. Each worker returns every context it reached (walked, or found in the cache and checked),
+     once however many of its jobs reached it; the main process merges them, and since a context's result does not depend on who computed it, the persisted
      summaries are byte-identical for any number of workers (`Integration\ParallelBuildTest`, which compares the
      contexts too). Persistent workers are not needed: within a process a page walk computes what it needs, and the
      cache carries the rest between processes.
@@ -339,8 +343,8 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    included, `Integration\HeaderInvalidationTest`) re-analyses its includers; the first read of a header variable, in
    the file or in a file it includes, re-analyses the file. `SummaryResultCacheMeta` (the deprecated meta extension,
    the only hook run once in the main process before the files go to the workers) builds the summaries and writes
-   them to `%tmpDir%/orisai-spaghetti/` (above); a worker reads them from there (a forked worker inherits them) and
-   rebuilds only when the digest differs.
+   them to `%tmpDir%/orisai-spaghetti/` (above); a worker reads them from there (a forked worker inherits them,
+   [Stores in a worker](#stores-in-a-worker)).
 5. **Rules.** `IncludeNotDiscoverableRule` reports an include the resolver cannot resolve;
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
    `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
@@ -556,6 +560,13 @@ Besides the variables' effects, the selections use what the core locates without
 - **Destructuring targets**: located by the effects with reason `list`, a rootless target (`[$o->m()->p] = $x`) by its
   `STORE`.
 
+What reaches where (`readFirst`, `forwarded`, the origins, what is assigned before an include) is asked variable by
+variable (`EntryReaches`). The core keeps the state of every block for each variable asked about, so in a long script
+their product outgrows everything else: each variable is asked about on a copy of the flow, dropped with it, after one
+question on the original, whose tables of the whole body the copies share. A variable nothing changes by name is asked
+about as one the body does not name. The origins of the variables at the includes are kept once each
+(`$distinctOrigins`), an include holding their indexes.
+
 Cost: every node is in exactly one body's pass (the top level's, an arrow function's, or a declared body's); the
 declared bodies' passes are computed only for the value-read set's `global` and `$GLOBALS`, and kept on the nodes for
 whoever asks next.
@@ -766,11 +777,13 @@ configuration and its package's version rebuild, a warm build then giving what a
 | facts, per file | the file's content hash | its facts |
 | `summaries-<salt>.ser` and every walk key, the walk salt (`SummarySalt::walks()`) | the parse salt | as above, and the walks run this package's code |
 | | the running PHP's major and minor version | the reflection of internal symbols: PHP 7.4 and 8.4 can give different summaries of the same tree with the same `phpVersion` |
-| | the universe's roots (`paths`, `analysedPaths`) | which files form the graph; a run over other roots keeps its own summaries file |
+| | the universe's roots: `paths`, and `analysedPaths` where they add a file or change a declaration ([Files given on the command line](#files-given-on-the-command-line)) | which files form the graph; a run over other roots keeps its own summaries file |
 | | the container's parameters, without those naming one run (`tmpDir`, the working directory, the command line's paths, …), PHPStan's and the project's `parametersNotInvalidatingCache` at any depth (`ignoreErrors`, `errorFormat`, `editorUrl`, `parallel`, …) and `SummarySalt::ReportingParameters`, the `check*`/`report*` options PHPStan reads only in rules, the stub validation and the output (`Unit\PhpstanApi\ReportingParametersTest` checks PHPStan's sources for every other reader) | the inference: `phpVersion`, `treatPhpDocTypesAsCertain`, `polluteScope*`, `earlyTerminating*Calls`, `universalObjectCratesClasses`, `dynamicConstantNames`, `featureToggles`, `exceptions`, `checkMaybeUndefinedVariables` (read by `compact()`'s return type extension), `scanDirectories`, `excludePaths`, and every extension's own parameters, which may configure its type extensions |
 | | the contents of `bootstrapFiles`, `stubFiles`, `scanFiles` | declarations, stub types, constants defined at runtime |
 | | every configuration file, without its `includes` (each included file is a row of its own), `parameters` and `parametersSchema` sections (dropped when nothing else is left, so a baseline adds nothing) | the services and their arguments; the level, whose configuration files register services |
 | | the classes of the services under the type-affecting tags (dynamic return and throw types, type-specifying, expression type resolvers, class reflection, closure and out types, PHPDoc type nodes, stub files, statement and expression handlers): file, parents, and the version and reference of the package they belong to | what those extensions infer; a package's version stands for the code the class runs besides its file (the sibling, orisai/phpstan-nette, registers expression type resolvers, so its update rebuilds) |
+| `names-<parse salt>.ser` | the files and their content hashes | the names the files mention, read for the salt without the facts |
+| `walks/<walk salt>/unions.ser`, per union | the descriptions united, none naming a declaration of code | the union (`Summary\EntryUnions`) |
 | `summaries-<salt>.ser`, the salt besides the walk salt | the internal functions, classes and constants the running PHP defines among the names the universe's files mention | a symbol PHPStan's stubs lack is reflected from the running PHP (`Integration\SummarySaltTest`) |
 | summaries, validity | the digest of the universe's contents | facts, graph, walked files |
 | | the dependencies of the walks (the union of the next row) | declarations outside the universe (scanned directories, packages) |
@@ -1040,6 +1053,54 @@ slower). A rebuild first looks the cached walks up in the main process ([Overvie
 more workers than there are walks left, none when every walk is a hit: forking every worker for one walk would cost
 more than the walk. With the facts cache a warm build parses nothing, and what is left of an edit is the hashing of the
 universe, the salt and the container, the walks the edit invalidates and the parse of the files they walk.
+
+### Unions of an entry
+
+A file many places include gets hundreds of types of one variable. Uniting them one after another compares every type
+with all before it, shapes key by key. `TypeDescriptions::union()` unites them in one call and compares the number of
+members before and after: members that do not merge all at once do not merge one after another either, while those that
+do may merge into other types in another order, so these are united one after another. `EntryUnions` makes the unions of
+many types in the build's workers and keeps every union of types naming no declaration of code for the next build.
+
+### A long script
+
+What is asked about an include must not grow with the length of the script times its variables:
+
+- `Seam\Effects\IncludedValueReads::reachRead()` answers for all variables of an include together. The variables the
+  body otherwise only reads share one question, as where the value may go does not depend on the name; the others are
+  asked about in groups, as the core checks the assumptions of each question against the whole body.
+- Which calls read or replace a global is asked once per call for a name no body mentions, and by name only where a
+  body the call runs names it (`ReferenceArguments::globalNames()`).
+- The questions go to copies of the flow, so the answers about one include are not kept while the next is analysed.
+- What stands before the include and any loop around it is not asked about, nor, for the bootstrap criterion, what
+  stands after them.
+
+Pinned by the numbers of questions in `Unit\Seam\Effects\IncludedValueReadsTest`.
+
+### Stores in a worker
+
+Every PHPStan worker opens the summaries and needs those of the files it analyses and of what they include:
+
+- The store (`Includes\StoreFile`) is a head every process reads (the graph's sites, the flags, the constants) and rows
+  read when asked for: the summaries and what each include reaches. A worker keeps the file open and reads each row from
+  it, so a store replaced meanwhile stays readable; the main process holds the whole contents, which its forked workers
+  share. The dependencies of the walks are a row only the main process reads.
+- The main process checks the digest of the files and the dependencies and names the store it checked or built in
+  `runs/<its process id>` (`Seam\MainRun`); a worker it spawned opens that store without hashing anything. A worker is a
+  process running PHPStan's worker command whose parent, or the parent of its shell, wrote the file, the process id
+  and its start time both the same. Any other process, one whose system tells no parent included, checks the store itself.
+- `names-<parse salt>.ser` spares a process that builds nothing the facts.
+
+Pinned by `Unit\Includes\StoreFileTest` and `Unit\Seam\MainRunTest`.
+
+### Files given on the command line
+
+A run given files or directories of the configured paths has the same universe as a run over all of them, and shares its
+summaries: `FileUniverse::getPaths()` leaves the given paths out, so they enter no salt. PHPStan looks a symbol up in the
+given paths first, though, so they stay where that finds another declaration than the configured paths alone: a symbol
+declared more than once among the configured paths and `scanFiles` (`GivenPaths`, by PHPStan's own symbol locators). Such
+a run, and one given a file outside the configured paths, builds summaries of its own. Pinned by
+`Integration\GivenPathsTest`.
 
 ### The number of workers and cache keys
 

@@ -49,8 +49,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   on uncovered code of `src/` that is neither marked untestable nor in the backlog `tools/coverage/gaps.json`
   ([development.md](docs/internals/development.md#coverage-gaps)); CI fails on a backlog that grows
   (`make coverage-shrink`)
-- `make bench` counts the instructions of analyses of a generated application, cold, warm and after an edit; the
-  `Benchmarks` workflow compares them with the committed expectations and with the last run of `v1.x`
+- `make bench` counts the instructions of analyses of a generated application, cold, warm and after an edit, and of a
+  long script; the `Benchmarks` workflow compares them with the committed expectations and with the last run of `v1.x`
   ([performance.md](docs/internals/performance.md))
 - `make gates` records the checks of a tree ([development.md](docs/internals/development.md#gates))
 - `make text` checks comments and docs against mechanical text rules, with a baseline that only shrinks; CI runs it on
