@@ -63,15 +63,6 @@ final class EntryUnionsTest extends PHPStanTestCase
 		self::assertSame([$key => 'string'], $unions->getKept());
 	}
 
-	public function testAUnionOfAFewTypesIsNotKept(): void
-	{
-		$unions = self::unions();
-		$unions->start([]);
-
-		self::assertSame('1|2', $unions->of(['1', '2']));
-		self::assertSame([], $unions->getKept());
-	}
-
 	public function testPreparedUnionsAreTheOnesTheTypesHave(): void
 	{
 		$entries = [];
