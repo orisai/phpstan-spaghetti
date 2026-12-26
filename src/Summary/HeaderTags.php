@@ -42,6 +42,9 @@ final class HeaderTags
 
 	private PhpDocParser $parser;
 
+	/** @var array{string, list<Tag>}|null of the last doc: a header is asked about once for each variable it declares */
+	private ?array $last = null;
+
 	public function __construct()
 	{
 		$config = new ParserConfig(['lines' => true, 'indexes' => true]);
@@ -55,6 +58,18 @@ final class HeaderTags
 	 *     where the description holds what looks like another tag
 	 */
 	public function of(string $doc): array
+	{
+		if ($this->last === null || $this->last[0] !== $doc) {
+			$this->last = [$doc, $this->parse($doc)];
+		}
+
+		return $this->last[1];
+	}
+
+	/**
+	 * @return list<Tag>
+	 */
+	private function parse(string $doc): array
 	{
 		$tokens = $this->lexer->tokenize($doc);
 		$starts = [];

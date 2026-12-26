@@ -139,6 +139,7 @@ services:
 		arguments:
 			packages: @orisai.trace.installedPackages
 			extensionReads: @orisai.spaghetti.extensionReads
+			parser: @currentPhpVersionPhpParser
 			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
 			replacement: @orisai.trace.fileReplacement
 		autowired: false
