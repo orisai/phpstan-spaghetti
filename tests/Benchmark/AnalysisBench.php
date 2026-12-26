@@ -37,20 +37,20 @@ final class AnalysisBench
 	}
 
 	/**
-	 * @return iterable<string, array{0: bool, 1: string|null, 2?: bool}> whether an analysis ran before, the file edited
+	 * @return iterable<string, array{bool, string|null, bool}> whether an analysis ran before, the file edited
 	 *     after it, and whether the long script is analysed in place of the application
 	 */
 	public static function runs(): iterable
 	{
-		yield 'cold' => [false, null];
-		yield 'warm' => [true, null];
-		yield 'edited-page' => [true, 'app/page_3.php'];
-		yield 'edited-template' => [true, 'app/template/header.php'];
+		yield 'cold' => [false, null, false];
+		yield 'warm' => [true, null, false];
+		yield 'edited-page' => [true, 'app/page_3.php', false];
+		yield 'edited-template' => [true, 'app/template/header.php', false];
 		yield 'long-script' => [false, null, true];
 	}
 
 	#[Before]
-	public function boot(bool $analysed, ?string $edited, bool $longScript = false): void
+	public function boot(bool $analysed, ?string $edited, bool $longScript): void
 	{
 		// like bin/phpstan
 		error_reporting(E_ALL & ~E_DEPRECATED);
@@ -93,7 +93,7 @@ final class AnalysisBench
 	 * @return array{int, int} the number of the analysed files and of the errors
 	 */
 	#[DataProvider('runs')]
-	public function benchAnalyse(bool $analysed, ?string $edited, bool $longScript = false): array
+	public function benchAnalyse(bool $analysed, ?string $edited, bool $longScript): array
 	{
 		if ($this->analyse === null) {
 			throw new LogicException('boot() did not run.');
