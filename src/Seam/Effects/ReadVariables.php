@@ -71,7 +71,13 @@ final class ReadVariables
 	 */
 	public array $readOrigins = [];
 
-	/** @var array<int, array<string, Origins>> by the position of each top-level include, per variable; '' for the others */
+	/** @var list<Origins> those of the variables at the includes, each once */
+	public array $distinctOrigins = [];
+
+	/**
+	 * @var array<int, array<string, int>> by the position of each top-level include, per variable the index of its
+	 *     origins in `$distinctOrigins`; '' for the others
+	 */
 	public array $includeOrigins = [];
 
 	/** @var array<int, array<string, true>> by the position of each top-level include, the names assigned on every path before it */

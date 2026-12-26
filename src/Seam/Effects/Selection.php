@@ -5,13 +5,10 @@ namespace OriPhpstan\Spaghetti\Seam\Effects;
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Typing\ReadNames;
 use OriPhpstan\Trace\Facts\Call;
-use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\Declaration;
 use OriPhpstan\Trace\Facts\Place;
 use OriPhpstan\Trace\Facts\PlaceStep;
-use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\Reason;
-use OriPhpstan\Trace\Facts\StoppingPoint;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
@@ -20,7 +17,6 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
-use PhpParser\NodeFinder;
 use function array_fill_keys;
 use function array_keys;
 use function array_slice;
@@ -36,7 +32,6 @@ use function usort;
  * This package's read and write sets of a file's top level, as named selections over the tracing core's variable
  * effects.
  *
- * @phpstan-import-type Origins from ReadVariables
  * @phpstan-import-type ByName from ReadVariables
  */
 final class Selection
@@ -128,178 +123,39 @@ final class Selection
 		$read->dynamicGlobals = $inFunction->dynamicReads;
 		$read->nameExpressions += $inFunction->nameExpressions;
 		self::sort($ops);
-		$flow = $effects->flow();
-		[$fromEntry, $firstFromEntry] = $flow->isOpen() ? [null, null] : self::readFromEntry($effects, $flow);
-		$tagged = $flow->isOpen() ? [] : self::taggedFromEntry($flow, $parts);
-		$ends = $flow->isOpen() ? [] : self::ends($flow);
 		foreach ($ops as [, , , , $name, $kind]) {
 			if (($kind & self::Names) !== 0) {
 				$read->names[$name] = true;
 			}
-
-			if (($kind & self::Values) === 0) {
-				continue;
-			}
-
-			if ($fromEntry === null || ($kind & self::Unordered) !== 0 || isset($fromEntry[$name])) {
-				$read->values[$name] = true;
-			}
-
-			if (($kind & self::Unordered) === 0 && ($firstFromEntry === null || isset($firstFromEntry[$name]))) {
-				$read->readFirst[$name] = true;
-			}
-		}
-
-		foreach ($ops as [, , , , $name, $kind]) {
-			if (
-				($kind & self::Names) !== 0
-				&& !isset($read->forwarded[$name])
-				&& (
-					$fromEntry === null
-					|| ($kind & self::Unordered) !== 0
-					|| isset($fromEntry[$name])
-					|| isset($tagged[$name])
-					|| self::reachesAnEnd($flow, $ends, $name)
-				)
-			) {
-				$read->forwarded[$name] = true;
-			}
 		}
 
 		$read->defined = self::definedNames($effects);
-		if ($fromEntry !== null) {
-			$captured = self::capturedByReference($effects);
-			[$read->readOrigins, $read->settled] = self::readOrigins($effects, $flow, $captured);
-			self::assignBefore($read, $flow, $parts);
-			[$read->assignedBefore, $read->includeOrigins] = self::beforeIncludes(
-				$effects,
-				$flow,
-				$read->names,
-				$captured,
-			);
+		$flow = $effects->flow();
+		$entry = $flow->isOpen() ? null : EntryReaches::of($effects, $flow, $parts, $read);
+		foreach ($ops as [, , , , $name, $kind]) {
+			$unordered = ($kind & self::Unordered) !== 0 || $entry === null;
+			if (($kind & self::Values) !== 0) {
+				if ($unordered || isset($entry->reads[$name])) {
+					$read->values[$name] = true;
+				}
+
+				if (($kind & self::Unordered) === 0 && ($entry === null || isset($entry->readsPassed[$name]))) {
+					$read->readFirst[$name] = true;
+				}
+			}
+
+			if (($kind & self::Names) !== 0 && ($unordered || isset($entry->forwards[$name]))) {
+				$read->forwarded[$name] = true;
+			}
 		}
 
 		return $read;
 	}
 
 	/**
-	 * The names of which a top-level effect other than an overwrite may see the value on entry.
-	 *
-	 * @return array{array<string, true>, array<string, true>} the names, and those of them where the value the includer
-	 *     passes may be seen, not the variable an unset() left undefined
-	 */
-	private static function readFromEntry(VariableEffects $effects, ControlFlow $flow): array
-	{
-		$names = [];
-		$passed = [];
-		foreach ($effects->effects() as $effect) {
-			$name = $effect->getName();
-			if (
-				$name === null
-				|| isset($passed[$name])
-				|| $effect->getTier() === Tier::NEVER
-				|| self::overwrites($effect)
-			) {
-				continue;
-			}
-
-			$writes = $flow->reachingWritesBefore($effect);
-			if (self::entryReaches($writes)) {
-				$names[$name] = true;
-			}
-
-			if (self::passedReaches($writes)) {
-				$passed[$name] = true;
-			}
-		}
-
-		return [$names, $passed];
-	}
-
-	/**
-	 * @param array<string, list<VariableEffect>> $captured
-	 * @return array{array<int, Origins>, array<int, true>} `ReadVariables::$readOrigins` and `$settled`
-	 */
-	private static function readOrigins(VariableEffects $effects, ControlFlow $flow, array $captured): array
-	{
-		$origins = [];
-		$settled = [];
-		foreach ($effects->effects() as $effect) {
-			$variable = $effect->getVariable();
-			$name = $effect->getName();
-			$kind = $effect->getKind();
-			if (
-				$variable === null
-				|| $name === null
-				|| ($kind !== VariableEffect::READ && $kind !== VariableEffect::UPDATE)
-			) {
-				continue;
-			}
-
-			$writes = $flow->reachingWritesBefore($effect);
-			$position = $variable->getStartFilePos();
-			$origins[$position] ??= self::origins(
-				$flow,
-				$writes,
-				$effect->getPoint()->getNode(),
-				$captured[$name] ?? [],
-			);
-			if (
-				!self::entryReaches($writes)
-				&& $origins[$position]['byName'] === []
-				&& $origins[$position]['includes'] === []
-			) {
-				$settled[$position] = true;
-			}
-		}
-
-		return [$origins, $settled];
-	}
-
-	/**
-	 * @param list<VariableEffect> $captured the captures of the variable by reference, which define it
-	 * @return Origins
-	 */
-	private static function origins(ControlFlow $flow, ReachingWrites $writes, Node $at, array $captured): array
-	{
-		$origins = [
-			'unset' => !self::passedReaches($writes) && $writes->getUndefined() !== Tier::NEVER,
-			'defined' => false,
-			'byName' => [],
-			'arguments' => [],
-			'includes' => [],
-		];
-		foreach ($writes->getEffects() as $write) {
-			$variable = $write->getVariable();
-			$node = $write->getPoint()->getNode();
-			if ($write->getTier() === Tier::NEVER) {
-				continue;
-			}
-
-			if ($node instanceof Expr\Include_ && $write->getName() === null) {
-				$origins['includes'][] = $node->getStartFilePos();
-			} elseif ($write->getName() === null) {
-				$origins['byName'][] = ($variable ?? $node)->getStartFilePos();
-			} elseif ($variable !== null && $write->getReason()->is(Reason::BY_REFERENCE)) {
-				$origins['arguments'][] = $variable->getStartFilePos();
-			} elseif (self::defines($write)) {
-				$origins['defined'] = true;
-			}
-		}
-
-		foreach ($writes->getPartial() !== [] ? $captured : [] as $capture) {
-			if ($flow->ranBefore($capture->getPoint(), $at) !== Tier::NEVER) {
-				$origins['defined'] = true;
-			}
-		}
-
-		return $origins;
-	}
-
-	/**
 	 * Whether the write of a named variable leaves it defined: writing its property does not, nor does unset().
 	 */
-	private static function defines(VariableEffect $write): bool
+	public static function defines(VariableEffect $write): bool
 	{
 		$steps = $write->getPlace() !== null ? $write->getPlace()->getSteps() : [];
 
@@ -332,168 +188,6 @@ final class Selection
 		}
 
 		return $names;
-	}
-
-	/**
-	 * @return array<string, list<VariableEffect>> the effects of a closure's `use (&$x)`, per variable
-	 */
-	private static function capturedByReference(VariableEffects $effects): array
-	{
-		$captured = [];
-		foreach ($effects->effects() as $effect) {
-			if ($effect->getName() !== null && $effect->getReason()->is(Reason::CLOSURE_USE, 'byReference')) {
-				$captured[$effect->getName()][] = $effect;
-			}
-		}
-
-		return $captured;
-	}
-
-	/**
-	 * Whether the value the includer passes may be the value where the writes reach.
-	 */
-	private static function passedReaches(ReachingWrites $writes): bool
-	{
-		if ($writes->getPartial() !== []) {
-			return true;
-		}
-
-		foreach ($writes->getWrites() as $write) {
-			if ($write->isUndefined()) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * The names of the top level's doc tags the value on entry reaches.
-	 *
-	 * @param list<FilePart> $parts
-	 * @return array<string, true>
-	 */
-	private static function taggedFromEntry(ControlFlow $flow, array $parts): array
-	{
-		$names = [];
-		foreach ($parts as $part) {
-			foreach ($part->annotations as $annotation) {
-				$name = $annotation->getName();
-				$node = $annotation->getPoint()->getNode();
-				if (
-					$name !== null
-					&& (!$flow->knows($node) || self::entryReaches($flow->reachingWrites($node, $name)))
-				) {
-					$names[$name] = true;
-				}
-			}
-		}
-
-		return $names;
-	}
-
-	/**
-	 * Where the top level gives its includer the variables: its end and its returns.
-	 *
-	 * @return list<StoppingPoint>
-	 */
-	private static function ends(ControlFlow $flow): array
-	{
-		$ends = [];
-		foreach ($flow->stoppingPoints() as $stop) {
-			if (
-				($stop->getKind() === StoppingPoint::END || $stop->getKind() === StoppingPoint::RETURN)
-				&& $stop->getRuns() !== Tier::NEVER
-			) {
-				$ends[] = $stop;
-			}
-		}
-
-		return $ends;
-	}
-
-	/**
-	 * Whether the value on entry may be the variable's value at one of the ends.
-	 *
-	 * @param list<StoppingPoint> $ends
-	 */
-	private static function reachesAnEnd(ControlFlow $flow, array $ends, string $name): bool
-	{
-		foreach ($ends as $end) {
-			if (self::entryReaches($flow->reachingWritesAtStop($end, $name))) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * @param array<string, true> $names
-	 * @param array<string, list<VariableEffect>> $captured
-	 * @return array{array<int, array<string, true>>, array<int, array<string, Origins>>} `ReadVariables::$assignedBefore`
-	 *     and `$includeOrigins`
-	 */
-	private static function beforeIncludes(
-		VariableEffects $effects,
-		ControlFlow $flow,
-		array $names,
-		array $captured
-	): array
-	{
-		$assigned = [];
-		$origins = [];
-		foreach ($effects->effects() as $effect) {
-			$include = $effect->getPoint()->getNode();
-			if (!$include instanceof Expr\Include_ || isset($assigned[$include->getStartFilePos()])) {
-				continue;
-			}
-
-			$before = [];
-			$others = self::origins($flow, $flow->reachingWrites($include, ''), $include, []);
-			$ofNames = ['' => $others];
-			foreach (ScopeVariables::names($names) as $name) {
-				$writes = $flow->reachingWrites($include, $name);
-				if (!self::entryReaches($writes)) {
-					$before[$name] = true;
-				}
-
-				$ofName = self::origins($flow, $writes, $include, $captured[$name] ?? []);
-				if ($ofName !== $others) {
-					$ofNames[$name] = $ofName;
-				}
-			}
-
-			$assigned[$include->getStartFilePos()] = $before;
-			$origins[$include->getStartFilePos()] = $ofNames;
-		}
-
-		return [$assigned, $origins];
-	}
-
-	/**
-	 * Whether the value on entry may matter where the writes reach: it may be the value, a reference may change it, or
-	 * the variable may be undefined there (unset), where PHPStan reports a read only of a variable defined on entry.
-	 */
-	private static function entryReaches(ReachingWrites $writes): bool
-	{
-		return $writes->getPartial() !== [] || $writes->getUndefined() !== Tier::NEVER;
-	}
-
-	private static function overwrites(VariableEffect $effect): bool
-	{
-		$reason = $effect->getReason();
-
-		return $effect->getKind() === VariableEffect::UNSET
-			|| (
-				$effect->getKind() === VariableEffect::WRITE
-				&& (
-					$reason->is(Reason::ASSIGN)
-					|| $reason->is(Reason::LIST)
-					|| $reason->is(Reason::FOREACH)
-					|| $reason->is(Reason::CATCH)
-				)
-			);
 	}
 
 	/**
@@ -1386,44 +1080,6 @@ final class Selection
 		}
 
 		return $read;
-	}
-
-	/**
-	 * Gives each read by name at the top level the names assigned on every path before it.
-	 *
-	 * @param list<FilePart> $parts
-	 */
-	private static function assignBefore(ReadVariables $read, ControlFlow $flow, array $parts): void
-	{
-		if ($read->dynamicReads === []) {
-			return;
-		}
-
-		$uses = static fn (Node $node): bool => (
-			($node instanceof Expr\Variable && !is_string($node->name))
-			|| ($node instanceof Expr\FuncCall && $node->name instanceof Node\Name)
-			|| $node instanceof Expr\Eval_
-		)
-			&& isset($read->dynamicReads[$node->getStartFilePos()])
-			&& !$read->dynamicReads[$node->getStartFilePos()]['global'];
-		foreach ($parts as $part) {
-			foreach ($part->stmt !== null ? (new NodeFinder())->find([$part->stmt], $uses) : [] as $node) {
-				if (!$flow->knows($node)) {
-					continue;
-				}
-
-				$assigned = [];
-				foreach (ScopeVariables::names($read->names) as $name) {
-					if (!self::entryReaches($flow->reachingWrites($node, $name))) {
-						$assigned[$name] = true;
-					}
-				}
-
-				$use = $read->dynamicReads[$node->getStartFilePos()];
-				$use['assigned'] = $assigned;
-				$read->dynamicReads[$node->getStartFilePos()] = $use;
-			}
-		}
 	}
 
 	private static function isWritten(VariableEffect $effect): bool
