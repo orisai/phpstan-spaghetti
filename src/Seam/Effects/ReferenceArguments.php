@@ -53,6 +53,9 @@ final class ReferenceArguments
 	/** @var SplObjectStorage<Function_|ClassMethod, array<string, array{bool, int, list<string>}>> by parameter and depth */
 	private SplObjectStorage $answers;
 
+	/** @var SplObjectStorage<Function_|ClassMethod, array<int, array{array<string, true>, list<string>}>> by depth, the names and the files read */
+	private SplObjectStorage $names;
+
 	/** @var SplObjectStorage<VariableEffects, SplObjectStorage<Variable, array{CallLike, int}>> */
 	private SplObjectStorage $arguments;
 
@@ -66,6 +69,7 @@ final class ReferenceArguments
 		$this->phpVersionId = $phpVersionId;
 		$this->effects = new SplObjectStorage();
 		$this->answers = new SplObjectStorage();
+		$this->names = new SplObjectStorage();
 		$this->arguments = new SplObjectStorage();
 	}
 
@@ -128,6 +132,58 @@ final class ReferenceArguments
 		$cut = false;
 
 		return $this->globalAnswer($call, $name, $effects, $lexicalClass, $read, [], $cut);
+	}
+
+	/**
+	 * The globals the bodies the call runs name, as far as global() follows them: for any other name it answers the same.
+	 *
+	 * @param VariableEffects $effects the facts of the body making the call
+	 * @param ClassReflection|null $lexicalClass as for reads()
+	 * @param Closure(string): void $read
+	 * @return array<string, true>
+	 */
+	public function globalNames(
+		CallLike $call,
+		VariableEffects $effects,
+		?ClassReflection $lexicalClass,
+		Closure $read,
+		int $depth = 0
+	): array
+	{
+		$callee = $depth < self::Depth ? $this->calleeBody($call, $effects, $lexicalClass, $read) : null;
+		if ($callee === null) {
+			return [];
+		}
+
+		[$file, $node, $declaringClass] = $callee;
+		$read($file);
+		$known = $this->names->contains($node) ? $this->names[$node][$depth] ?? null : null;
+		if ($known === null) {
+			$files = [];
+			$collect = static function (string $file) use (&$files): void {
+				$files[$file] = true;
+			};
+			$names = [];
+			$inner = $this->effectsOf($node);
+			foreach ($inner->globals() as $effect) {
+				if ($effect->getName() !== null) {
+					$names[$effect->getName()] = true;
+				}
+			}
+
+			foreach ($inner->calls() as $site) {
+				$names += $this->globalNames($site->getNode(), $inner, $declaringClass, $collect, $depth + 1);
+			}
+
+			$known = [$names, array_keys($files)];
+			$this->names[$node] = ($this->names->contains($node) ? $this->names[$node] : []) + [$depth => $known];
+		}
+
+		foreach ($known[1] as $dependency) {
+			$read($dependency);
+		}
+
+		return $known[0];
 	}
 
 	/**
@@ -346,19 +402,12 @@ final class ReferenceArguments
 		bool &$cut
 	): array
 	{
-		$receiverOf = static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
-			&& $receiver->name === 'this'
-				? $lexicalClass
-				: null;
-		$callee = $this->passing->callee($call, $effects, $lexicalClass, $receiverOf, $read);
-		$body = $callee === null || $callee === false || self::overridable($call, $callee, $lexicalClass)
-			? null
-			: $this->summaries->bodyOf($callee);
-		if ($callee === null || $callee === false || $body === null) {
+		$callee = $this->calleeBody($call, $effects, $lexicalClass, $read);
+		if ($callee === null) {
 			return [false, Tier::NEVER];
 		}
 
-		[$file, $node] = $body;
+		[$file, $node, $declaringClass] = $callee;
 		$read($file);
 		$key = $file . ':' . $node->getStartLine() . ':$' . $name;
 		if (in_array($key, $stack, true)) {
@@ -390,7 +439,7 @@ final class ReferenceArguments
 		[$reads, $writes] = $this->globalIn(
 			$node,
 			$name,
-			$callee instanceof FunctionReflection ? null : $callee->getDeclaringClass(),
+			$declaringClass,
 			$collect,
 			[...$stack, $key],
 			$inner,
@@ -404,6 +453,35 @@ final class ReferenceArguments
 		}
 
 		return [$reads, $writes];
+	}
+
+	/**
+	 * The file, the body and the class of the known callee a call surely runs.
+	 *
+	 * @param Closure(string): void $read
+	 * @return array{string, Function_|ClassMethod, ClassReflection|null}|null
+	 */
+	private function calleeBody(
+		CallLike $call,
+		VariableEffects $effects,
+		?ClassReflection $lexicalClass,
+		Closure $read
+	): ?array
+	{
+		$receiverOf = static fn (Expr $receiver): ?ClassReflection => $receiver instanceof Variable
+			&& $receiver->name === 'this'
+				? $lexicalClass
+				: null;
+		$callee = $this->passing->callee($call, $effects, $lexicalClass, $receiverOf, $read);
+		if ($callee === null || $callee === false || self::overridable($call, $callee, $lexicalClass)) {
+			return null;
+		}
+
+		$body = $this->summaries->bodyOf($callee);
+
+		return $body !== null
+			? [$body[0], $body[1], $callee instanceof FunctionReflection ? null : $callee->getDeclaringClass()]
+			: null;
 	}
 
 	/**
