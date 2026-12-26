@@ -146,6 +146,7 @@ final class IncludeDefinedVariableRule implements Rule
 				[...$scope->getDefinedVariables(), ...$scope->getMaybeDefinedVariables()],
 				true,
 			);
+			$candidates = [];
 			foreach (ScopeVariables::names($exit) as $name) {
 				$variable = $exit[$name];
 				$existed = isset($defined[$name]);
@@ -164,17 +165,27 @@ final class IncludeDefinedVariableRule implements Rule
 						$summary->writes,
 						true,
 					)))
-					|| !$this->readsAfter($file, $bodyReads, $include, $name, $scope)
 				) {
 					continue;
 				}
 
+				$candidates[$name] = $existed ? ($variable === null ? 'unset' : 'overwritten') : 'defined';
+			}
+
+			$names = ScopeVariables::names($candidates);
+			$readAfter = $this->readsAfter($file, $bodyReads, $include, $names, $scope);
+			foreach ($names as $name) {
+				if (!isset($readAfter[$name])) {
+					continue;
+				}
+
 				if ($closed) {
+					$how = $candidates[$name];
 					$errors[] = $this->undeclared(
 						$name,
 						$target,
-						$existed ? ($variable === null ? 'unset' : 'overwritten') : 'defined',
-						!$existed || in_array($name, $summary->certainWrites, true),
+						$how,
+						$how === 'defined' || ($summary !== null && in_array($name, $summary->certainWrites, true)),
 					);
 
 					continue;
@@ -224,23 +235,28 @@ final class IncludeDefinedVariableRule implements Rule
 	}
 
 	/**
+	 * @param list<string> $names
 	 * @param Scope&DependencyTracker $scope
+	 * @return array<string, true>
 	 */
 	private function readsAfter(
 		string $file,
 		IncludedValueReads $bodyReads,
 		Include_ $include,
-		string $name,
+		array $names,
 		Scope $scope
-	): bool
+	): array
 	{
 		$reach = $this->store->getIncludeReach();
 
 		return $bodyReads->reachRead(
 			$include,
-			$name,
-			fn (Include_ $later): ?bool => $this->writes($reach->targetsAt($file, $later->getStartFilePos()), $name),
-			static function (Include_ $later) use ($reach, $file, $name, $scope): bool {
+			$names,
+			fn (Include_ $later, string $name): ?bool => $this->writes(
+				$reach->targetsAt($file, $later->getStartFilePos()),
+				$name,
+			),
+			static function (Include_ $later, string $name) use ($reach, $file, $scope): bool {
 				foreach ($reach->targetsAt($file, $later->getStartFilePos()) ?? [] as $target) {
 					$scope->trackValueDependency(
 						SummaryValueExtension::class,
