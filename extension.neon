@@ -59,6 +59,11 @@ services:
 			composerAutoloaderProjectPaths: %composerAutoloaderProjectPaths%
 
 	-
+		class: OriPhpstan\Spaghetti\Summary\GivenPaths
+		arguments:
+			scanFiles: %scanFiles%
+
+	-
 		class: OriPhpstan\Spaghetti\Summary\FileUniverse
 		arguments:
 			fileFinder: @fileFinderAnalyse
