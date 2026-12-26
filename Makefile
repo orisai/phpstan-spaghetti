@@ -6,6 +6,11 @@ PHPCS_CONFIG=tools/phpcs.xml
 PHPSTAN_CONFIG=tools/phpstan.neon
 PHPSTAN_BASELINE_CONFIG=tools/phpstan.baseline.neon
 PHPUNIT_CONFIG=tools/phpunit.xml
+TALLY=tools/tally/vendor/bin/tally
+TALLY_CONFIG=tools/tally/tally.php
+TALLY_ACCEPT_CONFIG=tools/tally/accept.php
+TALLY_CODE=tools/tally/tally.php tools/tally/accept.php tools/tally/compare.php
+BENCH_OUT ?= var/tally/current
 
 LINT_PHP ?= php7.4
 
@@ -25,6 +30,9 @@ endif
 update: ## Update PHP dependencies to the newest set composer.json allows
 	$(PRE_PHP) "$(shell command -v composer)" update --no-interaction --no-progress --prefer-dist $(ARGS)
 
+update-tally: ## Update Tally in its own Composer project, tools/tally (benchmarks and static analysis need it)
+	$(PRE_PHP) "$(shell command -v composer)" update --working-dir=tools/tally --no-interaction --no-progress --prefer-dist $(ARGS)
+
 profile: ## Install a dependency profile of tools/profiles into vendor-<name> on its PHP: make profile PROFILE=php74|lowest|php74-lowest
 	test -n "$(PROFILE)" || { echo "PROFILE is required, one of: $(basename $(notdir $(wildcard tools/profiles/*.json)))"; exit 1; }
 	$(PRE_PHP) php tools/profile.php $(PROFILE)
@@ -40,18 +48,18 @@ update-sibling: ## Update orisai/phpstan-trace and orisai/phpstan-nette to the c
 
 cs: ## Check PHP files coding style
 	mkdir -p var/tools/PHP_CodeSniffer
-	$(PRE_PHP) "vendor/bin/phpcs" src tests --standard=$(PHPCS_CONFIG) --parallel=$(LOGICAL_CORES) $(ARGS)
+	$(PRE_PHP) "vendor/bin/phpcs" src tests $(TALLY_CODE) --standard=$(PHPCS_CONFIG) --parallel=$(LOGICAL_CORES) $(ARGS)
 
 csf: ## Fix PHP files coding style
 	mkdir -p var/tools/PHP_CodeSniffer
-	$(PRE_PHP) "vendor/bin/phpcbf" src tests --standard=$(PHPCS_CONFIG) --parallel=$(LOGICAL_CORES) $(ARGS)
+	$(PRE_PHP) "vendor/bin/phpcbf" src tests $(TALLY_CODE) --standard=$(PHPCS_CONFIG) --parallel=$(LOGICAL_CORES) $(ARGS)
 
 lint: ## Check src parses on PHP 7.4, the oldest supported version: make lint LINT_PHP=php7.4
 	find src -name '*.php' -print0 | xargs -0 -n1 -P$(LOGICAL_CORES) $(LINT_PHP) -d display_errors=stderr -l > /dev/null
 
 phpstan: ## Analyse code with PHPStan
 	mkdir -p var/tools
-	$(PRE_PHP) "vendor/bin/phpstan" analyse src tests -c $(PHPSTAN_CONFIG) $(ARGS)
+	$(PRE_PHP) "vendor/bin/phpstan" analyse src tests $(TALLY_CODE) -c $(PHPSTAN_CONFIG) $(ARGS)
 
 phpstan-baseline: ## Add PHPStan errors to baseline
 	make phpstan ARGS="-b $(PHPSTAN_BASELINE_CONFIG)"
@@ -114,6 +122,21 @@ coverage-baseline: ## Rewrite tools/coverage/gaps.json to the gaps of COVERAGE_R
 
 tests-coverage-tool: ## Run the tests of tools/coverage
 	$(PRE_PHP) php tools/coverage/tests/run.php vendor
+
+## Benchmarks
+
+bench: ## Count the benchmarks' instructions with Tally on PHP 8.4: make bench [BENCH_OUT=var/tally/<name>] [ARGS="--filter=cold"]
+	rm -rf $(BENCH_OUT)
+	$(PRE_PHP) $(TALLY) run --config=$(TALLY_CONFIG) --output=$(BENCH_OUT) $(ARGS)
+
+bench-compare: ## Compare two runs of make bench case by case: make bench-compare BASE=var/tally/before HEAD=var/tally/after [ARGS=--markdown]
+	$(PRE_PHP) php tools/tally/compare.php $(ARGS) $(BASE) $(HEAD)
+
+bench-accept: ## Write the counts of every case of a run into the benchmarks' expectations, from CI only: make bench-accept RESULTS=<downloaded artifact>
+	$(PRE_PHP) $(TALLY) accept --config=$(TALLY_ACCEPT_CONFIG) $(RESULTS)
+
+tests-tally: ## Run the tests of make bench-compare and make bench-accept
+	$(PRE_PHP) php tools/tally/tests.php $(TALLY)
 
 ## Text
 

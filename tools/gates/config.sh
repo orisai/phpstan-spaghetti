@@ -4,6 +4,7 @@
 keep=20
 tmpdir=var/tmp/gates
 clean=(var/tests var/tools)
+tally='tools/tally/tally.php tools/tally/accept.php tools/tally/compare.php'
 siblings=()
 
 gate tooling 'make tests-tooling'
@@ -17,7 +18,7 @@ tool 'shellcheck --version | sed -n 2p'
 
 gate cs 'make cs'
 sets local
-inputs src tests tools/phpcs.xml composer.json Makefile
+inputs src tests $tally tools/phpcs.xml composer.json Makefile
 untracked composer.lock
 tool 'php -v'
 
@@ -28,8 +29,9 @@ tool 'php7.4 -v'
 
 gate phpstan 'make phpstan'
 sets local
-inputs src tests extension.neon tools/phpstan.neon tools/phpstan.baseline.neon tools/installed.php composer.json Makefile
+inputs src tests $tally extension.neon tools/phpstan.neon tools/phpstan.baseline.neon tools/installed.php composer.json tools/tally/composer.json Makefile
 untracked composer.lock
+untracked tools/tally/composer.lock
 tool 'php -v'
 tool 'cd vendor && php phpstan/phpstan/phpstan.phar --version'
 tool 'php tools/installed.php vendor orisai/phpstan-nette'

@@ -8,6 +8,10 @@ parameters:
 	level: max
 	tmpDir: ../var/tools/PHPStan
 
+	# The benchmarks' Tally lives in a Composer project of its own (make update-tally).
+	scanDirectories:
+		- ../tools/tally/vendor/phpstan/tally/src
+
 	excludePaths:
 		analyseAndScan:
 			- ../tests/*/Fixtures/*
@@ -62,6 +66,18 @@ parameters:
 		-
 			identifier: phpstanApi.classConstant
 			path: ../tests/Unit/Seam/BuildWorkersTest.php
+
+		# The benchmarks drive PHPStan in one process the way bin/phpstan does, with its internal services.
+		-
+			identifiers:
+				- phpstanApi.class
+				- phpstanApi.classConstant
+				- phpstanApi.interface
+				- phpstanApi.method
+			path: ../tests/Benchmark/*
+		-
+			identifier: phpstanApi.method
+			path: ../tools/tally/tally.php
 
 		# The marker tests count the markers.
 		-
