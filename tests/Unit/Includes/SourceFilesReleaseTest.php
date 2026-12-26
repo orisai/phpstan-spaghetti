@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
+use PHPStan\Parser\Parser;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
@@ -54,6 +55,18 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 				gc_enable();
 			}
 		}
+	}
+
+	public function testAFileOfTheBuildIsTheTreeEveryoneReadingItMeanwhileGets(): void
+	{
+		$sources = self::getContainer()->getByType(SourceFiles::class);
+		$shared = self::getContainer()->getService('orisai.trace.sharedRichParser');
+		self::assertInstanceOf(Parser::class, $shared);
+		$statement = $sources->parse(self::Fixtures . '/page.php')[0];
+
+		self::assertSame($statement, $shared->parseFile(self::Fixtures . '/page.php')[0]);
+
+		$sources->release();
 	}
 
 	public function testTheFactsAreNotHeldAfterTheBuildPersistedThem(): void
