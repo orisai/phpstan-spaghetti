@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReads;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReadsFactory;
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
@@ -12,7 +13,6 @@ use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
-use OriPhpstan\Trace\Support\FileReplacement;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
@@ -72,7 +72,7 @@ final class IncludeDefinedVariableRule implements Rule
 
 	private SiteFile $siteFile;
 
-	private FileReplacement $replacement;
+	private EditedFile $editedFile;
 
 	/**
 	 * @param list<string>|null $bootstrapFiles
@@ -87,10 +87,10 @@ final class IncludeDefinedVariableRule implements Rule
 		string $currentWorkingDirectory,
 		?array $bootstrapFiles,
 		SiteFile $siteFile,
-		FileReplacement $replacement
+		EditedFile $editedFile
 	)
 	{
-		$this->replacement = $replacement;
+		$this->editedFile = $editedFile;
 		$this->siteFile = $siteFile;
 		$this->valueReads = $valueReads;
 		$this->store = $store;
@@ -322,7 +322,7 @@ final class IncludeDefinedVariableRule implements Rule
 		}
 
 		try {
-			$nodes = $this->parser->parseFile($this->replacement->toAnalysed($file));
+			$nodes = $this->parser->parseFile($this->editedFile->toAnalysed($file));
 		} catch (ParserErrorsException $e) { // @codeCoverageIgnore PHPStan parsed the file with this parser
 			$nodes = []; // @codeCoverageIgnore PHPStan parsed the file with this parser
 		}

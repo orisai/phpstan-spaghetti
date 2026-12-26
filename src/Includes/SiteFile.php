@@ -2,17 +2,17 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
-use OriPhpstan\Trace\Support\FileReplacement;
+use OriPhpstan\Spaghetti\Seam\EditedFile;
 use PHPStan\Analyser\Scope;
 
 final class SiteFile
 {
 
-	private FileReplacement $replacement;
+	private EditedFile $editedFile;
 
-	public function __construct(FileReplacement $replacement)
+	public function __construct(EditedFile $editedFile)
 	{
-		$this->replacement = $replacement;
+		$this->editedFile = $editedFile;
 	}
 
 	/**
@@ -24,7 +24,7 @@ final class SiteFile
 		$trait = $scope->getTraitReflection();
 		$file = $trait !== null ? $trait->getFileName() : null;
 
-		return $this->replacement->toProject($file ?? $scope->getFile());
+		return $this->editedFile->toProject($file ?? $scope->getFile());
 	}
 
 }

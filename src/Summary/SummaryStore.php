@@ -8,9 +8,9 @@ use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\StoreFile;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
+use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\MainRun;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
-use OriPhpstan\Trace\Support\FileReplacement;
 use PHPStan\DependencyInjection\Container;
 use RuntimeException;
 use function array_fill_keys;
@@ -33,7 +33,6 @@ use function mkdir;
 use function rename;
 use function serialize;
 use function sha1;
-use function sha1_file;
 use function sprintf;
 use function substr;
 use function unlink;
@@ -127,7 +126,7 @@ final class SummaryStore
 	/** @var Recorded */
 	private array $dependencies = ['files' => [], 'packages' => []];
 
-	private FileReplacement $replacement;
+	private EditedFile $editedFile;
 
 	public function __construct(
 		Container $container,
@@ -139,10 +138,10 @@ final class SummaryStore
 		WalkDependencies $walkDependencies,
 		MainRun $mainRun,
 		string $cacheDirectory,
-		FileReplacement $replacement
+		EditedFile $editedFile
 	)
 	{
-		$this->replacement = $replacement;
+		$this->editedFile = $editedFile;
 		$this->mainRun = $mainRun;
 		$this->walkDependencies = $walkDependencies;
 		$this->summarySalt = $summarySalt;
@@ -152,7 +151,7 @@ final class SummaryStore
 		$this->container = $container;
 		$this->universe = $universe;
 		$this->runtime = $runtime;
-		$this->cacheDirectory = $cacheDirectory . '/orisai-spaghetti' . ($replacement->isChanged() ? '/editor' : '');
+		$this->cacheDirectory = $cacheDirectory . '/orisai-spaghetti' . ($editedFile->isChanged() ? '/editor' : '');
 	}
 
 	public function get(string $file): ?FileSummary
@@ -619,7 +618,7 @@ final class SummaryStore
 	{
 		$hashes = [];
 		foreach ($files as $file) {
-			$hashes[$file] = $this->replacement->identityOf($file) ?? (string) sha1_file($file);
+			$hashes[$file] = $this->editedFile->identityOf($file);
 		}
 
 		return sha1(serialize([$hashes, $this->salt()]));

@@ -2,8 +2,8 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
-use OriPhpstan\Trace\Support\FileReplacement;
 use PhpParser\Node\Stmt;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
@@ -26,11 +26,11 @@ final class SourceFiles
 
 	private int $parses = 0;
 
-	private FileReplacement $replacement;
+	private EditedFile $editedFile;
 
-	public function __construct(Parser $parser, FileReplacement $replacement)
+	public function __construct(Parser $parser, EditedFile $editedFile)
 	{
-		$this->replacement = $replacement;
+		$this->editedFile = $editedFile;
 		$this->parser = $parser;
 	}
 
@@ -42,7 +42,7 @@ final class SourceFiles
 		if (!isset($this->asts[$file])) {
 			$this->parses++;
 			try {
-				$this->asts[$file] = $this->parser->parseFile($this->replacement->toAnalysed($file));
+				$this->asts[$file] = $this->parser->parseFile($this->editedFile->toAnalysed($file));
 				unset($this->invalid[$file]);
 			} catch (ParserErrorsException $e) {
 				$this->asts[$file] = [];
@@ -60,19 +60,19 @@ final class SourceFiles
 	 */
 	public function read(string $file)
 	{
-		return @file_get_contents($this->replacement->toAnalysed($file));
+		return @file_get_contents($this->editedFile->toAnalysed($file));
 	}
 
 	/** The hash of the content the file is analysed with, '' where it cannot be read. */
 	public function hashOf(string $file): string
 	{
-		return (string) @sha1_file($this->replacement->toAnalysed($file));
+		return (string) @sha1_file($this->editedFile->toAnalysed($file));
 	}
 
-	/** What a kept answer depending on the file is kept under (FileReplacement::identityOf()). */
+	/** What a kept answer depending on the file is kept under (EditedFile::identityOf()). */
 	public function identityOf(string $file): string
 	{
-		return $this->replacement->identityOf($file) ?? $this->hashOf($file);
+		return $this->editedFile->identityOf($file);
 	}
 
 	/** Whether the file parses, known from the last parse(). */

@@ -31,12 +31,13 @@ services:
 			workingDirectory: @orisai.spaghetti.configuration::get(workingDirectory)
 			includePath: @orisai.spaghetti.configuration::get(includePath)
 
+	- OriPhpstan\Spaghetti\Includes\SiteFile
+	- OriPhpstan\Spaghetti\Includes\ConstantTable
+
 	-
-		class: OriPhpstan\Spaghetti\Includes\SiteFile
+		class: OriPhpstan\Spaghetti\Seam\EditedFile
 		arguments:
 			replacement: @orisai.trace.fileReplacement
-
-	- OriPhpstan\Spaghetti\Includes\ConstantTable
 
 	-
 		class: OriPhpstan\Spaghetti\Includes\SourceFiles
@@ -46,7 +47,6 @@ services:
 				@orisai.trace.livingTrees
 				@currentPhpVersionRichParser
 			)
-			replacement: @orisai.trace.fileReplacement
 
 	-
 		class: OriPhpstan\Spaghetti\Includes\SourceFacts
@@ -117,7 +117,6 @@ services:
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
 		arguments:
 			cacheDirectory: %tmpDir%
-			replacement: @orisai.trace.fileReplacement
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
@@ -336,6 +335,5 @@ services:
 			parser: @orisai.trace.analysedFilesParser
 			currentWorkingDirectory: %currentWorkingDirectory%
 			bootstrapFiles: @orisai.spaghetti.configuration::get(bootstrapFiles)
-			replacement: @orisai.trace.fileReplacement
 		tags:
 			- phpstan.rules.rule
