@@ -494,7 +494,7 @@ or the function holding the include, the bodies of the last file kept; the traci
 (`IncludeReach::readsFirstUndeclared()`: First, closed over the target's top-level includes,
 [Variable reads and writes](#variable-reads-and-writes)). A bootstrap include is skipped: with `bootstrapFiles` null,
 an include no other include of the body may run before, where the assignments that may reach it only name variables
-the target may read (`IncludedValueReads::assignedBefore()`, `readsOf()`); with a list, exactly the listed files.
+the target may read (`IncludedValueReads::assignsOnly()`, `readsOf()`); with a list, exactly the listed files.
 
 ## Variable reads and writes
 
