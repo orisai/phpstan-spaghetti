@@ -2,6 +2,6 @@
 
 use OriPhpstan\Spaghetti\Seam\MainRun;
 
-require_once __DIR__ . '/../../../vendor/autoload.php';
+require __DIR__ . '/../../bootstrap.php';
 
 echo json_encode((new MainRun((string) getenv('MAIN_RUN_DIRECTORY')))->ofMain());

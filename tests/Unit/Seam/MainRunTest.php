@@ -9,6 +9,7 @@ use function escapeshellarg;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
+use function getenv;
 use function getmypid;
 use function is_array;
 use function is_file;
@@ -100,7 +101,13 @@ final class MainRunTest extends TestCase
 			$command = ['/bin/sh', '-c', $line . '; exit $?'];
 		}
 
-		$process = proc_open($command, [1 => ['pipe', 'w']], $pipes, null, ['MAIN_RUN_DIRECTORY' => $this->directory]);
+		$process = proc_open(
+			$command,
+			[1 => ['pipe', 'w']],
+			$pipes,
+			null,
+			['MAIN_RUN_DIRECTORY' => $this->directory] + getenv(),
+		);
 		self::assertTrue(is_resource($process));
 		$output = (string) stream_get_contents($pipes[1]);
 		fclose($pipes[1]);
