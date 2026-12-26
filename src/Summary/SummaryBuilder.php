@@ -832,17 +832,23 @@ final class SummaryBuilder
 
 			$contexts = array_keys($real[$file]);
 			sort($contexts);
-			$sites = [];
+			$descriptions = [];
+			$certainIn = [];
 			foreach ($contexts as $context) {
-				$typed = [];
 				foreach ($this->memo[$file][$context]['entry'] as $name => [$description, $certain]) {
-					$typed[$name] = [$this->descriptions->resolve($description), $certain];
+					$descriptions[$name][$description] = true;
+					$certainIn[$name] = ($certainIn[$name] ?? 0) + (int) $certain;
 				}
-
-				$sites[] = ['', 0, $typed];
 			}
 
-			$entry = $this->describeVariables($this->merge($sites));
+			$entry = [];
+			foreach ($descriptions as $name => $described) {
+				$entry[$name] = [
+					$this->descriptions->union(array_map('strval', array_keys($described))),
+					$certainIn[$name] === count($contexts),
+				];
+			}
+
 			ksort($entry);
 			$entries[$file] = $entry;
 		}
@@ -2506,20 +2512,6 @@ final class SummaryBuilder
 		}
 
 		return $sites;
-	}
-
-	/**
-	 * @param TypedVariables $variables
-	 * @return Variables
-	 */
-	private function describeVariables(array $variables): array
-	{
-		$described = [];
-		foreach ($variables as $name => [$type, $certain]) {
-			$described[$name] = [$this->descriptions->describe($type), $certain];
-		}
-
-		return $described;
 	}
 
 }

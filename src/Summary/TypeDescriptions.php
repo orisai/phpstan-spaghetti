@@ -11,10 +11,14 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
+use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use Throwable;
 use function array_key_exists;
+use function array_shift;
+use function count;
 use function strlen;
 
 /**
@@ -99,6 +103,32 @@ final class TypeDescriptions
 	public function resolve(string $description): Type
 	{
 		return $this->read($description) ?? new MixedType();
+	}
+
+	/**
+	 * @param non-empty-list<string> $descriptions
+	 */
+	public function union(array $descriptions): string
+	{
+		$types = [];
+		$members = 0;
+		foreach ($descriptions as $description) {
+			$type = $this->resolve($description);
+			$types[] = $type;
+			$members += $type instanceof UnionType ? count($type->getTypes()) : 1;
+		}
+
+		// Members that do not merge with each other all at once do not merge one after another either; those that do may
+		// merge into other types in another order.
+		$union = TypeCombinator::union(...$types);
+		if ($members !== ($union instanceof UnionType ? count($union->getTypes()) : 1)) {
+			$union = array_shift($types);
+			foreach ($types as $type) {
+				$union = TypeCombinator::union($union, $type);
+			}
+		}
+
+		return $this->describe($union);
 	}
 
 	private function read(string $description): ?Type
