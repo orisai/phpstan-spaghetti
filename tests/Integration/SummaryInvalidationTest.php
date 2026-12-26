@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Integration;
 
+use OriPhpstan\Spaghetti\Includes\StoreFile;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -345,10 +346,11 @@ final class SummaryInvalidationTest extends TestCase
 	{
 		$recorded = [];
 		foreach ($this->serializedCacheFiles() as $file) {
-			$data = unserialize(
-				(string) file_get_contents($this->directory . '/tmp/orisai-spaghetti/' . $file),
-				['allowed_classes' => false],
-			);
+			$path = $this->directory . '/tmp/orisai-spaghetti/' . $file;
+			$store = StoreFile::ofPath($path);
+			$data = $store !== null
+				? $store->get('build', 'dependencies')
+				: unserialize((string) file_get_contents($path), ['allowed_classes' => false]);
 			$packages = self::packagesIn($data);
 			if ($packages !== []) {
 				$recorded[$file] = $packages;
