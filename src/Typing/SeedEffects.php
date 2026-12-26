@@ -399,9 +399,9 @@ final class SeedEffects
 		$summary = $this->store->get($file);
 		$variables = [];
 		if ($summary === null || !$summary->included) {
-			foreach ($this->store->getOnceTargets() as $target) {
-				$variables[OnceFlags::variableName($target)] = [
-					new ConstantBooleanType(in_array($target, OnceFlags::argumentFlags(), true)),
+			foreach ($this->store->flagsOf($file) as $flag) {
+				$variables[OnceFlags::variableName($flag)] = [
+					new ConstantBooleanType(in_array($flag, OnceFlags::argumentFlags(), true)),
 					true,
 					false,
 				];

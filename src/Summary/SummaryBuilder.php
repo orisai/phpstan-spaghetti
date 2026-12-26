@@ -491,6 +491,7 @@ final class SummaryBuilder
 			}
 		}
 
+		$store->putFlags($graph->reachOf($this->onceTargets));
 		[$mentioned, $this->reads] = $this->readSets($graph, $order);
 		$writes = [];
 		foreach ($order as $file) {
@@ -530,7 +531,10 @@ final class SummaryBuilder
 			$foreignTargets = [];
 			foreach ($graph->getSitesIn($file) as $site) {
 				foreach ($site->targets ?? [] as $target) {
-					$targetReads[$target] = array_key_exists($target, $this->reads) ? $this->reads[$target] : [];
+					$targetReads[$target] = [
+						array_key_exists($target, $this->reads) ? $this->reads[$target] : [],
+						$store->flagsOf($target),
+					];
 					if (isset($foreign[$target])) {
 						$foreignTargets[$target] = $foreign[$target];
 					}
@@ -542,6 +546,7 @@ final class SummaryBuilder
 			$this->keyParts[$file] = sha1(serialize([
 				sha1_file($file),
 				$this->reads[$file],
+				$store->flagsOf($file),
 				$this->demands[$file],
 				$this->writes[$file],
 				self::sortedNames($this->lineNames[$file] ?? []),
@@ -1748,6 +1753,7 @@ final class SummaryBuilder
 			$typedEntry[$name] = [$this->descriptions->resolve($description), $certain];
 		}
 
+		$flags = $store->flagsOf($file);
 		$stored = $store->get($file);
 		$store->put($file, new FileSummary(
 			$entry,
@@ -1797,6 +1803,7 @@ final class SummaryBuilder
 					Scope $scope
 				) use (
 					$file,
+					$flags,
 					$written,
 					$tries,
 					$certainArguments,
@@ -1962,19 +1969,19 @@ final class SummaryBuilder
 						&& $node instanceof Stmt
 						&& $node->getAttribute(SeedVisitor::SyntheticAttribute) !== true
 					) {
-						$base = ScopeVariables::of($scope, $this->onceTargets);
+						$base = ScopeVariables::of($scope, $flags);
 					}
 
 					if ($node instanceof Return_) {
-						$ends[] = $this->endVariables($scope, $written);
+						$ends[] = $this->endVariables($scope, $flags, $written);
 						$returns[] = $node->expr !== null ? $scope->getType($node->expr) : new NullType();
 
 						return;
 					}
 
 					if (self::isMarker($node, Seed::End)) {
-						$base ??= ScopeVariables::of($scope, $this->onceTargets);
-						$ends[] = $this->endVariables($scope, $written);
+						$base ??= ScopeVariables::of($scope, $flags);
+						$ends[] = $this->endVariables($scope, $flags, $written);
 						$reachesEnd = true;
 					}
 				},
@@ -2381,12 +2388,13 @@ final class SummaryBuilder
 	}
 
 	/**
+	 * @param list<string> $flags
 	 * @param array<string, true> $written
 	 * @return TypedVariables
 	 */
-	private function endVariables(Scope $scope, array $written): array
+	private function endVariables(Scope $scope, array $flags, array $written): array
 	{
-		$variables = ScopeVariables::of($scope, $this->onceTargets);
+		$variables = ScopeVariables::of($scope, $flags);
 		foreach (Scope::SUPERGLOBAL_VARIABLES as $name) {
 			if (isset($written[$name])) {
 				$variables[$name] = [$scope->getVariableType($name), true];

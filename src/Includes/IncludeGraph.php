@@ -3,6 +3,9 @@
 namespace OriPhpstan\Spaghetti\Includes;
 
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
+use function array_fill_keys;
+use function array_intersect_key;
+use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_reverse;
@@ -163,6 +166,62 @@ final class IncludeGraph
 		}
 
 		return $targets;
+	}
+
+	/**
+	 * The files of the targets that each file, or what it includes at any depth and in any scope, may include.
+	 *
+	 * @param list<string> $targets
+	 * @return array<string, array<string, true>|null> null: any, there is an include the package cannot follow
+	 */
+	public function reachOf(array $targets): array
+	{
+		$wanted = array_fill_keys($targets, true);
+		$includees = array_reverse($this->getOrder());
+		$includees = array_keys(array_fill_keys($includees, true) + $this->sitesByFile);
+		$reach = [];
+		foreach ($includees as $file) {
+			$reach[$file] = [];
+			foreach ($this->sitesByFile[$file] as $site) {
+				if ($site->targets === null) {
+					$reach[$file] = null;
+
+					break;
+				}
+
+				$reach[$file] += array_intersect_key(array_fill_keys($site->targets, true), $wanted);
+			}
+		}
+
+		do {
+			$changed = false;
+			foreach ($includees as $file) {
+				$own = $reach[$file];
+				if ($own === null) {
+					continue;
+				}
+
+				$merged = $own;
+				foreach ($this->sitesByFile[$file] as $site) {
+					foreach ($site->targets ?? [] as $target) {
+						if (array_key_exists($target, $reach) && $reach[$target] === null) {
+							$merged = null;
+
+							break 2;
+						}
+
+						$merged += $reach[$target] ?? [];
+					}
+				}
+
+				if ($merged === null || count($merged) !== count($own)) {
+					$reach[$file] = $merged;
+					$changed = true;
+				}
+			}
+		} while ($changed);
+
+		return $reach;
 	}
 
 	/**

@@ -16,11 +16,13 @@ use function array_keys;
 use function array_slice;
 use function arsort;
 use function assert;
+use function count;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
 use function getmypid;
 use function glob;
+use function implode;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -47,6 +49,9 @@ final class SummaryStore
 
 	private const KeptConfigurations = 4;
 
+	/** The key of the flags of the files that include nothing. */
+	private const NoFile = '';
+
 	private Container $container;
 
 	private FileUniverse $universe;
@@ -72,6 +77,12 @@ final class SummaryStore
 
 	/** @var list<string> */
 	private array $onceTargets = [];
+
+	/** @var list<list<string>> */
+	private array $flagSets = [];
+
+	/** @var array<string, int> by file the index of its flags in $flagSets */
+	private array $flags = [];
 
 	/** @var array<string, true> */
 	private array $unfollowedSites = [];
@@ -190,6 +201,7 @@ final class SummaryStore
 		$this->building = true;
 		$this->summaries = [];
 		$this->putGraph([], [], [], []);
+		$this->putFlags([]);
 		$this->includeReach = null;
 		$this->foreign = [];
 		try {
@@ -361,6 +373,45 @@ final class SummaryStore
 		return $this->onceTargets;
 	}
 
+	/**
+	 * @param array<string, array<string, true>|null> $reach the `_once` targets each file may include (IncludeGraph::reachOf())
+	 */
+	public function putFlags(array $reach): void
+	{
+		$indexes = [];
+		$this->flagSets = [];
+		$this->flags = [];
+		foreach ([self::NoFile => []] + $reach as $file => $targets) {
+			$flags = [];
+			foreach ($this->onceTargets as $flag) {
+				if ($targets === null || isset($targets[$flag]) || $flag[0] === "\0") {
+					$flags[] = $flag;
+				}
+			}
+
+			$key = implode("\n", $flags);
+			if (!isset($indexes[$key])) {
+				$indexes[$key] = count($this->flagSets);
+				$this->flagSets[] = $flags;
+			}
+
+			$this->flags[$file] = $indexes[$key];
+		}
+	}
+
+	/**
+	 * The flags the scopes of a file keep: of the `_once` targets that it, or what it includes at any depth, may include,
+	 * as no other is read or set there, and those that are of no file.
+	 *
+	 * @return list<string>
+	 */
+	public function flagsOf(string $file): array
+	{
+		$this->ensureBuilt();
+
+		return $this->flagSets[$this->flags[$file] ?? $this->flags[self::NoFile]];
+	}
+
 	public function isNoOpSite(string $key): bool
 	{
 		$this->ensureBuilt();
@@ -434,6 +485,12 @@ final class SummaryStore
 				$cycleSites = $data['cycleSites'] ?? [];
 				/** @var list<string> $onceTargets */
 				$onceTargets = $data['onceTargets'] ?? [];
+				/** @var list<list<string>> $flagSets */
+				$flagSets = $data['flagSets'] ?? [];
+				$this->flagSets = $flagSets;
+				/** @var array<string, int> $flags */
+				$flags = $data['flags'] ?? [];
+				$this->flags = $flags;
 				/** @var array<string, true> $unfollowedSites */
 				$unfollowedSites = $data['unfollowedSites'] ?? [];
 				$this->putGraph($noOpSites, $cycleSites, $onceTargets, $unfollowedSites);
@@ -481,6 +538,8 @@ final class SummaryStore
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
+			'flagSets' => $this->flagSets,
+			'flags' => $this->flags,
 			'unfollowedSites' => $this->unfollowedSites,
 			'includeReach' => $this->includeReach !== null ? $this->includeReach->toArray() : null,
 			'foreign' => $this->foreign,
