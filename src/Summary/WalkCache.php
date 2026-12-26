@@ -64,6 +64,8 @@ final class WalkCache
 
 	private const FileMarker = 'file';
 
+	private const Unions = 'unions.ser';
+
 	private const BuiltMarker = 'built';
 
 	private const TemporaryLifetime = 3_600;
@@ -159,6 +161,28 @@ final class WalkCache
 	public function touch(string $file, string $key): void
 	{
 		@touch($this->path($file, $key));
+	}
+
+	/**
+	 * @return array<string, string>
+	 */
+	public function getUnions(): array
+	{
+		$path = $this->directory . '/' . self::Unions;
+		$contents = is_file($path) ? @file_get_contents($path) : false;
+		$data = $contents !== false ? @unserialize($contents, ['allowed_classes' => false]) : null;
+		/** @var array<string, string> $unions */
+		$unions = is_array($data) ? $data : [];
+
+		return $unions;
+	}
+
+	/**
+	 * @param array<string, string> $unions
+	 */
+	public function putUnions(array $unions): void
+	{
+		self::write($this->directory . '/' . self::Unions, serialize($unions));
 	}
 
 	/**
@@ -259,7 +283,7 @@ final class WalkCache
 			}
 		}
 
-		$temporaries = glob($this->directory . '/' . self::BuiltMarker . '.*');
+		$temporaries = glob($this->directory . '/{' . self::BuiltMarker . ',' . self::Unions . '}.*', GLOB_BRACE);
 		foreach ($temporaries !== false ? $temporaries : [] as $temporary) {
 			self::removeAbandoned($temporary); // @codeCoverageIgnore a temporary another build left
 		}

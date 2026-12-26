@@ -124,6 +124,8 @@ final class SummaryBuilder
 
 	private TypeDescriptions $descriptions;
 
+	private EntryUnions $unions;
+
 	private ConstantTableBuilder $constantTableBuilder;
 
 	private ConstantTable $constants;
@@ -242,6 +244,7 @@ final class SummaryBuilder
 		NodeScopeResolver $nodeScopeResolver,
 		ScopeFactory $scopeFactory,
 		TypeDescriptions $descriptions,
+		EntryUnions $unions,
 		ConstantTableBuilder $constantTableBuilder,
 		ConstantTable $constants,
 		BuildWorkers $workers,
@@ -283,6 +286,7 @@ final class SummaryBuilder
 		$this->nodeScopeResolver = $nodeScopeResolver;
 		$this->scopeFactory = $scopeFactory;
 		$this->descriptions = $descriptions;
+		$this->unions = $unions;
 		$this->constantTableBuilder = $constantTableBuilder;
 		$this->constants = $constants;
 		$this->workers = $workers;
@@ -311,6 +315,7 @@ final class SummaryBuilder
 		$this->salt = $salt;
 		$this->dependencies->reset($files);
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
+		$this->unions->start($cache->getUnions());
 		// Paths only the scope resolves (a variable holding a few strings) give edges the walks find; the graph is built
 		// again with them, so that they order the files and give their targets entries as the static ones do.
 		$scopeTargets = [];
@@ -333,6 +338,8 @@ final class SummaryBuilder
 		} finally {
 			$store->useResolver(null, []);
 		}
+
+		$cache->putUnions($this->unions->getKept());
 
 		foreach (array_keys($store->all()) as $file) {
 			if (!isset($this->summarized[$file])) {
@@ -844,7 +851,7 @@ final class SummaryBuilder
 			$entry = [];
 			foreach ($descriptions as $name => $described) {
 				$entry[$name] = [
-					$this->descriptions->union(array_map('strval', array_keys($described))),
+					$this->unions->of(array_map('strval', array_keys($described))),
 					$certainIn[$name] === count($contexts),
 				];
 			}
