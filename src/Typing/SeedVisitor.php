@@ -20,7 +20,6 @@ use PhpParser\NodeVisitorAbstract;
 use PHPStan\Php\PhpVersion;
 use function array_fill_keys;
 use function array_pop;
-use function array_push;
 use function array_reverse;
 use function array_slice;
 use function array_splice;
@@ -50,7 +49,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 	/** The flags a Seed::Reset marker sets. */
 	public const FlagsAttribute = 'orisai.spaghetti.flags';
 
-	private PhpVersion $phpVersion;
+	private int $phpVersionId;
 
 	/**
 	 * @var list<array{list<array{Expr, CallLike|null, int}>, bool}> per open statement its writes by name so far, and
@@ -66,7 +65,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 	public function __construct(PhpVersion $phpVersion, HeaderTags $tags)
 	{
 		$this->tags = $tags;
-		$this->phpVersion = $phpVersion;
+		$this->phpVersionId = $phpVersion->getVersionId();
 	}
 
 	/**
@@ -211,11 +210,17 @@ final class SeedVisitor extends NodeVisitorAbstract
 	public function leaveNode(Node $node): ?array
 	{
 		$statement = count($this->statements) - 1;
-		if ($statement >= 0) {
-			array_push(
-				$this->statements[$statement][0],
-				...ByNameWrites::of($node, $this->phpVersion->getVersionId()),
-			);
+		if (
+			$statement >= 0
+			&& (
+				$node instanceof Expr
+				|| $node instanceof Stmt\Global_
+			)
+			&& !$node instanceof Expr\Variable
+		) {
+			foreach (ByNameWrites::of($node, $this->phpVersionId) as $write) {
+				$this->statements[$statement][0][] = $write;
+			}
 		}
 
 		if ($node instanceof Node\FunctionLike) {
@@ -491,7 +496,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 				array_splice($stmts, $first, 0, $seeds);
 				$enter->setAttribute(
 					FileFlow::Attribute,
-					new FileFlow(array_values(array_slice($stmts, 0, -1)), $outputs, $this->phpVersion->getVersionId()),
+					new FileFlow(array_values(array_slice($stmts, 0, -1)), $outputs, $this->phpVersionId),
 				);
 
 				return $stmts;
