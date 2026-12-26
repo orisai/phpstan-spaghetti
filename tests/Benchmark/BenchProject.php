@@ -13,6 +13,8 @@ use PHPStan\Parser\PathRoutingParser;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Tests\OriPhpstan\Spaghetti\Extension;
+use function array_map;
 use function array_values;
 use function assert;
 use function copy;
@@ -116,7 +118,7 @@ final class BenchProject
 		$root = (string) realpath(self::Root);
 		$config = $this->directory . '/phpstan.neon';
 		file_put_contents($config, json_encode([
-			'includes' => [$root . '/vendor/orisai/phpstan-trace/extension.neon', $root . '/extension.neon'],
+			'includes' => array_map('realpath', Extension::configs()),
 			'parameters' => [
 				'level' => 8,
 				'paths' => [$analysed],
