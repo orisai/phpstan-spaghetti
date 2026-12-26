@@ -93,6 +93,11 @@ services:
 			codeRoots: null
 
 	-
+		class: OriPhpstan\Spaghetti\Seam\MainRun
+		arguments:
+			directory: %tmpDir%/orisai-spaghetti/runs
+
+	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
 		arguments:
 			cacheDirectory: %tmpDir%

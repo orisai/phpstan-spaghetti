@@ -5,8 +5,10 @@ namespace OriPhpstan\Spaghetti\Summary;
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\IncludeReach;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
+use OriPhpstan\Spaghetti\Includes\StoreFile;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
+use OriPhpstan\Spaghetti\Seam\MainRun;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
 use PHPStan\DependencyInjection\Container;
 use RuntimeException;
@@ -49,6 +51,12 @@ final class SummaryStore
 
 	private const KeptConfigurations = 4;
 
+	private const Summaries = 'summaries';
+
+	private const Build = 'build';
+
+	private const Dependencies = 'dependencies';
+
 	/** The key of the flags of the files that include nothing. */
 	private const NoFile = '';
 
@@ -65,8 +73,8 @@ final class SummaryStore
 	/** @var array<string, FileSummary>|null */
 	private ?array $summaries = null;
 
-	/** @var array<string, string> the summaries not asked for yet, as a process needs those of the files it analyses */
-	private array $packed = [];
+	/** @var StoreFile|null what was persisted, where the summaries not asked for yet are */
+	private ?StoreFile $store = null;
 
 	private bool $building = false;
 
@@ -113,6 +121,8 @@ final class SummaryStore
 
 	private WalkDependencies $walkDependencies;
 
+	private MainRun $mainRun;
+
 	/** @var Recorded */
 	private array $dependencies = ['files' => [], 'packages' => []];
 
@@ -124,9 +134,11 @@ final class SummaryStore
 		SourceFacts $facts,
 		ConstantTable $constants,
 		WalkDependencies $walkDependencies,
+		MainRun $mainRun,
 		string $cacheDirectory
 	)
 	{
+		$this->mainRun = $mainRun;
 		$this->walkDependencies = $walkDependencies;
 		$this->summarySalt = $summarySalt;
 		$this->facts = $facts;
@@ -144,11 +156,12 @@ final class SummaryStore
 			$this->load();
 		}
 
-		if (isset($this->packed[$file])) {
-			/** @var array<string, Shape> $shapes */
-			$shapes = [$file => unserialize($this->packed[$file], ['allowed_classes' => false])];
-			$this->summaries[$file] = FileSummary::fromArray($shapes[$file]);
-			unset($this->packed[$file]);
+		if (!isset($this->summaries[$file]) && $this->store !== null) {
+			/** @var array<string, Shape|null> $shapes */
+			$shapes = [$file => $this->store->get(self::Summaries, $file)];
+			if ($shapes[$file] !== null) {
+				$this->summaries[$file] = FileSummary::fromArray($shapes[$file]);
+			}
 		}
 
 		return $this->summaries[$file] ?? null;
@@ -210,7 +223,7 @@ final class SummaryStore
 		$this->builds++;
 		$this->building = true;
 		$this->summaries = [];
-		$this->packed = [];
+		$this->store = null;
 		$this->putGraph([], [], [], []);
 		$this->putFlags([]);
 		$this->includeReach = null;
@@ -467,7 +480,7 @@ final class SummaryStore
 	 */
 	public function all(): array
 	{
-		foreach (array_keys($this->packed) as $file) {
+		foreach ($this->store !== null ? $this->store->getKeys(self::Summaries) : [] as $file) {
 			$this->get($file);
 		}
 
@@ -476,90 +489,94 @@ final class SummaryStore
 
 	private function load(): void
 	{
+		// PHPStan's worker reads what its main process checked or built, neither hashing nor reading more than it needs.
+		$checked = $this->mainRun->ofMain();
+		$store = $checked !== null ? StoreFile::ofPath($checked['path']) : null;
+		if ($checked !== null && $store !== null && ($store->getHead()['identity'] ?? null) === $checked['identity']) {
+			$this->runtime->prepare();
+			$this->open($store);
+
+			return;
+		}
+
 		$files = $this->universe->getFiles();
 		$digest = $this->digest($files);
 		$cacheFile = $this->getCacheFile();
 		$contents = is_file($cacheFile) ? @file_get_contents($cacheFile) : false;
-		if ($contents !== false) {
-			$data = @unserialize($contents, ['allowed_classes' => false]);
-			if (
-				is_array($data)
-				&& ($data['salt'] ?? null) === $this->salt()
-				&& ($data['digest'] ?? null) === $digest
-				&& $this->walkDependencies->unchanged($data['dependencies'] ?? null)
-			) {
-				/** @var array<string, string> $packed */
-				$packed = $data['summaries'];
-				$this->packed = $packed;
-				$this->summaries = [];
-				/** @var array<string, true> $noOpSites */
-				$noOpSites = $data['noOpSites'] ?? [];
-				/** @var array<string, list<string>> $cycleSites */
-				$cycleSites = $data['cycleSites'] ?? [];
-				/** @var list<string> $onceTargets */
-				$onceTargets = $data['onceTargets'] ?? [];
-				/** @var list<list<string>> $flagSets */
-				$flagSets = $data['flagSets'] ?? [];
-				$this->flagSets = $flagSets;
-				/** @var array<string, int> $flags */
-				$flags = $data['flags'] ?? [];
-				$this->flags = $flags;
-				/** @var array<string, true> $unfollowedSites */
-				$unfollowedSites = $data['unfollowedSites'] ?? [];
-				$this->putGraph($noOpSites, $cycleSites, $onceTargets, $unfollowedSites);
-				/**
-				 * @var array{
-				 *     sites: array<string, string>,
-				 *     files: array<string, string>,
-				 * } $includeReach
-				 */
-				$includeReach = $data['includeReach'] ?? ['sites' => [], 'files' => []];
-				$this->includeReach = IncludeReach::fromArray($includeReach);
-				/** @var array<string, Foreign> $foreign */
-				$foreign = $data['foreign'] ?? [];
-				$this->foreign = $foreign;
-				/** @var array<string, list<string>|null> $constants */
-				$constants = $data['constants'] ?? [];
-				$this->constants->replace($constants);
-				$this->facts->persist();
-
-				return;
-			}
+		$store = $contents !== false ? StoreFile::ofContents($contents) : null;
+		$identity = $this->salt() . $digest;
+		if (
+			$store !== null
+			&& ($store->getHead()['identity'] ?? null) === $identity
+			&& $this->walkDependencies->unchanged($store->get(self::Build, self::Dependencies))
+		) {
+			$this->open($store);
+			$this->facts->persist();
+		} else {
+			$this->build($files);
+			$this->persist($identity);
 		}
 
-		$this->build($files);
-		$this->persist($digest);
+		$this->mainRun->publish(['path' => $cacheFile, 'identity' => $identity]);
 	}
 
-	private function persist(string $digest): void
+	private function open(StoreFile $store): void
 	{
-		foreach ($this->all() as $file => $summary) {
-			$this->packed[$file] = serialize($summary->toArray());
-		}
-
+		$this->store = $store;
 		$this->summaries = [];
+		/**
+		 * @var array{
+		 *     noOpSites: array<string, true>,
+		 *     cycleSites: array<string, list<string>>,
+		 *     onceTargets: list<string>,
+		 *     flagSets: list<list<string>>,
+		 *     flags: array<string, int>,
+		 *     unfollowedSites: array<string, true>,
+		 *     foreign: array<string, Foreign>,
+		 *     constants: array<string, list<string>|null>,
+		 * } $head
+		 */
+		$head = $store->getHead();
+		$this->flagSets = $head['flagSets'];
+		$this->flags = $head['flags'];
+		$this->putGraph($head['noOpSites'], $head['cycleSites'], $head['onceTargets'], $head['unfollowedSites']);
+		$this->includeReach = IncludeReach::ofStore($store);
+		$this->foreign = $head['foreign'];
+		$this->constants->replace($head['constants']);
+	}
 
-		if (!is_dir($this->cacheDirectory)) {
-			@mkdir($this->cacheDirectory, 0777, true); // @codeCoverageIgnore IO: the directory removed during the run
+	private function persist(string $identity): void
+	{
+		$summaries = [];
+		foreach ($this->all() as $file => $summary) {
+			$summaries[$file] = serialize($summary->toArray());
 		}
 
-		$cacheFile = $this->getCacheFile();
-		$temporary = $cacheFile . '.' . getmypid();
-		if (@file_put_contents($temporary, serialize([
-			'digest' => $digest,
-			'salt' => $this->salt(),
-			'summaries' => $this->packed,
+		$contents = StoreFile::pack([
+			'identity' => $identity,
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
 			'flagSets' => $this->flagSets,
 			'flags' => $this->flags,
 			'unfollowedSites' => $this->unfollowedSites,
-			'includeReach' => $this->includeReach !== null ? $this->includeReach->toArray() : null,
 			'foreign' => $this->foreign,
 			'constants' => $this->constants->all(),
-			'dependencies' => $this->dependencies,
-		])) === false || !@rename($temporary, $cacheFile)) {
+		], [
+			self::Build => [self::Dependencies => serialize($this->dependencies)],
+			self::Summaries => $summaries,
+		] + $this->getIncludeReach()->pack());
+		$this->dependencies = ['files' => [], 'packages' => []];
+		$store = StoreFile::ofContents($contents);
+		assert($store !== null);
+		$this->open($store);
+		if (!is_dir($this->cacheDirectory)) {
+			@mkdir($this->cacheDirectory, 0777, true); // @codeCoverageIgnore IO: the directory removed during the run
+		}
+
+		$cacheFile = $this->getCacheFile();
+		$temporary = $cacheFile . '.' . getmypid();
+		if (@file_put_contents($temporary, $contents) === false || !@rename($temporary, $cacheFile)) {
 			@unlink($temporary); // @codeCoverageIgnore IO: writing or renaming the summary cache failed
 		}
 

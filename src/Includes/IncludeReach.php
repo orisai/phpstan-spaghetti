@@ -27,6 +27,10 @@ final class IncludeReach
 
 	public const This = 'this';
 
+	private const Sites = 'includeSites';
+
+	private const Files = 'includeFiles';
+
 	/** @var PackedRows<Sites> */
 	private PackedRows $sites;
 
@@ -181,25 +185,22 @@ final class IncludeReach
 		return new self(new PackedRows($sites), new PackedRows($files));
 	}
 
-	/**
-	 * @param ReachShape $data
-	 */
-	public static function fromArray(array $data): self
+	public static function ofStore(StoreFile $store): self
 	{
 		/** @var PackedRows<Sites> $sites */
-		$sites = new PackedRows([], $data['sites']);
+		$sites = new PackedRows([], $store, self::Sites);
 		/** @var PackedRows<File> $files */
-		$files = new PackedRows([], $data['files']);
+		$files = new PackedRows([], $store, self::Files);
 
 		return new self($sites, $files);
 	}
 
 	/**
-	 * @return ReachShape
+	 * @return array<string, array<string, string>> the sections of the store
 	 */
-	public function toArray(): array
+	public function pack(): array
 	{
-		return ['sites' => $this->sites->pack(), 'files' => $this->files->pack()];
+		return [self::Sites => $this->sites->pack(), self::Files => $this->files->pack()];
 	}
 
 	/**

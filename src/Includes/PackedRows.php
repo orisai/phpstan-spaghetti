@@ -3,10 +3,9 @@
 namespace OriPhpstan\Spaghetti\Includes;
 
 use function serialize;
-use function unserialize;
 
 /**
- * Rows of a store by file, each kept serialised until asked for, as a process needs those of the files it analyses.
+ * Rows by file, those of a persisted store read when asked for, as a process needs those of the files it analyses.
  *
  * @template T of array<mixed>
  */
@@ -16,17 +15,18 @@ final class PackedRows
 	/** @var array<string, T> */
 	private array $rows;
 
-	/** @var array<string, string> */
-	private array $packed;
+	private ?StoreFile $store;
+
+	private string $section;
 
 	/**
 	 * @param array<string, T> $rows
-	 * @param array<string, string> $packed
 	 */
-	public function __construct(array $rows, array $packed = [])
+	public function __construct(array $rows, ?StoreFile $store = null, string $section = '')
 	{
 		$this->rows = $rows;
-		$this->packed = $packed;
+		$this->store = $store;
+		$this->section = $section;
 	}
 
 	/**
@@ -34,28 +34,30 @@ final class PackedRows
 	 */
 	public function get(string $file): ?array
 	{
-		if (isset($this->packed[$file])) {
-			/** @var array<string, T> $unpacked */
-			$unpacked = [$file => unserialize($this->packed[$file], ['allowed_classes' => false])];
-			$this->rows += $unpacked;
-			unset($this->packed[$file]);
+		if (!isset($this->rows[$file]) && $this->store !== null) {
+			/** @var array<string, T|null> $read */
+			$read = [$file => $this->store->get($this->section, $file)];
+			if ($read[$file] === null) {
+				return null;
+			}
+
+			$this->rows[$file] = $read[$file];
 		}
 
 		return $this->rows[$file] ?? null;
 	}
 
 	/**
-	 * @return array<string, string>
+	 * @return array<string, string> the rows it was made with and those read, serialised
 	 */
 	public function pack(): array
 	{
+		$packed = [];
 		foreach ($this->rows as $file => $row) {
-			$this->packed[$file] = serialize($row);
+			$packed[$file] = serialize($row);
 		}
 
-		$this->rows = [];
-
-		return $this->packed;
+		return $packed;
 	}
 
 }

@@ -15,6 +15,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Trace\Support\ForkedRunner;
 use PHPStan\DependencyInjection\ContainerFactory;
 use Tests\OriPhpstan\Spaghetti\Extension;
+use Tests\OriPhpstan\Spaghetti\Toolkit\StoreContents;
 
 require __DIR__ . '/../bootstrap.php';
 
@@ -113,12 +114,7 @@ foreach ($container->getServicesByTag('phpstan.resultCacheMetaExtension') as $me
 }
 
 $store = $container->getByType(SummaryStore::class);
-$data = unserialize((string) file_get_contents($store->getCacheFile()), ['allowed_classes' => false]);
-if (!is_array($data)) {
-	exit(1);
-}
-
-unset($data['salt'], $data['digest'], $data['dependencies']);
+$data = StoreContents::of($store->getCacheFile());
 echo json_encode([
 	'summaries' => sha1(serialize($data)),
 	'files' => is_array($data['summaries'] ?? null) ? count($data['summaries']) : 0,
