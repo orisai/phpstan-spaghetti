@@ -76,6 +76,7 @@ final class DeclarationDependenciesTest extends TestCase
 			"/** @return 'told' */\nfunction told()\n{\n}\n\nfunction total(",
 			null,
 		],
+		'a syntax error in a body of a class' => [self::Repository, "['b', 'c'];", "['b', 'c'", null],
 	];
 
 	private string $directory;
