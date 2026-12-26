@@ -8,6 +8,7 @@ use function array_key_exists;
 use function array_key_first;
 use function array_keys;
 use function array_pop;
+use function array_reverse;
 use function count;
 use function in_array;
 use function ltrim;
@@ -89,9 +90,10 @@ final class IncludeReach
 			$assignedBefore[$file] = $fileFacts['assignedBefore'];
 		}
 
+		$includees = array_keys(array_fill_keys(array_reverse($graph->getOrder()), true) + $variables);
 		do {
 			$changed = false;
-			foreach ($graph->getFiles() as $file) {
+			foreach ($includees as $file) {
 				foreach ($graph->getSitesIn($file) as $site) {
 					if ($site->inFunction) {
 						continue;
