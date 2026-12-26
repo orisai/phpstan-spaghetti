@@ -137,6 +137,19 @@ final class BuildWorkers
 	}
 
 	/**
+	 * Runs jobs that need the memory of this process: in forked processes, or here where it cannot fork.
+	 *
+	 * @template T
+	 * @param list<string> $jobs
+	 * @param callable(string): T $run
+	 * @return array<string, T>
+	 */
+	public function runForked(array $jobs, callable $run): array
+	{
+		return $this->forked->run($jobs, $run, $this->forked->getWorkers());
+	}
+
+	/**
 	 * @param BuildJob::* $kind
 	 * @param list<string> $queue
 	 * @param (callable(): array<mixed>)|null $state
