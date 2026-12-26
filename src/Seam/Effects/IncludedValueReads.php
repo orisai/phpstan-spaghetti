@@ -9,10 +9,12 @@ use OriPhpstan\Trace\Facts\ReachingWrites;
 use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
+use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
+use PhpParser\NodeFinder;
 use PHPStan\Reflection\ClassReflection;
 use function in_array;
 use function max;
@@ -38,10 +40,21 @@ final class IncludedValueReads
 
 	private bool $topLevel;
 
+	/** @var array<Node> */
+	private array $body;
+
+	/** @var ControlFlow|null asked through copies, which keep the state of every block for each question */
 	private ?ControlFlow $flow = null;
 
-	private function __construct(VariableEffects $effects, ReferenceArguments $arguments, bool $topLevel)
+	/** @var list<array{int, int}>|null */
+	private ?array $loops = null;
+
+	/**
+	 * @param array<Node> $body
+	 */
+	private function __construct(VariableEffects $effects, array $body, ReferenceArguments $arguments, bool $topLevel)
 	{
+		$this->body = $body;
 		$this->effects = $effects;
 		$this->arguments = $arguments;
 		$this->topLevel = $topLevel;
@@ -57,7 +70,7 @@ final class IncludedValueReads
 		ReferenceArguments $arguments
 	): self
 	{
-		return new self(VariableEffects::of($function, $phpVersionId), $arguments, false);
+		return new self(VariableEffects::of($function, $phpVersionId), [$function], $arguments, false);
 	}
 
 	/**
@@ -70,7 +83,7 @@ final class IncludedValueReads
 		ReferenceArguments $arguments
 	): self
 	{
-		return new self(VariableEffects::ofStatements($stmts, $phpVersionId), $arguments, true);
+		return new self(VariableEffects::ofStatements($stmts, $phpVersionId), $stmts, $arguments, true);
 	}
 
 	/**
@@ -92,11 +105,12 @@ final class IncludedValueReads
 		Closure $read
 	): bool
 	{
-		$flow = $this->flow ??= $this->effects->flow();
+		$flow = $this->flow();
 		if ($flow->isOpen()) {
 			return false;
 		}
 
+		$flow = clone $flow;
 		$assumptions = Assumptions::none()->with($include, $name, Tier::CERTAIN);
 		$includes = [];
 		$reads = [];
@@ -166,20 +180,20 @@ final class IncludedValueReads
 	}
 
 	/**
-	 * The variables the body may have assigned when the include runs (`Selection::isTarget()`).
+	 * Whether every variable the body may have assigned (`Selection::isTarget()`) when the include runs is one of the
+	 * names: false where another include or a write of a variable the body does not name may run before it.
 	 *
-	 * @return array<string, true>|null null where another include or a write of a variable the body does not name may
-	 *     run before it
+	 * @param array<string, true>|null $names null for any
 	 */
-	public function assignedBefore(Include_ $include): ?array
+	public function assignsOnly(Include_ $include, ?array $names): bool
 	{
-		$flow = $this->flow ??= $this->effects->flow();
-		$targets = [];
+		$flow = clone $this->flow();
+		$others = [];
 		foreach ($this->effects->effects() as $effect) {
 			$name = $effect->getName();
 			if ($name !== null) {
-				if (Selection::isTarget($effect)) {
-					$targets[$name] = $name;
+				if ($names !== null && !isset($names[$name]) && Selection::isTarget($effect)) {
+					$others[$name] = $name;
 				}
 
 				continue;
@@ -191,29 +205,85 @@ final class IncludedValueReads
 				&& $effect->getPoint()->getNode() !== $include
 				&& $flow->ranBefore($effect->getPoint(), $include) !== Tier::NEVER
 			) {
-				return null;
+				return false;
 			}
 		}
 
-		$assigned = [];
-		foreach ($targets as $name) {
+		foreach ($this->mayRunBefore($include, $others) as $name) {
 			$writes = $flow->reachingWrites($include, $name);
 			if ($writes->getPartial() !== []) {
-				$assigned[$name] = true;
-
-				continue;
+				return false;
 			}
 
 			foreach ($writes->getEffects() as $effect) {
 				if ($effect->getName() === $name && Selection::isTarget($effect)) {
-					$assigned[$name] = true;
-
-					break;
+					return false;
 				}
 			}
 		}
 
-		return $assigned;
+		return true;
+	}
+
+	/**
+	 * The names without those the body names only where it is after the include and any loop around it.
+	 *
+	 * @param array<string, string> $names
+	 * @return array<string, string>
+	 */
+	private function mayRunBefore(Include_ $include, array $names): array
+	{
+		if ($this->flow()->isOpen()) {
+			return $names;
+		}
+
+		$end = $include->getEndFilePos();
+		foreach ($this->loops() as [$from, $to]) {
+			if ($from <= $include->getStartFilePos() && $to > $end) {
+				$end = $to;
+			}
+		}
+
+		$before = [];
+		foreach ($this->effects->effects() as $effect) {
+			$name = $effect->getName();
+			if (
+				$name !== null
+				&& isset($names[$name])
+				&& (
+					in_array($effect->getKind(), [VariableEffect::BIND, VariableEffect::EXPOSED], true)
+					|| $effect->getPoint()->getNode()->getStartFilePos() <= $end
+				)
+			) {
+				$before[$name] = $name;
+			}
+		}
+
+		return $before;
+	}
+
+	/**
+	 * @return list<array{int, int}> the start and end of each loop of the body
+	 */
+	private function loops(): array
+	{
+		if ($this->loops === null) {
+			$this->loops = [];
+			$isLoop = static fn (Node $node): bool => $node instanceof Stmt\For_
+				|| $node instanceof Stmt\Foreach_
+				|| $node instanceof Stmt\While_
+				|| $node instanceof Stmt\Do_;
+			foreach ((new NodeFinder())->find($this->body, $isLoop) as $loop) {
+				$this->loops[] = [$loop->getStartFilePos(), $loop->getEndFilePos()];
+			}
+		}
+
+		return $this->loops;
+	}
+
+	private function flow(): ControlFlow
+	{
+		return $this->flow ??= $this->effects->flow();
 	}
 
 	/**

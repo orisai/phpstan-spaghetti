@@ -124,7 +124,6 @@ final class IncludeDefinedVariableRule implements Rule
 		}
 
 		[$include, $bodyReads] = $parsed;
-		$assignedBefore = false;
 		$defined = null;
 		$errors = [];
 		foreach ($targets as $target) {
@@ -136,11 +135,7 @@ final class IncludeDefinedVariableRule implements Rule
 			$contract = $this->store->contractOf($target);
 			// A file declaring any output declares all of them, bootstrap or not.
 			$closed = $contract !== null && $contract[1] !== [];
-			if ($assignedBefore === false && !$closed && $this->bootstrapFiles === null) {
-				$assignedBefore = $bodyReads->assignedBefore($include);
-			}
-
-			if (!$closed && $this->isBootstrap($target, $assignedBefore)) {
+			if (!$closed && $this->isBootstrap($target, $include, $bodyReads)) {
 				continue;
 			}
 
@@ -221,32 +216,11 @@ final class IncludeDefinedVariableRule implements Rule
 			->build();
 	}
 
-	/**
-	 * @param array<string, true>|false|null $assignedBefore what the body may have assigned when the include runs, null
-	 *     where another include or a write by name may run before it; false with a list of bootstrap files
-	 */
-	private function isBootstrap(string $target, $assignedBefore): bool
+	private function isBootstrap(string $target, Include_ $include, IncludedValueReads $bodyReads): bool
 	{
-		if ($this->bootstrapFiles !== null) {
-			return isset($this->bootstrapFiles[$target]);
-		}
-
-		if ($assignedBefore === false || $assignedBefore === null) {
-			return false;
-		}
-
-		$reads = $this->store->readsOf($target);
-		if ($reads === null) {
-			return true;
-		}
-
-		foreach ($assignedBefore as $name => $_) {
-			if (!isset($reads[$name])) {
-				return false;
-			}
-		}
-
-		return true;
+		return $this->bootstrapFiles !== null
+			? isset($this->bootstrapFiles[$target])
+			: $bodyReads->assignsOnly($include, $this->store->readsOf($target));
 	}
 
 	/**

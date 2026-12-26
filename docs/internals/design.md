@@ -422,7 +422,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **Which includes are bootstrap includes.** The automatic criterion is the default: the site is the includer's first
   include and before it the includer assigns only variables the target reads. A parameter listing bootstrap files
   replaces it when set.
-  - "First" and "before" follow the tracing core's flow of the including body (`IncludedValueReads::assignedBefore()`):
+  - "First" and "before" follow the tracing core's flow of the including body (`IncludedValueReads::assignsOnly()`):
     no other include may run before the site (an include on the other branch of an `if` does not, one earlier in a
     loop does), and an assignment counts where it may reach the site (an assignment, destructuring, `foreach`,
     `catch`, reference, `static` or `global`; one on a path that returns does not, one later in a loop does). A write
