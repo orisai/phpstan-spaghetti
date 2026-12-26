@@ -17,6 +17,9 @@ use function is_string;
 final class OptionalReadTypeExtension implements ExpressionTypeResolverExtension
 {
 
+	/** @var array<string, Expr> by variable, PHPStan keeping its key in the scope on the node */
+	private array $entered = [];
+
 	public function getType(Expr $expr, Scope $scope): ?Type
 	{
 		if ($expr instanceof Variable) {
@@ -54,7 +57,7 @@ final class OptionalReadTypeExtension implements ExpressionTypeResolverExtension
 
 	private function declared(string $name, Scope $scope): ?Type
 	{
-		$entered = OptionalDefaults::entered($name);
+		$entered = $this->entered[$name] ??= OptionalDefaults::entered($name);
 
 		return $scope->hasExpressionType($entered)->yes() ? $scope->getType($entered) : null;
 	}
