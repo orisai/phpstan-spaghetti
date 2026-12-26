@@ -65,6 +65,9 @@ final class SummaryStore
 	/** @var array<string, FileSummary>|null */
 	private ?array $summaries = null;
 
+	/** @var array<string, string> the summaries not asked for yet, as a process needs those of the files it analyses */
+	private array $packed = [];
+
 	private bool $building = false;
 
 	private ?string $resumed = null;
@@ -141,6 +144,13 @@ final class SummaryStore
 			$this->load();
 		}
 
+		if (isset($this->packed[$file])) {
+			/** @var array<string, Shape> $shapes */
+			$shapes = [$file => unserialize($this->packed[$file], ['allowed_classes' => false])];
+			$this->summaries[$file] = FileSummary::fromArray($shapes[$file]);
+			unset($this->packed[$file]);
+		}
+
 		return $this->summaries[$file] ?? null;
 	}
 
@@ -200,6 +210,7 @@ final class SummaryStore
 		$this->builds++;
 		$this->building = true;
 		$this->summaries = [];
+		$this->packed = [];
 		$this->putGraph([], [], [], []);
 		$this->putFlags([]);
 		$this->includeReach = null;
@@ -208,6 +219,8 @@ final class SummaryStore
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
 			$builder = $this->container->getByType(SummaryBuilder::class);
+			$this->salt();
+			$this->facts->prefetch($files, $this->container->getByType(BuildWorkers::class));
 			$salt = $this->summarySalt->walks();
 			$cache = new WalkCache($this->walkDirectory, $salt);
 			$builder->build($files, $this, $cache, $salt);
@@ -454,6 +467,10 @@ final class SummaryStore
 	 */
 	public function all(): array
 	{
+		foreach (array_keys($this->packed) as $file) {
+			$this->get($file);
+		}
+
 		return $this->summaries ?? [];
 	}
 
@@ -471,14 +488,10 @@ final class SummaryStore
 				&& ($data['digest'] ?? null) === $digest
 				&& $this->walkDependencies->unchanged($data['dependencies'] ?? null)
 			) {
-				/** @var array<string, Shape> $shapes */
-				$shapes = $data['summaries'];
-				$summaries = [];
-				foreach ($shapes as $file => $shape) {
-					$summaries[$file] = FileSummary::fromArray($shape);
-				}
-
-				$this->summaries = $summaries;
+				/** @var array<string, string> $packed */
+				$packed = $data['summaries'];
+				$this->packed = $packed;
+				$this->summaries = [];
 				/** @var array<string, true> $noOpSites */
 				$noOpSites = $data['noOpSites'] ?? [];
 				/** @var array<string, list<string>> $cycleSites */
@@ -496,8 +509,8 @@ final class SummaryStore
 				$this->putGraph($noOpSites, $cycleSites, $onceTargets, $unfollowedSites);
 				/**
 				 * @var array{
-				 *     sites: array<string, array<int, array{list<string>|null, list<string>}>>,
-				 *     files: array<string, array{list<string>|null, list<string>, list<string>}>,
+				 *     sites: array<string, string>,
+				 *     files: array<string, string>,
 				 * } $includeReach
 				 */
 				$includeReach = $data['includeReach'] ?? ['sites' => [], 'files' => []];
@@ -520,10 +533,11 @@ final class SummaryStore
 
 	private function persist(string $digest): void
 	{
-		$shapes = [];
 		foreach ($this->all() as $file => $summary) {
-			$shapes[$file] = $summary->toArray();
+			$this->packed[$file] = serialize($summary->toArray());
 		}
+
+		$this->summaries = [];
 
 		if (!is_dir($this->cacheDirectory)) {
 			@mkdir($this->cacheDirectory, 0777, true); // @codeCoverageIgnore IO: the directory removed during the run
@@ -534,7 +548,7 @@ final class SummaryStore
 		if (@file_put_contents($temporary, serialize([
 			'digest' => $digest,
 			'salt' => $this->salt(),
-			'summaries' => $shapes,
+			'summaries' => $this->packed,
 			'noOpSites' => $this->noOpSites,
 			'cycleSites' => $this->cycleSites,
 			'onceTargets' => $this->onceTargets,
@@ -598,15 +612,9 @@ final class SummaryStore
 		$this->facts->useSalt($this->summarySalt->parse());
 		$files = $this->universe->getFiles();
 		$this->runtime->prepare();
-		$this->facts->prefetch($files, $this->container->getByType(BuildWorkers::class));
-		$names = [];
-		foreach ($files as $file) {
-			foreach ($this->facts->of($file)['names'] as $name) {
-				$names[$name] = true;
-			}
-		}
+		$names = $this->facts->namesOf($files, $this->container->getByType(BuildWorkers::class));
 
-		return $this->salt = $this->summarySalt->summaries(array_keys($names));
+		return $this->salt = $this->summarySalt->summaries($names);
 	}
 
 }

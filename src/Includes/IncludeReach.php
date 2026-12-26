@@ -7,6 +7,7 @@ use function array_fill_keys;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
+use function array_pop;
 use function count;
 use function in_array;
 use function ltrim;
@@ -16,26 +17,26 @@ use function sort;
  * What each include site may reach of the including scope: the files it may run and the locals they, and what they
  * include at their top level, may read or write (`this` for $this; null: any), with the files that decided it.
  *
- * @phpstan-type Sites array<string, array<int, array{list<string>|null, list<string>}>>
- * @phpstan-type Files array<string, array{list<string>|null, list<string>, list<string>}>
- * @phpstan-type ReachShape array{sites: Sites, files: Files}
+ * @phpstan-type Sites array<int, array{list<string>|null, list<string>}>
+ * @phpstan-type File array{list<string>|null, list<string>, list<string>}
+ * @phpstan-type ReachShape array{sites: array<string, string>, files: array<string, string>}
  */
 final class IncludeReach
 {
 
 	public const This = 'this';
 
-	/** @var Sites */
-	private array $sites;
+	/** @var PackedRows<Sites> */
+	private PackedRows $sites;
 
-	/** @var Files */
-	private array $files;
+	/** @var PackedRows<File> the variables, the files it includes at its top level and the reads of undeclared inputs */
+	private PackedRows $files;
 
 	/**
-	 * @param Sites $sites
-	 * @param Files $files
+	 * @param PackedRows<Sites> $sites
+	 * @param PackedRows<File> $files
 	 */
-	private function __construct(array $sites, array $files)
+	private function __construct(PackedRows $sites, PackedRows $files)
 	{
 		$this->sites = $sites;
 		$this->files = $files;
@@ -50,13 +51,13 @@ final class IncludeReach
 	{
 		$definitions = [];
 		$variables = [];
-		$reached = [];
+		$included = [];
 		$readFirst = [];
 		$assignedBefore = [];
 		// Nothing such a file does is followed but what its header declares: it reads its inputs and writes its outputs.
 		foreach ($foreign as $file => [$foreignInputs, $outputs]) {
 			$variables[$file] = array_fill_keys(array_keys($foreignInputs + $outputs), true);
-			$reached[$file] = [];
+			$included[$file] = [];
 			$readFirst[$file] = [];
 		}
 
@@ -77,7 +78,13 @@ final class IncludeReach
 			}
 
 			$variables[$file] = $own;
-			$reached[$file] = [];
+			$included[$file] = [];
+			foreach ($graph->getSitesIn($file) as $site) {
+				if (!$site->inFunction) {
+					$included[$file] += array_fill_keys($site->targets ?? [], true);
+				}
+			}
+
 			$readFirst[$file] = array_diff_key($fileFacts['readFirst'], $inputs[$file] ?? []);
 			$assignedBefore[$file] = $fileFacts['assignedBefore'];
 		}
@@ -110,12 +117,6 @@ final class IncludeReach
 							$changed = true;
 						}
 
-						$files = $reached[$file] + [$target => true] + ($reached[$target] ?? []);
-						if (count($files) !== count($reached[$file])) {
-							$reached[$file] = $files;
-							$changed = true;
-						}
-
 						if ($variables[$file] === null || !array_key_exists($target, $variables)) {
 							continue;
 						}
@@ -141,7 +142,7 @@ final class IncludeReach
 		foreach ([...$graph->getFiles(), ...array_keys($foreign)] as $file) {
 			$files[$file] = [
 				self::sorted($variables[$file]),
-				self::sorted($reached[$file]) ?? [],
+				array_keys($included[$file]),
 				self::sorted($readFirst[$file]) ?? [],
 			];
 		}
@@ -175,7 +176,7 @@ final class IncludeReach
 			}
 		}
 
-		return new self($sites, $files);
+		return new self(new PackedRows($sites), new PackedRows($files));
 	}
 
 	/**
@@ -183,7 +184,12 @@ final class IncludeReach
 	 */
 	public static function fromArray(array $data): self
 	{
-		return new self($data['sites'], $data['files']);
+		/** @var PackedRows<Sites> $sites */
+		$sites = new PackedRows([], $data['sites']);
+		/** @var PackedRows<File> $files */
+		$files = new PackedRows([], $data['files']);
+
+		return new self($sites, $files);
 	}
 
 	/**
@@ -191,7 +197,7 @@ final class IncludeReach
 	 */
 	public function toArray(): array
 	{
-		return ['sites' => $this->sites, 'files' => $this->files];
+		return ['sites' => $this->sites->pack(), 'files' => $this->files->pack()];
 	}
 
 	/**
@@ -208,7 +214,7 @@ final class IncludeReach
 	 */
 	public function undeclaredFirstReads(string $file): array
 	{
-		return $this->files[$file][2] ?? [];
+		return $this->files->get($file)[2] ?? [];
 	}
 
 	/**
@@ -216,7 +222,7 @@ final class IncludeReach
 	 */
 	public function targetsAt(string $file, int $position): ?array
 	{
-		return $this->sites[$file][$position][0] ?? null;
+		return $this->sites->get($file)[$position][0] ?? null;
 	}
 
 	/**
@@ -227,30 +233,38 @@ final class IncludeReach
 	 */
 	public function at(string $file, int $position): ?array
 	{
-		$site = $this->sites[$file][$position] ?? null;
+		$site = $this->sites->get($file)[$position] ?? null;
 		if ($site === null || $site[0] === null) {
 			return null;
 		}
 
 		[$targets, $dependencies] = $site;
 		$variables = [];
+		$walked = [];
 		$files = [$file => true];
 		foreach ($dependencies as $dependency) {
 			$files[$dependency] = true;
 		}
 
 		foreach ($targets as $target) {
+			$reach = $this->files->get($target)[0] ?? null;
 			$files[$target] = true;
-			[$reach, $reached] = $this->files[$target];
-			foreach ($reached as $reachedFile) {
-				$files[$reachedFile] = true;
-			}
-
 			if ($reach === null) {
 				$variables = null;
 			} elseif ($variables !== null) {
 				foreach ($reach as $name) {
 					$variables[$name] = true;
+				}
+			}
+		}
+
+		$reached = $targets;
+		while ($reached !== []) {
+			foreach ($this->files->get(array_pop($reached))[1] ?? [] as $included) {
+				if (!isset($walked[$included])) {
+					$walked[$included] = true;
+					$files[$included] = true;
+					$reached[] = $included;
 				}
 			}
 		}

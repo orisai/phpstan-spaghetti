@@ -310,7 +310,11 @@ final class StoreReuseTest extends TestCase
 		$data = unserialize((string) file_get_contents($stores[0]), ['allowed_classes' => false]);
 		self::assertTrue(is_array($data) && is_array($data['summaries'] ?? null));
 		foreach ($data['summaries'] as $path => $summary) {
-			if (basename((string) $path) === $file && is_array($summary)) {
+			if (basename((string) $path) === $file) {
+				self::assertIsString($summary);
+				$summary = unserialize($summary, ['allowed_classes' => false]);
+				self::assertIsArray($summary);
+
 				return [$summary['entry'] ?? null, $summary['included'] ?? null];
 			}
 		}
