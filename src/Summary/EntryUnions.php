@@ -2,6 +2,9 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
+use function array_keys;
+use function arsort;
 use function count;
 use function preg_match;
 use function preg_replace;
@@ -14,8 +17,8 @@ use function sha1;
 final class EntryUnions
 {
 
-	/** The fewest types a union is worth keeping for. */
-	private const KeptFrom = 16;
+	/** The fewest types a union is worth a worker and keeping for. */
+	private const Large = 16;
 
 	/** What a description that no declaration of a class, function or constant can change is made of. */
 	private const Constant = '~^(?:[\s{}<>()|&,\d.?-]|(?:array|list|non-empty-array|non-empty-list'
@@ -27,15 +30,18 @@ final class EntryUnions
 
 	private TypeDescriptions $descriptions;
 
+	private BuildWorkers $workers;
+
 	/** @var array<string, string> */
 	private array $known = [];
 
 	/** @var array<string, string> */
 	private array $kept = [];
 
-	public function __construct(TypeDescriptions $descriptions)
+	public function __construct(TypeDescriptions $descriptions, BuildWorkers $workers)
 	{
 		$this->descriptions = $descriptions;
+		$this->workers = $workers;
 	}
 
 	/**
@@ -56,21 +62,59 @@ final class EntryUnions
 	}
 
 	/**
+	 * Unions the largest of what of() is to be asked for in forked processes.
+	 *
+	 * @param array<string, array<non-empty-list<string>>> $entries the types of each variable of each file
+	 */
+	public function prepare(array $entries): void
+	{
+		$sizes = [];
+		$large = [];
+		foreach ($entries as $variables) {
+			foreach ($variables as $descriptions) {
+				if (count($descriptions) < self::Large) {
+					continue;
+				}
+
+				$key = self::keyOf($descriptions);
+				if (!isset($this->known[$key])) {
+					$sizes[$key] = count($descriptions);
+					$large[$key] = $descriptions;
+				}
+			}
+		}
+
+		arsort($sizes);
+		$this->known += $this->workers->runForked(
+			array_keys($sizes),
+			fn (string $key): string => $this->descriptions->union($large[$key]),
+		);
+	}
+
+	/**
 	 * @param non-empty-list<string> $descriptions
 	 */
 	public function of(array $descriptions): string
 	{
-		if (count($descriptions) < self::KeptFrom) {
+		if (count($descriptions) < self::Large) {
 			return $this->descriptions->union($descriptions);
 		}
 
-		$key = sha1(serialize($descriptions));
+		$key = self::keyOf($descriptions);
 		$union = $this->known[$key] ??= $this->descriptions->union($descriptions);
 		if (!isset($this->kept[$key]) && self::areConstant($descriptions)) {
 			$this->kept[$key] = $union;
 		}
 
 		return $union;
+	}
+
+	/**
+	 * @param non-empty-list<string> $descriptions
+	 */
+	private static function keyOf(array $descriptions): string
+	{
+		return sha1(serialize($descriptions));
 	}
 
 	/**

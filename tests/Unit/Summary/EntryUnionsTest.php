@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 
+use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Summary\EntryUnions;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PHPStan\Testing\PHPStanTestCase;
@@ -37,7 +38,7 @@ final class EntryUnionsTest extends PHPStanTestCase
 		}
 
 		$descriptions = self::getContainer()->getByType(TypeDescriptions::class);
-		$unions = new EntryUnions($descriptions);
+		$unions = new EntryUnions($descriptions, self::getContainer()->getByType(BuildWorkers::class));
 		$unions->start([]);
 		$union = $unions->of($types);
 
@@ -52,7 +53,7 @@ final class EntryUnionsTest extends PHPStanTestCase
 			$types[] = sprintf("'Page %d'", $number);
 		}
 
-		$unions = new EntryUnions(self::getContainer()->getByType(TypeDescriptions::class));
+		$unions = self::unions();
 		$unions->start([]);
 		$unions->of($types);
 		$key = array_keys($unions->getKept())[0];
@@ -64,11 +65,41 @@ final class EntryUnionsTest extends PHPStanTestCase
 
 	public function testAUnionOfAFewTypesIsNotKept(): void
 	{
-		$unions = new EntryUnions(self::getContainer()->getByType(TypeDescriptions::class));
+		$unions = self::unions();
 		$unions->start([]);
 
 		self::assertSame('1|2', $unions->of(['1', '2']));
 		self::assertSame([], $unions->getKept());
+	}
+
+	public function testPreparedUnionsAreTheOnesTheTypesHave(): void
+	{
+		$entries = [];
+		foreach (['a', 'b', 'c'] as $variable) {
+			foreach (range(1, 70) as $number) {
+				$entries['file'][$variable][] = sprintf("array{%s: 'Page %d'}", $variable, $number);
+			}
+		}
+
+		$entries['file']['d'] = ['1', '2'];
+		$prepared = self::unions();
+		$prepared->start([]);
+		$prepared->prepare($entries);
+		$unions = self::unions();
+		$unions->start([]);
+		foreach ($entries['file'] as $types) {
+			self::assertSame($unions->of($types), $prepared->of($types));
+		}
+
+		self::assertSame($unions->getKept(), $prepared->getKept());
+	}
+
+	private static function unions(): EntryUnions
+	{
+		return new EntryUnions(
+			self::getContainer()->getByType(TypeDescriptions::class),
+			self::getContainer()->getByType(BuildWorkers::class),
+		);
 	}
 
 	public static function getAdditionalConfigFiles(): array

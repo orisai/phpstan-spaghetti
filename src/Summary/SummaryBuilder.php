@@ -829,11 +829,11 @@ final class SummaryBuilder
 	 */
 	private function unionEntries(IncludeGraph $graph, array $order, array $real): array
 	{
-		$entries = [];
+		$types = [];
+		$areCertain = [];
 		foreach ($order as $file) {
+			$types[$file] = [];
 			if (!$this->isIncludeOnly($graph, $file) || !isset($real[$file])) {
-				$entries[$file] = [];
-
 				continue;
 			}
 
@@ -848,12 +848,18 @@ final class SummaryBuilder
 				}
 			}
 
-			$entry = [];
 			foreach ($descriptions as $name => $described) {
-				$entry[$name] = [
-					$this->unions->of(array_map('strval', array_keys($described))),
-					$certainIn[$name] === count($contexts),
-				];
+				$types[$file][$name] = array_map('strval', array_keys($described));
+				$areCertain[$file][$name] = $certainIn[$name] === count($contexts);
+			}
+		}
+
+		$this->unions->prepare($types);
+		$entries = [];
+		foreach ($types as $file => $variables) {
+			$entry = [];
+			foreach ($variables as $name => $descriptions) {
+				$entry[$name] = [$this->unions->of($descriptions), $areCertain[$file][$name]];
 			}
 
 			ksort($entry);
