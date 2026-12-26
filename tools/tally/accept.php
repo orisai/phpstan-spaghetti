@@ -3,7 +3,6 @@
 // The configuration of make bench-accept: without a tolerance every case is accepted, one drifted within the tolerance too.
 
 use Tally\Attribute\RelativeTolerance;
-use Tally\Configuration;
 
 $configuration = require __DIR__ . '/tally.php';
 
