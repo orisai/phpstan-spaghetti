@@ -1676,22 +1676,21 @@ final class SummaryBuilder
 		$cache = $this->cache;
 		assert($cache instanceof WalkCache);
 		$key = sha1(serialize([$this->graphDigest, $file, $this->keyParts[$file], $entry, $included]));
+		$found = $this->lookUp($file, $key);
+		if ($found !== null) {
+			return $found;
+		}
+
+		if ($this->lookUpOnly) {
+			throw new WalkNotCached();
+		}
+
 		$lock = $cache->lock($file, $key);
 		try {
-			foreach ($cache->get($file, $key) as $cached) {
-				if (
-					$this->dependencies->unchanged($cached['walk']['dependencies'])
-					&& $this->stillValid($cached['consumed'])
-				) {
-					$this->hits++;
-					$cache->touch($file, $key);
-
-					return [$cached['walk'], self::reached($cached['consumed'])];
-				}
-			}
-
-			if ($this->lookUpOnly) {
-				throw new WalkNotCached();
+			// Walked by another process while this one waited.
+			$found = $this->lookUp($file, $key);
+			if ($found !== null) {
+				return $found;
 			}
 
 			$this->consuming[] = [];
@@ -1707,6 +1706,28 @@ final class SummaryBuilder
 		} finally {
 			$cache->unlock($lock);
 		}
+	}
+
+	/**
+	 * @return array{Context, Reached}|null
+	 */
+	private function lookUp(string $file, string $key): ?array
+	{
+		$cache = $this->cache;
+		assert($cache instanceof WalkCache);
+		foreach ($cache->get($file, $key) as $cached) {
+			if (
+				$this->dependencies->unchanged($cached['walk']['dependencies'])
+				&& $this->stillValid($cached['consumed'])
+			) {
+				$this->hits++;
+				$cache->touch($file, $key);
+
+				return [$cached['walk'], self::reached($cached['consumed'])];
+			}
+		}
+
+		return null;
 	}
 
 	/**
