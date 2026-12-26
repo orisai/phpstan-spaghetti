@@ -23,11 +23,14 @@ the code.
 | `warm` | a finished analysis, no file changed |
 | `edited-page` | a finished analysis, then an assignment added to a page nothing includes |
 | `edited-template` | a finished analysis, then an assignment added to a template every page includes |
+| `long-script` | as `cold`, over the long script |
 
 `LegacyApplication` generates the application, the same files for the same sizes: pages over a bootstrap with a deep
 chain of includes, `_once` libraries, templates with and without a header included by every page and by methods, a
 template included in loops, includes of a few known paths and of an unknown one, files outside the analysed paths.
-`BenchmarkCorpusTest` pins its files: a change of the generator moves the counts of every case.
+`LongScript` generates one script of thousands of lines at the top level, with includes in branches and loops defining
+hundreds of variables it reads, reassigned variables and calls of functions using globals.
+`BenchmarkCorpusTest` pins the files: a change of a generator moves the counts of its cases.
 
 ```
 make bench                                         # all cases, results in var/tally/current

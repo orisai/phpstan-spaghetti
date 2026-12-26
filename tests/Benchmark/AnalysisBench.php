@@ -21,6 +21,9 @@ final class AnalysisBench
 
 	public const Sizes = [14, 10, 8, 12];
 
+	/** Lines, included parts and variables each part defines. */
+	public const LongScriptSizes = [1_500, 16, 30];
+
 	private const WarmupSizes = [3, 8, 3, 4];
 
 	/** @var (Closure(): array{int, int})|null */
@@ -34,7 +37,8 @@ final class AnalysisBench
 	}
 
 	/**
-	 * @return iterable<string, array{bool, string|null}> whether an analysis ran before, and the file edited after it
+	 * @return iterable<string, array{0: bool, 1: string|null, 2?: bool}> whether an analysis ran before, the file edited
+	 *     after it, and whether the long script is analysed in place of the application
 	 */
 	public static function runs(): iterable
 	{
@@ -42,16 +46,20 @@ final class AnalysisBench
 		yield 'warm' => [true, null];
 		yield 'edited-page' => [true, 'app/page_3.php'];
 		yield 'edited-template' => [true, 'app/template/header.php'];
+		yield 'long-script' => [false, null, true];
 	}
 
 	#[Before]
-	public function boot(bool $analysed, ?string $edited): void
+	public function boot(bool $analysed, ?string $edited, bool $longScript = false): void
 	{
 		// like bin/phpstan
 		error_reporting(E_ALL & ~E_DEPRECATED);
 		gc_disable();
 
-		$warmup = new BenchProject($this->scratch->path() . '/warmup', self::WarmupSizes);
+		$warmup = new BenchProject(
+			$this->scratch->path() . '/warmup',
+			LegacyApplication::files(...self::WarmupSizes),
+		);
 		$warmup->write();
 		$warmup->forget();
 		$warmup->analyse($warmup->boot());
@@ -59,7 +67,9 @@ final class AnalysisBench
 		$warmup->edit('app/template/header.php');
 		$warmup->analyse($warmup->boot());
 
-		$project = new BenchProject($this->scratch->path() . '/application', self::Sizes);
+		$project = $longScript
+			? new BenchProject($this->scratch->path() . '/script', LongScript::files(...self::LongScriptSizes))
+			: new BenchProject($this->scratch->path() . '/application', LegacyApplication::files(...self::Sizes));
 		$project->write();
 		$project->forget();
 		if ($analysed) {
@@ -83,7 +93,7 @@ final class AnalysisBench
 	 * @return array{int, int} the number of the analysed files and of the errors
 	 */
 	#[DataProvider('runs')]
-	public function benchAnalyse(bool $analysed, ?string $edited): array
+	public function benchAnalyse(bool $analysed, ?string $edited, bool $longScript = false): array
 	{
 		if ($this->analyse === null) {
 			throw new LogicException('boot() did not run.');
