@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Internal
 
+- The class hierarchy is built before the workers of the pre-analysis are forked, not in each of them
 - `make tests` runs every process with its temporary files in the directory of the run and keeps the PHPStan test
   containers between runs (`tools/tests/run.php`); tests create temporary paths through `Toolkit\TempDirectory`; a
   failed run keeps its complete output in `var/tests/failed`

@@ -142,6 +142,7 @@ services:
 			maximumProcesses: %parallel.maximumNumberOfProcesses%
 			directory: %tmpDir%/orisai-spaghetti/workers
 			label: orisai/phpstan-spaghetti
+			hierarchy: @orisai.trace.classHierarchy
 		autowired: false
 
 	orisai.spaghetti.spawnedRunner:
