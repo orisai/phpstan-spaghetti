@@ -19,6 +19,7 @@ use Throwable;
 use function array_key_exists;
 use function array_shift;
 use function count;
+use function spl_object_id;
 use function strlen;
 
 /**
@@ -26,6 +27,9 @@ use function strlen;
  */
 final class TypeDescriptions
 {
+
+	/** The most types whose description is remembered, as the scopes of a file pass the same ones to each include. */
+	private const Remembered = 1_024;
 
 	private TypeStringResolver $resolver;
 
@@ -35,12 +39,29 @@ final class TypeDescriptions
 	/** @var array<string, bool> */
 	private array $grows = [];
 
+	/** @var array<int, array{Type, string}> by the id of the type */
+	private array $described = [];
+
 	public function __construct(TypeStringResolver $resolver)
 	{
 		$this->resolver = $resolver;
 	}
 
 	public function describe(Type $type): string
+	{
+		$id = spl_object_id($type);
+		if (!isset($this->described[$id])) {
+			if (count($this->described) === self::Remembered) {
+				$this->described = [];
+			}
+
+			$this->described[$id] = [$type, $this->descriptionOf($type)];
+		}
+
+		return $this->described[$id][1];
+	}
+
+	private function descriptionOf(Type $type): string
 	{
 		// $this and static of the including class are the class itself in the included file, a template type its
 		// bound there, and a conditional, key-of or value-of type is what it resolves to.

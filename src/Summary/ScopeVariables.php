@@ -17,24 +17,38 @@ final class ScopeVariables
 
 	/**
 	 * @param list<string> $flags
+	 * @param array<string, true>|null $reads the variables wanted besides the flags, null: all
 	 * @return TypedVariables
 	 */
-	public static function of(Scope $scope, array $flags): array
+	public static function of(Scope $scope, array $flags, ?array $reads = null): array
 	{
 		$variables = [];
 		foreach ($scope->getDefinedVariables() as $name) {
-			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
+			if (
+				($reads === null || isset($reads[$name]))
+				&& !in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
+			) {
 				$variables[$name] = [$scope->getVariableType($name), true];
 			}
 		}
 
 		foreach ($scope->getMaybeDefinedVariables() as $name) {
-			if (!in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
+			if (
+				($reads === null || isset($reads[$name]))
+				&& !in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
+			) {
 				$variables[$name] = [$scope->getVariableType($name), false];
 			}
 		}
 
-		if ($scope->isInClass() && $scope->hasVariableType('this')->yes()) {
+		if (
+			(
+				$reads === null
+				|| isset($reads['this'])
+			)
+			&& $scope->isInClass()
+			&& $scope->hasVariableType('this')->yes()
+		) {
 			$variables['this'] = [$scope->getVariableType('this'), true];
 		}
 
@@ -43,28 +57,6 @@ final class ScopeVariables
 		}
 
 		return $variables;
-	}
-
-	/**
-	 * @template T
-	 * @param array<string, T> $variables
-	 * @param array<string, true>|null $reads
-	 * @return array<string, T>
-	 */
-	public static function readable(array $variables, ?array $reads): array
-	{
-		if ($reads === null) {
-			return $variables;
-		}
-
-		$readable = [];
-		foreach (self::names($variables) as $name) {
-			if (isset($reads[$name]) || OnceFlags::fileOf($name) !== null) {
-				$readable[$name] = $variables[$name];
-			}
-		}
-
-		return $readable;
 	}
 
 	/**
