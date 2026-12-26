@@ -18,7 +18,7 @@ and fails on a call not listed (or listed and gone) and on any `spl_object_hash(
 | `Seam/Effects/FileVariables::of` ×2, `writtenIn` | a top-level statement | the `FileVariables` | b: `$parts` (each part keeps its statement) |
 | `Seam/Effects/FileVariables::of` ×2 | a part's node, an annotation's node | one call | c |
 | `Seam/Effects/Selection::writtenAsHeaderPlacement`, `readOps`, `globalsKeyReads` | a variable of the body's facts | one call | c: dedup, iterated in insertion order (`writtenAsHeaderPlacement` sorts by position) |
-| `Summary/TypeDescriptions::describe` | a type described before | the `TypeDescriptions` | a: the entry keeps the type and compares it |
+| `Summary/TypeDescriptions::describe` | a type described before | the `TypeDescriptions` | b: the entry holds its type and goes with it |
 
-Counts: 11 calls; a 1, b 5, c 5; no d, no e. No id orders output or leaves the process: the persisted summaries
+Counts: 11 calls; b 6, c 5; no a, no d, no e. No id orders output or leaves the process: the persisted summaries
 (`SourceFacts`, `SummaryStore`, `WalkCache`) are keyed by content hashes, files and graph digests.
