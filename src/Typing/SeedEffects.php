@@ -133,7 +133,9 @@ final class SeedEffects
 			}
 		}
 
-		return (new SpecifiedTypes($sure, $sureNot))->setAlwaysOverwriteTypes();
+		return $sure !== [] || $sureNot !== []
+			? (new SpecifiedTypes($sure, $sureNot))->setAlwaysOverwriteTypes()
+			: null;
 	}
 
 	/**

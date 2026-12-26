@@ -31,6 +31,11 @@ final class IncludeContexts
 	/** @var array<string, array<string, array{Variables, string}>> the variables while the build asks for them only */
 	private array $atSites = [];
 
+	private ?Scope $derivedIn = null;
+
+	/** @var array<string, array{Variables, string}> by target, of the scope last asked for */
+	private array $derived = [];
+
 	private int $misses = 0;
 
 	public function __construct(SummaryStore $store, TypeDescriptions $descriptions)
@@ -78,6 +83,19 @@ final class IncludeContexts
 	 * @return array{Variables, string}
 	 */
 	public function derive(string $target, Scope $scope): array
+	{
+		if ($this->derivedIn !== $scope) {
+			$this->derivedIn = $scope;
+			$this->derived = [];
+		}
+
+		return $this->derived[$target] ??= $this->contextIn($target, $scope);
+	}
+
+	/**
+	 * @return array{Variables, string}
+	 */
+	private function contextIn(string $target, Scope $scope): array
 	{
 		$entry = [];
 		$variables = ScopeVariables::of($scope, $this->store->flagsOf($target), $this->store->readsOf($target));
