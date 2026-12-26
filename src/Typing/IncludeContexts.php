@@ -79,7 +79,7 @@ final class IncludeContexts
 	{
 		$entry = [];
 		$variables = ScopeVariables::readable(
-			ScopeVariables::of($scope, $this->store->getOnceTargets()),
+			ScopeVariables::of($scope, $this->store->flagsOf($target)),
 			$this->store->readsOf($target),
 		);
 		foreach ($variables as $name => [$type, $certain]) {

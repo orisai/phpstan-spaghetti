@@ -16,10 +16,10 @@ final class ScopeVariables
 {
 
 	/**
-	 * @param list<string> $onceTargets
+	 * @param list<string> $flags
 	 * @return TypedVariables
 	 */
-	public static function of(Scope $scope, array $onceTargets): array
+	public static function of(Scope $scope, array $flags): array
 	{
 		$variables = [];
 		foreach ($scope->getDefinedVariables() as $name) {
@@ -38,8 +38,8 @@ final class ScopeVariables
 			$variables['this'] = [$scope->getVariableType('this'), true];
 		}
 
-		foreach ($onceTargets as $target) {
-			$variables[OnceFlags::variableName($target)] = [$scope->getType(OnceFlags::expression($target)), true];
+		foreach ($flags as $flag) {
+			$variables[OnceFlags::variableName($flag)] = [$scope->getType(OnceFlags::expression($flag)), true];
 		}
 
 		return $variables;

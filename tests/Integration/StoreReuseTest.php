@@ -115,6 +115,33 @@ final class StoreReuseTest extends TestCase
 		self::assertSame([['x' => ['1', true]], true], $this->summaryOf('warm', 'deep.php'));
 	}
 
+	public function testAFileIsWalkedOnceWhateverOnceIncludesItDoesNotContainRanBeforeIt(): void
+	{
+		file_put_contents($this->directory . '/tree/library.php', "<?php\n");
+		foreach (['first', 'second'] as $page) {
+			$once = $page === 'first' ? "include_once __DIR__ . '/library.php';\n" : '';
+			file_put_contents(
+				$this->directory . "/tree/$page.php",
+				"<?php\n{$once}\$x = 1;\ninclude __DIR__ . '/chain.php';\ninclude __DIR__ . '/using.php';\n",
+			);
+		}
+
+		file_put_contents(
+			$this->directory . '/tree/using.php',
+			"<?php\ninclude __DIR__ . '/deep.php';\ninclude_once __DIR__ . '/library.php';\n",
+		);
+		$this->build('flags', '1');
+
+		self::assertSame([['x' => ['1', true]], true], $this->summaryOf('flags', 'deep.php'));
+		self::assertCount(1, $this->glob($this->walkDirectory('flags', 'chain.php') . '/*.ser'));
+		self::assertCount(1, $this->glob($this->walkDirectory('flags', 'deep.php') . '/*.ser'));
+		self::assertCount(
+			3,
+			$this->glob($this->walkDirectory('flags', 'using.php') . '/*.ser'),
+			'one per value of the flag of the library, one for their union',
+		);
+	}
+
 	/**
 	 * @dataProvider provideWorkers
 	 */
