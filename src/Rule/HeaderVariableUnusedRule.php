@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Summary\FileSummary;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
@@ -18,7 +19,6 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\TipRuleError;
 use function count;
-use function file_get_contents;
 use function in_array;
 use function sort;
 use function sprintf;
@@ -42,13 +42,21 @@ final class HeaderVariableUnusedRule implements Rule
 
 	private string $currentWorkingDirectory;
 
+	private SiteFile $siteFile;
+
+	private SourceFiles $sources;
+
 	public function __construct(
 		SummaryStore $store,
 		HeaderTags $tags,
 		TextFix $textFix,
-		string $currentWorkingDirectory
+		string $currentWorkingDirectory,
+		SiteFile $siteFile,
+		SourceFiles $sources
 	)
 	{
+		$this->sources = $sources;
+		$this->siteFile = $siteFile;
 		$this->textFix = $textFix;
 		$this->tags = $tags;
 		$this->currentWorkingDirectory = $currentWorkingDirectory;
@@ -65,7 +73,7 @@ final class HeaderVariableUnusedRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);
@@ -132,7 +140,7 @@ final class HeaderVariableUnusedRule implements Rule
 	private function removal(FileNode $node, string $file): ?HeaderTagRemoval
 	{
 		$docs = SeedVisitor::headerDocs($node->getNodes(), $this->tags);
-		$code = @file_get_contents($file);
+		$code = $this->sources->read($file);
 		if ($docs === [] || $code === false) {
 			return null; // @codeCoverageIgnore IO: PHPStan parsed the header from this file
 		}

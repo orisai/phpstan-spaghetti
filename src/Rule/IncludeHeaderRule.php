@@ -46,15 +46,19 @@ final class IncludeHeaderRule implements Rule
 
 	private string $currentWorkingDirectory;
 
+	private SiteFile $siteFile;
+
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
-		string $currentWorkingDirectory
+		string $currentWorkingDirectory,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->contexts = $contexts;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
@@ -73,7 +77,7 @@ final class IncludeHeaderRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, $this->siteFile->of($scope), $scope);
 		if ($targets === null || $targets === []) {
 			return [];
 		}
@@ -167,7 +171,7 @@ final class IncludeHeaderRule implements Rule
 		}
 
 		$includer = $scope->getFunction() === null && !$scope->isInAnonymousFunction()
-			? $this->store->get(SiteFile::of($scope))
+			? $this->store->get($this->siteFile->of($scope))
 			: null;
 		if ($includer !== null && !$includer->included) {
 			$includer = null;

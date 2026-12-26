@@ -35,12 +35,16 @@ final class HeaderOutputTagRule implements Rule
 
 	private ReflectionProvider $reflectionProvider;
 
+	private SiteFile $siteFile;
+
 	public function __construct(
 		SummaryStore $store,
 		FileTypeMapper $fileTypeMapper,
-		ReflectionProvider $reflectionProvider
+		ReflectionProvider $reflectionProvider,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->store = $store;
 		$this->fileTypeMapper = $fileTypeMapper;
 		$this->reflectionProvider = $reflectionProvider;
@@ -56,7 +60,7 @@ final class HeaderOutputTagRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$summary = $this->store->get($file);
 		if ($summary === null) {

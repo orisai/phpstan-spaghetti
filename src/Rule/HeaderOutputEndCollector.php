@@ -63,15 +63,19 @@ final class HeaderOutputEndCollector implements Collector
 	/** @var list<array{Node, bool, list<Finding>}> */
 	private array $stops = [];
 
+	private SiteFile $siteFile;
+
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
 		RuleLevelHelper $ruleLevelHelper,
 		OutputFlows $flows,
 		SeedEffects $effects,
-		IncludeEnds $includeEnds
+		IncludeEnds $includeEnds,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->includeEnds = $includeEnds;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
@@ -92,7 +96,7 @@ final class HeaderOutputEndCollector implements Collector
 	public function processNode(Node $node, Scope $scope): ?array
 	{
 		// Every node of the top level: its calls, conditions, loops and PHPStan's write-backs.
-		$flow = $this->flows->of(SiteFile::of($scope));
+		$flow = $this->flows->of($this->siteFile->of($scope));
 		if ($flow !== null && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 			$this->flows->feed($flow, $node, $scope);
 			if ($node instanceof Include_) {
@@ -114,8 +118,8 @@ final class HeaderOutputEndCollector implements Collector
 		if ($node instanceof SeedStatement && $node->seed === Seed::Enter) {
 			$flow = $node->getAttribute(FileFlow::Attribute);
 			if ($flow instanceof FileFlow && $flow->hasOutputs()) {
-				$this->flows->enter(SiteFile::of($scope), $flow);
-				$this->file = SiteFile::of($scope);
+				$this->flows->enter($this->siteFile->of($scope), $flow);
+				$this->file = $this->siteFile->of($scope);
 				$this->stops = [];
 			}
 
@@ -130,13 +134,13 @@ final class HeaderOutputEndCollector implements Collector
 
 		// @phpstan-ignore phpstanApi.instanceofAssumption (where the walk ends when the end marker is not reached)
 		if ($node instanceof UnreachableStatementNode) {
-			return self::holdsTheEnd($node) ? $this->complete(SiteFile::of($scope)) : null;
+			return self::holdsTheEnd($node) ? $this->complete($this->siteFile->of($scope)) : null;
 		}
 
 		$stops = $this->stop($node, $scope);
 
 		return $node instanceof SeedStatement && $node->seed === Seed::End
-			? $this->complete(SiteFile::of($scope)) ?? $stops
+			? $this->complete($this->siteFile->of($scope)) ?? $stops
 			: $stops;
 	}
 
@@ -208,7 +212,7 @@ final class HeaderOutputEndCollector implements Collector
 	private function assumeInclude(SeedStatement $leave, Scope $scope): void
 	{
 		$include = $leave->getAttribute(SeedVisitor::IncludeAttribute);
-		$flow = $this->flows->of(SiteFile::of($scope));
+		$flow = $this->flows->of($this->siteFile->of($scope));
 		if (
 			!$include instanceof Include_
 			|| $flow === null
@@ -218,7 +222,7 @@ final class HeaderOutputEndCollector implements Collector
 			return;
 		}
 
-		$summary = $this->store->get(SiteFile::of($scope));
+		$summary = $this->store->get($this->siteFile->of($scope));
 		if ($summary === null || $summary->outputs === []) {
 			return;
 		}
@@ -248,7 +252,7 @@ final class HeaderOutputEndCollector implements Collector
 			return null;
 		}
 
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);

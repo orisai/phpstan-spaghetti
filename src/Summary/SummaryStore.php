@@ -10,6 +10,7 @@ use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\MainRun;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
+use OriPhpstan\Trace\Support\FileReplacement;
 use PHPStan\DependencyInjection\Container;
 use RuntimeException;
 use function array_fill_keys;
@@ -126,6 +127,8 @@ final class SummaryStore
 	/** @var Recorded */
 	private array $dependencies = ['files' => [], 'packages' => []];
 
+	private FileReplacement $replacement;
+
 	public function __construct(
 		Container $container,
 		FileUniverse $universe,
@@ -135,9 +138,11 @@ final class SummaryStore
 		ConstantTable $constants,
 		WalkDependencies $walkDependencies,
 		MainRun $mainRun,
-		string $cacheDirectory
+		string $cacheDirectory,
+		FileReplacement $replacement
 	)
 	{
+		$this->replacement = $replacement;
 		$this->mainRun = $mainRun;
 		$this->walkDependencies = $walkDependencies;
 		$this->summarySalt = $summarySalt;
@@ -147,7 +152,7 @@ final class SummaryStore
 		$this->container = $container;
 		$this->universe = $universe;
 		$this->runtime = $runtime;
-		$this->cacheDirectory = $cacheDirectory . '/orisai-spaghetti';
+		$this->cacheDirectory = $cacheDirectory . '/orisai-spaghetti' . ($replacement->isChanged() ? '/editor' : '');
 	}
 
 	public function get(string $file): ?FileSummary
@@ -614,7 +619,7 @@ final class SummaryStore
 	{
 		$hashes = [];
 		foreach ($files as $file) {
-			$hashes[$file] = (string) sha1_file($file);
+			$hashes[$file] = $this->replacement->identityOf($file) ?? (string) sha1_file($file);
 		}
 
 		return sha1(serialize([$hashes, $this->salt()]));

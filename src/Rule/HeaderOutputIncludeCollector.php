@@ -41,13 +41,17 @@ final class HeaderOutputIncludeCollector implements Collector
 
 	private string $currentWorkingDirectory;
 
+	private SiteFile $siteFile;
+
 	public function __construct(
 		SummaryStore $store,
 		SeedEffects $effects,
 		TypeDescriptions $descriptions,
-		string $currentWorkingDirectory
+		string $currentWorkingDirectory,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->store = $store;
 		$this->effects = $effects;
 		$this->descriptions = $descriptions;
@@ -74,7 +78,7 @@ final class HeaderOutputIncludeCollector implements Collector
 		$include = $node->getAttribute(SeedVisitor::IncludeAttribute);
 		assert($include instanceof Include_);
 
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);

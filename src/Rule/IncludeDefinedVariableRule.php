@@ -12,6 +12,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
+use OriPhpstan\Trace\Support\FileReplacement;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
@@ -69,6 +70,10 @@ final class IncludeDefinedVariableRule implements Rule
 
 	private IncludedValueReadsFactory $valueReads;
 
+	private SiteFile $siteFile;
+
+	private FileReplacement $replacement;
+
 	/**
 	 * @param list<string>|null $bootstrapFiles
 	 */
@@ -80,9 +85,13 @@ final class IncludeDefinedVariableRule implements Rule
 		Parser $parser,
 		IncludedValueReadsFactory $valueReads,
 		string $currentWorkingDirectory,
-		?array $bootstrapFiles
+		?array $bootstrapFiles,
+		SiteFile $siteFile,
+		FileReplacement $replacement
 	)
 	{
+		$this->replacement = $replacement;
+		$this->siteFile = $siteFile;
 		$this->valueReads = $valueReads;
 		$this->store = $store;
 		$this->pathResolver = $pathResolver;
@@ -111,13 +120,13 @@ final class IncludeDefinedVariableRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, $this->siteFile->of($scope), $scope);
 		if ($targets === null || $targets === []) {
 			return [];
 		}
 
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$parsed = $this->indexOf($file)[$node->getStartFilePos()] ?? null;
 		if ($parsed === null) {
 			return [];
@@ -313,7 +322,7 @@ final class IncludeDefinedVariableRule implements Rule
 		}
 
 		try {
-			$nodes = $this->parser->parseFile($file);
+			$nodes = $this->parser->parseFile($this->replacement->toAnalysed($file));
 		} catch (ParserErrorsException $e) { // @codeCoverageIgnore PHPStan parsed the file with this parser
 			$nodes = []; // @codeCoverageIgnore PHPStan parsed the file with this parser
 		}

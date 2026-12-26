@@ -22,8 +22,11 @@ final class IncludeRuns
 
 	private SummaryStore $store;
 
-	public function __construct(SummaryStore $store)
+	private SiteFile $siteFile;
+
+	public function __construct(SummaryStore $store, SiteFile $siteFile)
 	{
+		$this->siteFile = $siteFile;
 		$this->store = $store;
 	}
 
@@ -32,7 +35,7 @@ final class IncludeRuns
 	 */
 	public function of(Include_ $include, string $target, Scope $scope): string
 	{
-		$key = IncludeGraph::siteKey(SiteFile::of($scope), $include->getStartLine(), $target);
+		$key = IncludeGraph::siteKey($this->siteFile->of($scope), $include->getStartLine(), $target);
 		if ($this->store->isNoOpSite($key)) {
 			return self::NoOp;
 		}

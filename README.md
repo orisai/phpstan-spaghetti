@@ -205,6 +205,18 @@ left in it; `--fix-ignored` also those in the baseline. The variable's `@var` (`
   the variable too, or where the file writes the variable and an including file may read it
   afterwards. Remove it by hand.
 
+## In an editor
+
+PHPStan's editor mode reports what an unsaved edit changes, at the include sites and in the included files too:
+
+```sh
+vendor/bin/phpstan analyse --tmp-file /tmp/edit/header.php --instead-of src/header.php
+```
+
+- Run the whole analysis once before, its caches are what makes these runs short.
+- PHPStan resolves `__DIR__` in the copy from the copy's directory and may report `include.fileNotFound` for a file that
+  exists; the extension resolves it from the file's directory.
+
 ## Assumptions
 
 The analysis is only as good as these assumptions hold for your code:

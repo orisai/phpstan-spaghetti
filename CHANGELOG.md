@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`, and cached per file and
   configuration
 - An unknown option under `orisai.spaghetti` is an error
+- PHPStan's editor mode (`--tmp-file`, `--instead-of`): an unsaved file is analysed with the files including it and the
+  ones it includes, and changes no cache a later run reads
 
 ### Internal
 

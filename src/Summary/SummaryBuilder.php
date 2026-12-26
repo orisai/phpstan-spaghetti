@@ -74,7 +74,6 @@ use function max;
 use function realpath;
 use function serialize;
 use function sha1;
-use function sha1_file;
 use function sort;
 use function strpos;
 use const FNM_PATHNAME;
@@ -245,6 +244,8 @@ final class SummaryBuilder
 
 	private bool $cliArgumentsVariablesRegistered;
 
+	private SiteFile $siteFile;
+
 	/**
 	 * @param list<string>|null $entryScripts
 	 */
@@ -273,9 +274,11 @@ final class SummaryBuilder
 		string $currentWorkingDirectory,
 		?array $entryScripts,
 		bool $checkMaybeUndefinedVariables,
-		bool $cliArgumentsVariablesRegistered
+		bool $cliArgumentsVariablesRegistered,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->cliArgumentsVariablesRegistered = $cliArgumentsVariablesRegistered;
 		$this->checkMaybeUndefinedVariables = $checkMaybeUndefinedVariables;
 		$this->entryScripts = [];
@@ -567,7 +570,7 @@ final class SummaryBuilder
 			ksort($targetReads);
 			ksort($foreignTargets);
 			$this->keyParts[$file] = sha1(serialize([
-				sha1_file($file),
+				$this->sources->identityOf($file),
 				$this->reads[$file],
 				$store->flagsOf($file),
 				$this->demands[$file],
@@ -787,7 +790,7 @@ final class SummaryBuilder
 
 					$facts = $this->facts->of($target);
 					$foreign[$target] = [
-						'hash' => (string) @sha1_file($target),
+						'hash' => $this->sources->hashOf($target),
 						'php' => $facts['php'],
 						'autoload' => $this->vendorDirectories->isAutoloadFile($target),
 						'header' => $this->headerTypes->inputs($target, $facts['header']),
@@ -2138,7 +2141,7 @@ final class SummaryBuilder
 	): void
 	{
 		$key = ReadNames::key($node);
-		if (!isset($expressions[$key]) || SiteFile::of($scope) !== $file) {
+		if (!isset($expressions[$key]) || $this->siteFile->of($scope) !== $file) {
 			return;
 		}
 
@@ -2184,7 +2187,7 @@ final class SummaryBuilder
 		$position = $include->getStartFilePos();
 		$facts = $this->facts->of($file);
 		$origins = $facts['includeOrigins'][$position] ?? [];
-		foreach ($this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope) ?? [] as $target) {
+		foreach ($this->pathResolver->resolve($include->expr, $this->siteFile->of($scope), $scope) ?? [] as $target) {
 			$runs = $this->runs->of($include, $target, $scope);
 			if ($runs === IncludeRuns::NoOp || $runs === IncludeRuns::Unfollowed) {
 				continue;

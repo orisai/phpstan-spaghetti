@@ -27,8 +27,16 @@ final class HeaderAssignmentCheck
 
 	private RuleLevelHelper $ruleLevelHelper;
 
-	public function __construct(SummaryStore $store, TypeDescriptions $descriptions, RuleLevelHelper $ruleLevelHelper)
+	private SiteFile $siteFile;
+
+	public function __construct(
+		SummaryStore $store,
+		TypeDescriptions $descriptions,
+		RuleLevelHelper $ruleLevelHelper,
+		SiteFile $siteFile
+	)
 	{
+		$this->siteFile = $siteFile;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 		$this->ruleLevelHelper = $ruleLevelHelper;
@@ -47,7 +55,7 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);
@@ -69,7 +77,7 @@ final class HeaderAssignmentCheck
 			return null;
 		}
 
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);

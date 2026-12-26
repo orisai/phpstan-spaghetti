@@ -28,13 +28,17 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 
 	private IncludeContexts $contexts;
 
+	private SiteFile $siteFile;
+
 	public function __construct(
 		TypeDescriptions $descriptions,
 		IncludePathResolver $pathResolver,
 		IncludeRuns $runs,
-		IncludeContexts $contexts
+		IncludeContexts $contexts,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->contexts = $contexts;
 		$this->descriptions = $descriptions;
 		$this->pathResolver = $pathResolver;
@@ -50,7 +54,7 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 			return null;
 		}
 
-		$targets = $this->pathResolver->resolve($expr->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($expr->expr, $this->siteFile->of($scope), $scope);
 		if ($targets === null) {
 			return null;
 		}
@@ -93,7 +97,7 @@ final class IncludeTypeExtension implements ExpressionTypeResolverExtension
 		if (
 			$expr->type !== Include_::TYPE_REQUIRE
 			&& $expr->type !== Include_::TYPE_REQUIRE_ONCE
-			&& $this->pathResolver->missing($expr->expr, SiteFile::of($scope), $scope) !== []
+			&& $this->pathResolver->missing($expr->expr, $this->siteFile->of($scope), $scope) !== []
 		) {
 			$types[] = new ConstantBooleanType(false);
 		}

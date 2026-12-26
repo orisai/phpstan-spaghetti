@@ -24,8 +24,11 @@ final class IncludedFileNotFoundRule implements Rule
 
 	private IncludePathResolver $pathResolver;
 
-	public function __construct(IncludePathResolver $pathResolver)
+	private SiteFile $siteFile;
+
+	public function __construct(IncludePathResolver $pathResolver, SiteFile $siteFile)
 	{
+		$this->siteFile = $siteFile;
 		$this->pathResolver = $pathResolver;
 	}
 
@@ -36,13 +39,17 @@ final class IncludedFileNotFoundRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
-		$missing = $targets === null ? [] : $this->pathResolver->missing($node->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, $this->siteFile->of($scope), $scope);
+		$missing = $targets === null ? [] : $this->pathResolver->missing(
+			$node->expr,
+			$this->siteFile->of($scope),
+			$scope,
+		);
 		if ($missing === []) {
 			return [];
 		}
 
-		$directory = dirname(SiteFile::of($scope)) . '/';
+		$directory = dirname($this->siteFile->of($scope)) . '/';
 		$paths = [];
 		foreach ($missing as $path) {
 			$paths[] = strpos($path, $directory) === 0 ? substr($path, strlen($directory)) : $path;

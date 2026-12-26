@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Trace\Includes\IncludeAnswer;
 use OriPhpstan\Trace\Includes\IncludeResolver as TracingIncludeResolver;
 use OriPhpstan\Trace\Includes\IncludeSite;
+use OriPhpstan\Trace\Support\FileReplacement;
 use function serialize;
 use function sha1;
 
@@ -23,11 +24,20 @@ final class IncludeResolver implements TracingIncludeResolver
 	/** @var array{string|null, list<string>|null} */
 	private array $paths;
 
+	private FileReplacement $replacement;
+
 	/**
 	 * @param list<string>|null $includePath
 	 */
-	public function __construct(SummaryStore $store, SummarySalt $salt, ?string $workingDirectory, ?array $includePath)
+	public function __construct(
+		SummaryStore $store,
+		SummarySalt $salt,
+		?string $workingDirectory,
+		?array $includePath,
+		FileReplacement $replacement
+	)
 	{
+		$this->replacement = $replacement;
 		$this->store = $store;
 		$this->salt = $salt;
 		$this->paths = [$workingDirectory, $includePath];
@@ -35,7 +45,10 @@ final class IncludeResolver implements TracingIncludeResolver
 
 	public function resolve(IncludeSite $site): ?IncludeAnswer
 	{
-		$answer = $this->store->getIncludeReach()->at($site->getFile(), $site->getPosition());
+		$answer = $this->store->getIncludeReach()->at(
+			$this->replacement->toProject($site->getFile()),
+			$site->getPosition(),
+		);
 		if ($answer === null) {
 			return null;
 		}

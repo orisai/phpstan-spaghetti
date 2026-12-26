@@ -21,8 +21,11 @@ final class IncludeNotDiscoverableRule implements Rule
 
 	private IncludePathResolver $pathResolver;
 
-	public function __construct(IncludePathResolver $pathResolver)
+	private SiteFile $siteFile;
+
+	public function __construct(IncludePathResolver $pathResolver, SiteFile $siteFile)
 	{
+		$this->siteFile = $siteFile;
 		$this->pathResolver = $pathResolver;
 	}
 
@@ -33,7 +36,7 @@ final class IncludeNotDiscoverableRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		if ($this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope) !== null) {
+		if ($this->pathResolver->resolve($node->expr, $this->siteFile->of($scope), $scope) !== null) {
 			return [];
 		}
 

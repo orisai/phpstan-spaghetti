@@ -31,8 +31,16 @@ final class IncludeEnds
 
 	private IncludeContexts $contexts;
 
-	public function __construct(IncludePathResolver $pathResolver, IncludeRuns $runs, IncludeContexts $contexts)
+	private SiteFile $siteFile;
+
+	public function __construct(
+		IncludePathResolver $pathResolver,
+		IncludeRuns $runs,
+		IncludeContexts $contexts,
+		SiteFile $siteFile
+	)
 	{
+		$this->siteFile = $siteFile;
 		$this->pathResolver = $pathResolver;
 		$this->runs = $runs;
 		$this->contexts = $contexts;
@@ -46,7 +54,7 @@ final class IncludeEnds
 	public function of(Include_ $include, Scope $scope): ?array
 	{
 		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
-		$targets = $this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($include->expr, $this->siteFile->of($scope), $scope);
 		if ($targets === null) {
 			return null;
 		}
@@ -72,7 +80,7 @@ final class IncludeEnds
 			}
 		}
 
-		if (!$require && $this->pathResolver->missing($include->expr, SiteFile::of($scope), $scope) !== []) {
+		if (!$require && $this->pathResolver->missing($include->expr, $this->siteFile->of($scope), $scope) !== []) {
 			return null;
 		}
 

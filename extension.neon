@@ -31,6 +31,11 @@ services:
 			workingDirectory: @orisai.spaghetti.configuration::get(workingDirectory)
 			includePath: @orisai.spaghetti.configuration::get(includePath)
 
+	-
+		class: OriPhpstan\Spaghetti\Includes\SiteFile
+		arguments:
+			replacement: @orisai.trace.fileReplacement
+
 	- OriPhpstan\Spaghetti\Includes\ConstantTable
 
 	-
@@ -41,6 +46,7 @@ services:
 				@orisai.trace.livingTrees
 				@currentPhpVersionRichParser
 			)
+			replacement: @orisai.trace.fileReplacement
 
 	-
 		class: OriPhpstan\Spaghetti\Includes\SourceFacts
@@ -92,6 +98,7 @@ services:
 		arguments:
 			workingDirectory: @orisai.spaghetti.configuration::get(workingDirectory)
 			includePath: @orisai.spaghetti.configuration::get(includePath)
+			replacement: @orisai.trace.fileReplacement
 		tags:
 			- orisai.trace.includeResolver
 		autowired: false
@@ -110,6 +117,7 @@ services:
 		class: OriPhpstan\Spaghetti\Summary\SummaryStore
 		arguments:
 			cacheDirectory: %tmpDir%
+			replacement: @orisai.trace.fileReplacement
 
 	-
 		class: OriPhpstan\Spaghetti\Summary\SummaryBuilder
@@ -133,6 +141,7 @@ services:
 			packages: @orisai.trace.installedPackages
 			extensionReads: @orisai.spaghetti.extensionReads
 			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
+			replacement: @orisai.trace.fileReplacement
 		autowired: false
 
 	# What the other extensions read during a walk; the build compares its own values itself (WalkCache).
@@ -327,5 +336,6 @@ services:
 			parser: @orisai.trace.analysedFilesParser
 			currentWorkingDirectory: %currentWorkingDirectory%
 			bootstrapFiles: @orisai.spaghetti.configuration::get(bootstrapFiles)
+			replacement: @orisai.trace.fileReplacement
 		tags:
 			- phpstan.rules.rule

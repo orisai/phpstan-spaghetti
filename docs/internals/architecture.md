@@ -814,6 +814,18 @@ it (PHPStan's own result cache follows such found symbols further); the code an 
 tracked by its package's version only, so an uncommitted edit of a path package's helper class rebuilds nothing; an
 internal symbol a script reaches only through a type (never by name) is not in a key.
 
+### Editor mode
+
+PHPStan's editor mode analyses a temporary copy instead of a file
+([rules](https://github.com/orisai/phpstan-trace/blob/v1.x/docs/internals/editor-mode.md)):
+
+- `SiteFile::of()` is the only way from a scope to a path: it gives the project's file, so a site, a summary and a
+  marker have the same key whether the file is analysed itself or as its copy.
+- `SourceFiles` reads the content (`read()`, `hashOf()`, the parse) of the copy; `identityOf()` is what a kept walk is
+  found by.
+- The summaries of a run with an edited copy are kept in `orisai-spaghetti/editor`, so the next run of the saved files
+  finds its own.
+
 ## What sees the inserted statements
 
 PHPStan hands the analysed AST, markers included, to more than the scope resolver. Checked on 2.3.6/2.3.7 (php-parser

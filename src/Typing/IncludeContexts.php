@@ -38,8 +38,11 @@ final class IncludeContexts
 
 	private int $misses = 0;
 
-	public function __construct(SummaryStore $store, TypeDescriptions $descriptions)
+	private SiteFile $siteFile;
+
+	public function __construct(SummaryStore $store, TypeDescriptions $descriptions, SiteFile $siteFile)
 	{
+		$this->siteFile = $siteFile;
 		$this->store = $store;
 		$this->descriptions = $descriptions;
 	}
@@ -53,7 +56,7 @@ final class IncludeContexts
 	public function at(Include_ $include, string $target, Scope $scope): ?array
 	{
 		$context = $this->derive($target, $scope);
-		$this->atSites[self::siteKey(SiteFile::of($scope), $include)][$target] = $this->store->isBuilding()
+		$this->atSites[self::siteKey($this->siteFile->of($scope), $include)][$target] = $this->store->isBuilding()
 			? $context
 			: [[], $context[1]];
 
@@ -68,7 +71,7 @@ final class IncludeContexts
 	 */
 	public function after(Include_ $include, string $target, Scope $scope): ?array
 	{
-		$context = $this->atSites[self::siteKey(SiteFile::of($scope), $include)][$target]
+		$context = $this->atSites[self::siteKey($this->siteFile->of($scope), $include)][$target]
 			?? $this->derive($target, $scope);
 
 		return $this->result($target, $context[0], $context[1], $scope);

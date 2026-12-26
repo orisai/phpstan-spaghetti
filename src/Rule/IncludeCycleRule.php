@@ -31,8 +31,11 @@ final class IncludeCycleRule implements Rule
 
 	private SummaryStore $store;
 
-	public function __construct(IncludePathResolver $pathResolver, SummaryStore $store)
+	private SiteFile $siteFile;
+
+	public function __construct(IncludePathResolver $pathResolver, SummaryStore $store, SiteFile $siteFile)
 	{
+		$this->siteFile = $siteFile;
 		$this->pathResolver = $pathResolver;
 		$this->store = $store;
 	}
@@ -49,9 +52,9 @@ final class IncludeCycleRule implements Rule
 	{
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$errors = [];
-		foreach ($this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope) ?? [] as $target) {
+		foreach ($this->pathResolver->resolve($node->expr, $this->siteFile->of($scope), $scope) ?? [] as $target) {
 			$cycle = $this->store->getCycle(
-				IncludeGraph::siteKey(SiteFile::of($scope), $node->getStartLine(), $target),
+				IncludeGraph::siteKey($this->siteFile->of($scope), $node->getStartLine(), $target),
 			);
 			if ($cycle === null) {
 				continue;

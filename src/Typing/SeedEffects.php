@@ -48,6 +48,8 @@ final class SeedEffects
 
 	private WrittenNames $writtenNames;
 
+	private SiteFile $siteFile;
+
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
@@ -55,9 +57,11 @@ final class SeedEffects
 		IncludeRuns $runs,
 		TypeSpecifier $typeSpecifier,
 		IncludeContexts $contexts,
-		WrittenNames $writtenNames
+		WrittenNames $writtenNames,
+		SiteFile $siteFile
 	)
 	{
+		$this->siteFile = $siteFile;
 		$this->writtenNames = $writtenNames;
 		$this->contexts = $contexts;
 		$this->typeSpecifier = $typeSpecifier;
@@ -250,7 +254,7 @@ final class SeedEffects
 	 */
 	public function defaulted(array $defaults, Scope $scope): ?SpecifiedTypes
 	{
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$summary = $this->store->get($file);
 		if ($summary === null || !$summary->included) {
@@ -314,7 +318,7 @@ final class SeedEffects
 			return [];
 		}
 
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$targets = $this->pathResolver->resolve($include->expr, $file, $scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$require = $include->type === Include_::TYPE_REQUIRE || $include->type === Include_::TYPE_REQUIRE_ONCE;
@@ -395,7 +399,7 @@ final class SeedEffects
 	 */
 	private function entryVariables(Scope $scope): array
 	{
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		$summary = $this->store->get($file);
@@ -430,7 +434,7 @@ final class SeedEffects
 	 */
 	private function optionalInputs(Scope $scope): array
 	{
-		$file = SiteFile::of($scope);
+		$file = $this->siteFile->of($scope);
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);
 		if ($summary === null || !$summary->included) {
@@ -451,7 +455,7 @@ final class SeedEffects
 	 */
 	private function exitVariables(Include_ $include, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($include->expr, $this->siteFile->of($scope), $scope);
 		$onceTargets = $this->store->getOnceTargets();
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
 		// An include the package cannot follow may define or overwrite anything; later findings are not certain.
@@ -509,7 +513,7 @@ final class SeedEffects
 		if (
 			$perTarget !== []
 			&& !$require
-			&& $this->pathResolver->missing($include->expr, SiteFile::of($scope), $scope) !== []
+			&& $this->pathResolver->missing($include->expr, $this->siteFile->of($scope), $scope) !== []
 		) {
 			$perTarget[] = $unresolved;
 		}

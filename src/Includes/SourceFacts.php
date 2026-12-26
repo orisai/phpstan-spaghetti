@@ -52,7 +52,6 @@ use function mkdir;
 use function rename;
 use function serialize;
 use function sha1;
-use function sha1_file;
 use function strpos;
 use function strtolower;
 use function substr;
@@ -169,7 +168,7 @@ final class SourceFacts
 			return $this->used[$file]['facts'];
 		}
 
-		$hash = (string) @sha1_file($file);
+		$hash = $this->sources->hashOf($file);
 		$cached = $this->load()[$file] ?? null;
 		if ($cached === null || $cached['hash'] !== $hash) {
 			$this->misses++;
@@ -196,7 +195,7 @@ final class SourceFacts
 				continue;
 			}
 
-			$hash = (string) @sha1_file($file);
+			$hash = $this->sources->hashOf($file);
 			$cached = $this->load()[$file] ?? null;
 			if ($cached !== null && $cached['hash'] === $hash) {
 				$this->used[$file] = $cached;
@@ -232,7 +231,7 @@ final class SourceFacts
 	{
 		$hashes = [];
 		foreach ($files as $file) {
-			$hashes[$file] = (string) @sha1_file($file);
+			$hashes[$file] = $this->sources->hashOf($file);
 		}
 
 		$digest = sha1(serialize([$this->salt, $hashes]));
@@ -388,7 +387,7 @@ final class SourceFacts
 				$nodes,
 				static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::Named,
 			) !== null,
-			'arguments' => self::arguments($file),
+			'arguments' => $this->arguments($file),
 			'reads' => $reads->all ? null : $reads->forwarded,
 			'mentions' => $reads->all ? null : $reads->names,
 			'values' => $reads->values,
@@ -411,7 +410,7 @@ final class SourceFacts
 			'writeLines' => self::writeLines($nodes, $variables),
 			'this' => self::reachesThis($nodes),
 			'names' => array_keys($names),
-			'php' => self::hasCode($file),
+			'php' => $this->hasCode($file),
 			'valid' => $this->sources->isValid($file),
 			'header' => $header,
 			'outputs' => $outputs,
@@ -428,11 +427,11 @@ final class SourceFacts
 	/**
 	 * @return list<string> the variables PHP defines for a script (`$argc`, `$argv`) the file may name
 	 */
-	private static function arguments(string $file): array
+	private function arguments(string $file): array
 	{
 		$names = [];
 		foreach (OnceFlags::Arguments as $name) {
-			if (strpos((string) @file_get_contents($file), $name) !== false) {
+			if (strpos((string) $this->sources->read($file), $name) !== false) {
 				$names[] = $name;
 			}
 		}
@@ -443,9 +442,9 @@ final class SourceFacts
 	/**
 	 * Whether PHP runs any code of the file: a file of inline HTML only (a static page) does nothing when included.
 	 */
-	private static function hasCode(string $file): bool
+	private function hasCode(string $file): bool
 	{
-		$contents = @file_get_contents($file);
+		$contents = $this->sources->read($file);
 		if ($contents === false) {
 			return false; // @codeCoverageIgnore IO: a file is_file() but cannot be read
 		}

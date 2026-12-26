@@ -34,8 +34,16 @@ final class IncludedFileNotAnalysedRule implements Rule
 
 	private string $currentWorkingDirectory;
 
-	public function __construct(SummaryStore $store, IncludePathResolver $pathResolver, string $currentWorkingDirectory)
+	private SiteFile $siteFile;
+
+	public function __construct(
+		SummaryStore $store,
+		IncludePathResolver $pathResolver,
+		string $currentWorkingDirectory,
+		SiteFile $siteFile
+	)
 	{
+		$this->siteFile = $siteFile;
 		$this->store = $store;
 		$this->pathResolver = $pathResolver;
 		$this->currentWorkingDirectory = $currentWorkingDirectory;
@@ -51,7 +59,7 @@ final class IncludedFileNotAnalysedRule implements Rule
 	 */
 	public function processNode(Node $node, Scope $scope): array
 	{
-		$targets = $this->pathResolver->resolve($node->expr, SiteFile::of($scope), $scope);
+		$targets = $this->pathResolver->resolve($node->expr, $this->siteFile->of($scope), $scope);
 		if ($targets === null || $targets === []) {
 			return [];
 		}
