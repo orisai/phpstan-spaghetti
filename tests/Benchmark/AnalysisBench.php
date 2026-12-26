@@ -13,9 +13,8 @@ use const E_ALL;
 use const E_DEPRECATED;
 
 /**
- * Analyses a generated application in one process, the build of the summaries included, and returns the number of the
- * analysed files and of the errors. Only that is counted: before it, a small application analysed in all three ways
- * loads the code, and the container is booted.
+ * Counts an analysis of a generated application in one process, the build of the summaries included
+ * (docs/internals/performance.md).
  */
 final class AnalysisBench
 {
@@ -81,7 +80,7 @@ final class AnalysisBench
 	}
 
 	/**
-	 * @return array{int, int}
+	 * @return array{int, int} the number of the analysed files and of the errors
 	 */
 	#[DataProvider('runs')]
 	public function benchAnalyse(bool $analysed, ?string $edited): array

@@ -9,9 +9,8 @@ use function intdiv;
 use function ksort;
 
 /**
- * An application of scripts that include each other: pages over a bootstrap of a deep include chain, once-included
- * libraries, templates with and without a header included by every page, dynamic includes and files outside the
- * analysed paths (`outside/`, the analysed ones are in `app/`). The same sizes always give the same files.
+ * A generated application of scripts that include each other, the analysed ones in `app/`, others in `outside/`; the
+ * same sizes always give the same files (docs/internals/performance.md).
  */
 final class LegacyApplication
 {
