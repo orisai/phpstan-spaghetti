@@ -298,7 +298,7 @@ services:
 	-
 		class: OriPhpstan\Spaghetti\Rule\IncludeDefinedVariableRule
 		arguments:
-			parser: @currentPhpVersionRichParser
+			parser: @orisai.trace.analysedFilesParser
 			currentWorkingDirectory: %currentWorkingDirectory%
 			bootstrapFiles: @orisai.spaghetti.configuration::get(bootstrapFiles)
 		tags:

@@ -28,7 +28,7 @@ final class IncludeContexts
 
 	private TypeDescriptions $descriptions;
 
-	/** @var array<string, array<string, array{Variables, string}>> */
+	/** @var array<string, array<string, array{Variables, string}>> the variables while the build asks for them only */
 	private array $atSites = [];
 
 	private int $misses = 0;
@@ -48,7 +48,9 @@ final class IncludeContexts
 	public function at(Include_ $include, string $target, Scope $scope): ?array
 	{
 		$context = $this->derive($target, $scope);
-		$this->atSites[self::siteKey(SiteFile::of($scope), $include)][$target] = $context;
+		$this->atSites[self::siteKey(SiteFile::of($scope), $include)][$target] = $this->store->isBuilding()
+			? $context
+			: [[], $context[1]];
 
 		return $this->result($target, $context[0], $context[1], $scope);
 	}
@@ -78,10 +80,7 @@ final class IncludeContexts
 	public function derive(string $target, Scope $scope): array
 	{
 		$entry = [];
-		$variables = ScopeVariables::readable(
-			ScopeVariables::of($scope, $this->store->flagsOf($target)),
-			$this->store->readsOf($target),
-		);
+		$variables = ScopeVariables::of($scope, $this->store->flagsOf($target), $this->store->readsOf($target));
 		foreach ($variables as $name => [$type, $certain]) {
 			$entry[$name] = [$this->descriptions->describe($type), $certain];
 		}

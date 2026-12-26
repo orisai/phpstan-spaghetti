@@ -91,6 +91,7 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 		self::assertSame(0, $facts->getMissCount(), 'no facts are needed');
 
 		file_put_contents($file, "<?php\ncount([]);\n");
+		self::getContainer()->getByType(SourceFiles::class)->release();
 		self::assertSame(['count'], $facts->namesOf([$file], $workers));
 		self::assertSame(1, $facts->getMissCount());
 	}

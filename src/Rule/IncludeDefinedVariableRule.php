@@ -25,6 +25,7 @@ use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use function array_combine;
+use function array_fill_keys;
 use function array_keys;
 use function array_pop;
 use function array_values;
@@ -124,6 +125,7 @@ final class IncludeDefinedVariableRule implements Rule
 
 		[$include, $bodyReads] = $parsed;
 		$assignedBefore = false;
+		$defined = null;
 		$errors = [];
 		foreach ($targets as $target) {
 			if ($this->runs->of($node, $target, $scope) === IncludeRuns::NoOp) {
@@ -145,10 +147,13 @@ final class IncludeDefinedVariableRule implements Rule
 			$result = $this->contexts->after($node, $target, $scope);
 			$summary = $this->store->get($target);
 			$exit = $result['exit'] ?? [];
+			$defined ??= array_fill_keys(
+				[...$scope->getDefinedVariables(), ...$scope->getMaybeDefinedVariables()],
+				true,
+			);
 			foreach (ScopeVariables::names($exit) as $name) {
 				$variable = $exit[$name];
-				$existed = in_array($name, $scope->getDefinedVariables(), true)
-					|| in_array($name, $scope->getMaybeDefinedVariables(), true);
+				$existed = isset($defined[$name]);
 				if (
 					($closed && (isset($contract[0][$name]) || isset($contract[1][$name])))
 					|| ($variable === null && !$existed)
