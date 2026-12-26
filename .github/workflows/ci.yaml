@@ -182,6 +182,10 @@ jobs:
         with:
           command: "make update"
 
+      # PHPStan scans the benchmarks' Tally in tools/tally.
+      - name: "Tally"
+        run: "make update-tally"
+
       - name: "PHPStan"
         uses: "orisai/github-workflows/.github/actions/phpstan@v1"
         with:

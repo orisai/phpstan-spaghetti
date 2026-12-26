@@ -14,4 +14,5 @@ Maintainer documentation; the user-facing guide is ../../README.md.
   change that would lift it.
 - [object-identity.md](object-identity.md): every `spl_object_id()` of the package and what keeps its object alive.
 - [development.md](development.md): the tests, the gates, the coverage check and the text rules.
+- [performance.md](performance.md): the instruction-count benchmarks and the rules that keep the build fast.
 - [follow-ups.md](follow-ups.md): open work.
