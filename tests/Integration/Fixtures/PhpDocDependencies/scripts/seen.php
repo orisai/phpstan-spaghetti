@@ -1,0 +1,19 @@
+<?php
+
+$seen = [
+	$returned ?? null,
+	$specific ?? null,
+	$mapped ?? null,
+	$bound ?? null,
+	$output ?? null,
+	$caught ?? null,
+	$asserted ?? null,
+	$remembered ?? null,
+	$magic ?? null,
+	$made ?? null,
+	$limit ?? null,
+	$count ?? null,
+	$specificCount ?? null,
+	$generic ?? null,
+	$row ?? null,
+];
