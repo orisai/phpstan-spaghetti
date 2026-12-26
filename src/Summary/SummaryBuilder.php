@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\ConstantTableBuilder;
+use OriPhpstan\Spaghetti\Includes\IncludeDemands;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
@@ -47,6 +48,8 @@ use PHPStan\Type\TypeCombinator;
 use function array_diff_key;
 use function array_fill_keys;
 use function array_filter;
+use function array_flip;
+use function array_intersect;
 use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
@@ -54,6 +57,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_push;
+use function array_reverse;
 use function array_shift;
 use function array_sum;
 use function array_unique;
@@ -518,7 +522,7 @@ final class SummaryBuilder
 		}
 
 		$this->ownWrites = self::closeOverIncludes($graph, $order, $own);
-		[$this->demands] = $this->demandSets($graph, $order, $mentioned, $this->reads);
+		$this->demands = IncludeDemands::of($graph, $order, $mentioned, $this->reads);
 		$this->lineNames = $this->lineNames($graph, $order);
 		$names = [];
 		foreach ($order as $file) {
@@ -696,40 +700,34 @@ final class SummaryBuilder
 			$writes[$file] = $this->ownWrites[$file] === null ? null : $this->ownWrites[$file] + ($typed[$file] ?? []);
 		}
 
+		$included = [];
+		foreach (array_reverse($order) as $file) {
+			$facts = $this->facts->of($file);
+			foreach ($graph->getSitesIn($file) as $index => $site) {
+				if (
+					!isset($facts['certain']['includes'][$site->line])
+					|| $site->inFunction
+					|| $site->targets === null
+					|| $site->targets === []
+					|| array_diff_key(array_flip($site->targets), $certain) !== []
+					// A _once include runs for certain only where the target has no other include site.
+					|| ($site->isOnce() && array_intersect($site->targets, $this->onceTargets) !== [])
+					|| $this->pathResolver->missing(PathExpressions::decode($facts['sites'][$index][4]), $file) !== []
+				) {
+					continue;
+				}
+
+				$included[$file][] = $site->targets;
+			}
+		}
+
 		do {
 			$changed = false;
-			foreach ($order as $file) {
-				$facts = $this->facts->of($file);
-				foreach ($graph->getSitesIn($file) as $index => $site) {
-					if (
-						!isset($facts['certain']['includes'][$site->line])
-						|| $site->inFunction
-						|| $site->targets === null
-						|| $site->targets === []
-						|| $this->pathResolver->missing(
-							PathExpressions::decode($facts['sites'][$index][4]),
-							$file,
-						) !== []
-					) {
-						continue;
-					}
-
-					$runs = null;
-					foreach ($site->targets as $target) {
-						// A _once include runs for certain only where the target has no other include site.
-						if (
-							!isset($certain[$target])
-							|| (
-								$site->isOnce()
-								&& in_array($target, $this->onceTargets, true)
-							)
-						) {
-							$runs = [];
-
-							break;
-						}
-
-						$runs = $runs === null ? $certain[$target] : array_intersect_key($runs, $certain[$target]);
+			foreach ($included as $file => $sites) {
+				foreach ($sites as $targets) {
+					$runs = $certain[array_shift($targets)];
+					foreach ($targets as $target) {
+						$runs = array_intersect_key($runs, $certain[$target]);
 					}
 
 					$merged = $certain[$file] + $runs;
@@ -2269,93 +2267,6 @@ final class SummaryBuilder
 
 	/**
 	 * @param list<string> $order
-	 * @param array<string, array<string, true>|null> $mentioned
-	 * @param array<string, array<string, true>|null> $reads
-	 * @return array{array<string, array<string, true>|null>, array<string, array<string, array<string, true>|null>>}
-	 */
-	private function demandSets(IncludeGraph $graph, array $order, array $mentioned, array $reads): array
-	{
-		// After including a file, what the includer needs: what it mentions, what the other files it includes may read,
-		// and what its own includers need from it. A file's exit keeps what any of its includers needs.
-		$demands = [];
-		$needs = [];
-		foreach ($order as $file) {
-			$demands[$file] = [];
-		}
-
-		do {
-			$changed = false;
-			foreach ($order as $includer) {
-				$targets = [];
-				$all = $mentioned[$includer] === null || ($graph->isIncludeOnly(
-					$includer,
-				) && $demands[$includer] === null);
-				foreach ($graph->getSitesIn($includer) as $site) {
-					if ($site->targets === null && !$site->inFunction) {
-						$all = true;
-					}
-
-					foreach ($site->targets ?? [] as $target) {
-						$targets[$target][] = $site;
-					}
-				}
-
-				foreach ($targets as $target => $sites) {
-					$need = $all ? null : ($mentioned[$includer] ?? []) + ($graph->isIncludeOnly(
-						$includer,
-					) ? $demands[$includer] ?? [] : []);
-					foreach ($targets as $other => $otherSites) {
-						if ($need === null) {
-							break;
-						}
-
-						if ($other === $target && count($sites) < 2 && !$sites[0]->inLoop) {
-							continue;
-						}
-
-						$otherReads = array_key_exists($other, $reads) ? $reads[$other] : [];
-						$need = $otherReads === null ? null : $need + $otherReads;
-					}
-
-					foreach ($sites as $site) {
-						if ($site->inFunction) {
-							$need = null;
-						}
-					}
-
-					$needs[$includer][$target] = $need;
-				}
-			}
-
-			foreach ($order as $file) {
-				$demand = [];
-				foreach ($graph->getSitesOf($file) as $site) {
-					if (!array_key_exists($site->file, $needs) || !array_key_exists($file, $needs[$site->file])) {
-						continue;
-					}
-
-					$need = $needs[$site->file][$file];
-					if ($need === null || $demand === null) {
-						$demand = null;
-
-						continue;
-					}
-
-					$demand += $need;
-				}
-
-				if ($demand !== $demands[$file]) {
-					$demands[$file] = $demand;
-					$changed = true;
-				}
-			}
-		} while ($changed);
-
-		return [$demands, $needs];
-	}
-
-	/**
-	 * @param list<string> $order
 	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>} what each file
 	 *     mentions, and what flows into it, closed over its includes
 	 */
@@ -2420,9 +2331,13 @@ final class SummaryBuilder
 		array $assigned = []
 	): array
 	{
+		$includees = array_reverse($order);
+		$closed = [];
+		$cyclic = false;
 		do {
 			$changed = false;
-			foreach ($order as $file) {
+			foreach ($includees as $file) {
+				$closed[$file] = true;
 				if ($reads[$file] === null) {
 					continue;
 				}
@@ -2445,6 +2360,7 @@ final class SummaryBuilder
 							continue;
 						}
 
+						$cyclic = $cyclic || !isset($closed[$target]);
 						if ($reads[$target] === null) {
 							$reads[$file] = null;
 							$changed = true;
@@ -2452,7 +2368,9 @@ final class SummaryBuilder
 							continue 3;
 						}
 
-						$merged = $reads[$file] + array_diff_key($reads[$target], $before);
+						$merged = $reads[$file] + ($before !== []
+							? array_diff_key($reads[$target], $before)
+							: $reads[$target]);
 						if (count($merged) !== count($reads[$file])) {
 							$reads[$file] = $merged;
 							$changed = true;
@@ -2460,7 +2378,7 @@ final class SummaryBuilder
 					}
 				}
 			}
-		} while ($changed);
+		} while ($changed && $cyclic);
 
 		return $reads;
 	}
