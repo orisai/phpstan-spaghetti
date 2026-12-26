@@ -20,7 +20,7 @@
 	],
 	"require": {
 		"php": "7.4 - 8.6",
-		"orisai/phpstan-trace": "dev-wip/perf-core as 1.x-dev",
+		"orisai/phpstan-trace": "dev-wip/perf-core-2 as 1.x-dev",
 		"phpstan/phpstan": "~2.4.0"
 	},
 	"require-dev": {
