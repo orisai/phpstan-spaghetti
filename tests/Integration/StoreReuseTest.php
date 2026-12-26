@@ -142,6 +142,26 @@ final class StoreReuseTest extends TestCase
 		);
 	}
 
+	public function testAFileIsWalkedOnceForAllClassesIncludingItUnlessItUsesTheirObject(): void
+	{
+		foreach (['First', 'Second'] as $class) {
+			file_put_contents(
+				$this->directory . "/tree/$class.php",
+				"<?php\nfinal class $class\n{\n\tpublic function render(): void\n\t{\n"
+				. "\t\t\$x = 1;\n\t\tinclude __DIR__ . '/chain.php';\n\t\tinclude __DIR__ . '/template.php';\n\t}\n}\n",
+			);
+		}
+
+		file_put_contents($this->directory . '/tree/template.php', "<?php\ninclude __DIR__ . '/object.php';\n");
+		file_put_contents($this->directory . '/tree/object.php', "<?php\necho get_class(\$this);\n");
+		$this->build('object', '1');
+
+		self::assertSame([['x' => ['1', true]], true], $this->summaryOf('object', 'deep.php'));
+		self::assertCount(1, $this->glob($this->walkDirectory('object', 'deep.php') . '/*.ser'));
+		self::assertSame([['this' => ['First|Second', true]], true], $this->summaryOf('object', 'template.php'));
+		self::assertCount(3, $this->glob($this->walkDirectory('object', 'object.php') . '/*.ser'));
+	}
+
 	/**
 	 * @dataProvider provideWorkers
 	 */
