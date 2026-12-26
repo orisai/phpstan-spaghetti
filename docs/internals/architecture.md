@@ -566,11 +566,11 @@ Besides the variables' effects, the selections use what the core locates without
   `STORE`.
 
 What reaches where (`readFirst`, `forwarded`, the origins, what is assigned before an include) is asked variable by
-variable (`EntryReaches`). The core keeps the state of every block for each variable asked about, so in a long script
-their product outgrows everything else: each variable is asked about on a copy of the flow, dropped with it, after one
-question on the original, whose tables of the whole body the copies share. A variable nothing changes by name is asked
-about as one the body does not name. The origins of the variables at the includes are kept once each
-(`$distinctOrigins`), an include holding their indexes.
+variable (`EntryReaches`) on one copy of the flow: the core keeps the states of the variables asked about, which are
+dropped with the copy, not kept as long as the file. One question goes to the original before, whose tables of the
+whole body the copy shares. A variable nothing changes by name is asked about as one the body does not name. The core
+gives variables the same writes reach one answer, so the origins at an include are read off each answer once. The
+origins of the variables at the includes are kept once each (`$distinctOrigins`), an include holding their indexes.
 
 Cost: every node is in exactly one body's pass (the top level's, an arrow function's, or a declared body's); the
 declared bodies' passes are computed only for the value-read set's `global` and `$GLOBALS`, and kept on the nodes for

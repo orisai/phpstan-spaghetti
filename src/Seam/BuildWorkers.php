@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Trace\Support\ForkedRunner;
 use OriPhpstan\Trace\Support\SpawnedJob;
 use OriPhpstan\Trace\Support\SpawnedRunner;
+use OriPhpstan\Trace\Support\StoreDirectory;
 use function array_keys;
 use function array_merge;
 use function array_pop;
@@ -13,9 +14,7 @@ use function count;
 use function file_put_contents;
 use function filesize;
 use function getmypid;
-use function is_dir;
 use function is_file;
-use function mkdir;
 use function serialize;
 use function sha1;
 use function uksort;
@@ -162,10 +161,7 @@ final class BuildWorkers
 	{
 		$snapshot = '';
 		if ($state !== null) {
-			if (!is_dir($this->directory)) {
-				@mkdir($this->directory, 0777, true);
-			}
-
+			StoreDirectory::create($this->directory);
 			$contents = serialize($state());
 			$snapshot = $this->directory . '/' . sha1(getmypid() . "\0" . $contents) . '.state';
 			file_put_contents($snapshot, $contents);

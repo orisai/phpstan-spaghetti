@@ -13,6 +13,7 @@ use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\NodeFinder;
+use SplObjectStorage;
 use function count;
 use function in_array;
 use function is_string;
@@ -20,8 +21,8 @@ use function ksort;
 use function serialize;
 
 /**
- * Where the values of a top level's variables on entry reach, asked variable by variable: the tracing core keeps the
- * state of every block for each variable asked about, so each has a copy of the flow, dropped with it.
+ * Where the values of a top level's variables on entry reach, asked of one copy of the flow: the tracing core keeps the
+ * states of the variables asked about, dropped with the copy.
  *
  * @phpstan-import-type Origins from ReadVariables
  */
@@ -29,6 +30,19 @@ final class EntryReaches
 {
 
 	private const Other = "\0";
+
+	private const Nothing = 0;
+
+	private const ByName = 1;
+
+	private const ByInclude = 2;
+
+	private const ByArgument = 3;
+
+	private const Defining = 4;
+
+	/** The origins kept for the next variable the same writes reach. */
+	private const KeptOrigins = 1_024;
 
 	private const Unchanging = [VariableEffect::READ, VariableEffect::GUARDED_READ];
 
@@ -74,6 +88,14 @@ final class EntryReaches
 			}
 		}
 
+		foreach ($effects->effects() as $effect) {
+			// Answered before the copy is made, which shares what the flow learnt of the whole body.
+			$flow->reachingWritesBefore($effect, self::Other);
+
+			break;
+		}
+
+		$flow = clone $flow;
 		$tags = self::tags($parts);
 		$ends = self::ends($flow);
 		$dynamicReads = self::dynamicReads($flow, $parts, $read);
@@ -82,18 +104,20 @@ final class EntryReaches
 			$assigned[$position] = [];
 		}
 
-		$other = $flow;
-		foreach ($effects->effects() as $effect) {
-			// Answered before the copies are made, which share what the flow learnt of the whole body.
-			$other->reachingWritesBefore($effect, self::Other);
-
-			break;
-		}
-
+		/** @var SplObjectStorage<VariableEffect, array{bool, int, int}> $sources */
+		$sources = new SplObjectStorage();
+		/** @var SplObjectStorage<ReachingWrites, Origins> $known */
+		$known = new SplObjectStorage();
 		$others = [];
 		$distinct = [];
 		foreach ($includes as $position => $include) {
-			$others[$position] = self::origins($other, $other->reachingWrites($include, self::Other), $include, []);
+			$others[$position] = self::origins(
+				$flow,
+				$flow->reachingWrites($include, self::Other),
+				$include,
+				[],
+				$sources,
+			);
 			$read->assignedBefore[$position] = [];
 			$read->includeOrigins[$position] = ['' => self::shared($others[$position], $distinct, $read)];
 		}
@@ -101,7 +125,7 @@ final class EntryReaches
 		$origins = [];
 		foreach (ScopeVariables::names($read->names + $byName + $tags) as $name) {
 			// Every variable nothing changes by name is as one the body does not name.
-			[$of, $asked] = isset($changed[$name]) ? [clone $flow, $name] : [$other, self::Other];
+			$asked = isset($changed[$name]) ? $name : self::Other;
 			foreach ($byName[$name] ?? [] as $index => $effect) {
 				$kind = $effect->getKind();
 				$variable = $effect->getVariable();
@@ -113,7 +137,7 @@ final class EntryReaches
 					continue;
 				}
 
-				$writes = $of->reachingWritesBefore($effect, $asked);
+				$writes = $flow->reachingWritesBefore($effect, $asked);
 				$enters = self::enters($writes);
 				if ($entry && $enters) {
 					$reaches->reads[$name] = true;
@@ -126,7 +150,7 @@ final class EntryReaches
 				if ($origin) {
 					$origins[$index] = [
 						$variable->getStartFilePos(),
-						self::origins($of, $writes, $effect->getPoint()->getNode(), $captured[$name] ?? []),
+						self::origins($flow, $writes, $effect->getPoint()->getNode(), $captured[$name] ?? [], $sources),
 						$enters,
 					];
 				}
@@ -134,8 +158,8 @@ final class EntryReaches
 
 			if (
 				isset($reaches->reads[$name])
-				|| self::isTagged($of, $tags[$name] ?? [], $asked)
-				|| (isset($read->names[$name]) && self::reachesAnEnd($of, $ends, $asked))
+				|| self::isTagged($flow, $tags[$name] ?? [], $asked)
+				|| (isset($read->names[$name]) && self::reachesAnEnd($flow, $ends, $asked))
 			) {
 				$reaches->forwards[$name] = true;
 			}
@@ -145,18 +169,32 @@ final class EntryReaches
 			}
 
 			foreach ($dynamicReads as $position => $node) {
-				if (!self::enters($of->reachingWrites($node, $asked))) {
+				if (!self::enters($flow->reachingWrites($node, $asked))) {
 					$assigned[$position][$name] = true;
 				}
 			}
 
 			foreach ($includes as $position => $include) {
-				$writes = $of->reachingWrites($include, $asked);
+				$writes = $flow->reachingWrites($include, $asked);
 				if (!self::enters($writes)) {
 					$read->assignedBefore[$position][$name] = true;
 				}
 
-				$origin = self::origins($of, $writes, $include, $captured[$name] ?? []);
+				if (isset($captured[$name])) {
+					$origin = self::origins($flow, $writes, $include, $captured[$name], $sources);
+				} else {
+					$origin = $known[$writes] ?? null;
+					if ($origin === null) {
+						if (count($known) === self::KeptOrigins) {
+							/** @var SplObjectStorage<ReachingWrites, Origins> $known */
+							$known = new SplObjectStorage();
+						}
+
+						$origin = self::origins($flow, $writes, $include, [], $sources);
+						$known[$writes] = $origin;
+					}
+				}
+
 				if ($origin !== $others[$position]) {
 					$read->includeOrigins[$position][$name] = self::shared($origin, $distinct, $read);
 				}
@@ -264,9 +302,16 @@ final class EntryReaches
 
 	/**
 	 * @param list<VariableEffect> $captured the captures of the variable by reference, which define it
+	 * @param SplObjectStorage<VariableEffect, array{bool, int, int}> $sources source() of the writes seen
 	 * @return Origins
 	 */
-	private static function origins(ControlFlow $flow, ReachingWrites $writes, Node $at, array $captured): array
+	private static function origins(
+		ControlFlow $flow,
+		ReachingWrites $writes,
+		Node $at,
+		array $captured,
+		SplObjectStorage $sources
+	): array
 	{
 		$passed = $writes->getPartial() !== [];
 		$unset = false;
@@ -282,23 +327,15 @@ final class EntryReaches
 				continue;
 			}
 
-			$name = $write->getName();
-			$unset = $unset || ($name !== null && $write->getKind() === VariableEffect::UNSET);
-			if ($write->getTier() === Tier::NEVER) {
-				continue;
-			}
-
-			$variable = $write->getVariable();
-			$node = $write->getPoint()->getNode();
-			if ($name === null) {
-				if ($node instanceof Expr\Include_) {
-					$includes[] = $node->getStartFilePos();
-				} else {
-					$byName[] = ($variable ?? $node)->getStartFilePos();
-				}
-			} elseif ($variable !== null && $write->getReason()->is(Reason::BY_REFERENCE)) {
-				$arguments[] = $variable->getStartFilePos();
-			} elseif (Selection::defines($write)) {
+			[$undefines, $kind, $position] = $sources[$write] ??= self::source($write);
+			$unset = $unset || $undefines;
+			if ($kind === self::ByName) {
+				$byName[] = $position;
+			} elseif ($kind === self::ByInclude) {
+				$includes[] = $position;
+			} elseif ($kind === self::ByArgument) {
+				$arguments[] = $position;
+			} elseif ($kind === self::Defining) {
 				$defined = true;
 			}
 		}
@@ -316,6 +353,32 @@ final class EntryReaches
 			'arguments' => $arguments,
 			'includes' => $includes,
 		];
+	}
+
+	/**
+	 * @return array{bool, int, int} whether it is an unset() of the variable, what it gives an origin and its position
+	 */
+	private static function source(VariableEffect $write): array
+	{
+		$name = $write->getName();
+		$undefines = $name !== null && $write->getKind() === VariableEffect::UNSET;
+		if ($write->getTier() === Tier::NEVER) {
+			return [$undefines, self::Nothing, 0];
+		}
+
+		$variable = $write->getVariable();
+		$node = $write->getPoint()->getNode();
+		if ($name === null) {
+			return $node instanceof Expr\Include_
+				? [$undefines, self::ByInclude, $node->getStartFilePos()]
+				: [$undefines, self::ByName, ($variable ?? $node)->getStartFilePos()];
+		}
+
+		if ($variable !== null && $write->getReason()->is(Reason::BY_REFERENCE)) {
+			return [$undefines, self::ByArgument, $variable->getStartFilePos()];
+		}
+
+		return [$undefines, Selection::defines($write) ? self::Defining : self::Nothing, 0];
 	}
 
 	/**
