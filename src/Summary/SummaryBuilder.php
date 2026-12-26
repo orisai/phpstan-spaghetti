@@ -2324,11 +2324,40 @@ final class SummaryBuilder
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
 			$mentions[$file] = $facts['mentions'];
-			$reads[$file] = $facts['reads'];
+			$reads[$file] = $facts['reads'] !== null && $this->reachesThis($graph, $file)
+				? $facts['reads'] + ['this' => true]
+				: $facts['reads'];
 			$assigned[$file] = $facts['assignedBefore'];
 		}
 
 		return [$mentions, self::closeOverIncludes($graph, $order, $reads, $assigned)];
+	}
+
+	/**
+	 * Whether the file, or the header of a file outside the analysed paths it includes, names $this of a method
+	 * including it.
+	 */
+	private function reachesThis(IncludeGraph $graph, string $file): bool
+	{
+		$facts = $this->facts->of($file);
+		if (
+			$facts['this']
+			|| $facts['reachesAny']
+			|| ($facts['header'] !== null && isset($this->headerTypes->declared($facts['header'])['this']))
+		) {
+			return true;
+		}
+
+		assert($this->store !== null);
+		foreach ($graph->getSitesIn($file) as $site) {
+			foreach ($site->targets ?? [] as $target) {
+				if (isset($this->store->foreign($target)['header']['this'])) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
