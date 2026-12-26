@@ -399,9 +399,10 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertCount($includes, $read['includes']);
 
 		$before = $variables->includeOrigins[(int) strrpos($source, 'include')];
-		self::assertSame($read, $before['x'] ?? $before['']);
-		self::assertFalse($before['']['defined']);
-		self::assertCount($includes, $before['']['includes']);
+		self::assertSame($read, $variables->distinctOrigins[$before['x'] ?? $before['']]);
+		$others = $variables->distinctOrigins[$before['']];
+		self::assertFalse($others['defined']);
+		self::assertCount($includes, $others['includes']);
 	}
 
 	/**

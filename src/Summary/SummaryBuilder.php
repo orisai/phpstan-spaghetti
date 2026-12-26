@@ -2158,7 +2158,8 @@ final class SummaryBuilder
 	): void
 	{
 		$position = $include->getStartFilePos();
-		$origins = $this->facts->of($file)['includeOrigins'][$position] ?? [];
+		$facts = $this->facts->of($file);
+		$origins = $facts['includeOrigins'][$position] ?? [];
 		foreach ($this->pathResolver->resolve($include->expr, SiteFile::of($scope), $scope) ?? [] as $target) {
 			$runs = $this->runs->of($include, $target, $scope);
 			if ($runs === IncludeRuns::NoOp || $runs === IncludeRuns::Unfollowed) {
@@ -2177,7 +2178,8 @@ final class SummaryBuilder
 					continue;
 				}
 
-				$reads[] = [$name, $certain, $in, $origins[$name] ?? $origins[''] ?? null, true];
+				$origin = $origins[$name] ?? $origins[''] ?? null;
+				$reads[] = [$name, $certain, $in, $origin !== null ? $facts['distinctOrigins'][$origin] : null, true];
 			}
 		}
 	}
