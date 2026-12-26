@@ -131,7 +131,6 @@ services:
 		class: OriPhpstan\Trace\Support\RecordedDependencies
 		arguments:
 			packages: @orisai.trace.installedPackages
-			tokenFacts: @orisai.trace.tokenFacts
 			extensionReads: @orisai.spaghetti.extensionReads
 			constructorsInferred: %inferPrivatePropertyTypeFromConstructor%
 		autowired: false
