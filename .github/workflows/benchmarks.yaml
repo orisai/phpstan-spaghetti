@@ -122,7 +122,7 @@ jobs:
           if [ -n "$id" ] && gh run download "$id" --repo "$GITHUB_REPOSITORY" --name tally-results --dir var/tally/previous; then
             {
               printf '\n## Compared with v1.x at %s ([run %s](%s))\n\n' "$sha" "$id" "$url"
-              make -s bench-compare PRE_PHP=php BASE=var/tally/previous HEAD=var/tally/results ARGS=--markdown
+              make -s bench-compare BASE=var/tally/previous HEAD=var/tally/results ARGS=--markdown
             } | tee -a "$GITHUB_STEP_SUMMARY"
           else
             printf '\n## Not compared with v1.x\n\nNo successful run of v1.x has results to download.\n' \
@@ -140,4 +140,4 @@ jobs:
 
       - name: "Tests of the comparison and of accepting"
         if: "${{ !cancelled() }}"
-        run: "make tests-tally PRE_PHP=php"
+        run: "make tests-tally"
