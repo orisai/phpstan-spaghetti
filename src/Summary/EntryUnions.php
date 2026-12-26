@@ -17,7 +17,7 @@ use function sha1;
 final class EntryUnions
 {
 
-	/** The fewest types a union is worth a worker and keeping for. */
+	/** The fewest types a union is worth a worker for. */
 	private const Large = 16;
 
 	/** What a description that no declaration of a class, function or constant can change is made of. */
@@ -96,10 +96,6 @@ final class EntryUnions
 	 */
 	public function of(array $descriptions): string
 	{
-		if (count($descriptions) < self::Large) {
-			return $this->descriptions->union($descriptions);
-		}
-
 		$key = self::keyOf($descriptions);
 		$union = $this->known[$key] ??= $this->descriptions->union($descriptions);
 		if (!isset($this->kept[$key]) && self::areConstant($descriptions)) {
