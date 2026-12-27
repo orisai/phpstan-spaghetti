@@ -31,6 +31,12 @@ services:
 			workingDirectory: @orisai.spaghetti.configuration::get(workingDirectory)
 			includePath: @orisai.spaghetti.configuration::get(includePath)
 
+	-
+		class: OriPhpstan\Spaghetti\Includes\ConfiguredPaths
+		arguments:
+			paths: %paths%
+			analysedPaths: %analysedPaths%
+
 	- OriPhpstan\Spaghetti\Includes\SiteFile
 	- OriPhpstan\Spaghetti\Includes\ConstantTable
 
@@ -77,6 +83,7 @@ services:
 		class: OriPhpstan\Spaghetti\Summary\FileUniverse
 		arguments:
 			fileFinder: @fileFinderAnalyse
+			fileExcluder: @fileExcluderAnalyse
 			paths: %paths%
 			analysedPaths: %analysedPaths%
 

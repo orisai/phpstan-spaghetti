@@ -26,8 +26,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   outside whose code cannot tell, or a read by name that may read any variable, a name PHPStan knows
   (`$name = 'title'; echo $$name;`) being a read of that variable only; `phpstan analyse --fix` removes the tags of the
   unused ones
-- Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileNotAnalysed`,
-  `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
+- Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileExcluded`,
+  `includedFileNotAnalysed`, `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
   `optionalTagNotInHeader`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`

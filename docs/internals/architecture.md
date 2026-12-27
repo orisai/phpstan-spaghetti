@@ -960,7 +960,7 @@ include order from the same summaries.
   extension PHPStan does not analyse) are not followed: they are not walked, their value is PHPStan's own (`mixed`),
   and they change nothing but what their header declares: its `@var` tags are checked at the include sites, its
   `@orisai-spaghetti-var-out` tags are the include's exit. An include of such a file with PHP code is reported
-  (`IncludedFileNotAnalysedRule`); a file of inline HTML only is not
+  (`IncludedFileNotAnalysedRule`, an excluded one by its own identifier); a file of inline HTML only is not
   ([design.md](design.md#traced-facts-across-includes)).
 - **Function scope.** An include in a function or method gets its local variables, `$this` included (as the class's
   object type; its members are `*ERROR*` in the included file, which is not analysed in the class), and its writes

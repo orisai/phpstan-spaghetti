@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 
+use OriPhpstan\Spaghetti\Includes\ConfiguredPaths;
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\PathExpressions;
@@ -154,7 +155,7 @@ final class IncludePathResolverTest extends TestCase
 	{
 		$constants = new ConstantTable(null);
 		$constants->replace(['ROOT' => [self::Fixtures]]);
-		$resolver = new IncludePathResolver(null, null, $constants);
+		$resolver = new IncludePathResolver(null, null, $constants, new ConfiguredPaths([], []));
 
 		self::assertSame($expected, $resolver->resolve($path, self::Includer));
 		// As the per-file cache keeps it.
@@ -166,7 +167,12 @@ final class IncludePathResolverTest extends TestCase
 
 	public function testTheIncludePathComesBeforeTheIncludingFilesDirectory(): void
 	{
-		$resolver = new IncludePathResolver(null, [self::Fixtures], new ConstantTable(null));
+		$resolver = new IncludePathResolver(
+			null,
+			[self::Fixtures],
+			new ConstantTable(null),
+			new ConfiguredPaths([], []),
+		);
 
 		self::assertSame([self::Fixtures . '/inner.php'], $resolver->resolve(new String_('inner.php'), self::Includer));
 		self::assertSame(
@@ -179,7 +185,7 @@ final class IncludePathResolverTest extends TestCase
 	{
 		$constants = new ConstantTable(null);
 		$constants->replace(['ROOT' => [self::Fixtures], 'UNKNOWN' => null]);
-		$resolver = new IncludePathResolver(null, null, $constants);
+		$resolver = new IncludePathResolver(null, null, $constants, new ConfiguredPaths([], []));
 
 		self::assertSame(
 			[self::Fixtures . '/target.php'],
@@ -198,7 +204,7 @@ final class IncludePathResolverTest extends TestCase
 
 	public function testTheWorkingDirectoryResolvesDotRelativePaths(): void
 	{
-		$resolver = new IncludePathResolver(self::Fixtures, null, new ConstantTable(null));
+		$resolver = new IncludePathResolver(self::Fixtures, null, new ConstantTable(null), new ConfiguredPaths([], []));
 
 		self::assertSame(
 			[self::Fixtures . '/target.php'],

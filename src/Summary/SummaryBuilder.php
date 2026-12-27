@@ -142,6 +142,8 @@ final class SummaryBuilder
 
 	private ComposerVendorDirectories $vendorDirectories;
 
+	private FileUniverse $universe;
+
 	private WalkDependencies $dependencies;
 
 	private LockedWalks $lockedWalks;
@@ -263,6 +265,7 @@ final class SummaryBuilder
 		BuildWorkers $workers,
 		HeaderTypes $headerTypes,
 		ComposerVendorDirectories $vendorDirectories,
+		FileUniverse $universe,
 		WalkDependencies $dependencies,
 		LockedWalks $lockedWalks,
 		SummarySalt $summarySalt,
@@ -309,6 +312,7 @@ final class SummaryBuilder
 		$this->workers = $workers;
 		$this->headerTypes = $headerTypes;
 		$this->vendorDirectories = $vendorDirectories;
+		$this->universe = $universe;
 	}
 
 	/**
@@ -793,6 +797,7 @@ final class SummaryBuilder
 						'hash' => $this->sources->hashOf($target),
 						'php' => $facts['php'],
 						'autoload' => $this->vendorDirectories->isAutoloadFile($target),
+						'excluded' => $this->universe->isExcluded($target),
 						'header' => $this->headerTypes->inputs($target, $facts['header']),
 						'outputs' => $this->headerTypes->outputs($target, $facts['outputs']),
 					];

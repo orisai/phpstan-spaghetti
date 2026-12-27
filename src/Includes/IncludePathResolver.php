@@ -42,11 +42,19 @@ final class IncludePathResolver
 
 	private ConstantTable $constants;
 
+	private ConfiguredPaths $configuredPaths;
+
 	/**
 	 * @param list<string>|null $includePath
 	 */
-	public function __construct(?string $workingDirectory, ?array $includePath, ConstantTable $constants)
+	public function __construct(
+		?string $workingDirectory,
+		?array $includePath,
+		ConstantTable $constants,
+		ConfiguredPaths $configuredPaths
+	)
 	{
+		$this->configuredPaths = $configuredPaths;
 		$this->workingDirectory = $workingDirectory;
 		$this->includePath = $includePath ?? ['.'];
 		$this->constants = $constants;
@@ -94,7 +102,7 @@ final class IncludePathResolver
 	{
 		foreach ($this->candidates($path, $file) as $candidate) {
 			if (is_file($candidate)) {
-				return $candidate;
+				return $this->configuredPaths->nameOf($candidate);
 			}
 		}
 

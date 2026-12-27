@@ -2,6 +2,8 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\ProjectCode;
+use PHPStan\File\FileExcluder;
 use PHPStan\File\FileFinder;
 use function array_diff;
 use function array_merge;
@@ -16,6 +18,8 @@ final class FileUniverse
 {
 
 	private FileFinder $fileFinder;
+
+	private FileExcluder $fileExcluder;
 
 	private GivenPaths $givenPaths;
 
@@ -35,8 +39,15 @@ final class FileUniverse
 	 * @param list<string> $paths
 	 * @param list<string> $analysedPaths
 	 */
-	public function __construct(FileFinder $fileFinder, GivenPaths $givenPaths, array $paths, array $analysedPaths)
+	public function __construct(
+		FileFinder $fileFinder,
+		FileExcluder $fileExcluder,
+		GivenPaths $givenPaths,
+		array $paths,
+		array $analysedPaths
+	)
 	{
+		$this->fileExcluder = $fileExcluder;
 		$this->fileFinder = $fileFinder;
 		$this->givenPaths = $givenPaths;
 		$this->configured = array_values(array_unique($paths));
@@ -58,6 +69,15 @@ final class FileUniverse
 	public function getFiles(): array
 	{
 		return $this->files ??= $this->find($this->getPaths());
+	}
+
+	/**
+	 * Whether a file of the paths is none of the files only because of `excludePaths`.
+	 */
+	public function isExcluded(string $file): bool
+	{
+		return $this->fileExcluder->isExcludedFromAnalysing($file)
+			&& ProjectCode::contains([...$this->configured, ...$this->given], $file);
 	}
 
 	/**

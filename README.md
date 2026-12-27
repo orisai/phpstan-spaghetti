@@ -182,6 +182,7 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `includeNotDiscoverable` | The include path cannot be resolved to specific files ("Path of the included file cannot be resolved to specific files."). | Build the path from literal strings, `__DIR__`, constants or a variable of a few literal strings. |
 | `includedFileNotFound` | The path names no file: `include` gives `false` and goes on, `require` ends the script. | Fix the path. |
 | `includedFilePossiblyNotFound` | Some of the strings the path may hold name no file. | Fix or remove those strings. |
+| `includedFileExcluded` | The included file has PHP code but `excludePaths` leaves it out of the analysis: what it does is not followed. | Remove it from `excludePaths`, or declare what it gives the includer with a header. |
 | `includedFileNotAnalysed` | The included file has PHP code but is outside the analysed paths: what it does is not followed. Composer's `autoload.php` and files of plain HTML are not reported. | Add the file to `paths`, or declare what it gives the includer with a header. |
 | `includeCycle` | The file is on a cycle of plain includes; its files are not followed. | Break the cycle, or use `include_once`/`require_once` for the back edge. |
 | `includedVariableType` | The include site passes a type the header's `@var` does not accept ("Variable $count of included file header.php expects int, string given."). | Pass the declared type, or widen the header. |

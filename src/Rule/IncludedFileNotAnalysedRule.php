@@ -18,7 +18,7 @@ use function strpos;
 use function substr;
 
 /**
- * An include of a file with PHP code outside the analysed paths: what it does is not followed.
+ * An include of a file with PHP code outside the analysed paths or excluded from them: what it does is not followed.
  *
  * @implements Rule<Include_>
  */
@@ -27,6 +27,9 @@ final class IncludedFileNotAnalysedRule implements Rule
 
 	private const Tip = 'The variables it defines are not known here and those it reads are not checked. Add the file to '
 		. 'the analysed paths, or declare what it reads (@var) and defines (@orisai-spaghetti-var-out) in its header.';
+
+	private const ExcludedTip = 'The variables it defines are not known here and those it reads are not checked. Remove the file'
+		. ' from excludePaths, or declare what it reads (@var) and defines (@orisai-spaghetti-var-out) in its header.';
 
 	private SummaryStore $store;
 
@@ -74,11 +77,17 @@ final class IncludedFileNotAnalysedRule implements Rule
 			}
 
 			$errors[] = RuleErrorBuilder::message(sprintf(
-				'Included file %s is outside the analysed paths: what it does is not followed.',
+				$foreign['excluded']
+					? 'Included file %s is excluded from the analysis: what it does is not followed.'
+					: 'Included file %s is outside the analysed paths: what it does is not followed.',
 				$this->relative($target),
 			))
-				->identifier('orisai.spaghetti.includedFileNotAnalysed')
-				->tip(self::Tip)
+				->identifier(
+					$foreign['excluded']
+						? 'orisai.spaghetti.includedFileExcluded'
+						: 'orisai.spaghetti.includedFileNotAnalysed',
+				)
+				->tip($foreign['excluded'] ? self::ExcludedTip : self::Tip)
 				->build();
 		}
 

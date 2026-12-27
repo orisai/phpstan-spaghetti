@@ -945,7 +945,10 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
   - An include site whose resolved target is a file outside the analysed paths is reported there,
     `orisai.spaghetti.includedFileNotAnalysed`, once per site and target, in the weaker tier ("Included file
     vendor/lib/x.php is outside the analysed paths: what it does is not followed."), whether the file has a header or
-    not.
+    not. A file inside the paths which `excludePaths` leaves out (`FileUniverse::isExcluded()`) is
+    `orisai.spaghetti.includedFileExcluded` instead ("Included file src/x.php is excluded from the analysis: what it
+    does is not followed."): an excluded file is reported as not seen and otherwise treated as any file outside, never
+    read for what it does because it lies in the paths.
   - What such a file does is ignored, except for what it reads of a header variable
     ([Unused header variables](#unused-header-variables-and-reads-by-name)): it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
     only its header contract counts: its `@var` tags are checked at the include site as for an analysed file (the
@@ -966,7 +969,8 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     command line's paths (`excludePaths` and `fileExtensions` applied). So a file under `paths` but excluded by
     `excludePaths`, a file of `scanDirectories` or `scanFiles`, a file in `vendor/` not under `paths`, and a file under
     `paths` with an extension PHPStan does not analyse (`legacy.inc`) are outside; each is pinned by
-    `NotAnalysedFilesTest`.
+    `NotAnalysedFilesTest`. An include by the real path of a file configured through a symlink is of the analysed file
+    (`Includes\ConfiguredPaths`).
 - **Composer's autoloader is never reported.** An include of `<vendor-dir>/autoload.php` gets no
   `includedFileNotAnalysed`; like any file outside the analysed paths it changes no variable. The vendor directories
   (`Summary\ComposerVendorDirectories`) are the union of what the running process knows, the class loaders Composer

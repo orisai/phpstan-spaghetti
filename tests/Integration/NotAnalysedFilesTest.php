@@ -25,7 +25,9 @@ use function sort;
 use function str_replace;
 use function stream_get_contents;
 use function strpos;
+use function strrpos;
 use function substr;
+use function symlink;
 use function unlink;
 use const PHP_BINARY;
 
@@ -40,7 +42,12 @@ final class NotAnalysedFilesTest extends TestCase
 
 	private const Message = ' is outside the analysed paths: what it does is not followed.';
 
-	private const NotAnalysed = ['orisai.spaghetti.includedFileNotAnalysed'];
+	private const ExcludedMessage = ' is excluded from the analysis: what it does is not followed.';
+
+	private const NotAnalysed = [
+		'orisai.spaghetti.includedFileExcluded',
+		'orisai.spaghetti.includedFileNotAnalysed',
+	];
 
 	private const Header = ['orisai.spaghetti.headerVariableUnused', 'orisai.spaghetti.headerVariableReadsOpaque'];
 
@@ -115,7 +122,7 @@ final class NotAnalysedFilesTest extends TestCase
 	): void
 	{
 		$outside = [
-			'page.php:3 Included file src/excluded/skipped.php' . self::Message,
+			'page.php:3 Included file src/excluded/skipped.php' . self::ExcludedMessage,
 			'page.php:4 Included file scanned/scanned.php' . self::Message,
 			'page.php:5 Included file vendor/lib/lib.php' . self::Message,
 			'page.php:6 Included file src/legacy.inc' . self::Message,
@@ -129,6 +136,93 @@ final class NotAnalysedFilesTest extends TestCase
 
 		file_put_contents($this->directory . '/src/banner.html', "<p>Banner</p>\n");
 		self::assertSame($outside, $this->messages($options), 'static again');
+	}
+
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testWhatExcludePathsLeavesOutOfThePathsIsExcluded(array $options): void
+	{
+		file_put_contents(
+			$this->directory . '/src/page.php',
+			"<?php\n\$count = 1;\ninclude __DIR__ . '/excluded/skipped.php';\ninclude __DIR__ . '/../vendor/lib/lib.php';\n"
+			. "include __DIR__ . '/excluded/broken.php';\ninclude __DIR__ . '/excluded/static.html';\n"
+			. "echo \$count === 1 ? 'same' : 'changed';\n",
+		);
+		file_put_contents($this->directory . '/src/excluded/skipped.php', "<?php\n\$count = 'text';\n");
+		file_put_contents($this->directory . '/src/excluded/broken.php', "<?php\nif (\n");
+		file_put_contents($this->directory . '/src/excluded/static.html', "<p>Static</p>\n");
+		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
+		$identifiers = [...self::NotAnalysed, 'identical.alwaysTrue'];
+		$notFollowed = 'page.php:7 Strict comparison using === between 1 and 1 will always evaluate to true.';
+		$excluded = [
+			'page.php:3 Included file src/excluded/skipped.php' . self::ExcludedMessage,
+			'page.php:4 Included file vendor/lib/lib.php' . self::Message,
+			'page.php:5 Included file src/excluded/broken.php' . self::ExcludedMessage,
+			$notFollowed,
+		];
+
+		foreach (['src/excluded', '{ analyse: [src/excluded] }', '*/excluded/*, vendor'] as $exclude) {
+			file_put_contents($this->directory . '/phpstan.neon', str_replace(
+				"\t\t- src/excluded\n",
+				$exclude[0] === '{' ? "\t\tanalyse:\n\t\t\t- src/excluded\n" : "\t\t- '"
+					. str_replace(', ', "'\n\t\t- '", $exclude) . "'\n",
+				$configuration,
+			));
+			self::assertSame($excluded, $this->messages($options, null, null, $identifiers), $exclude . ', cold');
+			self::assertSame($excluded, $this->messages($options, null, null, $identifiers), $exclude . ', warm');
+		}
+
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			str_replace("\t\t- src/excluded\n", "\t\t- src/excluded/broken.php\n", $configuration),
+		);
+		self::assertSame([
+			'page.php:4 Included file vendor/lib/lib.php' . self::Message,
+			'page.php:5 Included file src/excluded/broken.php' . self::ExcludedMessage,
+		], $this->messages($options, null, null, $identifiers), 'no longer excluded');
+
+		file_put_contents($this->directory . '/phpstan.neon', $configuration);
+		self::assertSame($excluded, $this->messages($options, null, null, $identifiers), 'excluded again');
+	}
+
+	public function testAFileExcludedFromPathsOfTheCommandLineIsExcluded(): void
+	{
+		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			str_replace("\tpaths:\n\t\t- src\n", '', $configuration),
+		);
+
+		self::assertContains(
+			'page.php:3 Included file src/excluded/skipped.php' . self::ExcludedMessage,
+			$this->messages(['src']),
+		);
+	}
+
+	public function testAnIncludeByTheRealPathOfCodeConfiguredThroughASymlinkIsOfAnAnalysedFile(): void
+	{
+		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			str_replace(["\t\t- src\n", 'src/excluded'], ["\t\t- link\n", 'link/excluded'], $configuration),
+		);
+		file_put_contents(
+			$this->directory . '/src/page.php',
+			"<?php\ninclude '" . $this->directory . "/src/part.php';\ninclude '" . $this->directory
+			. "/src/excluded/skipped.php';\ninclude '" . $this->directory . "/vendor/lib/lib.php';\n",
+		);
+		symlink($this->directory . '/src', $this->directory . '/link');
+		try {
+			self::assertSame([
+				'page.php:3 Included file link/excluded/skipped.php' . self::ExcludedMessage,
+				'page.php:4 Included file vendor/lib/lib.php' . self::Message,
+			], $this->messages([]));
+		} finally {
+			unlink($this->directory . '/link');
+		}
 	}
 
 	/**
@@ -365,7 +459,7 @@ final class NotAnalysedFilesTest extends TestCase
 				$text = $message['message'] ?? '';
 				self::assertIsInt($line);
 				self::assertIsString($text);
-				$messages[] = substr($file, (int) strpos($file, '/src/') + 5) . ':' . $line . ' ' . $text;
+				$messages[] = substr($file, (int) strrpos($file, '/') + 1) . ':' . $line . ' ' . $text;
 			}
 		}
 

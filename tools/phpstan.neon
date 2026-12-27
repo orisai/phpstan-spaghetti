@@ -166,7 +166,7 @@ parameters:
 		# The runtime tests execute real includes; what PHPStan infers about them is not what they test.
 		-
 			identifiers:
-				- orisai.spaghetti.includedFileNotAnalysed
+				- orisai.spaghetti.includedFileExcluded
 				- orisai.spaghetti.includedVariableUndefined
 				- orisai.spaghetti.includeNotDiscoverable
 				- function.notFound
@@ -177,7 +177,7 @@ parameters:
 			path: ../tests/Unit/Behaviour/IncludeBehaviourTest.php
 		-
 			identifiers:
-				- orisai.spaghetti.includedFileNotAnalysed
+				- orisai.spaghetti.includedFileExcluded
 				- function.notFound
 				- staticMethod.alreadyNarrowedType
 				- staticMethod.impossibleType
@@ -185,7 +185,7 @@ parameters:
 
 		# PHPStan's test reflection finds a fixture's functions only once they are declared.
 		-
-			identifier: orisai.spaghetti.includedFileNotAnalysed
+			identifier: orisai.spaghetti.includedFileExcluded
 			paths:
 				- ../tests/Unit/PhpstanApi/ParameterOutTypeTest.php
 				- ../tests/Unit/Rule/IncludeDefinedVariableRuleTest.php
