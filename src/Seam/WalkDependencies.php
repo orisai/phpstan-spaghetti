@@ -8,9 +8,9 @@ use ReflectionClass;
 use function dirname;
 
 /**
- * The files and packages a walk depended on, through the tracing core's record of them.
+ * The files, packages and absent symbols a walk depended on, through the tracing core's record of them.
  *
- * @phpstan-type Recorded array{files: array<string, string>, packages: array<string, string>}
+ * @phpstan-type Recorded array{files: array<string, string>, packages: array<string, string>, absent: list<string>}
  */
 final class WalkDependencies
 {
@@ -37,9 +37,9 @@ final class WalkDependencies
 	 * @param callable(): array{T, Dependencies|null} $walk
 	 * @return array{T, Recorded}
 	 */
-	public function record(callable $walk): array
+	public function record(string $file, callable $walk): array
 	{
-		return $this->dependencies->record($walk);
+		return $this->dependencies->record($walk, $file);
 	}
 
 	/**
@@ -66,7 +66,7 @@ final class WalkDependencies
 	 */
 	public static function ofFiles(array $hashes): array
 	{
-		return ['files' => $hashes, 'packages' => []];
+		return ['files' => $hashes, 'packages' => [], 'absent' => []];
 	}
 
 	/**

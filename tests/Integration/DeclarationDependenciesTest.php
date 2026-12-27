@@ -77,6 +77,7 @@ final class DeclarationDependenciesTest extends TestCase
 			null,
 		],
 		'a syntax error in a body of a class' => [self::Repository, "['b', 'c'];", "['b', 'c'", null],
+		'the syntax error repaired' => [self::Repository, "['b', 'c'", "['b', 'c'];", null],
 	];
 
 	private string $directory;

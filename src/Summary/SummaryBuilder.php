@@ -59,6 +59,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_push;
+use function array_replace;
 use function array_reverse;
 use function array_shift;
 use function array_sum;
@@ -1795,6 +1796,7 @@ final class SummaryBuilder
 	private function walk(string $file, array $entry, bool $included): array
 	{
 		[$walked, $dependencies] = $this->dependencies->record(
+			$file,
 			fn (): array => $this->walkScript($file, $entry, $included),
 		);
 
@@ -2126,7 +2128,10 @@ final class SummaryBuilder
 			'digest' => sha1(serialize([$result, $defines, $mayWrite === null])),
 		];
 
-		return [$walked, $found];
+		// Only the walk knows them, and PHPStan names an included file only by a path it folds itself.
+		$targets = array_keys(array_replace([], ...array_values($resolved)));
+
+		return [$walked, Dependencies::merge($found, Dependencies::create($file, [], [], [], $targets))];
 	}
 
 	/**

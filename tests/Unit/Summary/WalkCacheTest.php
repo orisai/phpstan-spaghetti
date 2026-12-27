@@ -345,7 +345,7 @@ final class WalkCacheTest extends PHPStanTestCase
 			'invalidOutputs' => [],
 			'resolved' => [],
 			'digest' => '',
-			'dependencies' => ['files' => [], 'packages' => []],
+			'dependencies' => ['files' => [], 'packages' => [], 'absent' => []],
 			'typedWrites' => [],
 			'typedCertain' => [],
 			'defines' => [],

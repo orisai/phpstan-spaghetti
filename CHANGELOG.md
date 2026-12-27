@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Internal
 
+- A class, function, constant or included file that appears where a script or a declaration it uses named it walks the
+  script again; a deleted file included by a path only its scope knows no longer ends the run
 - An edited comment or function body no longer walks again every script using the file
 - The class hierarchy is built before the workers of the pre-analysis are forked, not in each of them
 - What reaches the includes of a long script is read off each answer of the core once, not once for each variable

@@ -124,7 +124,7 @@ final class SummaryStore
 	private MainRun $mainRun;
 
 	/** @var Recorded */
-	private array $dependencies = ['files' => [], 'packages' => []];
+	private array $dependencies = ['files' => [], 'packages' => [], 'absent' => []];
 
 	private EditedFile $editedFile;
 
@@ -570,7 +570,7 @@ final class SummaryStore
 			self::Build => [self::Dependencies => serialize($this->dependencies)],
 			self::Summaries => $summaries,
 		] + $this->getIncludeReach()->pack());
-		$this->dependencies = ['files' => [], 'packages' => []];
+		$this->dependencies = ['files' => [], 'packages' => [], 'absent' => []];
 		$store = StoreFile::ofContents($contents);
 		assert($store !== null);
 		$this->open($store);

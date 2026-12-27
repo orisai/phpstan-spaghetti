@@ -79,8 +79,6 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
     so the first mention of an internal function no walked file named before (`array_key_last()`) changes every walk
     key; restricting the set to the symbols PHPStan's stubs lack (`PhpStormStubsMap`, scoped in its phar) would make
     such an edit walk only the edited file;
-  - a walk's dependencies are what `processFileNodes()` records; PHPStan's `FileAnalyser` also follows the symbols the
-    reflection layer found by name (`ValueDependencyCollector::getFoundSymbols()`, more internal API);
   - every type-affecting service's package is in the salt; leaving out the method and static method extensions whose
     `getClass()` no walk reflects would keep an update of such a package from rebuilding (orisai/phpstan-nette's
     expression type resolvers apply to any expression, so its update would still rebuild);

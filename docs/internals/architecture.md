@@ -796,6 +796,7 @@ configuration and its package's version rebuild, a warm build then giving what a
 | `walks/<walk salt>/<file>/<key>.ser`, the key | the walk salt; the internal symbols among the names the walked files (the include graph's files) mention; the graph's digest (no-op, unfollowed and cycle sites by their order in the file, so moved lines change nothing, `_once` targets, the constant table); the file, its content, its read and demand sets and the read sets of the files it includes; the context and whether the file is included | the walk |
 | walks, a variant's validity | the contexts it consumed give the same results | the exits it applied |
 | | its dependencies: the files declaring what PHPStan reflected while walking it, compared by what they declare where no body of them was read and by content otherwise (the tracing core's `Support\RecordedDependencies`, its internals on declaration dependencies), and the installed packages those belong to, with their versions (PHPStan's own `NodeScopeResolver::processFileNodes()` dependencies resolved by its `DependencyResolver`, as its result cache tracks an analysed file; a package installed from a path repository is tracked by its files) | the types of a class, function or constant the file uses, also when it is declared outside the walked file |
+| | the classes, functions and constants the walk or a declaration it depends on named and did not find, and the include targets that do not exist, those tried before the one found included | what appears later under the name or the path: the core's rule on [what is outside the file](https://github.com/orisai/phpstan-trace/blob/v1.x/docs/internals/declaration-dependencies.md#what-is-outside-the-file) (`Integration\AbsentDependenciesTest`) |
 
 Left out, each because it changes no summary: the baseline and `ignoreErrors` anywhere (a configuration file holding
 only parameters adds nothing), the reporting parameters above and the error format, the number of workers and of
@@ -809,10 +810,9 @@ compares each warm build with a cold one and counts the walks. A value of `Summa
 declares during a walk that the walk compares itself (the summaries it consumed), so it does not make the dependencies
 whole.
 
-Limits, documented: a declaration found only by name (from a string or a PHPDoc) is tracked as PHPStan's walk records
-it (PHPStan's own result cache follows such found symbols further); the code an extension runs besides its class file is
-tracked by its package's version only, so an uncommitted edit of a path package's helper class rebuilds nothing; an
-internal symbol a script reaches only through a type (never by name) is not in a key.
+Limits, documented: the code an extension runs besides its class file is tracked by its package's version only, so an
+uncommitted edit of a path package's helper class rebuilds nothing; an internal symbol a script reaches only through a
+type (never by name) is not in a key.
 
 ### Editor mode
 

@@ -17,6 +17,7 @@ use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\MagicConst\Dir;
 use PhpParser\Node\Scalar\MagicConst\File;
 use PhpParser\Node\Scalar\String_;
+use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use function array_keys;
 use function array_merge;
@@ -72,7 +73,7 @@ final class IncludePathResolver
 
 		$files = [];
 		foreach ($strings as $string) {
-			$found = $this->find($string, $file);
+			$found = $this->find($string, $file, $scope);
 			if ($found !== null) {
 				$files[$found] = true;
 			}
@@ -90,7 +91,7 @@ final class IncludePathResolver
 	{
 		$missing = [];
 		foreach ($this->fold($path, $file, $scope) ?? [] as $string) {
-			if ($this->find($string, $file) === null) {
+			if ($this->find($string, $file, $scope) === null) {
 				$missing[] = $string;
 			}
 		}
@@ -98,11 +99,20 @@ final class IncludePathResolver
 		return $missing;
 	}
 
-	private function find(string $path, string $file): ?string
+	private function find(string $path, string $file, ?Scope $scope): ?string
 	{
 		foreach ($this->candidates($path, $file) as $candidate) {
 			if (is_file($candidate)) {
 				return $this->configuredPaths->nameOf($candidate);
+			}
+
+			// Its appearing gives the include another target. PHPStan depends on an included file only where it exists.
+			if (
+				$scope instanceof DependencyTracker
+				&& strpos($candidate, '://') === false
+				&& strpos($candidate, "\0") === false
+			) {
+				$scope->trackFileDependency($candidate);
 			}
 		}
 
