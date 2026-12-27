@@ -77,6 +77,15 @@ parameters:
 Without the pcntl and posix extensions (e.g. on Windows) subprocesses are spawned instead of forks, when there is
 enough to compute for them.
 
+Turn on PHPStan's check of `@var` tags, unless phpstan/phpstan-strict-rules is installed, which sets it:
+
+```neon
+parameters:
+	reportWrongPhpDocTypeInVarTag: true
+```
+
+Without it, a wrong inline `@var` above a variable the include sites pass, or one an include defined, is not reported.
+
 ## What it does
 
 - **Include paths** built from literal strings, `__DIR__`, `__FILE__`, `dirname()`, constants of a `define()` or
@@ -89,7 +98,7 @@ enough to compute for them.
   is not discoverable.
 - **Into an included file** go the variables of all its include sites, their types unioned; a variable missing at
   some site is possibly undefined. They are PHPDoc types, as from a `@var` tag: `treatPhpDocTypesAsCertain` applies
-  to them and an inline `@var` is checked against them.
+  to them and, with `reportWrongPhpDocTypeInVarTag: true`, an inline `@var` is checked against them.
 - **After an include** the variables the file assigned or `unset()` have what it left them with for this site's
   variables, the include expression has the type of the file's `return` (`1` without one), and an include of a file
   that always ends the script (`exit()`, a never-returning call) ends the including code too. A variable the file
