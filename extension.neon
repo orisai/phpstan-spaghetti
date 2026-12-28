@@ -187,6 +187,7 @@ services:
 			directory: %tmpDir%/orisai-spaghetti/workers
 			label: orisai/phpstan-spaghetti
 			hierarchy: @orisai.trace.classHierarchy
+			salt: @orisai.trace.phpstanConfigSalt
 		autowired: false
 
 	orisai.spaghetti.spawnedRunner:
