@@ -26,8 +26,12 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   which is no global there (`ReadVariables::$values`): the tag is not reported.
 - **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
   judged by what the body reads (`Selection::globalReads()`).
-- **What a file outside the analysed paths includes** is not looked at: without a header, any include in it makes the
-  read of a header variable not judged, also one of a file whose code would tell.
+- **What the functions of a file outside the analysed paths include** is not looked at: any such include makes the read of
+  a header variable that is a global not judged, also one of a file whose code would tell.
+- **A header of a file outside the analysed paths that contradicts its code** is not reported: nothing in such a file is.
+- **The header of an analysed file included by a file outside the analysed paths** is not checked at that include, as
+  nothing is reported there; what the file reads without declaring it is required of the analysed includer.
+- **The number of followed files outside the analysed paths** has no limit, only the size of each.
 - **`compact('x')` in an arrow function** counts as a read of the file's `$x`, which PHP does not give it.
 - **Files that use variables by name** pass every variable on to their includes and are taken to read any where
   `variableDefinedByInclude` and the forms ask (`mentions`, `reads` and `writes` of the facts `null`), also where the

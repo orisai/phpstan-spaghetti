@@ -2,6 +2,7 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Unit\Rule;
 
+use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Rule\IncludedFileNotAnalysedRule;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -11,7 +12,6 @@ use Tests\OriPhpstan\Spaghetti\Extension;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function copy;
 use function file_put_contents;
-use function ini_get;
 use function mkdir;
 use function realpath;
 use function rmdir;
@@ -47,21 +47,12 @@ final class IncludedFileNotAnalysedRuleTest extends RuleTestCase
 		return self::getContainer()->getByType(IncludedFileNotAnalysedRule::class);
 	}
 
-	public function testAnIncludeOfAFileWithCodeOutsideTheAnalysedPathsIsReportedOncePerSiteAndTarget(): void
+	public function testOfTheFilesOutsideTheAnalysedPathsOnlyOneWithAHeaderIsNotFollowed(): void
 	{
 		$files = self::build();
-		$expected = [
-			[self::message('code.php'), 3, self::Tip],
-			[self::message('echo.php'), 5, self::Tip],
-		];
-		// PHP runs `<?` as code only with short_open_tag on; the lexer of the analysing PHP decides, as PHP's would.
-		if ((bool) ini_get('short_open_tag')) {
-			$expected[] = [self::message('short.php'), 6, self::Tip];
-		}
-
-		$expected[] = [self::message('contract.php'), 8, self::Tip];
-		$expected[] = [self::message('code.php'), 9, self::Tip];
-		$this->analyse($files, $expected);
+		$this->analyse($files, [
+			[self::message('contract.php'), 8, self::Tip],
+		]);
 	}
 
 	public function testAFileWithoutCodeDoesNothingUntilCodeIsAddedToIt(): void
@@ -96,7 +87,7 @@ final class IncludedFileNotAnalysedRuleTest extends RuleTestCase
 		$store->build($files);
 		$foreign = $store->foreign($static);
 		self::assertNotNull($foreign);
-		self::assertFalse($foreign['php']);
+		self::assertSame(OutsideFiles::Nothing, $foreign['notFollowed']);
 		$before = $values->getValue(SummaryValueExtension::headerKey($static));
 		self::assertStringStartsWith('foreign:', $before);
 
@@ -104,15 +95,10 @@ final class IncludedFileNotAnalysedRuleTest extends RuleTestCase
 		$store->build($files);
 		$foreign = $store->foreign($static);
 		self::assertNotNull($foreign);
-		self::assertTrue($foreign['php']);
+		self::assertNull($foreign['notFollowed']);
 		self::assertNotSame($before, $values->getValue(SummaryValueExtension::headerKey($static)));
 		$this->analyse([$files[0]], [
-			[self::message('code.php', $directory), 3, self::Tip],
-			[self::message('static.html', $directory), 4, self::Tip],
-			[self::message('echo.php', $directory), 5, self::Tip],
-			...((bool) ini_get('short_open_tag') ? [[self::message('short.php', $directory), 6, self::Tip]] : []),
 			[self::message('contract.php', $directory), 8, self::Tip],
-			[self::message('code.php', $directory), 9, self::Tip],
 		]);
 	}
 

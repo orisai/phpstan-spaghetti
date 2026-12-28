@@ -40,6 +40,7 @@ services:
 	- OriPhpstan\Spaghetti\Includes\SiteFile
 	- OriPhpstan\Spaghetti\Includes\ConstantTable
 	- OriPhpstan\Spaghetti\Includes\ExcludedCode
+	- OriPhpstan\Spaghetti\Includes\OutsideFiles
 
 	-
 		class: OriPhpstan\Spaghetti\Seam\EditedFile

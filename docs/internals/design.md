@@ -59,7 +59,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `includedVariablePossiblyUndefined` (header-declared variables and unguarded reads alike; also for a read in an
   included file whose includer, or the file itself, passed such an include before it), and `headerOutputUndefined` →
   `headerOutputPossiblyUndefined` in the file containing it. A `require` of a missing file ends the path, so nothing
-  follows it. A target outside the analysed paths without declared outputs is not such an include: it is reported and
+  follows it. A target that is not followed and declares no outputs is not such an include: it is reported and
   its effects are nil ([Traced facts across includes](#traced-facts-across-includes)).
   - Type findings (`includedVariableType`, `headerOutputType`, `headerVariableAssignType`) keep their tier: the scope
     keeps the known types after the include, as PHPStan's own rules do (`$count = 'x'; include $path; include
@@ -263,23 +263,24 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     on every path does not count, as it cannot see the value passed;
   - such an include in a function, which may run a file reading the variable through `global` ("… which may read it
     through global.");
-  - such an include, of either kind, of a file outside the analysed paths whose own code cannot tell ("… but
-    lib/load.php includes vendor/lib/x.php, which is outside the analysed paths and includes a further file, which may
-    read it."): the next rule;
+  - such an include, of either kind, of a file that is not followed and whose code cannot tell ("… but lib/load.php
+    includes vendor/lib/x.php, which is outside the analysed paths and cannot be parsed, so it may read it."): the next
+    rule;
   - a use of variables by name that may read it, in the top level or, of the globals, in a function ("… but
     get_defined_vars() in lib/debug.php may use it by name."): the table below.
-- **A file outside the analysed paths is judged by its header, without one by its own code.** Only the included file
-  itself is read (its per-file facts); what it includes is not followed. In this order:
+- **A file outside the analysed paths is judged by its header, without one by its code, as an analysed file is**, the
+  files it includes at its top level too. What its functions include is not followed: of a global such an include is not
+  judged ("… includes a further file, which may read it through global."). Of a file that is not followed, in this
+  order:
 
   | The file | The includer's header variable |
   |---|---|
   | has no PHP code, does not exist or is Composer's autoloader | not read |
   | reads it at its top level (in a function that includes it: reads the global) | read |
-  | is left out by `excludePaths` | by its tokens, below |
+  | is left out by `excludePaths`, or too large | by its tokens, below |
+  | does not parse | not judged |
   | has a header declaring it, `@var` or `@orisai-spaghetti-var-optional` | read |
   | has a header not declaring it, or only as `@orisai-spaghetti-var-out` | not read, whatever the file does by name or includes |
-  | has no header and does not parse, reads by a name that may be the variable's, or includes any file | not judged, the first such place named |
-  | has no header and none of that | not read |
 
   - **An excluded file is never parsed into a syntax tree**: it may be left out because it is broken or too large for an
     analysis. `Includes\ExcludedCode` reads its tokens where it has at most 512 KiB and PHP's own parser accepts it
@@ -293,7 +294,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - A plain read of a variable the header leaves out counts, as in an analysed file: a certain finding must hold for the
     code that runs. An optional input may be used, so it counts as `@var` does; an output is what the file gives.
   - A header describes the variables of the scope including the file. For an include in a function it says nothing about
-    the globals, which are judged by the code (`global $x`, `$GLOBALS`).
+    the globals, which are judged by the code (`global $x`, `$GLOBALS`; an include in it is not judged).
   - An edit of the file changes the answer: its hash is a dependency of the summaries, the answer a part of the
     `header:<file>` value of the file with the header. Pinned by `Fixtures/HeaderReadsOutside` and
     `Integration\NotAnalysedFilesTest`.
@@ -796,7 +797,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   discoverable (`includeNotDiscoverable`) or names no file (`includedFileNotFound`) may define anything, so in a file
   declaring outputs it is a write of each of them that may happen: it is added to the writes reaching the stopping
   points after it (never replacing them), with the type `mixed`. It applies exactly where the downgrade's flag is set
-  ([Include model](#include-model)): an include of a file outside the analysed paths without declared outputs does
+  ([Include model](#include-model)): an include of a file that is not followed and declares no outputs does
   nothing, a `require` of a missing file ends the path, and a site of which only some path strings name no file is not
   such an include. The undefined outputs after it stay as the downgrade makes them (`headerOutputPossiblyUndefined` at
   the stopping point). `SeedEffects::includeWrites()` gives such a site every output name, possible, `mixed`, without
@@ -809,7 +810,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   ("… possibly written by an include the package cannot follow.", the header's tip, the others in its tip).
   `HeaderOutputEndRule` sets the includes the package cannot follow apart from the offending writes of a stopping point.
   Pinned by `Rule\HeaderOutputReachRuleTest::testAnIncludeThePackageCannotFollowPossiblyWritesEveryOutput`
-  (`Fixtures/UnresolvedReach`: a path not discoverable twice, a missing file, a file outside the analysed paths;
+  (`Fixtures/UnresolvedReach`: a path not discoverable twice, a missing file, a followed file outside the analysed paths;
   `only.php`, an output given its type only on entry and two includes of `$path`: one finding, the second include in its
   tip).
 
@@ -948,27 +949,40 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
   trace (an include of a file that does not touch a local leaves it as it was) is a fact of the model, as a body model
   is: a finding the trace derives through such an answer keeps its certain wording. Only an include the package cannot
   resolve weakens findings (above).
-- **A file outside the analysed paths is reported, and only its header counts.** Following whole files in `vendor/`
-  would be costly and is not needed.
-  - An include site whose resolved target is a file outside the analysed paths is reported there,
-    `orisai.spaghetti.includedFileNotAnalysed`, once per site and target, in the weaker tier ("Included file
-    vendor/lib/x.php is outside the analysed paths: what it does is not followed."), whether the file has a header or
-    not. A file inside the paths which `excludePaths` leaves out (`FileUniverse::isExcluded()`) is
-    `orisai.spaghetti.includedFileExcluded` instead ("Included file src/x.php is excluded from the analysis: what it
-    does is not followed."): an excluded file is reported as not seen, never read for what it does because it lies in
-    the paths.
+- **A file outside the analysed paths is followed; `excludePaths` is the line.** A file in `vendor/`, `scanDirectories` or
+  elsewhere outside `paths` is sound code the project does not want reported, so what it does to the includer's variables
+  counts. An excluded file may be left out because it cannot be analysed at all, so it is not touched. The tracing core
+  draws the same line around vendor code: its bodies are read, never reported.
+  - A followed file is walked as an include-only file is: with the variables of its sites in, its exit, value and end of
+    the script out, its unguarded reads required of its includers. Its own includes at the top level are followed by the
+    same rules, transitively. Nothing is reported in it, as PHPStan does not analyse it; what it does wrong to an
+    analysed file is reported at the include site there (`includedVariableUndefined`, `variableDefinedByInclude`).
+  - The functions and classes it declares are not walked, and the includes in them are not followed: they do nothing to
+    the includer's variables unless called, and the tracing core reads called bodies itself.
+  - **A header wins over the code.** A file with a header (`@var` or `@orisai-spaghetti-var-out`) is not walked: its `@var`
+    tags are checked at the include site, its `@orisai-spaghetti-var-out` tags are what the includer sees after the include
+    (exactly those, certain, with the declared types; without any the includer's variables are unchanged), its value is
+    PHPStan's own. A header saying something else than the code does is not reported, as nothing in the file is; in an
+    analysed file the same difference is reported in the file.
+  - **What is not followed is reported at the include site**, once per site and target:
+
+    | The file | The finding |
+    |---|---|
+    | is left out by `excludePaths` (`FileUniverse::isExcluded()`) | `includedFileExcluded`, "Included file src/x.php is excluded from the analysis: what it does is not followed." |
+    | has a header | `includedFileNotAnalysed`, "Included file vendor/lib/x.php is outside the analysed paths: what it does is not followed." |
+    | does not parse | `includedFileNotAnalysed`, "… is outside the analysed paths and cannot be parsed: …" |
+    | has over 512 KiB | `includedFileNotAnalysed`, "… is outside the analysed paths and too large: …" |
+    | is followed, but it or a file it includes has an include that cannot be resolved | `includedFileNotAnalysed`, "… is outside the analysed paths: an include in vendor/lib/y.php cannot be resolved to a file, what it does is not followed." |
+    | is followed, but includes an excluded, broken or too large file | `includedFileNotAnalysed`, "… is outside the analysed paths: vendor/lib/y.php, which it includes, cannot be parsed, what it does is not followed." |
+    | is followed with everything it includes, or includes one with a header | none |
+
+    The include inside the outside file cannot carry the finding, as nothing there is reported.
   - **The header of an excluded file is ignored**, every tag of it: what the analysis does not see it reports as not seen
     and otherwise treats as if it were not there. Nothing of the header is checked or reported, it gives the includer
     nothing, declares no read of a header variable and keeps no `--fix` from removing a tag. An edit of it neither
-    walks nor analyses an includer again. The rest of this list about headers is of the other files outside.
-  - What such a file does is ignored, except for what it reads of a header variable
-    ([Unused header variables](#unused-header-variables-and-reads-by-name)): it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
-    only its header contract counts: its `@var` tags are checked at the include site as for an analysed file (the
-    incoming contract), and its `@orisai-spaghetti-var-out` tags are what the includer sees after the include (exactly
-    those, certain, with the declared types); without `@orisai-spaghetti-var-out` the includer's variables are unchanged
-    by it.
-  - The sibling's include resolver: such a target reaches no local, unless its header names variables (`@var` or
-    `@orisai-spaghetti-var-out`), then exactly those.
+    walks nor analyses an includer again.
+  - The sibling's include resolver answers for a followed file as for an analysed one; one that is not followed reaches no
+    local, unless its header names variables (`@var` or `@orisai-spaghetti-var-out`), then exactly those.
   - Only a target that contains PHP code is reported. A file of inline HTML only (a static `.html` or `.txt`) does
     nothing when included, by construction. "Contains PHP code" is decided by PHP's own lexer, `token_get_all()` of the
     file's content: a file whose every token is `T_INLINE_HTML` has none, any other token (`<?php`, `<?=`, and `<?`
@@ -984,7 +998,7 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     `NotAnalysedFilesTest`. An include by the real path of a file configured through a symlink is of the analysed file
     (`Includes\ConfiguredPaths`).
 - **Composer's autoloader is never reported.** An include of `<vendor-dir>/autoload.php` gets no
-  `includedFileNotAnalysed`; like any file outside the analysed paths it changes no variable. The vendor directories
+  `includedFileNotAnalysed`; like a file that is not followed it changes no variable. The vendor directories
   (`Summary\ComposerVendorDirectories`) are the union of what the running process knows, the class loaders Composer
   registered (`ClassLoader::getRegisteredLoaders()`, keyed by their vendor directory), and, under each project root
   (PHPStan's `composerAutoloaderProjectPaths`, the roots whose Composer autoloader its binary loaded, and the working

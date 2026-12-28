@@ -190,25 +190,20 @@ final class HeaderVariableUnusedRuleTest extends RuleTestCase
 		$this->analyse($files, [
 			// Assigned on every path before the include, which cannot see the value passed.
 			self::unused('assigned'),
-			self::byOutside('byName', $app, $outside . '/by_name.php', 'where get_defined_vars() may use it by name'),
+			self::byName('byName', 'get_defined_vars()', $outside . '/by_name.php', 2),
 			// The header of the file outside is its contract, whatever its code does by name or includes.
 			self::unused('contract'),
 			self::unused('deep'),
 			self::unused('direct'),
 			self::unused('global'),
-			self::byOutside('further', $app, $outside . '/further.php', 'includes a further file, which may read it'),
+			self::byName('further', 'get_defined_vars()', $outside . '/further.php', 2),
 			self::byOutside(
 				'furtherGlobal',
 				$app,
 				$outside . '/further_global.php',
 				'includes a further file, which may read it through global',
 			),
-			self::byOutside(
-				'globalByName',
-				$app,
-				$outside . '/global_by_name.php',
-				'where $GLOBALS may use it by name',
-			),
+			self::byName('globalByName', '$GLOBALS', $outside . '/global_by_name.php', 2),
 			// A header speaks of the variables of the function including the file, not of the globals.
 			self::unused('globalContract'),
 			self::unused('globalLocal'),

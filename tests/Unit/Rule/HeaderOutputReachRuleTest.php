@@ -209,8 +209,7 @@ final class HeaderOutputReachRuleTest extends RuleTestCase
 		$this->analyse($files, [
 			// Not found: the include may define anything, named in the tip of the write giving the type.
 			[sprintf($expects, 'gone', 'string', $here), 3, sprintf($also, RuleFixtures::OutputTip)],
-			// Outside the analysed paths, without outputs: what it does is ignored, no write.
-			[sprintf($expects, 'other', 'string', $here), 3, RuleFixtures::OutputTip],
+			// $other: the file outside the analysed paths writes it with the right type.
 			// No write of the file gives the type: one finding at the first include.
 			[sprintf($expects, 'only', 'string', $unresolved), 7, sprintf($also, RuleFixtures::OutputTip)],
 			// Not discoverable: added to the writes before, $kept's type is right.

@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\IncludeReach;
+use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\StoreFile;
 use OriPhpstan\Spaghetti\Seam\AnalysisRuntime;
@@ -39,7 +40,8 @@ use function unlink;
 use function unserialize;
 
 /**
- * @phpstan-type Foreign array{php: bool, autoload: bool, excluded: bool, header: Declared, outputs: Declared}
+ * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, outputs: Declared}
+ * @phpstan-import-type NotFollowed from OutsideFiles
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Result from FileSummary
@@ -316,7 +318,7 @@ final class SummaryStore
 	}
 
 	/**
-	 * The files outside the analysed paths that analysed files include.
+	 * The files outside the analysed paths that analysed files, or followed ones of these, include.
 	 *
 	 * @return array<string, Foreign>
 	 */

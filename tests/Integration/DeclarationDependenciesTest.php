@@ -36,8 +36,8 @@ final class DeclarationDependenciesTest extends TestCase
 	private const Edits = [
 		'a comment' => [self::Repository, "<?php\n", "<?php\n\n// a comment\n", 0],
 		'a comment of an included file' => [self::Functions, "<?php\n", "<?php\n\n// a comment\n", 2],
-		'a comment of a file not analysed' => ['lib/outside.php', "<?php\n", "<?php\n\n// a comment\n", 0],
-		'a body of a file not analysed' => ['lib/outside.php', 'return 1;', 'return 2;', 0],
+		'a comment of a file not analysed' => ['lib/outside.php', "<?php\n", "<?php\n\n// a comment\n", 1],
+		'a body of a file not analysed' => ['lib/outside.php', 'return 1;', 'return 2;', 1],
 		'a PHPDoc of a file not analysed' => ['lib/outside.php', '@return int', '@return string', null],
 		'a body of a class' => [self::Repository, "return ['a'];", "return ['b', 'c'];", 0],
 		'a body of an included file' => [self::Functions, 'return [1];', 'return [1, 2];', 2],

@@ -22,8 +22,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (`extract($row)`, `$$name = …`, `eval`) in the weaker tier, unless it is known to write other names; `$argc` and `$argv`
   are defined in the global scope
 - Header variables nothing reads reported on their tag, an included file outside the analysed paths judged by its header
-  (not that of a file in `excludePaths`) or its own code; not judged (`headerVariableReadsOpaque`) beside an include that cannot be resolved, one of a file
-  outside whose code cannot tell, or a read by name that may read any variable, a name PHPStan knows
+  or its code; not judged (`headerVariableReadsOpaque`) beside an include that cannot be resolved, one of a file
+  that is not followed and may read it, or a read by name that may read any variable, a name PHPStan knows
   (`$name = 'title'; echo $$name;`) being a read of that variable only; `phpstan analyse --fix` removes the tags of the
   unused ones
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileExcluded`,
@@ -31,8 +31,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
   `optionalTagNotInHeader`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
-- The header of an included file outside the analysed paths counts as that of an analysed one; of a file `excludePaths`
-  leaves out it is ignored, only the include is reported, and the file may be broken, huge or unreadable
+- An included file outside the analysed paths (`vendor/`, `scanDirectories`) is followed for what it does to the
+  includer's variables, with what it includes, and nothing is reported in it; one with a header is described by the
+  header alone
+- The header of a file `excludePaths` leaves out is ignored, only the include is reported, and the file may be broken,
+  huge or unreadable
 - Options `bootstrapFiles` and `entryScripts`
 - orisai/phpstan-nette told which locals each include may reach, so an include that never touches a form keeps its
   fields

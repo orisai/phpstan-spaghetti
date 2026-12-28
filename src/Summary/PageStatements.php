@@ -9,6 +9,10 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
+use PhpParser\NodeVisitor\CloningVisitor;
+use PhpParser\NodeVisitorAbstract;
 use function array_merge;
 use function array_reverse;
 
@@ -64,6 +68,31 @@ final class PageStatements
 		}
 
 		return array_merge(array_reverse($kept), $end);
+	}
+
+	/**
+	 * The statements without the functions and classes they declare, the bodies of which do nothing to the variables.
+	 *
+	 * @template T of Node
+	 * @param array<T> $nodes
+	 * @return array<T>
+	 */
+	public static function withoutDeclarations(array $nodes): array
+	{
+		$traverser = new NodeTraverser(new CloningVisitor(), new class extends NodeVisitorAbstract {
+
+			public function leaveNode(Node $node): ?int
+			{
+				return $node instanceof Stmt\Function_ || ($node instanceof Stmt\ClassLike && $node->name !== null)
+					? NodeVisitor::REMOVE_NODE
+					: null;
+			}
+
+		});
+		/** @var array<T> $kept */
+		$kept = $traverser->traverse($nodes);
+
+		return $kept;
 	}
 
 	/**

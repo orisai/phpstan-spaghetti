@@ -10,6 +10,7 @@ use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\IncludeReach;
+use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\PathExpressions;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
@@ -114,6 +115,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type Origins from ReadVariables
  * @phpstan-import-type Recorded from WalkDependencies
  * @phpstan-import-type Foreign from SummaryStore
+ * @phpstan-import-type NotFollowed from OutsideFiles
  */
 final class SummaryBuilder
 {
@@ -144,11 +146,14 @@ final class SummaryBuilder
 
 	private HeaderTypes $headerTypes;
 
-	private ComposerVendorDirectories $vendorDirectories;
-
 	private FileUniverse $universe;
 
 	private ExcludedCode $excludedCode;
+
+	private OutsideFiles $outsideFiles;
+
+	/** @var array<string, true> */
+	private array $analysed = [];
 
 	/** @var array<string, string> the content hashes of the files outside the analysed paths the round's graph includes */
 	private array $foreignHashes = [];
@@ -276,9 +281,9 @@ final class SummaryBuilder
 		ConstantTable $constants,
 		BuildWorkers $workers,
 		HeaderTypes $headerTypes,
-		ComposerVendorDirectories $vendorDirectories,
 		FileUniverse $universe,
 		ExcludedCode $excludedCode,
+		OutsideFiles $outsideFiles,
 		WalkDependencies $dependencies,
 		LockedWalks $lockedWalks,
 		SummarySalt $summarySalt,
@@ -324,7 +329,7 @@ final class SummaryBuilder
 		$this->constants = $constants;
 		$this->workers = $workers;
 		$this->headerTypes = $headerTypes;
-		$this->vendorDirectories = $vendorDirectories;
+		$this->outsideFiles = $outsideFiles;
 		$this->excludedCode = $excludedCode;
 		$this->universe = $universe;
 	}
@@ -347,6 +352,7 @@ final class SummaryBuilder
 		$this->walks = [];
 		$this->hits = 0;
 		$this->files = $files;
+		$this->analysed = array_fill_keys($files, true);
 		$this->salt = $salt;
 		$this->dependencies->reset($files);
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
@@ -437,6 +443,7 @@ final class SummaryBuilder
 		$this->walks = [];
 		$this->hits = 0;
 		$this->files = $files;
+		$this->analysed = array_fill_keys($files, true);
 		$this->salt = $salt;
 		$this->dependencies->reset($files);
 		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
@@ -515,7 +522,9 @@ final class SummaryBuilder
 		$store->putForeign($foreign);
 		$foreignReach = [];
 		foreach ($foreign as $file => $foreignFile) {
-			$foreignReach[$file] = [$foreignFile['header'], $foreignFile['outputs']];
+			if ($foreignFile['notFollowed'] !== null) {
+				$foreignReach[$file] = [$foreignFile['header'], $foreignFile['outputs']];
+			}
 		}
 
 		$store->putIncludeReach(
@@ -574,7 +583,7 @@ final class SummaryBuilder
 						array_key_exists($target, $this->reads) ? $this->reads[$target] : [],
 						$store->flagsOf($target),
 					];
-					if (isset($foreign[$target])) {
+					if (isset($foreign[$target]) && $foreign[$target]['notFollowed'] !== null) {
 						$foreignTargets[$target] = $foreign[$target];
 					}
 				}
@@ -817,56 +826,78 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * The files outside the analysed paths the graph's sites include: nothing they do is followed but their header, of
-	 * an excluded file not even that.
+	 * The files outside the analysed paths the graph's sites include, those that are followed too.
 	 *
 	 * @return array<string, Foreign>
 	 */
 	private function foreign(IncludeGraph $graph): array
 	{
-		$universe = [];
-		foreach ($graph->getFiles() as $file) {
-			$universe[$file] = true;
-		}
-
 		$foreign = [];
 		$this->foreignHashes = [];
 		foreach ($graph->getFiles() as $file) {
 			foreach ($graph->getSitesIn($file) as $site) {
 				foreach ($site->targets ?? [] as $target) {
-					if (isset($universe[$target]) || isset($foreign[$target])) {
+					if (isset($this->analysed[$target]) || isset($foreign[$target])) {
 						continue;
 					}
 
 					$this->foreignHashes[$target] = $this->sources->hashOf($target);
-					$autoload = $this->vendorDirectories->isAutoloadFile($target);
-					if ($this->universe->isExcluded($target)) {
-						$foreign[$target] = [
-							'php' => $this->excludedCode->hasCode($target),
-							'autoload' => $autoload,
-							'excluded' => true,
-							'header' => [],
-							'outputs' => [],
-						];
-
-						continue;
-					}
-
-					$facts = $this->facts->of($target);
+					$notFollowed = $this->outsideFiles->notFollowed($target);
+					$facts = $notFollowed === OutsideFiles::Header ? $this->facts->of($target) : null;
 					$foreign[$target] = [
-						'php' => $facts['php'],
-						'autoload' => $autoload,
-						'excluded' => false,
-						'header' => $this->headerTypes->inputs($target, $facts['header']),
-						'outputs' => $this->headerTypes->outputs($target, $facts['outputs']),
+						'notFollowed' => $notFollowed,
+						'through' => null,
+						'header' => $facts !== null ? $this->headerTypes->inputs($target, $facts['header']) : [],
+						'outputs' => $facts !== null ? $this->headerTypes->outputs($target, $facts['outputs']) : [],
 					];
 				}
 			}
 		}
 
 		ksort($foreign);
+		foreach (array_keys($foreign) as $file) {
+			$foreign[$file]['through'] = $this->notFollowedThrough($graph, $file, $foreign);
+		}
 
 		return $foreign;
+	}
+
+	/**
+	 * The first place where what a followed file outside the analysed paths does is not known: an include of its own, or
+	 * of such a file it includes.
+	 *
+	 * @param array<string, Foreign> $foreign
+	 * @return array{NotFollowed|null, string}|null why with the file not followed, null with the file whose
+	 *     include cannot be resolved
+	 */
+	private function notFollowedThrough(IncludeGraph $graph, string $file, array $foreign): ?array
+	{
+		$seen = [$file => true];
+		$left = [$file];
+		while ($left !== []) {
+			$current = array_shift($left);
+			foreach ($graph->getSitesIn($current) as $site) {
+				if ($site->targets === null) {
+					return [null, $current];
+				}
+
+				foreach ($site->targets as $target) {
+					if (isset($seen[$target]) || !isset($foreign[$target])) {
+						continue;
+					}
+
+					$seen[$target] = true;
+					$notFollowed = $foreign[$target]['notFollowed'];
+					if ($notFollowed === null) {
+						$left[] = $target;
+					} elseif ($notFollowed !== OutsideFiles::Nothing && $notFollowed !== OutsideFiles::Header) {
+						return [$notFollowed, $target];
+					}
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -1121,7 +1152,7 @@ final class SummaryBuilder
 			}
 
 			$seen[$current] = true;
-			if ($this->isExcluded($current)) {
+			if (!$this->declaresInputs($current)) {
 				continue;
 			}
 
@@ -1208,9 +1239,9 @@ final class SummaryBuilder
 	{
 		$opaque = [];
 		$seen = [];
-		$left = [[$file, false]];
+		$left = [[$file, false, $file]];
 		while ($left !== []) {
-			[$current, $inFunction] = array_pop($left);
+			[$current, $inFunction, $from] = array_pop($left);
 			if (isset($seen[$current][(int) $inFunction])) {
 				continue;
 			}
@@ -1231,6 +1262,13 @@ final class SummaryBuilder
 				$opaque[] = [$included, $current, $position, $inFunction, $what, null, true];
 			}
 
+			// What its functions include is not followed.
+			foreach (isset($this->analysed[$current]) || !$global ? [] : $facts['sites'] as $site) {
+				if ($site[2]) {
+					$opaque[] = [$included, $from, $site[5], true, null, $current, true];
+				}
+			}
+
 			foreach ($graph->getSitesIn($current) as $site) {
 				$siteInFunction = $inFunction || $site->inFunction;
 				if ($siteInFunction ? !$global : isset($facts['assignedBefore'][$site->position][$name])) {
@@ -1243,7 +1281,7 @@ final class SummaryBuilder
 
 				foreach ($site->targets ?? [] as $target) {
 					if (array_key_exists($target, $this->reads)) {
-						$left[] = [$target, $siteInFunction];
+						$left[] = [$target, $siteInFunction, $current];
 
 						continue;
 					}
@@ -1275,8 +1313,8 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Whether a file outside the analysed paths, not what it includes, reads its includer's variable: by its header where
-	 * that describes the scope including it, by its own code otherwise, an excluded file by its tokens.
+	 * Whether a file that is not followed reads its includer's variable: by its header where that describes the scope
+	 * including it, by its own code in a function, where it has none by its tokens.
 	 *
 	 * @return bool|array{string|null, bool, bool} where it may, the first use by name that does (null for an include),
 	 *     whether as a global and whether the file parses
@@ -1284,40 +1322,40 @@ final class SummaryBuilder
 	private function outsideRead(string $file, string $name, bool $inFunction, bool $array, bool $global)
 	{
 		assert($this->store !== null);
-		$foreign = $this->store->foreign($file);
-		if ($foreign !== null && $foreign['excluded']) {
-			$read = $foreign['php'] && !$foreign['autoload'] ? $this->excludedCode->mayRead($file, $name) : false;
+		$notFollowed = $this->store->foreign($file)['notFollowed'] ?? OutsideFiles::Nothing;
+		if ($notFollowed === OutsideFiles::Nothing) {
+			return false;
+		}
+
+		if ($notFollowed === OutsideFiles::Invalid) {
+			return [null, $inFunction, false];
+		}
+
+		if ($notFollowed !== OutsideFiles::Header) {
+			$read = $this->excludedCode->mayRead($file, $name);
 
 			return is_array($read) ? [$read[0], $inFunction, $read[1]] : $read;
 		}
 
 		$facts = $this->facts->of($file);
-		if (!$facts['php'] || $this->vendorDirectories->isAutoloadFile($file)) {
-			return false;
-		}
 
 		if (isset($facts[$inFunction ? 'globals' : 'values'][$name])) {
 			return true;
 		}
 
-		if (!$inFunction && $facts['header'] !== null) {
+		if (!$inFunction) {
+			assert($facts['header'] !== null);
+
 			return isset($this->headerTypes->declared($facts['header'])[$name]);
 		}
 
-		if (!$facts['valid']) {
-			return [null, $inFunction, false];
-		}
-
 		$opaque = [];
-		foreach ($this->usesByName($file, $name, $inFunction, $array, $global) ?? [] as $position => $what) {
-			$opaque[$position] = [$what, $inFunction, true];
+		foreach ($this->usesByName($file, $name, true, $array, $global) ?? [] as $position => $what) {
+			$opaque[$position] = [$what, true, true];
 		}
 
-		foreach ($facts['sites'] as [, , $siteInFunction, , , $position]) {
-			$siteInFunction = $inFunction || $siteInFunction;
-			if ($siteInFunction ? $global : !isset($facts['assignedBefore'][$position][$name])) {
-				$opaque[$position] = [null, $siteInFunction, true];
-			}
+		foreach ($facts['sites'] as [, , , , , $position]) {
+			$opaque[$position] = [null, true, true];
 		}
 
 		ksort($opaque);
@@ -1326,13 +1364,14 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Whether `excludePaths` leaves the included file out: its header is as if it were not there.
+	 * Whether the file may have a header that counts.
 	 */
-	private function isExcluded(string $file): bool
+	private function declaresInputs(string $file): bool
 	{
 		assert($this->store !== null);
+		$foreign = $this->store->foreign($file);
 
-		return $this->store->foreign($file)['excluded'] ?? false;
+		return $foreign === null || $foreign['notFollowed'] === OutsideFiles::Header;
 	}
 
 	/**
@@ -1912,6 +1951,8 @@ final class SummaryBuilder
 		$nodes = $this->sources->parse($file);
 		if (isset($this->pageSites[$file])) {
 			$nodes = PageStatements::before($nodes, $this->pageSites[$file]);
+		} elseif (!isset($this->analysed[$file])) {
+			$nodes = PageStatements::withoutDeclarations($nodes);
 		}
 
 		$facts = $this->facts->of($file);

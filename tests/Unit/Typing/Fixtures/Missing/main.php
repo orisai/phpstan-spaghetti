@@ -5,7 +5,7 @@ use function PHPStan\Testing\assertType;
 use function PHPStan\Testing\assertVariableCertainty;
 
 assertType('false', include __DIR__ . '/missing.php');
-assertType('mixed', include __DIR__ . '/../Chain/no_return.php');
+assertType('1', include __DIR__ . '/../Chain/no_return.php');
 
 function requiresMissing(bool $condition): void
 {

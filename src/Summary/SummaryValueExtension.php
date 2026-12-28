@@ -65,7 +65,7 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		if ($summary === null) {
 			$foreign = $this->store->foreign($file);
 
-			// A file outside the analysed paths: its header and whether it has code.
+			// A file outside the analysed paths that is not followed: its header and why.
 			return $foreign !== null ? 'foreign:' . sha1(serialize($foreign)) : 'none';
 		}
 
@@ -74,7 +74,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		}
 
 		return $prefix === self::HeaderPrefix
-			? $summary->headerDigest() . sha1(serialize($this->store->getIncludeReach()->undeclaredFirstReads($file)))
+			? $summary->headerDigest() . sha1(serialize([
+				$this->store->getIncludeReach()->undeclaredFirstReads($file),
+				$this->store->foreign($file),
+			]))
 			: $summary->contextDigest($context);
 	}
 

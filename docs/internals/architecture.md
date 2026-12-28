@@ -483,22 +483,27 @@ context. The graph itself (ordering, the `_once` single-site rule) is unchanged.
 
 ### Files outside the analysed paths
 
-Every target of the graph's sites that is not in the universe gets its per-file facts like any file
-(`SourceFacts::of()`: whether it has PHP code, `token_get_all()` finding a token other than `T_INLINE_HTML`, its header
-doc and its raw `@orisai-spaghetti-var-out` tags), and in `prepare()` a "foreign" record: the PHP flag, whether
-`excludePaths` leaves it out, its `@var` and `@orisai-spaghetti-var-out` types (`Summary\HeaderTypes`, in the file's
-name scope), none of an excluded file ([design.md](design.md#traced-facts-across-includes)). An excluded file gets no
-facts, only what `Includes\ExcludedCode` tells of its bytes. `SummaryBuilder::outsideRead()` answers from them whether
-the file reads a header variable of its includer ([design.md](design.md#unused-header-variables-and-reads-by-name)). The
-records are kept with the summaries (`SummaryStore::getForeign()`); the files' hashes join the summaries' dependencies
-(an edit of such a file rebuilds, the walks it does not concern kept), each includer's walk key holds its targets'
-records, and the `header:<file>` and `exit:<file>@…` values of such a file are the record's digest, so its includers are
-analysed again when it changes, not for an edit that leaves the record as it was. A walk including an excluded file by a
-path only its scope knows depends on that file being there, not on its content (`SummaryBuilder::areFiles()`). Such a
-file is never walked: `SummaryStore::foreignResult()` is the include's result, the declared outputs (certain, the
-declared types, value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include of one with PHP code, but not
-of Composer's `autoload.php` (the record's `autoload` flag, `Summary\ComposerVendorDirectories`); `IncludeHeaderRule`
-checks its `@var` tags at the site.
+`Includes\OutsideFiles::notFollowed()` tells why a target of the graph's sites that is not in the universe is not
+followed: nothing to follow (no PHP code, Composer's `autoload.php`, `Summary\ComposerVendorDirectories`), excluded, too
+large, not parseable, or described by its header. Any other is followed: `IncludeGraphBuilder::build()` adds it to the
+graph with its top-level sites (under their index in the per-file facts), and what those reach, so the walks, contexts,
+summaries and the include resolver treat it as an include-only file. `SummaryBuilder` walks it without the functions and
+classes it declares (`PageStatements::withoutDeclarations()`). PHPStan does not analyse it, so no rule runs in it.
+
+In `prepare()` every such target gets a "foreign" record: why it is not followed (null for a followed one), its `@var` and
+`@orisai-spaghetti-var-out` types where its header describes it (`Summary\HeaderTypes`, in the file's name scope), and the
+first thing not known behind a followed one (`through`: an unresolved include, or a file not followed). An excluded or
+too large file gets no facts, only what `Includes\ExcludedCode` tells of its bytes. `SummaryBuilder::outsideRead()` answers
+from them whether a file that is not followed reads a header variable of its includer
+([design.md](design.md#unused-header-variables-and-reads-by-name)). The records are kept with the summaries
+(`SummaryStore::getForeign()`); the files' hashes join the summaries' dependencies (an edit of such a file rebuilds, the
+walks it does not concern kept). Each includer's walk key holds the records of its targets that are not followed, and the
+`header:<file>` and `exit:<file>@…` values of such a file are the record's digest, so its includers are analysed again
+when it changes, not for an edit that leaves the record as it was; those values of a followed file are the ones of an
+analysed file, with the record in `header:<file>`. A walk including an excluded file by a path only its scope knows
+depends on that file being there, not on its content (`SummaryBuilder::areFiles()`). `SummaryStore::foreignResult()` is
+the result of including a file that is not followed: the declared outputs (certain, the declared types, value `mixed`) or
+none. `IncludedFileNotAnalysedRule` words the record, `IncludeHeaderRule` checks the `@var` tags at the site.
 
 ### What an include defines
 
@@ -965,12 +970,12 @@ include order from the same summaries.
   directory; `orisai.spaghetti.includePath`, default `.`); `chdir()` and `set_include_path()` are not followed.
 - **Statement includes.** An include statement and an include assigned to a variable apply the file's exit; an include
   elsewhere in an expression gets its value only.
-- **Files outside the analysed paths** (not in the universe: `excludePaths`, `scanDirectories`, `vendor/`, an extension
-  PHPStan does not analyse) are not followed: they are not walked, their value is PHPStan's own (`mixed`), and they
-  change nothing but what their header declares, unless `excludePaths` leaves them out: its `@var` tags are checked at
-  the include sites, its `@orisai-spaghetti-var-out` tags are the include's exit. An include of such a file with PHP
-  code is reported (`IncludedFileNotAnalysedRule`, an excluded one by its own identifier); a file of inline HTML only is
-  not ([design.md](design.md#traced-facts-across-includes)).
+- **Files outside the analysed paths** (not in the universe: `scanDirectories`, `vendor/`, an extension PHPStan does not
+  analyse) are followed without being reported, except the includes in their functions. One with a header is not walked:
+  its `@var` tags are checked at the include sites, its `@orisai-spaghetti-var-out` tags are the include's exit, its value
+  is PHPStan's own (`mixed`). An excluded file, one that does not parse and one over the size limit change nothing. What
+  is not followed is reported (`IncludedFileNotAnalysedRule`, an excluded file by its own identifier;
+  [design.md](design.md#traced-facts-across-includes)).
 - **Function scope.** An include in a function or method gets its local variables, `$this` included (as the class's
   object type; its members are `*ERROR*` in the included file, which is not analysed in the class), and its writes
   stay local. `global` in the included file gives `mixed`; a `static` there restarts at every include (pinned).
@@ -1008,9 +1013,9 @@ file its reach), so a worker answers from the summaries it loads:
   over the targets' top-level includes, not over includes in their functions; `this` where a target's top level
   mentions `$this`, holds a non-static closure or arrow function or calls `self::`/`static::`/`parent::`; null where a
   target or a file it includes at the top level reads or writes by name or has an unresolved top-level include; the
-  outputs a target's header declares (`@orisai-spaghetti-var-out`) are added to what its body writes. A target outside
-  the analysed paths reaches what its header names (its `@var` and `@orisai-spaghetti-var-out` variables), nothing
-  without a header, nor one `excludePaths` leaves out: only the header of such a file counts;
+  outputs a target's header declares (`@orisai-spaghetti-var-out`) are added to what its body writes. A target that is
+  not followed reaches what its header names (its `@var` and `@orisai-spaghetti-var-out` variables), nothing without a
+  header, nor one `excludePaths` leaves out;
 - dependencies: the including file, the targets and every file they include at the top level, transitively, and the
   files defining the constants the path names (directly or through other constants), so a stored answer of the
   consumer is re-validated when any of them changes; a target outside the analysed paths is named too (its header is

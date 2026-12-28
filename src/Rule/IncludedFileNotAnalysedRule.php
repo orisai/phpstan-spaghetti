@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -18,7 +19,9 @@ use function strpos;
 use function substr;
 
 /**
- * An include of a file with PHP code outside the analysed paths or excluded from them: what it does is not followed.
+ * An include of a file with PHP code outside the analysed paths or excluded from them, where what it does is not followed.
+ *
+ * @phpstan-import-type Foreign from SummaryStore
  *
  * @implements Rule<Include_>
  */
@@ -71,27 +74,70 @@ final class IncludedFileNotAnalysedRule implements Rule
 		foreach ($targets as $target) {
 			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
 			$foreign = $this->store->foreign($target);
-			// Composer's autoloader is outside the analysed paths by design.
-			if ($foreign === null || !$foreign['php'] || $foreign['autoload']) {
+			$message = $foreign !== null ? $this->message($target, $foreign) : null;
+			if ($foreign === null || $message === null) {
 				continue;
 			}
 
-			$errors[] = RuleErrorBuilder::message(sprintf(
-				$foreign['excluded']
-					? 'Included file %s is excluded from the analysis: what it does is not followed.'
-					: 'Included file %s is outside the analysed paths: what it does is not followed.',
-				$this->relative($target),
-			))
+			$excluded = $foreign['notFollowed'] === OutsideFiles::Excluded;
+			$errors[] = RuleErrorBuilder::message($message)
 				->identifier(
-					$foreign['excluded']
-						? 'orisai.spaghetti.includedFileExcluded'
-						: 'orisai.spaghetti.includedFileNotAnalysed',
+					$excluded ? 'orisai.spaghetti.includedFileExcluded' : 'orisai.spaghetti.includedFileNotAnalysed',
 				)
-				->tip($foreign['excluded'] ? self::ExcludedTip : self::Tip)
+				->tip($excluded ? self::ExcludedTip : self::Tip)
 				->build();
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * @param Foreign $foreign
+	 */
+	private function message(string $file, array $foreign): ?string
+	{
+		$name = $this->relative($file);
+		switch ($foreign['notFollowed']) {
+			case OutsideFiles::Nothing:
+				return null;
+			case OutsideFiles::Excluded:
+				return sprintf('Included file %s is excluded from the analysis: what it does is not followed.', $name);
+			case OutsideFiles::Header:
+				return sprintf('Included file %s is outside the analysed paths: what it does is not followed.', $name);
+			case OutsideFiles::Invalid:
+				return sprintf(
+					'Included file %s is outside the analysed paths and cannot be parsed: what it does is not followed.',
+					$name,
+				);
+			case OutsideFiles::Large:
+				return sprintf(
+					'Included file %s is outside the analysed paths and too large: what it does is not followed.',
+					$name,
+				);
+		}
+
+		if ($foreign['through'] === null) {
+			return null;
+		}
+
+		[$why, $where] = $foreign['through'];
+		if ($why === null) {
+			return sprintf(
+				'Included file %s is outside the analysed paths: an include in %s cannot be resolved to a file, what it does'
+					. ' is not followed.',
+				$name,
+				$this->relative($where),
+			);
+		}
+
+		return sprintf(
+			'Included file %s is outside the analysed paths: %s, which it includes, %s, what it does is not followed.',
+			$name,
+			$this->relative($where),
+			$why === OutsideFiles::Excluded
+				? 'is excluded from the analysis'
+				: ($why === OutsideFiles::Invalid ? 'cannot be parsed' : 'is too large'),
+		);
 	}
 
 	private function relative(string $file): string

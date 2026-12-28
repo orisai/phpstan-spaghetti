@@ -19,7 +19,7 @@ use function sort;
 final class IncludeGraph
 {
 
-	/** @var array<string, list<IncludeSite>> */
+	/** @var array<string, array<int, IncludeSite>> by the index of the site in the facts of the file */
 	private array $sitesByFile;
 
 	/** @var array<string, list<IncludeSite>> */
@@ -41,7 +41,7 @@ final class IncludeGraph
 	private array $unfollowedSites = [];
 
 	/**
-	 * @param array<string, list<IncludeSite>> $sitesByFile
+	 * @param array<string, array<int, IncludeSite>> $sitesByFile
 	 */
 	public function __construct(array $sitesByFile)
 	{
@@ -70,7 +70,7 @@ final class IncludeGraph
 	}
 
 	/**
-	 * @return list<IncludeSite>
+	 * @return array<int, IncludeSite>
 	 */
 	public function getSitesIn(string $file): array
 	{

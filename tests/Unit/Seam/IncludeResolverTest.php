@@ -69,7 +69,7 @@ final class IncludeResolverTest extends PHPStanTestCase
 			14 => [['parts/reads.php'], ['a', 'b'], ['main.php', 'parts/reads.php']],
 			22 => [['parts/this.php'], ['this', 'title'], ['main.php', 'parts/this.php']],
 			27 => [['outside/contract.php'], ['count', 'title'], ['main.php', 'outside/contract.php']],
-			28 => [['outside/plain.php'], [], ['main.php', 'outside/plain.php']],
+			28 => [['outside/plain.php'], ['form'], ['main.php', 'outside/plain.php']],
 			29 => [
 				['parts/other.php', 'parts/reads.php'],
 				['a', 'b', 'o'],

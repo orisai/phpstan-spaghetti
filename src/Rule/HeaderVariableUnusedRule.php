@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Summary\FileSummary;
@@ -190,13 +191,15 @@ final class HeaderVariableUnusedRule implements Rule
 		$file = $this->relative($read['file']);
 		$through = $read['global'] ? ' through global' : '';
 		if ($read['outside'] !== null) {
-			$excluded = $this->store->foreign($read['outside'])['excluded'] ?? false;
+			$notFollowed = $this->store->foreign($read['outside'])['notFollowed'] ?? null;
+			$excluded = $notFollowed === OutsideFiles::Excluded;
 			if ($read['byName'] !== null) {
 				$how = sprintf('where %s may use it by name', $read['byName']);
 			} elseif ($read['valid']) {
 				$how = 'includes a further file, which may read it' . $through;
 			} else {
-				$how = ($excluded ? 'cannot be parsed or is too large' : 'cannot be parsed') . ', so it may read it' . $through;
+				$how = $notFollowed === OutsideFiles::Invalid ? 'cannot be parsed' : 'cannot be parsed or is too large';
+				$how .= ', so it may read it' . $through;
 			}
 
 			$cause = sprintf(

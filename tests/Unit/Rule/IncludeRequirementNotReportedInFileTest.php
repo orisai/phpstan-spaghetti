@@ -40,8 +40,15 @@ final class IncludeRequirementNotReportedInFileTest extends RuleTestCase
 		sort($found);
 
 		$possibly = 'orisai.spaghetti.includedVariablePossiblyUndefined It is read in ';
-		$expected = ['6 ' . $possibly . RuleFixtures::RequiresDefined . '/needs.php.'];
-		$expected[] = '5 orisai.spaghetti.includedVariableUndefined The header of the included file declares it.';
+		$expected = [
+			// The files not given are followed all the same.
+			...array_fill(0, 3, '3 ' . $possibly . RuleFixtures::RequiresDefined . '/includes.php.'),
+			'3 orisai.spaghetti.includedVariableUndefined It is read in ' . RuleFixtures::RequiresDefined . '/includes.php.',
+			'4 ' . $possibly . RuleFixtures::RequiresDefined . '/first.php.',
+			'5 orisai.spaghetti.includedVariablePossiblyUndefined The header of the included file declares it.',
+			'6 ' . $possibly . RuleFixtures::RequiresDefined . '/needs.php.',
+			'7 ' . $possibly . RuleFixtures::RequiresDefined . '/jumps.php.',
+		];
 		array_push($expected, ...array_fill(0, 8, '2 ' . $possibly . RuleFixtures::RequiresDefined . '/kinds.php.'));
 
 		sort($expected);
