@@ -204,8 +204,10 @@ final class HeaderVariableUnusedRule implements Rule
 				$this->relative($read['outside']),
 				$how,
 			);
-			$tip = 'Add the file to the analysed paths or declare what it reads (@var) in its header, or remove the tag if '
-				. 'nothing there reads the variable.';
+			$tip = ($this->store->foreign($read['outside'])['excluded'] ?? false
+				? 'Remove the file from excludePaths'
+				: 'Add the file to the analysed paths or declare what it reads (@var) in its header')
+				. ', or remove the tag if nothing there reads the variable.';
 		} elseif ($read['byName'] !== null) {
 			$cause = sprintf('%s in %s may use it by name', $read['byName'], $file);
 			$tip = 'Name the variable where it is used, or remove the tag if nothing uses it there.';

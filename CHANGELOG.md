@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   (`extract($row)`, `$$name = …`, `eval`) in the weaker tier, unless it is known to write other names; `$argc` and `$argv`
   are defined in the global scope
 - Header variables nothing reads reported on their tag, an included file outside the analysed paths judged by its header
-  or its own code; not judged (`headerVariableReadsOpaque`) beside an include that cannot be resolved, one of a file
+  (not that of a file in `excludePaths`) or its own code; not judged (`headerVariableReadsOpaque`) beside an include that cannot be resolved, one of a file
   outside whose code cannot tell, or a read by name that may read any variable, a name PHPStan knows
   (`$name = 'title'; echo $$name;`) being a read of that variable only; `phpstan analyse --fix` removes the tags of the
   unused ones
@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
   `optionalTagNotInHeader`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
+- The header of an included file outside the analysed paths counts as that of an analysed one; of a file `excludePaths`
+  leaves out it is ignored, only the include is reported
 - Options `bootstrapFiles` and `entryScripts`
 - orisai/phpstan-nette told which locals each include may reach, so an include that never touches a form keeps its
   fields

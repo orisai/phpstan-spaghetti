@@ -69,6 +69,7 @@ use function assert;
 use function count;
 use function fnmatch;
 use function in_array;
+use function is_file;
 use function is_string;
 use function ksort;
 use function max;
@@ -144,6 +145,9 @@ final class SummaryBuilder
 	private ComposerVendorDirectories $vendorDirectories;
 
 	private FileUniverse $universe;
+
+	/** @var array<string, string> the content hashes of the files outside the analysed paths the round's graph includes */
+	private array $foreignHashes = [];
 
 	private WalkDependencies $dependencies;
 
@@ -381,13 +385,8 @@ final class SummaryBuilder
 			}
 		}
 
-		$foreignFiles = [];
-		foreach ($store->getForeign() as $file => $foreign) {
-			$foreignFiles[$file] = $foreign['hash'];
-		}
-
-		// What a file outside the analysed paths declares, and whether it has code, decides what its includers get.
-		$dependencies[] = WalkDependencies::ofFiles($foreignFiles);
+		// What a file outside the analysed paths declares and reads, and whether it has code, decides what its includers get.
+		$dependencies[] = WalkDependencies::ofFiles($this->foreignHashes);
 		$store->putDependencies(WalkDependencies::union($dependencies));
 
 		$this->statistics = [
@@ -570,8 +569,7 @@ final class SummaryBuilder
 						$store->flagsOf($target),
 					];
 					if (isset($foreign[$target])) {
-						// Its hash is of no use to a walk, which knows nothing else of it.
-						$foreignTargets[$target] = array_diff_key($foreign[$target], ['hash' => true]);
+						$foreignTargets[$target] = $foreign[$target];
 					}
 				}
 			}
@@ -813,7 +811,8 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * The files outside the analysed paths the graph's sites include: nothing they do is followed but their header.
+	 * The files outside the analysed paths the graph's sites include: nothing they do is followed but their header, of
+	 * an excluded file not even that.
 	 *
 	 * @return array<string, Foreign>
 	 */
@@ -825,6 +824,7 @@ final class SummaryBuilder
 		}
 
 		$foreign = [];
+		$this->foreignHashes = [];
 		foreach ($graph->getFiles() as $file) {
 			foreach ($graph->getSitesIn($file) as $site) {
 				foreach ($site->targets ?? [] as $target) {
@@ -833,13 +833,14 @@ final class SummaryBuilder
 					}
 
 					$facts = $this->facts->of($target);
+					$this->foreignHashes[$target] = $this->sources->hashOf($target);
+					$excluded = $this->universe->isExcluded($target);
 					$foreign[$target] = [
-						'hash' => $this->sources->hashOf($target),
 						'php' => $facts['php'],
 						'autoload' => $this->vendorDirectories->isAutoloadFile($target),
-						'excluded' => $this->universe->isExcluded($target),
-						'header' => $this->headerTypes->inputs($target, $facts['header']),
-						'outputs' => $this->headerTypes->outputs($target, $facts['outputs']),
+						'excluded' => $excluded,
+						'header' => $excluded ? [] : $this->headerTypes->inputs($target, $facts['header']),
+						'outputs' => $excluded ? [] : $this->headerTypes->outputs($target, $facts['outputs']),
 					];
 				}
 			}
@@ -1103,7 +1104,7 @@ final class SummaryBuilder
 
 			$seen[$current] = true;
 			$facts = $this->facts->of($current);
-			$inputs = $current !== $file
+			$inputs = $current !== $file && !$this->isExcluded($current)
 				? $this->headerTypes->inputs($current, $facts['header']) + $facts['optionals']
 				: [];
 			if (isset($inputs[$name])) {
@@ -1252,8 +1253,8 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * Whether a file outside the analysed paths reads its includer's variable: by its header where it has one and the
-	 * include shares the scope the header describes, by its own code otherwise. The files it includes are not read.
+	 * Whether a file outside the analysed paths, not what it includes, reads its includer's variable: by its header where
+	 * that counts and describes the scope including it, by its own code otherwise.
 	 *
 	 * @return bool|array{string|null, bool, bool} where it may, the first use by name that does (null for an include),
 	 *     whether as a global and whether the file parses
@@ -1269,7 +1270,7 @@ final class SummaryBuilder
 			return true;
 		}
 
-		if (!$inFunction && $facts['header'] !== null) {
+		if (!$inFunction && $facts['header'] !== null && !$this->isExcluded($file)) {
 			return isset($this->headerTypes->declared($facts['header'])[$name]);
 		}
 
@@ -1292,6 +1293,16 @@ final class SummaryBuilder
 		ksort($opaque);
 
 		return array_shift($opaque) ?? false;
+	}
+
+	/**
+	 * Whether `excludePaths` leaves the included file out: its header is as if it were not there.
+	 */
+	private function isExcluded(string $file): bool
+	{
+		assert($this->store !== null);
+
+		return $this->store->foreign($file)['excluded'] ?? false;
 	}
 
 	/**
@@ -1765,6 +1776,22 @@ final class SummaryBuilder
 	}
 
 	/**
+	 * @param array<int, list<string>> $resolved the targets a walk found by its scope, by line
+	 */
+	private static function areFiles(array $resolved): bool
+	{
+		foreach ($resolved as $targets) {
+			foreach ($targets as $target) {
+				if (!is_file($target)) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * @return array{Context, Reached}|null
 	 */
 	private function lookUp(string $file, string $key): ?array
@@ -1775,6 +1802,7 @@ final class SummaryBuilder
 			if (
 				$this->dependencies->unchanged($cached['walk']['dependencies'])
 				&& $this->stillValid($cached['consumed'])
+				&& self::areFiles($cached['walk']['resolved'])
 			) {
 				$this->hits++;
 				$cache->touch($file, $key);
@@ -2171,8 +2199,12 @@ final class SummaryBuilder
 			'digest' => sha1(serialize([$result, $defines, $mayWrite === null])),
 		];
 
-		// Only the walk knows them, and PHPStan names an included file only by a path it folds itself.
-		$targets = array_keys(array_replace([], ...array_values($resolved)));
+		// Only the walk knows them, and PHPStan names an included file only by a path it folds itself. Of an excluded one
+		// it matters only that it is there (areFiles()).
+		$targets = array_values(array_filter(
+			array_keys(array_replace([], ...array_values($resolved))),
+			fn (string $target): bool => !$this->universe->isExcluded($target),
+		));
 
 		return [$walked, Dependencies::merge($found, Dependencies::create($file, [], [], [], $targets))];
 	}

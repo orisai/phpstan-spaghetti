@@ -174,7 +174,6 @@ parameters:
 		-
 			identifiers:
 				- orisai.spaghetti.includedFileExcluded
-				- orisai.spaghetti.includedVariableUndefined
 				- orisai.spaghetti.includeNotDiscoverable
 				- function.notFound
 				- greater.alwaysFalse

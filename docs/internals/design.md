@@ -275,6 +275,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   |---|---|
   | has no PHP code, does not exist or is Composer's autoloader | not read |
   | reads it at its top level (in a function that includes it: reads the global) | read |
+  | is left out by `excludePaths` and has a header | as without a header |
   | has a header declaring it, `@var` or `@orisai-spaghetti-var-optional` | read |
   | has a header not declaring it, or only as `@orisai-spaghetti-var-out` | not read, whatever the file does by name or includes |
   | has no header and does not parse, reads by a name that may be the variable's, or includes any file | not judged, the first such place named |
@@ -947,8 +948,12 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     vendor/lib/x.php is outside the analysed paths: what it does is not followed."), whether the file has a header or
     not. A file inside the paths which `excludePaths` leaves out (`FileUniverse::isExcluded()`) is
     `orisai.spaghetti.includedFileExcluded` instead ("Included file src/x.php is excluded from the analysis: what it
-    does is not followed."): an excluded file is reported as not seen and otherwise treated as any file outside, never
-    read for what it does because it lies in the paths.
+    does is not followed."): an excluded file is reported as not seen, never read for what it does because it lies in
+    the paths.
+  - **The header of an excluded file is ignored**, every tag of it: what the analysis does not see it reports as not seen
+    and otherwise treats as if it were not there. Nothing of the header is checked or reported, it gives the includer
+    nothing, declares no read of a header variable and keeps no `--fix` from removing a tag. An edit of it neither
+    walks nor analyses an includer again. The rest of this list about headers is of the other files outside.
   - What such a file does is ignored, except for what it reads of a header variable
     ([Unused header variables](#unused-header-variables-and-reads-by-name)): it is not walked, nothing it reads or writes flows, its value is PHPStan's own;
     only its header contract counts: its `@var` tags are checked at the include site as for an analysed file (the
@@ -962,7 +967,7 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     file's content: a file whose every token is `T_INLINE_HTML` has none, any other token (`<?php`, `<?=`, and `<?`
     where `short_open_tag` is on, as the lexer of the running PHP takes it; the setting is in the parse salt) is code.
     It is cheap (one lexer pass, cached with the per-file facts under the content's hash) and deterministic, and the
-    file's content is part of what the include depends on (its hash among the summaries' dependencies, its facts in the
+    file's content is part of what the include depends on (its hash among the summaries' dependencies, its record in the
     includer's walk key and in the `header:<file>` value), so adding PHP to a static file reports its include sites on
     the next run, warm cache or not (`Integration\NotAnalysedFilesTest`).
   - **"Analysed paths"** is the package's universe: the files PHPStan's analyse file finder gives for `paths` and the

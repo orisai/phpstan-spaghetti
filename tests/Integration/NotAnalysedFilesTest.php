@@ -2,11 +2,14 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Integration;
 
+use Nette\Utils\FileSystem;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
+use function array_filter;
+use function array_values;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
@@ -55,6 +58,11 @@ final class NotAnalysedFilesTest extends TestCase
 		. ' includes.';
 
 	private string $directory;
+
+	private string $errorOutput = '';
+
+	/** @var list<string> */
+	private array $tips = [];
 
 	protected function setUp(): void
 	{
@@ -188,6 +196,172 @@ final class NotAnalysedFilesTest extends TestCase
 		self::assertSame($excluded, $this->messages($options, null, null, $identifiers), 'excluded again');
 	}
 
+	/**
+	 * @param list<string> $options
+	 *
+	 * @dataProvider provideRuns
+	 */
+	public function testTheHeaderOfAnExcludedFileIsNotThere(array $options): void
+	{
+		$this->writeIncludersOfExcluded();
+		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
+		$message = 'Included file src/excluded/skipped.php' . self::ExcludedMessage;
+		$notFollowed = [
+			'page.php:11 ' . $message,
+			"page.php:12 Dumped type: array{'text', mixed}",
+			'page.php:4 ' . $message,
+			'page.php:5 ' . $message,
+			"page.php:6 Dumped type: array{'text', mixed}",
+			'part.php:2 Variable $count declared by the file header is never read by the file or the files it includes.',
+			'part.php:3 ' . $message,
+		];
+
+		$this->writeExcluded('');
+		self::assertSame($notFollowed, $this->messages($options, null, null, null), 'without a header');
+		foreach (['int', 'int|UnknownClass', 'array{'] as $type) {
+			$this->writeExcluded(self::header($type));
+			self::assertSame(
+				$notFollowed,
+				$this->messages(['-vvv', ...$options], null, null, null),
+				'declaring ' . $type,
+			);
+			if ($options === []) {
+				self::assertStringContainsString(
+					' 0 files will be reanalysed.',
+					$this->errorOutput,
+					'declaring ' . $type,
+				);
+			}
+
+			self::assertSame($notFollowed, $this->firstRun($options), 'declaring ' . $type . ', first run');
+		}
+
+		$this->writeExcluded(self::header('int'));
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			str_replace('src/excluded', 'src/other (?)', $configuration),
+		);
+		$followed = $this->messages($options, null, null, null);
+		self::assertContains(
+			'page.php:4 Variable $count of included file src/excluded/skipped.php expects int, string given.',
+			$followed,
+			'no longer excluded',
+		);
+		self::assertContains(
+			'skipped.php:2 PHPDoc tag @var for variable $needed contains unknown class UnknownClass.',
+			$followed,
+			'no longer excluded',
+		);
+		self::assertSame($followed, $this->firstRun($options), 'no longer excluded, first run');
+
+		file_put_contents($this->directory . '/phpstan.neon', $configuration);
+		self::assertSame($notFollowed, $this->messages($options, null, null, null), 'excluded again');
+
+		file_put_contents($this->directory . '/src/excluded/skipped.php', "<p>Static</p>\n");
+		$static = array_values(array_filter(
+			$notFollowed,
+			static fn (string $found): bool => strpos($found, $message) === false,
+		));
+		self::assertSame($static, $this->messages($options, null, null, null), 'without code');
+
+		$this->writeExcluded(self::header('int'));
+		self::assertSame($notFollowed, $this->messages($options, null, null, null), 'with code again');
+	}
+
+	public function testAnEditOfTheHeaderOfAnExcludedFileWalksNoIncluderAgain(): void
+	{
+		$this->writeIncludersOfExcluded();
+		$this->writeExcluded(self::header('int'));
+		file_put_contents(
+			$this->directory . '/exclude.neon',
+			"parameters:\n\texcludePaths:\n\t\t- " . $this->directory . "/src/excluded\n",
+		);
+
+		self::assertGreaterThan(0, $this->walks());
+		foreach ([self::header('string'), self::header('int|string'), ''] as $header) {
+			$this->writeExcluded($header);
+			self::assertSame(0, $this->walks(), $header);
+		}
+
+		// The includer by a path only its scope knows.
+		unlink($this->directory . '/src/excluded/skipped.php');
+		self::assertGreaterThan(0, $this->walks(), 'deleted');
+	}
+
+	private function writeIncludersOfExcluded(): void
+	{
+		file_put_contents(
+			$this->directory . '/src/page.php',
+			"<?php\n\$count = 'text';\n\$name = 'skipped';\ninclude __DIR__ . '/excluded/skipped.php';\n"
+			. "include __DIR__ . '/excluded/' . \$name . '.php';\n\\PHPStan\\dumpType([\$count, \$given ?? null]);\n"
+			. "include __DIR__ . '/part.php';\nfunction including(): void\n{\n\t\$count = 'text';\n"
+			. "\tinclude __DIR__ . '/excluded/skipped.php';\n\t\\PHPStan\\dumpType([\$count, \$given ?? null]);\n}\n",
+		);
+		file_put_contents(
+			$this->directory . '/src/part.php',
+			"<?php\n/** @var string \$count */\ninclude __DIR__ . '/excluded/skipped.php';\n",
+		);
+	}
+
+	private function writeExcluded(string $header): void
+	{
+		file_put_contents($this->directory . '/src/excluded/skipped.php', "<?php\n" . $header . "\necho 'skipped';\n");
+	}
+
+	private static function header(string $type): string
+	{
+		return "/**\n * @var " . $type . " \$count\n * @var UnknownClass \$needed\n"
+			. " * @orisai-spaghetti-var-optional int \$unknown\n * @orisai-spaghetti-var-out list<int> \$count\n"
+			. " * @orisai-spaghetti-var-out int \$given\n */";
+	}
+
+	/**
+	 * @param list<string> $options
+	 * @return list<string>
+	 */
+	private function firstRun(array $options): array
+	{
+		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
+		FileSystem::delete($this->directory . '/first');
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			str_replace('tmpDir: tmp', 'tmpDir: first', $configuration),
+		);
+		$messages = $this->messages($options, null, null, null);
+		file_put_contents($this->directory . '/phpstan.neon', $configuration);
+
+		return $messages;
+	}
+
+	/**
+	 * How many walks a build of the summaries took.
+	 */
+	private function walks(): int
+	{
+		$process = proc_open(
+			[
+				PHP_BINARY,
+				__DIR__ . '/build-summaries.php',
+				$this->directory . '/build',
+				'1',
+				'--include=' . $this->directory . '/exclude.neon',
+				$this->directory . '/src',
+			],
+			[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+			$pipes,
+		);
+		self::assertTrue(is_resource($process));
+		$output = (string) stream_get_contents($pipes[1]);
+		$errorOutput = (string) stream_get_contents($pipes[2]);
+		fclose($pipes[1]);
+		fclose($pipes[2]);
+		self::assertSame(0, proc_close($process), $output . $errorOutput);
+		/** @var array{statistics: array{walks: int}} $result */
+		$result = json_decode($output, true);
+
+		return $result['statistics']['walks'];
+	}
+
 	public function testAFileExcludedFromPathsOfTheCommandLineIsExcluded(): void
 	{
 		$configuration = (string) file_get_contents($this->directory . '/phpstan.neon');
@@ -247,6 +421,38 @@ final class NotAnalysedFilesTest extends TestCase
 
 		file_put_contents($this->directory . '/' . $file, "<?php\necho \$count;\n");
 		self::assertSame([], $this->messages([], null, null, self::Header), 'reads it');
+	}
+
+	public function testNoTipAdvisesAHeaderOfAnExcludedFile(): void
+	{
+		$this->writeHeaderIncluding('src/excluded/skipped.php');
+		$this->writeExcluded('include $_GET[\'file\'];');
+
+		self::assertCount(2, $this->messages([], null, null, [...self::Header, ...self::NotAnalysed]));
+		self::assertSame([
+			'Whether the variable is used is not judged. Remove the file from excludePaths, or remove the tag if nothing'
+				. ' there reads the variable.',
+			'The variables it defines are not known here and those it reads are not checked; its header is ignored. Remove'
+				. ' the file from excludePaths to have it analysed.',
+		], $this->tips);
+	}
+
+	public function testAnExcludedFileIsJudgedByItsCodeAlone(): void
+	{
+		$file = 'src/excluded/skipped.php';
+		$this->writeHeaderIncluding($file);
+		$contents = [
+			'a header declaring it' => ['/** @var int $count */ echo 1;', [self::Unused]],
+			'a header declaring another' => ['/** @var int $other */ include $_GET[\'file\'];', [self::mayRead(
+				$file,
+				'includes a further file, which may read it',
+			)]],
+			'a read' => ['/** @var int $other */ echo $count;', []],
+		];
+		foreach ($contents as $what => [$code, $expected]) {
+			file_put_contents($this->directory . '/' . $file, "<?php\n" . $code . "\n");
+			self::assertSame($expected, $this->messages([], null, null, self::Header), $what);
+		}
 	}
 
 	/**
@@ -391,14 +597,14 @@ final class NotAnalysedFilesTest extends TestCase
 
 	/**
 	 * @param list<string> $options
-	 * @param list<string> $identifiers
+	 * @param list<string>|null $identifiers null for every finding
 	 * @return list<string>
 	 */
 	private function messages(
 		array $options,
 		?string $project = null,
 		?string $vendorDirectory = null,
-		array $identifiers = self::NotAnalysed
+		?array $identifiers = self::NotAnalysed
 	): array
 	{
 		// The project's Composer configuration alone decides; the profile's own COMPOSER and COMPOSER_VENDOR_DIR do not.
@@ -434,6 +640,7 @@ final class NotAnalysedFilesTest extends TestCase
 		fclose($pipes[1]);
 		fclose($pipes[2]);
 		proc_close($process);
+		$this->errorOutput = $errorOutput;
 
 		$jsonStart = strpos($output, '{"totals"');
 		self::assertNotFalse($jsonStart, $output . $errorOutput);
@@ -444,6 +651,7 @@ final class NotAnalysedFilesTest extends TestCase
 		self::assertTrue(is_array($files));
 
 		$messages = [];
+		$this->tips = [];
 		foreach ($files as $file => $fileResult) {
 			self::assertIsString($file);
 			self::assertIsArray($fileResult);
@@ -451,12 +659,15 @@ final class NotAnalysedFilesTest extends TestCase
 			self::assertIsArray($fileMessages);
 			foreach ($fileMessages as $message) {
 				self::assertIsArray($message);
-				if (!in_array($message['identifier'] ?? null, $identifiers, true)) {
+				if ($identifiers !== null && !in_array($message['identifier'] ?? null, $identifiers, true)) {
 					continue;
 				}
 
 				$line = $message['line'] ?? 0;
 				$text = $message['message'] ?? '';
+				$tip = $message['tip'] ?? '';
+				self::assertIsString($tip);
+				$this->tips[] = $tip;
 				self::assertIsInt($line);
 				self::assertIsString($text);
 				$messages[] = substr($file, (int) strrpos($file, '/') + 1) . ':' . $line . ' ' . $text;

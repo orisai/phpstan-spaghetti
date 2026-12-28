@@ -28,8 +28,8 @@ final class IncludedFileNotAnalysedRule implements Rule
 	private const Tip = 'The variables it defines are not known here and those it reads are not checked. Add the file to '
 		. 'the analysed paths, or declare what it reads (@var) and defines (@orisai-spaghetti-var-out) in its header.';
 
-	private const ExcludedTip = 'The variables it defines are not known here and those it reads are not checked. Remove the file'
-		. ' from excludePaths, or declare what it reads (@var) and defines (@orisai-spaghetti-var-out) in its header.';
+	private const ExcludedTip = 'The variables it defines are not known here and those it reads are not checked; its'
+		. ' header is ignored. Remove the file from excludePaths to have it analysed.';
 
 	private SummaryStore $store;
 
