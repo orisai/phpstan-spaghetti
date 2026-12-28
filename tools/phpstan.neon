@@ -95,6 +95,13 @@ parameters:
 				- ../tests/Unit/Typing/MarkerTortureTest.php
 				- ../tests/Unit/Typing/SiblingTracingTest.php
 
+		# The test names the markers a page keeps.
+		-
+			identifiers:
+				- instanceof.internalClass
+				- property.internalClass
+			path: ../tests/Unit/Summary/PageStatementsTest.php
+
 		# The sibling test pins phpstan-nette's summaries, which it builds with the tracing core's internal builder.
 		-
 			identifiers:

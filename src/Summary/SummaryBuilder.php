@@ -166,6 +166,9 @@ final class SummaryBuilder
 	/** @var array<string, array<string, true>|null> */
 	private array $demands = [];
 
+	/** @var array<string, array<int, true>> per page of which only the includes matter, those that get something of it */
+	private array $pageSites = [];
+
 	/** @var array<string, array<string, true>> per file the names whose writes are typed per line */
 	private array $lineNames = [];
 
@@ -522,6 +525,7 @@ final class SummaryBuilder
 			}
 		}
 
+		$this->pageSites = $this->pageSites($graph, $order);
 		$store->putFlags($graph->reachOf($this->onceTargets));
 		[$mentioned, $this->reads] = $this->readSets($graph, $order);
 		$writes = [];
@@ -583,6 +587,7 @@ final class SummaryBuilder
 				self::sortedNames($this->lineNames[$file] ?? []),
 				$targetReads,
 				$foreignTargets,
+				$this->pageSites[$file] ?? null,
 			]));
 		}
 
@@ -591,6 +596,40 @@ final class SummaryBuilder
 		$this->touched = [];
 
 		return $order;
+	}
+
+	/**
+	 * The pages of which only what their includes get is needed: no file includes them and no header describes them.
+	 *
+	 * @param list<string> $order
+	 * @return array<string, array<int, true>>
+	 */
+	private function pageSites(IncludeGraph $graph, array $order): array
+	{
+		$pages = [];
+		foreach ($order as $file) {
+			$facts = $this->facts->of($file);
+			if (
+				$graph->isIncludeOnly($file)
+				|| $facts['header'] !== null
+				|| $facts['outputs'] !== []
+				|| $facts['optionals'] !== []
+			) {
+				continue;
+			}
+
+			$pages[$file] = [];
+			foreach ($graph->getSitesIn($file) as $site) {
+				if (
+					$site->targets === null
+					|| array_intersect_key(array_flip($site->targets), $this->summarized) !== []
+				) {
+					$pages[$file][$site->position] = true;
+				}
+			}
+		}
+
+		return $pages;
 	}
 
 	/**
@@ -1813,6 +1852,10 @@ final class SummaryBuilder
 		assert($store instanceof SummaryStore);
 		$this->walks[$file] = ($this->walks[$file] ?? 0) + 1;
 		$nodes = $this->sources->parse($file);
+		if (isset($this->pageSites[$file])) {
+			$nodes = PageStatements::before($nodes, $this->pageSites[$file]);
+		}
+
 		$facts = $this->facts->of($file);
 		$script = $facts['script'];
 		// What the file or a file it includes at its top level may write; null: anything.

@@ -98,6 +98,25 @@ final class StoreReuseTest extends TestCase
 		yield 'workers' => ['4'];
 	}
 
+	public function testWhatAPageDoesAfterItsLastIncludeIsNotWalked(): void
+	{
+		file_put_contents($this->directory . '/tree/total.php', "<?php\nfunction total(): int\n{\n\treturn 1;\n}\n");
+		file_put_contents($this->directory . '/tree/first.php', "\$total = total();\n", FILE_APPEND);
+		$this->build('warm', '1');
+		file_put_contents(
+			$this->directory . '/tree/total.php',
+			"<?php\nfunction total(): string\n{\n\treturn '';\n}\n",
+		);
+
+		self::assertSame(0, $this->build('warm', '1')['statistics']['walks']);
+
+		file_put_contents($this->directory . '/tree/first.php', "include __DIR__ . '/later.php';\n", FILE_APPEND);
+		$this->build('warm', '1');
+		file_put_contents($this->directory . '/tree/total.php', "<?php\nfunction total(): int\n{\n\treturn 1;\n}\n");
+
+		self::assertSame(1, $this->build('warm', '1')['statistics']['walks']);
+	}
+
 	/**
 	 * @dataProvider provideWorkers
 	 */

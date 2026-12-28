@@ -85,7 +85,12 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    **The schedule.** (1) Every entry point (a file with include sites and no include site of its own) is walked once
    with no variables; every context it reaches is walked on the way, depth first. Include-only files no walk reached
    (their sites are dead code) follow, in include order, as entry points. These are the **real** contexts, what PHP
-   can run. (2) An include-only file's **entry**, what PHPStan analyses it with, is the union of its real contexts
+   can run. Of a page only what its includes get is needed, so its walk leaves out the statements after the last one
+   holding an include and the functions and classes before it that hold none (`Summary\PageStatements`,
+   `SummaryBuilder::pageSites()`): PHPStan infers them once, in its own analysis. An include counts where it may be of a
+   file with a summary; a class using a trait stays, the trait's methods may include. Whole are walked the files an
+   include may run, as their end is what the includer gets, and the pages with a header, whose variables' reads and
+   writes are judged. (2) An include-only file's **entry**, what PHPStan analyses it with, is the union of its real contexts
    (sorted by digest; a variable some context lacks is possibly undefined), as
    [design.md](design.md#typing-included-files) requires; the types of a variable are united at once
    ([Unions of an entry](#unions-of-an-entry)). (3) Each include-only file is walked with that entry, unless it is one of its contexts already (common: a
@@ -1040,7 +1045,7 @@ The summaries themselves come from PHPStan's own walk, not from the core's traci
   file on its own, in parallel workers, in an order it chooses, and has no hook that stops at an `include`, types the
   included file with the scope it holds there and resumes with the result. So the package infers the include graph's
   files itself before PHPStan starts, and PHPStan then analyses every file once more with the results.
-- **How many walks.** A page is inferred once: its walk stops at each include, gets the included file's exit for the
+- **How many walks.** A page is inferred once, up to its last include: its walk stops at each include, gets the included file's exit for the
   variables it passes there (inferring that file then, once per context) and goes on. A shared template is inferred
   once per context, and once more with the union of its contexts for PHPStan's own analysis of it (unless that union
   is one of them). Template walks are cheap; the walks of large pages are the cost.
