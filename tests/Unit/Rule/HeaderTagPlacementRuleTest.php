@@ -40,6 +40,17 @@ final class HeaderTagPlacementRuleTest extends RuleTestCase
 		$this->analyse($files, []);
 	}
 
+	public function testATagOfAnUnknownNameIsReported(): void
+	{
+		$tip = 'The tags of this package are @orisai-spaghetti-var-out and @orisai-spaghetti-var-optional.';
+		$files = [__DIR__ . '/Fixtures/UnknownTag/page.php'];
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$this->analyse($files, [
+			['Unknown PHPDoc tag @orisai-spaghetti-var-optinal.', 5, $tip],
+			['Unknown PHPDoc tag @orisai-spaghetti-var.', 8, $tip],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return Extension::configs();

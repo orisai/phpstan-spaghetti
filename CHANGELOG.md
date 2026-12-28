@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `includedFileNotAnalysed`, `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
   `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
-  `optionalTagNotInHeader`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
+  `optionalTagNotInHeader`, `unknownTag`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
 - An included file outside the analysed paths (`vendor/`, `scanDirectories`) is followed for what it does to the
   includer's variables, with what it includes, and nothing is reported in it; one with a header is described by the
   header alone

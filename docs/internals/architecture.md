@@ -399,7 +399,8 @@ reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` reso
   `SummaryBuilder::lastWrites()` from the facts' `writeLines` events). Collectors, so the decision sees the whole file
   and the result cache keeps all parts per file.
 - **Placement.** `HeaderTagPlacementRule` (on `FileNode`, every file) reports an `@orisai-spaghetti-var-out` or
-  `@orisai-spaghetti-var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`). A doc
+  `@orisai-spaghetti-var-optional` tag outside the header doc (`outputTagNotInHeader`, `optionalTagNotInHeader`) and an
+  `@orisai-spaghetti-*` tag of an unknown name anywhere (`unknownTag`). A doc
   comment of `@orisai-spaghetti-var-out` tags only is moved to the header statement like one with `@var` tags
   (`Integration\OutputTagTest`: no PHPDoc error on a header, the package's `outputTagNotInHeader` on another statement,
   every profile).

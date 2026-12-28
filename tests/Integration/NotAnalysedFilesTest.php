@@ -623,6 +623,20 @@ final class NotAnalysedFilesTest extends TestCase
 		self::assertSame([], $this->messages([], null, null, self::Header), 'reads it');
 	}
 
+	public function testTheTagsOfAnAnalysedFileOnlyAreReported(): void
+	{
+		$tags = "<?php\n/** @orisai-spaghetti-var-optinal int \$count */\n\$part = 1;\n"
+			. "/** @orisai-spaghetti-var-out int \$part */\n\$part = 2;\n";
+		foreach (['src/part.php', 'src/excluded/skipped.php', 'scanned/scanned.php', 'vendor/lib/lib.php'] as $file) {
+			file_put_contents($this->directory . '/' . $file, $tags);
+		}
+
+		self::assertSame([
+			'part.php:2 Unknown PHPDoc tag @orisai-spaghetti-var-optinal.',
+			'part.php:4 PHPDoc tag @orisai-spaghetti-var-out is only read in the file\'s header doc block; here it is ignored.',
+		], $this->messages([], null, null, ['orisai.spaghetti.unknownTag', 'orisai.spaghetti.outputTagNotInHeader']));
+	}
+
 	public function testNoTipAdvisesAHeaderOfAnExcludedFile(): void
 	{
 		$this->writeHeaderIncluding('src/excluded/skipped.php');
