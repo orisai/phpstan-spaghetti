@@ -549,6 +549,13 @@ Two directions, which PHPStan's model of "every file analysed on its own, in any
    scheduler (`ParallelAnalyser`, which hands out files in batches) to order batches and pass data between workers,
    and the result cache to invalidate B when A's data changes; a much larger change for the same effect.
 
+### Files analysed after others
+
+A pre-pass infers every page and PHPStan's analysis infers it again. To infer each page once, PHPStan would analyse the
+include-only files after all the others, from a scope built of what collectors gathered at the include sites, with the
+include extension point giving the exits meanwhile. The request to post, with both points:
+[upstream-reports/include-order-request.md](upstream-reports/include-order-request.md).
+
 ### The smallest part worth raising
 
 The include extension point alone (1), with the default processor. It is local, keeps PHPStan's model of independent
