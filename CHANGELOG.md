@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
   `optionalTagNotInHeader`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
 - The header of an included file outside the analysed paths counts as that of an analysed one; of a file `excludePaths`
-  leaves out it is ignored, only the include is reported
+  leaves out it is ignored, only the include is reported, and the file may be broken, huge or unreadable
 - Options `bootstrapFiles` and `entryScripts`
 - orisai/phpstan-nette told which locals each include may reach, so an include that never touches a form keeps its
   fields

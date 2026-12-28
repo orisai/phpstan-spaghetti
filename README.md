@@ -111,7 +111,7 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
   variable of the including file is known from its header, without one from its own code; the files it includes are not
   looked at.
 - **The header of a file `excludePaths` leaves out is ignored too**: the include is reported, otherwise the file is as if
-  it declared nothing.
+  it declared nothing. It may be broken or huge: only its tokens are looked at, for a use of a header variable.
 - **An include the extension cannot follow** (not discoverable, or naming no file) may define anything: the "not
   defined" findings after it are reported in their weaker tier (`includedVariablePossiblyUndefined`,
   `headerOutputPossiblyUndefined`).

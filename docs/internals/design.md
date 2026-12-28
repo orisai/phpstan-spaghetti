@@ -275,12 +275,19 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   |---|---|
   | has no PHP code, does not exist or is Composer's autoloader | not read |
   | reads it at its top level (in a function that includes it: reads the global) | read |
-  | is left out by `excludePaths` and has a header | as without a header |
+  | is left out by `excludePaths` | by its tokens, below |
   | has a header declaring it, `@var` or `@orisai-spaghetti-var-optional` | read |
   | has a header not declaring it, or only as `@orisai-spaghetti-var-out` | not read, whatever the file does by name or includes |
   | has no header and does not parse, reads by a name that may be the variable's, or includes any file | not judged, the first such place named |
   | has no header and none of that | not read |
 
+  - **An excluded file is never parsed into a syntax tree**: it may be left out because it is broken or too large for an
+    analysis. `Includes\ExcludedCode` reads its tokens where it has at most 512 KiB and PHP's own parser accepts it
+    (`TOKEN_PARSE`: linear, without a tree). A variable or a string literal with the name anywhere in it is a read, a write or
+    another function's variable too; `$$name`, `$GLOBALS`, `eval`, `compact()`, `extract()`, `get_defined_vars()` and an
+    include are not judged; a larger, unreadable or broken file is not judged either, so its variables are never "unused"
+    and `--fix` keeps their tags. Whether it has code is told by its opening tag, searched for in chunks. Pinned by
+    `Unit\Includes\ExcludedCodeTest` and `Integration\NotAnalysedFilesTest`.
   - The declaration counts as a use although nothing checks it there: no finding reports an unused `@var` of a file that
     is not analysed. In an analysed file it does not count, only the code does; the unused tag is reported there first.
   - A plain read of a variable the header leaves out counts, as in an analysed file: a certain finding must hold for the

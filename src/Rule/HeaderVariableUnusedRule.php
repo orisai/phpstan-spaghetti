@@ -190,21 +190,23 @@ final class HeaderVariableUnusedRule implements Rule
 		$file = $this->relative($read['file']);
 		$through = $read['global'] ? ' through global' : '';
 		if ($read['outside'] !== null) {
+			$excluded = $this->store->foreign($read['outside'])['excluded'] ?? false;
 			if ($read['byName'] !== null) {
 				$how = sprintf('where %s may use it by name', $read['byName']);
 			} elseif ($read['valid']) {
 				$how = 'includes a further file, which may read it' . $through;
 			} else {
-				$how = 'cannot be parsed, so it may read it' . $through;
+				$how = ($excluded ? 'cannot be parsed or is too large' : 'cannot be parsed') . ', so it may read it' . $through;
 			}
 
 			$cause = sprintf(
-				'%s includes %s, which is outside the analysed paths and %s',
+				'%s includes %s, which is %s and %s',
 				$file,
 				$this->relative($read['outside']),
+				$excluded ? 'excluded from the analysis' : 'outside the analysed paths',
 				$how,
 			);
-			$tip = ($this->store->foreign($read['outside'])['excluded'] ?? false
+			$tip = ($excluded
 				? 'Remove the file from excludePaths'
 				: 'Add the file to the analysed paths or declare what it reads (@var) in its header')
 				. ', or remove the tag if nothing there reads the variable.';

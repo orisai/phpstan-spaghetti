@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Includes;
 use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use PhpParser\Node\Stmt;
+use PHPStan\File\CouldNotReadFileException;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use function file_get_contents;
@@ -44,7 +45,7 @@ final class SourceFiles
 			try {
 				$this->asts[$file] = $this->parser->parseFile($this->editedFile->toAnalysed($file));
 				unset($this->invalid[$file]);
-			} catch (ParserErrorsException $e) {
+			} catch (ParserErrorsException | CouldNotReadFileException $e) {
 				$this->asts[$file] = [];
 				$this->invalid[$file] = true;
 			}
@@ -61,6 +62,12 @@ final class SourceFiles
 	public function read(string $file)
 	{
 		return @file_get_contents($this->editedFile->toAnalysed($file));
+	}
+
+	/** The file holding the content the file is analysed with. */
+	public function toAnalysed(string $file): string
+	{
+		return $this->editedFile->toAnalysed($file);
 	}
 
 	/** The hash of the content the file is analysed with, '' where it cannot be read. */

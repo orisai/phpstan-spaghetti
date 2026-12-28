@@ -10,6 +10,7 @@ use SplFileInfo;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_filter;
 use function array_values;
+use function chmod;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
@@ -17,6 +18,7 @@ use function getenv;
 use function in_array;
 use function is_array;
 use function is_dir;
+use function is_readable;
 use function is_resource;
 use function is_string;
 use function json_decode;
@@ -25,6 +27,7 @@ use function proc_close;
 use function proc_open;
 use function rmdir;
 use function sort;
+use function str_repeat;
 use function str_replace;
 use function stream_get_contents;
 use function strpos;
@@ -437,22 +440,79 @@ final class NotAnalysedFilesTest extends TestCase
 		], $this->tips);
 	}
 
-	public function testAnExcludedFileIsJudgedByItsCodeAlone(): void
+	/**
+	 * @return iterable<string, array{string, string|null}> the file, and how it may read the variable, '' where it does
+	 *     and null where it cannot
+	 */
+	public static function provideExcludedCode(): iterable
 	{
-		$file = 'src/excluded/skipped.php';
-		$this->writeHeaderIncluding($file);
-		$contents = [
-			'a header declaring it' => ['/** @var int $count */ echo 1;', [self::Unused]],
-			'a header declaring another' => ['/** @var int $other */ include $_GET[\'file\'];', [self::mayRead(
-				$file,
-				'includes a further file, which may read it',
-			)]],
-			'a read' => ['/** @var int $other */ echo $count;', []],
+		$unread = 'cannot be parsed or is too large, so it may read it';
+		$includes = 'includes a further file, which may read it';
+
+		yield 'nothing' => ["<?php\necho 1;\n", null];
+		yield 'a header declaring it' => ["<?php\n/** @var int \$count */ echo 1;\n", null];
+		yield 'a header declaring another' => ["<?php\n/** @var int \$other */ include \$_GET['file'];\n", $includes];
+		yield 'a use' => ["<?php\n/** @var int \$other */ echo \$count;\n", ''];
+		yield 'a use by its name' => ["<?php\nextract(compact('count'));\n", ''];
+		yield 'a use by a name' => [
+			"<?php\necho count(get_defined_vars());\n",
+			'where get_defined_vars() may use it by name',
 		];
-		foreach ($contents as $what => [$code, $expected]) {
-			file_put_contents($this->directory . '/' . $file, "<?php\n" . $code . "\n");
-			self::assertSame($expected, $this->messages([], null, null, self::Header), $what);
+
+		yield 'a parse error' => ["<?php\nif (\n", $unread];
+		yield 'a syntax no PHP has' => ["<?php\nclass { function } \$\$\$ => ;\n", $unread];
+		yield 'nested too deep to parse' => ["<?php\n\$a = " . str_repeat('[', 200_000) . ";\n", $unread];
+		yield 'large' => ["<?php\n" . str_repeat("echo 'some text';\n", 300_000), $unread];
+		yield 'garbage' => [str_repeat("\x00\xff\x1b\x80", 1_000), null];
+		yield 'garbage with a tag' => [str_repeat("\x00\xff\x1b\x80", 1_000) . "<?php \x00\xff\x01'", $unread];
+		yield 'empty' => ['', null];
+	}
+
+	/**
+	 * @dataProvider provideExcludedCode
+	 */
+	public function testAnExcludedFileWhateverItHoldsMayReadWhatItDoesNotTell(string $code, ?string $how): void
+	{
+		$this->writeHeaderIncluding('src/excluded/skipped.php');
+		file_put_contents($this->directory . '/src/excluded/skipped.php', $code);
+
+		self::assertSame(self::judged($how), $this->messages([], null, null, self::Header));
+	}
+
+	public function testAnExcludedFileThatCannotBeReadMayReadTheVariable(): void
+	{
+		$file = $this->directory . '/src/excluded/skipped.php';
+		$this->writeHeaderIncluding('src/excluded/skipped.php');
+		chmod($file, 0);
+		try {
+			if (is_readable($file)) {
+				self::markTestSkipped('The user running the tests reads every file.');
+			}
+
+			self::assertSame([
+				...self::judged('cannot be parsed or is too large, so it may read it'),
+				'part.php:3 Included file src/excluded/skipped.php' . self::ExcludedMessage,
+			], $this->messages([], null, null, [...self::Header, ...self::NotAnalysed]));
+		} finally {
+			chmod($file, 0600);
 		}
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function judged(?string $how): array
+	{
+		if ($how === null) {
+			return [self::Unused];
+		}
+
+		return $how === ''
+			? []
+			: [
+				'part.php:2 Variable $count declared by the file header is not read by the known code, but src/part.php'
+				. ' includes src/excluded/skipped.php, which is excluded from the analysis and ' . $how . '.',
+			];
 	}
 
 	/**

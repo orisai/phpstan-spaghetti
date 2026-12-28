@@ -487,18 +487,18 @@ Every target of the graph's sites that is not in the universe gets its per-file 
 (`SourceFacts::of()`: whether it has PHP code, `token_get_all()` finding a token other than `T_INLINE_HTML`, its header
 doc and its raw `@orisai-spaghetti-var-out` tags), and in `prepare()` a "foreign" record: the PHP flag, whether
 `excludePaths` leaves it out, its `@var` and `@orisai-spaghetti-var-out` types (`Summary\HeaderTypes`, in the file's
-name scope), none of an excluded file ([design.md](design.md#traced-facts-across-includes)).
-`SummaryBuilder::outsideRead()` answers from the same facts whether the file reads a header variable of its includer
-([design.md](design.md#unused-header-variables-and-reads-by-name)). The records are kept with the summaries
-(`SummaryStore::getForeign()`); the files' hashes join the summaries' dependencies (an edit of such a file rebuilds, the
-walks it does not concern kept), each includer's walk key holds its targets' records, and the `header:<file>` and
-`exit:<file>@…` values of such a file are the record's digest, so its includers are analysed again when it changes, not
-for an edit that leaves the record as it was. A walk including an excluded file by a path only its scope knows depends
-on that file being there, not on its content (`SummaryBuilder::areFiles()`). Such a file is never walked:
-`SummaryStore::foreignResult()` is the include's result, the declared outputs (certain, the declared types, value
-`mixed`) or none. `IncludedFileNotAnalysedRule` reports an include of one with PHP code, but not of Composer's
-`autoload.php` (the record's `autoload` flag, `Summary\ComposerVendorDirectories`); `IncludeHeaderRule` checks its
-`@var` tags at the site.
+name scope), none of an excluded file ([design.md](design.md#traced-facts-across-includes)). An excluded file gets no
+facts, only what `Includes\ExcludedCode` tells of its bytes. `SummaryBuilder::outsideRead()` answers from them whether
+the file reads a header variable of its includer ([design.md](design.md#unused-header-variables-and-reads-by-name)). The
+records are kept with the summaries (`SummaryStore::getForeign()`); the files' hashes join the summaries' dependencies
+(an edit of such a file rebuilds, the walks it does not concern kept), each includer's walk key holds its targets'
+records, and the `header:<file>` and `exit:<file>@…` values of such a file are the record's digest, so its includers are
+analysed again when it changes, not for an edit that leaves the record as it was. A walk including an excluded file by a
+path only its scope knows depends on that file being there, not on its content (`SummaryBuilder::areFiles()`). Such a
+file is never walked: `SummaryStore::foreignResult()` is the include's result, the declared outputs (certain, the
+declared types, value `mixed`) or none. `IncludedFileNotAnalysedRule` reports an include of one with PHP code, but not
+of Composer's `autoload.php` (the record's `autoload` flag, `Summary\ComposerVendorDirectories`); `IncludeHeaderRule`
+checks its `@var` tags at the site.
 
 ### What an include defines
 

@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Summary;
 
 use OriPhpstan\Spaghetti\Includes\ConstantTable;
 use OriPhpstan\Spaghetti\Includes\ConstantTableBuilder;
+use OriPhpstan\Spaghetti\Includes\ExcludedCode;
 use OriPhpstan\Spaghetti\Includes\IncludeDemands;
 use OriPhpstan\Spaghetti\Includes\IncludeGraph;
 use OriPhpstan\Spaghetti\Includes\IncludeGraphBuilder;
@@ -69,6 +70,7 @@ use function assert;
 use function count;
 use function fnmatch;
 use function in_array;
+use function is_array;
 use function is_file;
 use function is_string;
 use function ksort;
@@ -145,6 +147,8 @@ final class SummaryBuilder
 	private ComposerVendorDirectories $vendorDirectories;
 
 	private FileUniverse $universe;
+
+	private ExcludedCode $excludedCode;
 
 	/** @var array<string, string> the content hashes of the files outside the analysed paths the round's graph includes */
 	private array $foreignHashes = [];
@@ -274,6 +278,7 @@ final class SummaryBuilder
 		HeaderTypes $headerTypes,
 		ComposerVendorDirectories $vendorDirectories,
 		FileUniverse $universe,
+		ExcludedCode $excludedCode,
 		WalkDependencies $dependencies,
 		LockedWalks $lockedWalks,
 		SummarySalt $summarySalt,
@@ -320,6 +325,7 @@ final class SummaryBuilder
 		$this->workers = $workers;
 		$this->headerTypes = $headerTypes;
 		$this->vendorDirectories = $vendorDirectories;
+		$this->excludedCode = $excludedCode;
 		$this->universe = $universe;
 	}
 
@@ -832,15 +838,27 @@ final class SummaryBuilder
 						continue;
 					}
 
-					$facts = $this->facts->of($target);
 					$this->foreignHashes[$target] = $this->sources->hashOf($target);
-					$excluded = $this->universe->isExcluded($target);
+					$autoload = $this->vendorDirectories->isAutoloadFile($target);
+					if ($this->universe->isExcluded($target)) {
+						$foreign[$target] = [
+							'php' => $this->excludedCode->hasCode($target),
+							'autoload' => $autoload,
+							'excluded' => true,
+							'header' => [],
+							'outputs' => [],
+						];
+
+						continue;
+					}
+
+					$facts = $this->facts->of($target);
 					$foreign[$target] = [
 						'php' => $facts['php'],
-						'autoload' => $this->vendorDirectories->isAutoloadFile($target),
-						'excluded' => $excluded,
-						'header' => $excluded ? [] : $this->headerTypes->inputs($target, $facts['header']),
-						'outputs' => $excluded ? [] : $this->headerTypes->outputs($target, $facts['outputs']),
+						'autoload' => $autoload,
+						'excluded' => false,
+						'header' => $this->headerTypes->inputs($target, $facts['header']),
+						'outputs' => $this->headerTypes->outputs($target, $facts['outputs']),
 					];
 				}
 			}
@@ -1103,8 +1121,12 @@ final class SummaryBuilder
 			}
 
 			$seen[$current] = true;
+			if ($this->isExcluded($current)) {
+				continue;
+			}
+
 			$facts = $this->facts->of($current);
-			$inputs = $current !== $file && !$this->isExcluded($current)
+			$inputs = $current !== $file
 				? $this->headerTypes->inputs($current, $facts['header']) + $facts['optionals']
 				: [];
 			if (isset($inputs[$name])) {
@@ -1254,13 +1276,21 @@ final class SummaryBuilder
 
 	/**
 	 * Whether a file outside the analysed paths, not what it includes, reads its includer's variable: by its header where
-	 * that counts and describes the scope including it, by its own code otherwise.
+	 * that describes the scope including it, by its own code otherwise, an excluded file by its tokens.
 	 *
 	 * @return bool|array{string|null, bool, bool} where it may, the first use by name that does (null for an include),
 	 *     whether as a global and whether the file parses
 	 */
 	private function outsideRead(string $file, string $name, bool $inFunction, bool $array, bool $global)
 	{
+		assert($this->store !== null);
+		$foreign = $this->store->foreign($file);
+		if ($foreign !== null && $foreign['excluded']) {
+			$read = $foreign['php'] && !$foreign['autoload'] ? $this->excludedCode->mayRead($file, $name) : false;
+
+			return is_array($read) ? [$read[0], $inFunction, $read[1]] : $read;
+		}
+
 		$facts = $this->facts->of($file);
 		if (!$facts['php'] || $this->vendorDirectories->isAutoloadFile($file)) {
 			return false;
@@ -1270,7 +1300,7 @@ final class SummaryBuilder
 			return true;
 		}
 
-		if (!$inFunction && $facts['header'] !== null && !$this->isExcluded($file)) {
+		if (!$inFunction && $facts['header'] !== null) {
 			return isset($this->headerTypes->declared($facts['header'])[$name]);
 		}
 
