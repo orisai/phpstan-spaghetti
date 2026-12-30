@@ -1,0 +1,190 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\OriPhpstan\Spaghetti\Integration;
+
+/**
+ * A header variable the file does not read, but a function it calls may, as a global.
+ */
+final class CalledReadsTest extends AnalysedDirectoryCase
+{
+
+	private const Input = "/** @var int \$x */\n";
+
+	private const Page = "\$x = 1;\n";
+
+	private const Unused = 'a.php:2:Variable $x declared by the file header is never read by the file or the files it includes.';
+
+	private const NotJudged = 'a.php:2:Variable $x declared by the file header is not read by the known code, but ';
+
+	public function testAFunctionDeclaredInAnotherFile(): void
+	{
+		$this->write(
+			'src/functions.php',
+			"function readBound(): void\n{\n\tglobal \$x;\n\techo \$x;\n}\n\n"
+			. "function readKey(): void\n{\n\techo \$GLOBALS['x'];\n}\n\n"
+			. "function readWritten(): void\n{\n\t\$GLOBALS['x'] = 2;\n}\n\n"
+			. "function readOther(): void\n{\n\tglobal \$y;\n\techo \$y;\n}\n\n"
+			. "function readNamed(string \$name): void\n{\n\tglobal \$\$name;\n\techo \$\$name;\n}\n\n"
+			. "function readNamedKnown(string \$name): void\n{\n\tglobal \$\$name;\n\techo \$y ?? 1;\n}\n\n"
+			. "function readDeep(): void\n{\n\treadDeeper();\n}\n\n"
+			. "function readDeeper(): void\n{\n\treadDeepest();\n\treadDeeper();\n}\n\n"
+			. "function readDeepest(): void\n{\n\treadBound();\n}\n\n"
+			. "function readTooDeep(): void\n{\n\treadDeep();\n}\n\n"
+			. "function readGiven(\\Reader &\$reader): void\n{\n\t\$reader->readAny();\n}\n\n"
+			. "abstract class Reader\n{\n\n\tpublic static function make(): self\n\t{\n\t\treturn new ReaderOfX();\n\t}\n\n"
+			. "\tpublic static function all(): void\n\t{\n\t\treadBound();\n\t}\n\n"
+			. "\tpublic function read(): void\n\t{\n\t\t\$this->readX();\n\t}\n\n"
+			. "\tprivate function readX(): void\n\t{\n\t\treadBound();\n\t}\n\n"
+			. "\tabstract public function readAny(): void;\n\n}\n\n"
+			. "final class ReaderOfX extends Reader\n{\n\n\tpublic function readAny(): void\n\t{\n\t\treadBound();\n\t}\n\n}\n",
+		);
+		$this->write('lib/declares.php', "/** @orisai-spaghetti-var-out int \$y */\n\$y = 1;\n");
+		$file = static fn (string $code): array => ['page' => self::Page . self::include(
+			'a',
+		), 'a' => self::Input . $code];
+		$byName = self::NotJudged . 'a variable variable in src/functions.php may use it by name.';
+		$call = static fn (string $directory, string $in = 'a'): string => self::NotJudged . 'a call in src/' . $directory . '/'
+			. $in . '.php cannot be resolved to a function, which may read it through global.';
+		$this->assertCases([
+			'global' => [$file("readBound();\n"), []],
+			'key' => [$file("readKey();\n"), []],
+			'written' => [$file("readWritten();\n"), []],
+			'other' => [$file("readOther();\nstrlen('text');\n"), [self::Unused]],
+			'optional' => [
+				['a' => "/** @orisai-spaghetti-var-optional int \$x */\nreadBound();\n"] + $file(''),
+				[],
+			],
+			'optionalUnused' => [
+				['a' => "/** @orisai-spaghetti-var-optional int \$x */\nreadOther();\n"] + $file(''),
+				[self::Unused],
+			],
+			'byName' => [$file("readNamed('x');\n"), [$byName]],
+			'byNameKnown' => [$file("readNamedKnown('x');\n"), [self::Unused]],
+			'including' => [
+				$file("readIncluding();\n")
+				+ ['functions' => "function readIncluding(): void\n{\n\t" . self::include(
+					'c',
+				) . "}\n", 'c' => "echo 1;\n"],
+				[
+					self::NotJudged
+					. 'a function in src/including/functions.php includes a file, which may read it through global.',
+				],
+			],
+			'deep' => [$file("readDeep();\n"), []],
+			'tooDeep' => [$file("readTooDeep();\n"), [self::Unused]],
+			'staticMethod' => [$file("\\Reader::all();\n"), []],
+			'typed' => [$file("\\Reader::make()->read();\n"), []],
+			'assigned' => [$file("\$reader = new \\ReaderOfX();\n\$same = \$reader;\n\$same->readAny();\n"), []],
+			'closureObject' => [
+				$file("(static function (\\Reader \$given): \\Reader {\n\treturn \$given;\n})(\\Reader::make())->read();\n"),
+				[],
+			],
+			'abstract' => [$file("\\Reader::make()->readAny();\n"), [self::Unused]],
+			'declared' => [
+				[
+					'page' => self::Page . "\$reader = new \\ReaderOfX();\n" . self::include('a'),
+					'a' => "/**\n * @var int \$x\n * @var \\Reader \$reader\n */\n\$reader->read();\n",
+				],
+				[],
+			],
+			'closure' => [$file("(function (): void {\n\treadBound();\n})();\n"), []],
+			'callback' => [$file("array_map(static function (int \$i): void {\n\treadBound();\n}, [1]);\n"), []],
+			'ownFunction' => [$file("echo 1;\nfunction readByOwn(): void\n{\n\treadBound();\n}\n"), []],
+			'ownClosure' => [$file("\$own = static fn (): int => 1;\necho \$own();\n"), [self::Unused]],
+			'unknownClosure' => [
+				$file("\$own = static fn (): int => 1;\nif (rand(0, 1) === 1) {\n\t\$own = \$_GET['a'];\n}\n\necho \$own();\n"),
+				[$call('unknownClosure')],
+			],
+			'missingFunction' => [$file("readMissing();\n"), [self::Unused]],
+			'unknownFunction' => [$file("\$_GET['a']();\n"), [$call('unknownFunction')]],
+			'unknownClass' => [$file("new \$_GET['a']();\n"), [$call('unknownClass')]],
+			'unknownMethod' => [
+				$file("(new \\ReaderOfX())->{\$_GET['a']}();\n"),
+				[$call('unknownMethod')],
+			],
+			'unknownStatic' => [$file("\\Reader::{\$_GET['a']}();\n"), [$call('unknownStatic')]],
+			'unknownObject' => [
+				$file("foreach (\$_GET['a'] as \$item) {\n\t\$item->read();\n}\n"),
+				[$call('unknownObject')],
+			],
+			'boundObject' => [
+				$file("\$item = \$_GET['a'];\n\$other = &\$item;\n\$item->read();\n"),
+				[$call('boundObject')],
+			],
+			'described' => [
+				$file("/** @var \\Reader \$reader */\n\$reader = \$_GET['a'];\n\$reader->read();\n"),
+				[],
+			],
+			'describedUnknown' => [
+				$file("/** @var \$reader */\n\$reader = \$_GET['a'];\n\$reader->read();\n"),
+				[$call('describedUnknown')],
+			],
+			'iterated' => [
+				$file("foreach ([\\Reader::make()] as \$reader) {\n\t\$reader->read();\n}\n"),
+				[],
+			],
+			'iteratedKey' => [
+				$file("foreach (\$_GET['a'] as \$key => \$item) {\n\t\$key->read();\n}\n"),
+				[$call('iteratedKey')],
+			],
+			'caught' => [
+				$file("try {\n\treadOther();\n} catch (\\LogicException | \\RuntimeException \$e) {\n\techo \$e->getMessage();\n}\n"),
+				[self::Unused],
+			],
+			'passed' => [
+				$file("\$reader = \\Reader::make();\nreadGiven(\$reader);\n\$reader->read();\n"),
+				[],
+			],
+			'conditional' => [
+				[
+					'page' => self::Page . "\$reader = null;\n" . self::include('a'),
+					'a' => "/**\n * @var int \$x\n * @var \\Reader|null \$reader\n */\n"
+						. "if (rand(0, 1) === 1) {\n\t\$reader = \\Reader::make();\n}\n\nif (\$reader !== null) {\n\t\$reader->read();\n}\n",
+				],
+				[],
+			],
+			'dynamicObject' => [$file("\$name = 'a';\n\$\$name->read();\n"), [$call('dynamicObject')]],
+			'selfAssigned' => [
+				$file("\$item = new \\ReaderOfX();\nwhile (rand(0, 1) === 1) {\n\t\$item = \$item->next();\n}\n\n\$item->read();\n"),
+				[$call('selfAssigned')],
+			],
+			'included' => [['b' => "readBound();\n"] + $file(self::include('b')), []],
+			'includedUnknown' => [
+				['b' => "\$_GET['a']();\n"] + $file(self::include('b')),
+				[$call('includedUnknown', 'b')],
+			],
+			'outside' => [
+				$file(self::include('../../lib/declares')),
+				[
+					'a.php:3:Included file lib/declares.php is outside the analysed paths: what it does is not followed.',
+					self::Unused,
+				],
+			],
+			'inFunction' => [
+				[
+					'page' => "function readAround(): void\n{\n\t" . self::Page . "\t" . self::include('a') . "}\n",
+				] + $file("readBound();\n\$_GET['a']();\n"),
+				[self::Unused],
+			],
+			'page' => [['page' => self::include('a'), 'a' => "echo 1;\n", 'b' => self::Input . "readBound();\n"], []],
+		]);
+	}
+
+	public function testAnEditOfTheFunctionIsSeen(): void
+	{
+		$function = static fn (string $variable): string => "function edited(): void\n{\n\tglobal \$" . $variable
+			. ";\n\techo \$" . $variable . ";\n}\n";
+		$this->write('src/page.php', self::Page . self::include('a'));
+		$this->write('src/a.php', self::Input . "editedCaller();\n");
+		$this->write('src/caller.php', "function editedCaller(): void\n{\n\tedited();\n}\n");
+		$this->write('src/functions.php', $function('x'));
+		self::assertSame([], $this->findings([]));
+
+		$this->write('src/functions.php', $function('y'));
+		self::assertSame([self::Unused], $this->findings([]));
+
+		$this->write('src/functions.php', $function('x'));
+		self::assertSame([], $this->findings([]));
+	}
+
+}

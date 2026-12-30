@@ -359,8 +359,8 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    `IncludedFileNotFoundRule` one whose paths name no file; `IncludeCycleRule` a site on a cycle of plain includes;
    `IncludeHeaderRule` an include statement passing a variable the included file's header declares with a type the
    header does not accept, or not defining it (with the scope PHPStan analyses the including file with), whether the
-   file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, on the
-   tag's line, with a fix made in the text (`Rule\HeaderTagRemoval`, `Rule\TextFix`); `HeaderVariableAssignTypeRule` (on PHPStan's `VariableAssignNode`, internal, the node its
+   file reads it or not; `HeaderVariableUnusedRule` (on `FileNode`) a header tag of a variable nothing reads, nor a
+   function called uses as a global (`Rule\CalledReads`), on the tag's line, with a fix made in the text (`Rule\HeaderTagRemoval`, `Rule\TextFix`); `HeaderVariableAssignTypeRule` (on PHPStan's `VariableAssignNode`, internal, the node its
    `parameterByRef.type` rule checks) an assignment at the top level of an included file giving a header variable a
    type the header does not accept, the outward half of the contract.
 

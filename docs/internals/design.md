@@ -271,6 +271,21 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   followed through its own includes. A file that itself runs only in functions has no global header variables: none of
   this applies to it. What its top level, or that of a file it includes there, cannot name (an unresolved include,
   `get_defined_vars()`, `$$name`, `eval`) sees the function's variables and is a cause as elsewhere; `$GLOBALS` is not.
+- **A function called may use the variable as a global** (`Rule\CalledReads`, `Seam\Effects\NamedGlobals`). Of a file
+  whose variables may be the globals the calls are followed at its top level, in the functions and closures it declares
+  and in the files it includes, `NamedGlobals::Depth` bodies deep: functions, static methods, constructors, closures
+  called in place and methods of an object whose class the top level tells (`Seam\Effects\ScriptTypes`: the
+  file's entry, an assignment and its `@var`, the values of a `foreach`, a `catch`, a declared return type; in a called
+  body only `$this`). A call or an include the object is passed to is taken to leave its class.
+  - A body that names the variable (`global $x`, `$GLOBALS['x']`), to read or only to write it, makes the finding go: a
+    tag the fix removes must be one nothing needs. The order of the calls and the file's own writes does not count.
+  - A use by name in a called body, or an include there, makes it not judged, as in a function of the file.
+  - A call of the top level whose callee is not known (`$callback()`, `new $class`, a method of a `mixed`) makes it not
+    judged, as an include in a function that cannot be resolved does. A name that is not found does not, as an include
+    of a missing file, nor does a call in a called body, a callee without a body (an interface's method) or one deeper
+    than followed: the finding stays certain.
+  - The rule asks this only for a variable nothing else reads, so the walk costs nothing elsewhere; each file read is a
+    dependency of the file with the header. Pinned by `Integration\CalledReadsTest`.
 - **Where unknown code may read the variable, "never read" is not judged.** A header variable no known code reads is
   reported on its tag as `orisai.spaghetti.headerVariableReadsOpaque` instead where the file, or what it includes, has
   - an include of the top level that cannot be resolved ("… is not read by the known code, but an include in

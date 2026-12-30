@@ -117,6 +117,13 @@ parameters:
 				- phpstanApi.method
 			path: ../src/Typing/SeedStatementHandler.php
 
+		# A scope with types PHPStan has not reached yet is made only by its own scope class.
+		-
+			identifiers:
+				- phpstanApi.class
+				- phpstanApi.method
+			path: ../src/Seam/Effects/ScriptTypes.php
+
 		# PHPStan's fixes of nodes reprint a changed doc comment; its own text fixes are internal.
 		-
 			identifiers:

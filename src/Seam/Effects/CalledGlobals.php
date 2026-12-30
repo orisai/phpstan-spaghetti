@@ -3,20 +3,16 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use Closure;
-use OriPhpstan\Trace\Dispatch\ArgumentPassing;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\MethodSummaries;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
-use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\ClassReflection;
-use PHPStan\Reflection\FunctionReflection;
-use PHPStan\Reflection\ReflectionProvider;
 use function array_keys;
 use function implode;
 use function in_array;
@@ -38,7 +34,7 @@ final class CalledGlobals
 
 	private const Reads = [VariableEffect::READ, VariableEffect::GUARDED_READ, VariableEffect::UNSET];
 
-	private ArgumentPassing $passing;
+	private CalledBodies $called;
 
 	private MethodSummaries $summaries;
 
@@ -50,13 +46,9 @@ final class CalledGlobals
 	/** @var array<string, array{Names, list<string>}> by file */
 	private array $files = [];
 
-	public function __construct(
-		ReflectionProvider $reflectionProvider,
-		MethodSummaries $summaries,
-		PhpVersion $phpVersion
-	)
+	public function __construct(CalledBodies $called, MethodSummaries $summaries, PhpVersion $phpVersion)
 	{
-		$this->passing = new ArgumentPassing($reflectionProvider);
+		$this->called = $called;
 		$this->summaries = $summaries;
 		$this->phpVersionId = $phpVersion->getVersionId();
 	}
@@ -167,7 +159,7 @@ final class CalledGlobals
 		int $depth
 	): array
 	{
-		$body = $depth < self::Depth ? $this->bodyOf($call, $effects, $lexicalClass, $receiverOf, $read) : null;
+		$body = $depth < self::Depth ? $this->called->of($call, $effects, $lexicalClass, $receiverOf, $read) : null;
 		if ($body === null) {
 			return [];
 		}
@@ -250,33 +242,6 @@ final class CalledGlobals
 		}
 
 		return $names;
-	}
-
-	/**
-	 * @param Closure(Expr): (ClassReflection|null) $receiverOf
-	 * @param Closure(string): void $read
-	 * @return array{string|null, Function_|ClassMethod|Expr\Closure, ClassReflection|null}|null the file (null: the
-	 *     caller's), the body and the class of its code
-	 */
-	private function bodyOf(
-		CallLike $call,
-		VariableEffects $effects,
-		?ClassReflection $lexicalClass,
-		Closure $receiverOf,
-		Closure $read
-	): ?array
-	{
-		if ($call instanceof FuncCall && $call->name instanceof Expr\Closure) {
-			return [null, $call->name, $lexicalClass];
-		}
-
-		$callee = $this->passing->callee($call, $effects, $lexicalClass, $receiverOf, $read);
-		$body = $callee !== null && $callee !== false ? $this->summaries->bodyOf($callee) : null;
-		if ($callee === null || $callee === false || $body === null) {
-			return null;
-		}
-
-		return [$body[0], $body[1], $callee instanceof FunctionReflection ? null : $callee->getDeclaringClass()];
 	}
 
 }

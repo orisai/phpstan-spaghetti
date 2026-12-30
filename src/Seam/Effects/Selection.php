@@ -1070,16 +1070,24 @@ final class Selection
 	/**
 	 * What the file reads of the globals where it runs in a function, as `values`, `dynamicReads` and `nameExpressions`.
 	 */
-	private static function globalsReadInAFunction(VariableEffects $effects): ReadVariables
+	private static function globalsReadInAFunction(VariableEffects $effects, bool $function = false): ReadVariables
 	{
 		$ops = [];
 		$read = new ReadVariables();
-		self::globalReads($effects, 0, $ops, $read, false);
+		self::globalReads($effects, 0, $ops, $read, $function);
 		foreach ($ops as [, , , , $name]) {
 			$read->values[$name] = true;
 		}
 
 		return $read;
+	}
+
+	/**
+	 * What a function's body, and those inside it, read of the globals, as `values` and `dynamicReads`.
+	 */
+	public static function globalsReadBy(VariableEffects $body): ReadVariables
+	{
+		return self::globalsReadInAFunction($body, true);
 	}
 
 	private static function isWritten(VariableEffect $effect): bool

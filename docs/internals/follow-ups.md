@@ -26,6 +26,10 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   which is no global there (`ReadVariables::$values`): the tag is not reported.
 - **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
   judged by what the body reads (`Selection::globalReads()`).
+- **A header variable a function called uses as a global** (`Rule\CalledReads`) is still reported as never read where the
+  use is behind a callback given by its name (`array_map('read', $items)`), a method of an object a called body holds in
+  a property or gets as an argument, an interface's method, a hook PHP calls by itself (`__toString()`, a destructor, an
+  autoloader) or more bodies than are followed.
 - **What the functions of a file outside the analysed paths include** is not looked at: any such include makes the read of
   a header variable that is a global not judged, also one of a file whose code would tell.
 - **A header of a file outside the analysed paths that contradicts its code** is not reported: nothing in such a file is.

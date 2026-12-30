@@ -314,6 +314,18 @@ services:
 	- OriPhpstan\Spaghetti\Rule\TextFix
 
 	-
+		class: OriPhpstan\Spaghetti\Seam\Effects\CalledBodies
+		arguments:
+			summaries: @orisai.trace.methodSummaries
+
+	-
+		class: OriPhpstan\Spaghetti\Seam\Effects\NamedGlobals
+		arguments:
+			summaries: @orisai.trace.methodSummaries
+
+	- OriPhpstan\Spaghetti\Seam\Effects\ScriptTypes
+
+	-
 		class: OriPhpstan\Spaghetti\Seam\Effects\CalledGlobals
 		arguments:
 			summaries: @orisai.trace.methodSummaries
@@ -324,6 +336,7 @@ services:
 			summaries: @orisai.trace.methodSummaries
 
 	- OriPhpstan\Spaghetti\Typing\DefinedGlobals
+	- OriPhpstan\Spaghetti\Rule\CalledReads
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector

@@ -47,15 +47,19 @@ final class HeaderVariableUnusedRule implements Rule
 
 	private SourceFiles $sources;
 
+	private CalledReads $calledReads;
+
 	public function __construct(
 		SummaryStore $store,
 		HeaderTags $tags,
 		TextFix $textFix,
 		string $currentWorkingDirectory,
 		SiteFile $siteFile,
-		SourceFiles $sources
+		SourceFiles $sources,
+		CalledReads $calledReads
 	)
 	{
+		$this->calledReads = $calledReads;
 		$this->sources = $sources;
 		$this->siteFile = $siteFile;
 		$this->textFix = $textFix;
@@ -84,13 +88,26 @@ final class HeaderVariableUnusedRule implements Rule
 
 		$errors = [];
 		$unused = [];
+		$called = null;
 		foreach ($summary->header as $name => [, $line, $read]) {
 			if ($read) {
 				continue;
 			}
 
+			$called ??= $this->calledReads->of($file, $scope);
+			if (isset($called[0][$name])) {
+				continue;
+			}
+
 			if (isset($summary->opaqueReads[$name])) {
 				$errors[] = $this->notJudged($name, $line, $summary->opaqueReads[$name]);
+
+				continue;
+			}
+
+			$place = CalledReads::firstOpaque($called[1], $name);
+			if ($place !== null) {
+				$errors[] = $this->calledNotJudged($name, $line, ...$place);
 
 				continue;
 			}
@@ -221,6 +238,39 @@ final class HeaderVariableUnusedRule implements Rule
 			$tip = 'Resolve the include path, or remove the tag if nothing included there reads the variable.';
 		}
 
+		return $this->opaque($name, $line, $cause, $tip);
+	}
+
+	private function calledNotJudged(string $name, int $line, string $file, int $by, ?string $what): IdentifierRuleError
+	{
+		$file = $this->relative($file);
+		if ($by === CalledReads::UnknownCall) {
+			return $this->opaque(
+				$name,
+				$line,
+				sprintf('a call in %s cannot be resolved to a function, which may read it through global', $file),
+				'Give the object or the callback called there a type, or remove the tag if nothing called there reads the '
+					. 'variable.',
+			);
+		}
+
+		return $by === CalledReads::Including
+			? $this->opaque(
+				$name,
+				$line,
+				sprintf('a function in %s includes a file, which may read it through global', $file),
+				'Remove the tag if nothing included there reads the variable.',
+			)
+			: $this->opaque(
+				$name,
+				$line,
+				sprintf('%s in %s may use it by name', $what, $file),
+				'Name the variable where it is used, or remove the tag if nothing uses it there.',
+			);
+	}
+
+	private function opaque(string $name, int $line, string $cause, string $tip): IdentifierRuleError
+	{
 		return Findings::message(sprintf(
 			'Variable $%s declared by the file header is not read by the known code, but %s.',
 			$name,
