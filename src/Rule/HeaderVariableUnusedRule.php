@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\FileSummary;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
@@ -17,7 +18,6 @@ use PHPStan\Node\FileNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\LineRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\TipRuleError;
 use function count;
 use function in_array;
@@ -109,7 +109,7 @@ final class HeaderVariableUnusedRule implements Rule
 
 		$removal = $removable !== [] ? $this->removal($node, $file) : null;
 		foreach ($unused as [$line, $name]) {
-			$error = RuleErrorBuilder::message(sprintf(
+			$error = Findings::message(sprintf(
 				'Variable $%s declared by the file header is never read by the file or the files it includes.',
 				$name,
 			))
@@ -221,14 +221,14 @@ final class HeaderVariableUnusedRule implements Rule
 			$tip = 'Resolve the include path, or remove the tag if nothing included there reads the variable.';
 		}
 
-		return RuleErrorBuilder::message(sprintf(
+		return Findings::message(sprintf(
 			'Variable $%s declared by the file header is not read by the known code, but %s.',
 			$name,
 			$cause,
 		))
 			->identifier('orisai.spaghetti.headerVariableReadsOpaque')
 			->line($line)
-			->tip('Whether the variable is used is not judged. ' . $tip)
+			->tip(SentText::readable('Whether the variable is used is not judged. ' . $tip))
 			->build();
 	}
 

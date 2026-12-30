@@ -8,7 +8,6 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use function dirname;
 use function implode;
 use function sprintf;
@@ -58,7 +57,7 @@ final class IncludedFileNotFoundRule implements Rule
 		$require = $node->type === Include_::TYPE_REQUIRE || $node->type === Include_::TYPE_REQUIRE_ONCE;
 
 		return [
-			RuleErrorBuilder::message(sprintf(
+			Findings::message(sprintf(
 				$targets === [] ? 'Included file %s does not exist.' : 'Included file %s may not exist: the path may name it.',
 				implode(', ', $paths),
 			))

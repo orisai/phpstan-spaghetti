@@ -24,7 +24,6 @@ use PHPStan\Parser\Parser;
 use PHPStan\Parser\ParserErrorsException;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use function array_combine;
 use function array_fill_keys;
 use function array_keys;
@@ -200,7 +199,7 @@ final class IncludeDefinedVariableRule implements Rule
 					continue;
 				}
 
-				$errors[] = RuleErrorBuilder::message(sprintf(
+				$errors[] = Findings::message(sprintf(
 					'Variable $%s read after the include is defined only by included file %s.',
 					$name,
 					$this->relative($target),
@@ -220,7 +219,7 @@ final class IncludeDefinedVariableRule implements Rule
 
 	private function undeclared(string $name, string $target, string $how, bool $certain): IdentifierRuleError
 	{
-		return RuleErrorBuilder::message(sprintf(
+		return Findings::message(sprintf(
 			'Variable $%s read after the include %s %s by included file %s, which does not declare it as an output.',
 			$name,
 			$certain ? 'is' : 'may be',

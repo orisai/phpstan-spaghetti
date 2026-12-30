@@ -884,6 +884,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   in a message it would also invalidate baselines. PHPStan's tips name no line either. What tells two findings of one
   line apart is the variable, the file or the construct (`compact()`, `$$name`) the message names. Pinned by
   `Architecture\MessagesTest`.
+- **A byte that is not valid UTF-8 is shown as `\xE8`**, as PHP writes it in a string: "Variable $m\xECsto …". PHPStan
+  drops such a byte from a message of a worker, so `$m\xECsto` and `$msto` would read the same, and prints it raw from
+  the main process, so a baseline would depend on the number of processes. Every message goes through
+  `Rule\Findings::message()`, a tip naming code through `Seam\SentText::readable()`; pinned by
+  `Architecture\SentTextTest`.
 
 ### PHPStan's limits
 

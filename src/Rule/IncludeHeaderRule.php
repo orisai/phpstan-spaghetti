@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -16,7 +17,6 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\VerbosityLevel;
@@ -134,7 +134,7 @@ final class IncludeHeaderRule implements Rule
 				}
 
 				$verbosity = VerbosityLevel::getRecommendedLevelByType($declared, $given);
-				$errors[] = RuleErrorBuilder::message(sprintf(
+				$errors[] = Findings::message(sprintf(
 					'Variable $%s of included file %s expects %s, %s given.',
 					$name,
 					$this->relative($target),
@@ -189,7 +189,7 @@ final class IncludeHeaderRule implements Rule
 				continue;
 			}
 
-			$errors[] = RuleErrorBuilder::message(sprintf(
+			$errors[] = Findings::message(sprintf(
 				'Included file %s reads $%s, which %s here.',
 				$this->relative($target),
 				$name,
@@ -198,7 +198,7 @@ final class IncludeHeaderRule implements Rule
 				->identifier(
 					$certain ? 'orisai.spaghetti.includedVariableUndefined' : 'orisai.spaghetti.includedVariablePossiblyUndefined',
 				)
-				->tip(sprintf('It is read in %s.', $this->relative($file)))
+				->tip(SentText::readable(sprintf('It is read in %s.', $this->relative($file))))
 				->build();
 		}
 
@@ -214,7 +214,7 @@ final class IncludeHeaderRule implements Rule
 
 	private function undefinedError(string $name, bool $possibly, string $target): IdentifierRuleError
 	{
-		return RuleErrorBuilder::message(sprintf(
+		return Findings::message(sprintf(
 			'Variable $%s of included file %s %s.',
 			$name,
 			$this->relative($target),

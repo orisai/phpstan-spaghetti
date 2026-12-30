@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\SentText;
 use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use function serialize;
 use function sha1;
@@ -33,17 +34,17 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	public static function entryKey(string $file): string
 	{
-		return self::EntryPrefix . $file;
+		return SentText::encode(self::EntryPrefix . $file);
 	}
 
 	public static function exitKey(string $file, string $context): string
 	{
-		return self::ExitPrefix . $file . '@' . $context;
+		return SentText::encode(self::ExitPrefix . $file . '@' . $context);
 	}
 
 	public static function headerKey(string $file): string
 	{
-		return self::HeaderPrefix . $file;
+		return SentText::encode(self::HeaderPrefix . $file);
 	}
 
 	public function getValue(string $key): string
@@ -52,6 +53,7 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $this->store->graphDigest();
 		}
 
+		$key = SentText::decode($key);
 		$prefix = self::prefixOf($key);
 		$file = substr($key, strlen($prefix));
 		$context = '';
@@ -87,14 +89,15 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $key;
 		}
 
+		$key = SentText::decode($key);
 		$prefix = self::prefixOf($key);
 		$file = substr($key, strlen($prefix));
 		$base = $this->currentWorkingDirectory . '/';
 		if (strpos($file, $base) === 0) {
-			return $prefix . substr($file, strlen($base));
+			$key = $prefix . substr($file, strlen($base));
 		}
 
-		return $key;
+		return SentText::encode($key);
 	}
 
 	public function keyFromResultCache(string $storedKey): string
@@ -103,13 +106,14 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			return $storedKey;
 		}
 
+		$storedKey = SentText::decode($storedKey);
 		$prefix = self::prefixOf($storedKey);
 		$file = substr($storedKey, strlen($prefix));
 		if ($file !== '' && $file[0] !== '/') {
-			return $prefix . $this->currentWorkingDirectory . '/' . $file;
+			$storedKey = $prefix . $this->currentWorkingDirectory . '/' . $file;
 		}
 
-		return $storedKey;
+		return SentText::encode($storedKey);
 	}
 
 	private static function prefixOf(string $key): string

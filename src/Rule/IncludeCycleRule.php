@@ -12,7 +12,6 @@ use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use function array_map;
 use function basename;
 use function implode;
@@ -60,7 +59,7 @@ final class IncludeCycleRule implements Rule
 				continue;
 			}
 
-			$errors[] = RuleErrorBuilder::message(sprintf(
+			$errors[] = Findings::message(sprintf(
 				'File %s is included in a cycle of plain includes (%s).',
 				basename($target),
 				implode(', ', array_map(static fn (string $file): string => basename($file), $cycle)),

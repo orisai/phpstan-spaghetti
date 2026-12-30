@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
@@ -42,12 +43,12 @@ final class HeaderOutputAssignCollector implements Collector
 			return null;
 		}
 
-		return [
+		return SentText::encode([
 			$write[0],
 			$node->getStartLine(),
 			$node->getVariable()->getStartFilePos(),
 			$this->descriptions->describe($write[1]),
-		];
+		]);
 	}
 
 }

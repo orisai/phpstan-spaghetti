@@ -11,7 +11,6 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Node\FileNode;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\NeverType;
@@ -69,7 +68,7 @@ final class HeaderOutputTagRule implements Rule
 
 		$errors = [];
 		foreach ($summary->invalidOutputs as [$tag, $value, $line]) {
-			$errors[] = RuleErrorBuilder::message(sprintf(
+			$errors[] = Findings::message(sprintf(
 				'PHPDoc tag %s has invalid value (%s): it needs a type and a variable.',
 				$tag,
 				$value,
@@ -104,7 +103,7 @@ final class HeaderOutputTagRule implements Rule
 
 			$described = sprintf('PHPDoc tag %s for variable $%s', $tag, $name);
 			if (self::isUnresolvable($varTag->getType())) {
-				$errors[] = RuleErrorBuilder::message(sprintf('%s contains unresolvable type.', $described))
+				$errors[] = Findings::message(sprintf('%s contains unresolvable type.', $described))
 					->identifier('varTag.unresolvableType')
 					->line($line)
 					->build();
@@ -117,7 +116,7 @@ final class HeaderOutputTagRule implements Rule
 					continue;
 				}
 
-				$errors[] = RuleErrorBuilder::message(sprintf('%s contains unknown class %s.', $described, $class))
+				$errors[] = Findings::message(sprintf('%s contains unknown class %s.', $described, $class))
 					->identifier('class.notFound')
 					->line($line)
 					->tip('Learn more at https://phpstan.org/user-guide/discovering-symbols')

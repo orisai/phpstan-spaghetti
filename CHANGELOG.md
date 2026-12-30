@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The types are computed before the analysis in parallel processes, following PHPStan's
   `parallel.maximumNumberOfProcesses`, `parallel.loadLimit` and `parallel.processTimeout`, and cached per file and
   configuration
+- Names, strings and paths that are not valid UTF-8 (sources of an older encoding) give the same findings with any
+  number of processes and on a warm run; a message shows such a byte as `\xE8`
 - An unknown option under `orisai.spaghetti` is an error
 - PHPStan's editor mode (`--tmp-file`, `--instead-of`): an unsaved file is analysed with the files including it and the
   ones it includes, and changes no cache a later run reads

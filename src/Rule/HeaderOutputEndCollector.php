@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
+use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -94,6 +95,17 @@ final class HeaderOutputEndCollector implements Collector
 	 * @return list<list<Finding>>|null
 	 */
 	public function processNode(Node $node, Scope $scope): ?array
+	{
+		$stops = $this->stopsAt($node, $scope);
+
+		return $stops === null ? null : SentText::encode($stops);
+	}
+
+	/**
+	 * @param Scope&DependencyTracker $scope
+	 * @return list<list<Finding>>|null
+	 */
+	private function stopsAt(Node $node, Scope $scope): ?array
 	{
 		// Every node of the top level: its calls, conditions, loops and PHPStan's write-backs.
 		$flow = $this->flows->of($this->siteFile->of($scope));

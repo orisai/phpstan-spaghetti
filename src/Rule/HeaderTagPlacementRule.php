@@ -9,7 +9,6 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\FileNode;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use function in_array;
 use function sprintf;
 use function substr_count;
@@ -42,7 +41,7 @@ final class HeaderTagPlacementRule implements Rule
 		$errors = [];
 		foreach ($tags as [$name, $line]) {
 			if (!in_array($name, [HeaderTags::Output, HeaderTags::Optional], true)) {
-				$errors[] = RuleErrorBuilder::message(sprintf('Unknown PHPDoc tag %s.', $name))
+				$errors[] = Findings::message(sprintf('Unknown PHPDoc tag %s.', $name))
 					->identifier('orisai.spaghetti.unknownTag')
 					->tip(sprintf('The tags of this package are %s and %s.', HeaderTags::Output, HeaderTags::Optional))
 					->line($line)
@@ -59,7 +58,7 @@ final class HeaderTagPlacementRule implements Rule
 				continue;
 			}
 
-			$errors[] = RuleErrorBuilder::message(sprintf(
+			$errors[] = Findings::message(sprintf(
 				'PHPDoc tag %s is only read in the file\'s header doc block; here it is ignored.',
 				$name,
 			))

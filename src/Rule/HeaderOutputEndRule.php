@@ -2,12 +2,12 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
@@ -55,13 +55,13 @@ final class HeaderOutputEndRule implements Rule
 	public function processNode(Node $node, Scope $scope): array
 	{
 		$writes = [];
-		foreach ($node->get(HeaderOutputAssignCollector::class) as $file => $assignments) {
+		foreach (SentText::decode($node->get(HeaderOutputAssignCollector::class)) as $file => $assignments) {
 			foreach ($assignments as [$name, $line, $position, $description]) {
 				$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description), ''];
 			}
 		}
 
-		foreach ($node->get(HeaderOutputIncludeCollector::class) as $file => $lists) {
+		foreach (SentText::decode($node->get(HeaderOutputIncludeCollector::class)) as $file => $lists) {
 			foreach ($lists as $includes) {
 				foreach ($includes as [$name, $line, $position, $description, $targets]) {
 					$writes[$file][$name][] = [$line, $position, $this->descriptions->resolve($description), $targets];
@@ -70,7 +70,7 @@ final class HeaderOutputEndRule implements Rule
 		}
 
 		$caught = [];
-		foreach ($node->get(HeaderOutputCaughtCollector::class) as $file => $lists) {
+		foreach (SentText::decode($node->get(HeaderOutputCaughtCollector::class)) as $file => $lists) {
 			foreach ($lists as $throws) {
 				foreach ($throws as [$position, $tries]) {
 					$caught[$file][$position] = $tries;
@@ -81,7 +81,7 @@ final class HeaderOutputEndRule implements Rule
 		$errors = [];
 		$reported = [];
 		$stops = [];
-		foreach ($node->get(HeaderOutputEndCollector::class) as $file => $lists) {
+		foreach (SentText::decode($node->get(HeaderOutputEndCollector::class)) as $file => $lists) {
 			foreach ($lists as $ends) {
 				foreach ($ends as $findings) {
 					$stops[$file][] = $findings;
@@ -112,9 +112,9 @@ final class HeaderOutputEndRule implements Rule
 						)
 						: [];
 					if ($writeLines === []) {
-						$errors[] = RuleErrorBuilder::message($message)
+						$errors[] = Findings::message($message)
 							->identifier($identifier)
-							->tip($tip)
+							->tip(SentText::readable($tip))
 							->file($file)
 							->line($line)
 							->build();
@@ -154,7 +154,7 @@ final class HeaderOutputEndRule implements Rule
 							$by = 'written by ' . $this->writtenBy($targets);
 						}
 
-						$error = RuleErrorBuilder::message(sprintf(
+						$error = Findings::message(sprintf(
 							'Variable $%s declared as output by the file header expects %s, %s given %s, %s.',
 							$name,
 							$declaredType->describe($verbosity),
@@ -163,7 +163,7 @@ final class HeaderOutputEndRule implements Rule
 							$by,
 						))
 							->identifier($identifier)
-							->tip($tip);
+							->tip(SentText::readable($tip));
 						if ($unfollowed !== []) {
 							$error->addTip('An include the package cannot follow may also have written it.');
 						}

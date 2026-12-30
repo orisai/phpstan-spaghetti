@@ -829,6 +829,20 @@ Limits, documented: the code an extension runs besides its class file is tracked
 uncommitted edit of a path package's helper class rebuilds nothing; an internal symbol a script reaches only through a
 type (never by name) is not in a key.
 
+### Text that is not valid UTF-8
+
+PHPStan sends what a worker found to the main process as JSON and leaves out the bytes that are not valid UTF-8, as in
+the names and strings of a Windows-1250 source. A shortened name is another one: a wrong type is not found among the
+writes, a thrown class is no longer caught, an edited file is not the one its value names. So every collector returns
+its data through `Seam\SentText::encode()` and `HeaderOutputEndRule` reads them through `decode()`, and the keys of
+`SummaryValueExtension` are encoded the same way (the core's `Support\SentText`: base64 of a string that needs it, any
+other as it is). Pinned by `Architecture\SentTextTest`, which walks every collector, key and message of the package, and
+`Integration\SentTextTest`, which compares workers, the main process and a warm run. The package's own stores and
+workers use `serialize()`, which keeps every byte.
+
+PHPStan's own keys and paths are left to it: an analysed file whose path is not valid UTF-8 is "does not exist" from a
+worker, and a class of such a name that appears does not re-analyse the files naming it.
+
 ### Editor mode
 
 PHPStan's editor mode analyses a temporary copy instead of a file

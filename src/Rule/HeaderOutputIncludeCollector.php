@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -105,7 +106,7 @@ final class HeaderOutputIncludeCollector implements Collector
 			];
 		}
 
-		return $writes !== [] ? $writes : null;
+		return $writes !== [] ? SentText::encode($writes) : null;
 	}
 
 	/**

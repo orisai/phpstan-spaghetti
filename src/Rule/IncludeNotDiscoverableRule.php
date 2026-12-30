@@ -8,7 +8,6 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 
 /**
  * @implements Rule<Include_>
@@ -41,7 +40,7 @@ final class IncludeNotDiscoverableRule implements Rule
 		}
 
 		return [
-			RuleErrorBuilder::message('Path of the included file cannot be resolved to specific files.')
+			Findings::message('Path of the included file cannot be resolved to specific files.')
 				->identifier('orisai.spaghetti.includeNotDiscoverable')
 				->tip(self::Tip)
 				->build(),

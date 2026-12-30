@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\TopLevelTries;
+use OriPhpstan\Spaghetti\Seam\SentText;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
@@ -26,7 +27,7 @@ final class HeaderOutputCaughtCollector implements Collector
 	{
 		$caught = TopLevelTries::of($node->getNodes());
 
-		return $caught === [] ? null : $caught;
+		return $caught === [] ? null : SentText::encode($caught);
 	}
 
 }

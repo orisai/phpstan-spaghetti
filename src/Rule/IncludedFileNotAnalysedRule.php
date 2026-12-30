@@ -12,7 +12,6 @@ use PhpParser\Node\Expr\Include_;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use function sprintf;
 use function strlen;
 use function strpos;
@@ -80,7 +79,7 @@ final class IncludedFileNotAnalysedRule implements Rule
 			}
 
 			$excluded = $foreign['notFollowed'] === OutsideFiles::Excluded;
-			$errors[] = RuleErrorBuilder::message($message)
+			$errors[] = Findings::message($message)
 				->identifier(
 					$excluded ? 'orisai.spaghetti.includedFileExcluded' : 'orisai.spaghetti.includedFileNotAnalysed',
 				)

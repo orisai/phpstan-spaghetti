@@ -7,7 +7,6 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Rules\Rule;
-use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\VerbosityLevel;
 use function sprintf;
 
@@ -43,7 +42,7 @@ final class HeaderVariableAssignTypeRule implements Rule
 		$verbosity = VerbosityLevel::getRecommendedLevelByType($declared, $assigned);
 
 		return [
-			RuleErrorBuilder::message(sprintf(
+			Findings::message(sprintf(
 				'Variable $%s declared by the file header expects %s, %s assigned.',
 				$name,
 				$declared->describe($verbosity),
