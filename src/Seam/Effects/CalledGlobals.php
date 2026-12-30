@@ -7,7 +7,6 @@ use OriPhpstan\Trace\Dispatch\ArgumentPassing;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\MethodSummaries;
-use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -18,18 +17,22 @@ use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ReflectionProvider;
-use SplObjectStorage;
+use function array_keys;
+use function implode;
 use function in_array;
 
 /**
- * Whether a call may define a global variable: the body it runs, or one that calls, binds it (`global $x`) or writes
- * it (`$GLOBALS['x'] = …`). What the body does with it is not followed.
+ * The global variables a call may define: those the body it runs, or one that calls, binds (`global $x`) or writes
+ * (`$GLOBALS['x'] = …`). What the body does with them is not followed.
  */
 final class CalledGlobals
 {
 
 	/** How many bodies deep the calls are followed. */
 	public const Depth = ReferenceArguments::Depth;
+
+	/** Stands among the names for a variable the body does not name: any. */
+	private const Any = '';
 
 	private const Reads = [VariableEffect::READ, VariableEffect::GUARDED_READ, VariableEffect::UNSET];
 
@@ -38,6 +41,12 @@ final class CalledGlobals
 	private MethodSummaries $summaries;
 
 	private int $phpVersionId;
+
+	/** @var array<string, array{array<string, true>, list<string>}> by body, class and depth: the names, the files read */
+	private array $bodies = [];
+
+	/** @var array<string, array{array<string, true>, list<string>}> by file */
+	private array $files = [];
 
 	public function __construct(
 		ReflectionProvider $reflectionProvider,
@@ -51,142 +60,160 @@ final class CalledGlobals
 	}
 
 	/**
+	 * @param array<string, true> $names as this class answers them
+	 */
+	public static function has(array $names, string $name): bool
+	{
+		return isset($names[$name]) || isset($names[self::Any]);
+	}
+
+	/**
 	 * @param VariableEffects $effects the facts of the top level making the call
 	 * @param list<ClassReflection> $receivers the classes the object a method is called on may have
 	 * @param Closure(string): void $read told the file of each declaration and body read
+	 * @return array<string, true>
 	 */
-	public function mayDefine(
-		CallLike $call,
-		string $name,
-		VariableEffects $effects,
-		array $receivers,
-		Closure $read
-	): bool
+	public function ofCall(CallLike $call, VariableEffects $effects, array $receivers, Closure $read): array
 	{
-		/** @var SplObjectStorage<Node\FunctionLike, int> $seen */
-		$seen = new SplObjectStorage();
+		$names = [];
 		foreach ($receivers !== [] ? $receivers : [null] as $receiver) {
-			if ($this->callDefines(
+			$names += $this->namesOf(
 				$call,
-				$name,
 				$effects,
 				null,
 				static fn (Expr $object): ?ClassReflection => $receiver,
 				$read,
 				0,
-				$seen,
-			)) {
-				return true;
-			}
+			);
 		}
 
-		return false;
+		return $names;
 	}
 
 	/**
-	 * Whether a call the file's top level makes may define the variable.
+	 * The same for every call the file's top level makes.
 	 *
 	 * @param Closure(string): void $read
+	 * @return array<string, true>
 	 */
-	public function mayFileDefine(string $file, string $name, Closure $read): bool
+	public function ofFile(string $file, Closure $read): array
 	{
-		$read($file);
-		$script = $this->summaries->scriptNode($file);
-		/** @var SplObjectStorage<Node\FunctionLike, int> $seen */
-		$seen = new SplObjectStorage();
+		if (!isset($this->files[$file])) {
+			$files = [$file => true];
+			$script = $this->summaries->scriptNode($file);
+			$names = $script !== null
+				? $this->ofCalls(
+					VariableEffects::of($script, $this->phpVersionId),
+					null,
+					static function (string $file) use (&$files): void {
+						$files[$file] = true;
+					},
+					0,
+				)
+				: [];
+			$this->files[$file] = [$names, array_keys($files)];
+		}
 
-		return $script !== null && $this->callsDefine(
-			VariableEffects::of($script, $this->phpVersionId),
-			$name,
-			null,
-			$read,
-			0,
-			$seen,
-		);
+		return self::known($this->files[$file], $read);
+	}
+
+	/**
+	 * @param array{array<string, true>, list<string>} $answer
+	 * @param Closure(string): void $read
+	 * @return array<string, true>
+	 */
+	private static function known(array $answer, Closure $read): array
+	{
+		foreach ($answer[1] as $file) {
+			$read($file);
+		}
+
+		return $answer[0];
 	}
 
 	/**
 	 * @param Closure(string): void $read
-	 * @param SplObjectStorage<Node\FunctionLike, int> $seen the bodies followed, each with the depth it was followed at
+	 * @return array<string, true>
 	 */
-	private function callsDefine(
-		VariableEffects $effects,
-		string $name,
-		?ClassReflection $lexicalClass,
-		Closure $read,
-		int $depth,
-		SplObjectStorage $seen
-	): bool
+	private function ofCalls(VariableEffects $effects, ?ClassReflection $lexicalClass, Closure $read, int $depth): array
 	{
 		$receiverOf = static fn (Expr $object): ?ClassReflection => $object instanceof Variable && $object->name === 'this'
 			? $lexicalClass
 			: null;
+		$names = [];
 		foreach ($effects->calls() as $site) {
-			if ($this->callDefines(
-				$site->getNode(),
-				$name,
-				$effects,
-				$lexicalClass,
-				$receiverOf,
-				$read,
-				$depth,
-				$seen,
-			)) {
-				return true;
-			}
+			$names += $this->namesOf($site->getNode(), $effects, $lexicalClass, $receiverOf, $read, $depth);
 		}
 
-		return false;
+		return $names;
 	}
 
 	/**
 	 * @param Closure(Expr): (ClassReflection|null) $receiverOf
 	 * @param Closure(string): void $read
-	 * @param SplObjectStorage<Node\FunctionLike, int> $seen
+	 * @return array<string, true>
 	 */
-	private function callDefines(
+	private function namesOf(
 		CallLike $call,
-		string $name,
 		VariableEffects $effects,
 		?ClassReflection $lexicalClass,
 		Closure $receiverOf,
 		Closure $read,
-		int $depth,
-		SplObjectStorage $seen
-	): bool
+		int $depth
+	): array
 	{
-		if ($depth >= self::Depth) {
-			return false;
-		}
-
-		$body = $this->bodyOf($call, $effects, $lexicalClass, $receiverOf, $read);
+		$body = $depth < self::Depth ? $this->bodyOf($call, $effects, $lexicalClass, $receiverOf, $read) : null;
 		if ($body === null) {
-			return false;
+			return [];
 		}
 
-		[$node, $class] = $body;
-		if ($seen->contains($node) && $seen[$node] <= $depth) {
-			return false;
+		[$file, $node, $class] = $body;
+		if ($file === null) {
+			return $this->ofBody($node, $class, $read, $depth);
 		}
 
-		$seen[$node] = $depth;
-		$inner = VariableEffects::of($node, $this->phpVersionId);
-		foreach ($inner->globals() as $effect) {
-			if (
-				($effect->getName() === null || $effect->getName() === $name)
-				&& !in_array($effect->getKind(), self::Reads, true)
-			) {
-				return true;
+		// A key of the place: the body itself may be freed and parsed again.
+		$place = [$file, $node->getStartFilePos(), $class !== null ? $class->getName() : '', $depth];
+		$key = implode(':', $place);
+		if (!isset($this->bodies[$key])) {
+			$files = [$file => true];
+			$names = $this->ofBody(
+				$node,
+				$class,
+				static function (string $file) use (&$files): void {
+					$files[$file] = true;
+				},
+				$depth,
+			);
+			$this->bodies[$key] = [$names, array_keys($files)];
+		}
+
+		return self::known($this->bodies[$key], $read);
+	}
+
+	/**
+	 * @param Function_|ClassMethod|Expr\Closure $node
+	 * @param Closure(string): void $read
+	 * @return array<string, true>
+	 */
+	private function ofBody($node, ?ClassReflection $class, Closure $read, int $depth): array
+	{
+		$effects = VariableEffects::of($node, $this->phpVersionId);
+		$names = [];
+		foreach ($effects->globals() as $effect) {
+			if (!in_array($effect->getKind(), self::Reads, true)) {
+				$names[$effect->getName() ?? self::Any] = true;
 			}
 		}
 
-		return $this->callsDefine($inner, $name, $class, $read, $depth + 1, $seen);
+		return $names + $this->ofCalls($effects, $class, $read, $depth + 1);
 	}
 
 	/**
 	 * @param Closure(Expr): (ClassReflection|null) $receiverOf
 	 * @param Closure(string): void $read
-	 * @return array{Function_|ClassMethod|Expr\Closure, ClassReflection|null}|null the body and the class of its code
+	 * @return array{string|null, Function_|ClassMethod|Expr\Closure, ClassReflection|null}|null the file (null: the
+	 *     caller's), the body and the class of its code
 	 */
 	private function bodyOf(
 		CallLike $call,
@@ -197,7 +224,7 @@ final class CalledGlobals
 	): ?array
 	{
 		if ($call instanceof FuncCall && $call->name instanceof Expr\Closure) {
-			return [$call->name, $lexicalClass];
+			return [null, $call->name, $lexicalClass];
 		}
 
 		$callee = $this->passing->callee($call, $effects, $lexicalClass, $receiverOf, $read);
@@ -206,9 +233,7 @@ final class CalledGlobals
 			return null;
 		}
 
-		$read($body[0]);
-
-		return [$body[1], $callee instanceof FunctionReflection ? null : $callee->getDeclaringClass()];
+		return [$body[0], $body[1], $callee instanceof FunctionReflection ? null : $callee->getDeclaringClass()];
 	}
 
 }

@@ -8,6 +8,7 @@ use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use OriPhpstan\Spaghetti\Typing\DefinedGlobals;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeRuns;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
@@ -34,6 +35,8 @@ final class IncludeHeaderRule implements Rule
 
 	private const DeclaredTip = 'The header of the included file declares it.';
 
+	private const GlobalTip = ' A function called before may define it as a global (global $%s), which is not followed.';
+
 	private SummaryStore $store;
 
 	private TypeDescriptions $descriptions;
@@ -48,6 +51,8 @@ final class IncludeHeaderRule implements Rule
 
 	private SiteFile $siteFile;
 
+	private DefinedGlobals $definedGlobals;
+
 	public function __construct(
 		SummaryStore $store,
 		TypeDescriptions $descriptions,
@@ -55,9 +60,11 @@ final class IncludeHeaderRule implements Rule
 		IncludeRuns $runs,
 		IncludeContexts $contexts,
 		string $currentWorkingDirectory,
-		SiteFile $siteFile
+		SiteFile $siteFile,
+		DefinedGlobals $definedGlobals
 	)
 	{
+		$this->definedGlobals = $definedGlobals;
 		$this->siteFile = $siteFile;
 		$this->contexts = $contexts;
 		$this->store = $store;
@@ -110,17 +117,15 @@ final class IncludeHeaderRule implements Rule
 				}
 
 				if ($certainty->no()) {
-					$errors[] = $this->undefinedError(
-						$name,
-						OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name),
-						$target,
-					);
+					$byName = OnceFlags::mayBeDefinedByName($scope, $this->store->getOnceTargets(), $name);
+					$asGlobal = !$byName && $this->definedGlobals->mayDefineBefore($node, $name, $scope);
+					$errors[] = $this->undefinedError($name, $byName || $asGlobal, $target, $asGlobal);
 
 					continue;
 				}
 
 				if ($certainty->maybe() && !$optional) {
-					$errors[] = $this->undefinedError($name, true, $target);
+					$errors[] = $this->undefinedError($name, true, $target, false);
 				}
 
 				$declared = $this->descriptions->resolve($description);
@@ -189,6 +194,11 @@ final class IncludeHeaderRule implements Rule
 				continue;
 			}
 
+			$asGlobal = $certain && (
+				$this->definedGlobals->mayDefineBefore($node, $name, $scope)
+				|| $this->definedGlobals->mayDefineBeforeReads($target, $name, $scope)
+			);
+			$certain = $certain && !$asGlobal;
 			$errors[] = Findings::message(sprintf(
 				'Included file %s reads $%s, which %s here.',
 				$this->relative($target),
@@ -198,7 +208,12 @@ final class IncludeHeaderRule implements Rule
 				->identifier(
 					$certain ? 'orisai.spaghetti.includedVariableUndefined' : 'orisai.spaghetti.includedVariablePossiblyUndefined',
 				)
-				->tip(SentText::readable(sprintf('It is read in %s.', $this->relative($file))))
+				->tip(SentText::readable(
+					sprintf('It is read in %s.', $this->relative($file)) . ($asGlobal ? sprintf(
+						self::GlobalTip,
+						$name,
+					) : ''),
+				))
 				->build();
 		}
 
@@ -212,7 +227,12 @@ final class IncludeHeaderRule implements Rule
 			: OnceFlags::certaintyOf($scope, $this->store->getOnceTargets(), $name);
 	}
 
-	private function undefinedError(string $name, bool $possibly, string $target): IdentifierRuleError
+	private function undefinedError(
+		string $name,
+		bool $possibly,
+		string $target,
+		bool $asGlobal
+	): IdentifierRuleError
 	{
 		return Findings::message(sprintf(
 			'Variable $%s of included file %s %s.',
@@ -223,7 +243,7 @@ final class IncludeHeaderRule implements Rule
 			->identifier(
 				$possibly ? 'orisai.spaghetti.includedVariablePossiblyUndefined' : 'orisai.spaghetti.includedVariableUndefined',
 			)
-			->tip(self::DeclaredTip)
+			->tip(SentText::readable(self::DeclaredTip . ($asGlobal ? sprintf(self::GlobalTip, $name) : '')))
 			->build();
 	}
 

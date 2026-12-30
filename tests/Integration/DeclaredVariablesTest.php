@@ -2,12 +2,6 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Integration;
 
-use function dirname;
-use function file_put_contents;
-use function is_dir;
-use function mkdir;
-use function sort;
-
 /**
  * What a header declares is judged whether anything reads the variable or not: here only the header names it.
  */
@@ -364,42 +358,6 @@ final class DeclaredVariablesTest extends AnalysedDirectoryCase
 
 		$this->write('src/b.php', "\$y = 1;\n");
 		self::assertSame([$output . 'is not defined at the end of the file.'], $this->findings([]));
-	}
-
-	/**
-	 * @param array<string, array{array<string, string>, list<string>}> $cases by directory, the files (without a page,
-	 *     one including `a`) and the findings
-	 */
-	private function assertCases(array $cases): void
-	{
-		$expected = [];
-		foreach ($cases as $directory => [$files, $findings]) {
-			foreach ($files + ['page' => self::include('a')] as $file => $code) {
-				$this->write('src/' . $directory . '/' . $file . '.php', $code);
-			}
-
-			foreach ($findings as $finding) {
-				$expected[] = $directory . '/' . $finding;
-			}
-		}
-
-		sort($expected);
-		$this->assertFindings($expected);
-	}
-
-	private function write(string $file, string $code): void
-	{
-		$path = $this->directory . '/' . $file;
-		if (!is_dir(dirname($path))) {
-			mkdir(dirname($path), 0777, true);
-		}
-
-		file_put_contents($path, "<?php\n" . $code);
-	}
-
-	private static function include(string $file, string $construct = 'include'): string
-	{
-		return $construct . " __DIR__ . '/" . $file . ".php';\n";
 	}
 
 }

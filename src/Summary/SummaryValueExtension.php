@@ -20,6 +20,8 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	private const HeaderPrefix = 'header:';
 
+	private const IncludersPrefix = 'includers:';
+
 	public const GraphKey = 'graph';
 
 	private SummaryStore $store;
@@ -35,6 +37,14 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 	public static function entryKey(string $file): string
 	{
 		return SentText::encode(self::EntryPrefix . $file);
+	}
+
+	/**
+	 * Of whether the file runs on its own and which files include it at their top level.
+	 */
+	public static function includersKey(string $file): string
+	{
+		return SentText::encode(self::IncludersPrefix . $file);
 	}
 
 	public static function exitKey(string $file, string $context): string
@@ -61,6 +71,10 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			$at = (int) strrpos($file, '@');
 			$context = substr($file, $at + 1);
 			$file = substr($file, 0, $at);
+		}
+
+		if ($prefix === self::IncludersPrefix) {
+			return sha1(serialize($this->store->getIncludeReach()->includersOf($file)));
 		}
 
 		$summary = $this->store->get($file);
@@ -118,11 +132,13 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 
 	private static function prefixOf(string $key): string
 	{
-		if (strpos($key, self::EntryPrefix) === 0) {
-			return self::EntryPrefix;
+		foreach ([self::EntryPrefix, self::HeaderPrefix, self::IncludersPrefix] as $prefix) {
+			if (strpos($key, $prefix) === 0) {
+				return $prefix;
+			}
 		}
 
-		return strpos($key, self::HeaderPrefix) === 0 ? self::HeaderPrefix : self::ExitPrefix;
+		return self::ExitPrefix;
 	}
 
 }

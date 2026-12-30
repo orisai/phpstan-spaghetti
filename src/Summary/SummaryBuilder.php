@@ -527,8 +527,15 @@ final class SummaryBuilder
 			}
 		}
 
+		$scripts = [];
+		foreach ($graph->getFiles() as $file) {
+			if (!$this->isIncludeOnly($graph, $file)) {
+				$scripts[$file] = true;
+			}
+		}
+
 		$store->putIncludeReach(
-			IncludeReach::build($graph, $this->facts, $foreignReach, $this->declaredInputs($graph)),
+			IncludeReach::build($graph, $this->facts, $scripts, $foreignReach, $this->declaredInputs($graph)),
 		);
 		$order = [];
 		$this->summarized = [];

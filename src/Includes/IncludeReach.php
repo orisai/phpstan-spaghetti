@@ -19,7 +19,7 @@ use function sort;
  * include at their top level, may read or write (`this` for $this; null: any), with the files that decided it.
  *
  * @phpstan-type Sites array<int, array{list<string>|null, list<string>}>
- * @phpstan-type File array{list<string>|null, list<string>, list<string>}
+ * @phpstan-type File array{list<string>|null, list<string>, list<string>, bool, list<string>}
  * @phpstan-type ReachShape array{sites: array<string, string>, files: array<string, string>}
  */
 final class IncludeReach
@@ -34,7 +34,10 @@ final class IncludeReach
 	/** @var PackedRows<Sites> */
 	private PackedRows $sites;
 
-	/** @var PackedRows<File> the variables, the files it includes at its top level and the reads of undeclared inputs */
+	/**
+	 * @var PackedRows<File> the variables, the files it includes at its top level, the reads of undeclared inputs,
+	 *     whether it may run on its own, the files including it at their top level
+	 */
 	private PackedRows $files;
 
 	/**
@@ -48,11 +51,18 @@ final class IncludeReach
 	}
 
 	/**
+	 * @param array<string, true> $scripts the files that may run on their own
 	 * @param array<string, array{array<string, mixed>, array<string, mixed>}> $foreign the inputs and the outputs the
 	 *        header of each included file outside the analysed paths declares
 	 * @param array<string, array<string, mixed>> $inputs the inputs, optional ones too, the header of each file declares
 	 */
-	public static function build(IncludeGraph $graph, SourceFacts $facts, array $foreign = [], array $inputs = []): self
+	public static function build(
+		IncludeGraph $graph,
+		SourceFacts $facts,
+		array $scripts,
+		array $foreign = [],
+		array $inputs = []
+	): self
 	{
 		$definitions = [];
 		$variables = [];
@@ -144,12 +154,21 @@ final class IncludeReach
 			}
 		} while ($changed);
 
+		$includers = [];
+		foreach ($included as $file => $targets) {
+			foreach ($targets as $target => $_) {
+				$includers[$target][$file] = true;
+			}
+		}
+
 		$files = [];
 		foreach ([...$graph->getFiles(), ...array_keys($foreign)] as $file) {
 			$files[$file] = [
 				self::sorted($variables[$file]),
 				array_keys($included[$file]),
 				self::sorted($readFirst[$file]) ?? [],
+				isset($scripts[$file]),
+				self::sorted($includers[$file] ?? []) ?? [],
 			];
 		}
 
@@ -226,6 +245,39 @@ final class IncludeReach
 	public function targetsAt(string $file, int $position): ?array
 	{
 		return $this->sites->get($file)[$position][0] ?? null;
+	}
+
+	/**
+	 * @return list<int> the byte offsets of the includes of the file
+	 */
+	public function positionsIn(string $file): array
+	{
+		return array_keys($this->sites->get($file) ?? []);
+	}
+
+	/**
+	 * @return list<int> the byte offsets of the includes of the file that may run the other one
+	 */
+	public function sitesOf(string $file, string $target): array
+	{
+		$positions = [];
+		foreach ($this->sites->get($file) ?? [] as $position => [$targets]) {
+			if (in_array($target, $targets ?? [], true)) {
+				$positions[] = $position;
+			}
+		}
+
+		return $positions;
+	}
+
+	/**
+	 * @return array{bool, list<string>} whether the file may run on its own, the files including it at their top level
+	 */
+	public function includersOf(string $file): array
+	{
+		$row = $this->files->get($file);
+
+		return $row !== null ? [$row[3], $row[4]] : [false, []];
 	}
 
 	/**

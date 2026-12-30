@@ -265,7 +265,10 @@ final class HeaderOutputEndCollector implements Collector
 		foreach ($flow->ranBefore($at) as $node) {
 			if (!$node instanceof Include_) {
 				$receivers = $this->receivers[self::placeOf($node)] ?? [];
-				if ($this->calledGlobals->mayDefine($node, $name, $flow->effects(), $receivers, $read)) {
+				if (CalledGlobals::has(
+					$this->calledGlobals->ofCall($node, $flow->effects(), $receivers, $read),
+					$name,
+				)) {
 					return true;
 				}
 
@@ -276,7 +279,7 @@ final class HeaderOutputEndCollector implements Collector
 				$foreign = $this->store->foreign($included);
 				if (
 					($foreign === null || $foreign['notFollowed'] === null)
-					&& $this->calledGlobals->mayFileDefine($included, $name, $read)
+					&& CalledGlobals::has($this->calledGlobals->ofFile($included, $read), $name)
 				) {
 					return true;
 				}

@@ -6,10 +6,12 @@ use Nette\Utils\FileSystem;
 use PHPUnit\Framework\TestCase;
 use Tests\OriPhpstan\Spaghetti\Toolkit\TempDirectory;
 use function array_map;
+use function dirname;
 use function explode;
 use function fclose;
 use function file_put_contents;
 use function getenv;
+use function is_dir;
 use function is_resource;
 use function is_string;
 use function mkdir;
@@ -119,6 +121,42 @@ abstract class AnalysedDirectoryCase extends TestCase
 		sort($findings);
 
 		return $findings;
+	}
+
+	/**
+	 * @param array<string, array{array<string, string>, list<string>}> $cases by directory, the files (without a page,
+	 *     one including `a`) and the findings
+	 */
+	final protected function assertCases(array $cases): void
+	{
+		$expected = [];
+		foreach ($cases as $directory => [$files, $findings]) {
+			foreach ($files + ['page' => self::include('a')] as $file => $code) {
+				$this->write('src/' . $directory . '/' . $file . '.php', $code);
+			}
+
+			foreach ($findings as $finding) {
+				$expected[] = $directory . '/' . $finding;
+			}
+		}
+
+		sort($expected);
+		$this->assertFindings($expected);
+	}
+
+	final protected function write(string $file, string $code): void
+	{
+		$path = $this->directory . '/' . $file;
+		if (!is_dir(dirname($path))) {
+			mkdir(dirname($path), 0777, true);
+		}
+
+		file_put_contents($path, "<?php\n" . $code);
+	}
+
+	final protected static function include(string $file, string $construct = 'include'): string
+	{
+		return $construct . " __DIR__ . '/" . $file . ".php';\n";
 	}
 
 }

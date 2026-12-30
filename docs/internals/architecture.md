@@ -467,6 +467,13 @@ includers; the names it requires are part of its `entry:<file>` value). PHPStan 
 file by itself; `requires()` keeps a requirement PHPStan would not report there, so `checkMaybeUndefinedVariables` and
 `cliArgumentsVariablesRegistered` are inputs of the summaries and part of their salt.
 
+`Typing\DefinedGlobals` is asked about a variable the site certainly does not define, a declared or a required one:
+whether a function called before may define it as a global. `Seam\Effects\ScriptGlobals` gives what the top level of a
+file ran before an include or a read (the core's control flow of the source) and `Seam\Effects\CalledGlobals` the names
+the called bodies define; `IncludeReach` leads to the includers (`includersOf()`) and to the files read. Only such a
+finding costs it. The dependencies of the answer: the content of the files read and, for each file whose includers were
+asked for, the value `includers:<file>` (whether it runs on its own, the files including it at their top level).
+
 ### After an unresolved include or a write by name
 
 When the include graph has a site without a static target, or a file of it writes by name, the walks and PHPStan's

@@ -309,6 +309,13 @@ services:
 			summaries: @orisai.trace.methodSummaries
 
 	-
+		class: OriPhpstan\Spaghetti\Seam\Effects\ScriptGlobals
+		arguments:
+			summaries: @orisai.trace.methodSummaries
+
+	- OriPhpstan\Spaghetti\Typing\DefinedGlobals
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector
 		tags:
 			- phpstan.collector

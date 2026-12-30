@@ -115,7 +115,8 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
   variable.
 - **An include the extension cannot follow** (not discoverable, or naming no file) may define anything: the "not
   defined" findings after it are reported in their weaker tier (`includedVariablePossiblyUndefined`,
-  `headerOutputPossiblyUndefined`). So is a declared output a called function may define through `global $x`.
+  `headerOutputPossiblyUndefined`). So are the variables an include needs and the declared outputs a function called before may define
+  through `global $x`.
 - **The types are cached** under `tmpDir`: a run with no change computes nothing, an edit recomputes only what it
   affects (also an edit of a class, function or constant a script uses). A new baseline entry, `ignoreErrors`,
   reporting options or an unrelated package update recompute nothing.

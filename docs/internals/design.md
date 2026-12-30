@@ -177,6 +177,21 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     certain, file of the first read; part of the `exit:<file>@<context>` value, so the includers are re-analysed
     when they change). `IncludeHeaderRule` reports them at the site from the site's context
     (`IncludeContexts::after()`).
+- **What a function called before may define as a global is not certainly undefined.** `global $x` or
+  `$GLOBALS['x'] = …` in a called function defines `$x` for the files running in the global scope, and PHPStan's scope has
+  nothing of it. Where such a call may run before, a variable the included file needs, declared by its header or read
+  unguarded, is reported in the weaker tier (`includedVariablePossiblyUndefined`), and the tip says why. It stays
+  reported: what the function does with the variable is not followed, so nothing says it is defined there.
+  - "Before" is by the source, along every way to the need: the calls that may run before the include in its file (a
+    loop included), those of the files included before it, those before the includes that lead to this file (one
+    includer is enough, as for any variable only some includers pass). For an unguarded read also those before the read
+    in the included file; one read nothing precedes keeps the certain finding.
+  - Which calls count is said at the
+    [declared outputs](#declared-outputs) (`CalledGlobals`). The object of a method call
+    before the include has the type it has at the include.
+  - The finding stays certain where the function is not called or is called later, in a file that only runs in functions
+    and for a callee not known or deeper than followed.
+  - Pinned by `Integration\CalledGlobalsTest`.
 - **A read no value of the includer reaches is the file's own.** PHPStan's scope certainly defines the variable there
   (the file wrote it on every path, an argument PHPStan saw written back included), or only the file's own `unset()` may
   leave it undefined there (the tracing core's reaching writes of the top level, `ReadVariables::$readOrigins`).
