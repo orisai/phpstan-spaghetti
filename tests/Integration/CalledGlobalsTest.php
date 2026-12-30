@@ -88,6 +88,15 @@ final class CalledGlobalsTest extends AnalysedDirectoryCase
 				$files + ['page' => self::include('m') . self::Call, 'm' => $a],
 				['m.php:2' . $certain('afterInIncluder')],
 			],
+			'oneIncluderInFunction' => [
+				$files + [
+					'page' => "function calledAround(): void\n{\n\t" . self::include('m') . "}\n",
+					'm' => self::Call . self::include('n'),
+					'other' => self::include('n'),
+					'n' => $a,
+				],
+				['n.php:2' . $certain('oneIncluderInFunction')],
+			],
 			'includerInFunction' => [
 				$files + [
 					'page' => self::Call . "function calledOuter(): void\n{\n\t" . self::include('m') . "}\n",

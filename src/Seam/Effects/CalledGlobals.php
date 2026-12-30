@@ -22,8 +22,10 @@ use function implode;
 use function in_array;
 
 /**
- * The global variables a call may define: those the body it runs, or one that calls, binds (`global $x`) or writes
- * (`$GLOBALS['x'] = …`). What the body does with them is not followed.
+ * The global variables a call may define (`global $x`, `$GLOBALS['x'] = …` in a body it runs), each with the
+ * expressions the body may leave it with, null for a value not seen.
+ *
+ * @phpstan-type Names array<string, list<Expr|null>>
  */
 final class CalledGlobals
 {
@@ -42,10 +44,10 @@ final class CalledGlobals
 
 	private int $phpVersionId;
 
-	/** @var array<string, array{array<string, true>, list<string>}> by body, class and depth: the names, the files read */
+	/** @var array<string, array{Names, list<string>}> by body, class and depth: the names, the files read */
 	private array $bodies = [];
 
-	/** @var array<string, array{array<string, true>, list<string>}> by file */
+	/** @var array<string, array{Names, list<string>}> by file */
 	private array $files = [];
 
 	public function __construct(
@@ -60,7 +62,7 @@ final class CalledGlobals
 	}
 
 	/**
-	 * @param array<string, true> $names as this class answers them
+	 * @param Names $names
 	 */
 	public static function has(array $names, string $name): bool
 	{
@@ -71,20 +73,20 @@ final class CalledGlobals
 	 * @param VariableEffects $effects the facts of the top level making the call
 	 * @param list<ClassReflection> $receivers the classes the object a method is called on may have
 	 * @param Closure(string): void $read told the file of each declaration and body read
-	 * @return array<string, true>
+	 * @return Names
 	 */
 	public function ofCall(CallLike $call, VariableEffects $effects, array $receivers, Closure $read): array
 	{
 		$names = [];
 		foreach ($receivers !== [] ? $receivers : [null] as $receiver) {
-			$names += $this->namesOf(
+			$names = self::merged($names, $this->namesOf(
 				$call,
 				$effects,
 				null,
 				static fn (Expr $object): ?ClassReflection => $receiver,
 				$read,
 				0,
-			);
+			));
 		}
 
 		return $names;
@@ -94,7 +96,7 @@ final class CalledGlobals
 	 * The same for every call the file's top level makes.
 	 *
 	 * @param Closure(string): void $read
-	 * @return array<string, true>
+	 * @return Names
 	 */
 	public function ofFile(string $file, Closure $read): array
 	{
@@ -118,9 +120,9 @@ final class CalledGlobals
 	}
 
 	/**
-	 * @param array{array<string, true>, list<string>} $answer
+	 * @param array{Names, list<string>} $answer
 	 * @param Closure(string): void $read
-	 * @return array<string, true>
+	 * @return Names
 	 */
 	private static function known(array $answer, Closure $read): array
 	{
@@ -133,7 +135,7 @@ final class CalledGlobals
 
 	/**
 	 * @param Closure(string): void $read
-	 * @return array<string, true>
+	 * @return Names
 	 */
 	private function ofCalls(VariableEffects $effects, ?ClassReflection $lexicalClass, Closure $read, int $depth): array
 	{
@@ -142,7 +144,10 @@ final class CalledGlobals
 			: null;
 		$names = [];
 		foreach ($effects->calls() as $site) {
-			$names += $this->namesOf($site->getNode(), $effects, $lexicalClass, $receiverOf, $read, $depth);
+			$names = self::merged(
+				$names,
+				$this->namesOf($site->getNode(), $effects, $lexicalClass, $receiverOf, $read, $depth),
+			);
 		}
 
 		return $names;
@@ -151,7 +156,7 @@ final class CalledGlobals
 	/**
 	 * @param Closure(Expr): (ClassReflection|null) $receiverOf
 	 * @param Closure(string): void $read
-	 * @return array<string, true>
+	 * @return Names
 	 */
 	private function namesOf(
 		CallLike $call,
@@ -194,19 +199,57 @@ final class CalledGlobals
 	/**
 	 * @param Function_|ClassMethod|Expr\Closure $node
 	 * @param Closure(string): void $read
-	 * @return array<string, true>
+	 * @return Names
 	 */
 	private function ofBody($node, ?ClassReflection $class, Closure $read, int $depth): array
 	{
 		$effects = VariableEffects::of($node, $this->phpVersionId);
 		$names = [];
 		foreach ($effects->globals() as $effect) {
-			if (!in_array($effect->getKind(), self::Reads, true)) {
-				$names[$effect->getName() ?? self::Any] = true;
+			if (in_array($effect->getKind(), self::Reads, true)) {
+				continue;
+			}
+
+			$name = $effect->getName();
+			$names[$name ?? self::Any] ??= [];
+			if ($name === null) {
+				continue;
+			}
+
+			// Of a bound variable the values it may leave the global with.
+			$writes = $effect->getKind() === VariableEffect::BIND
+				? $effects->flow()->reachingWritesAtExit($name)->getEffects()
+				: [$effect];
+			foreach ($writes as $write) {
+				if (
+					$write->getName() === $name
+					&& in_array($write->getKind(), [VariableEffect::WRITE, VariableEffect::UPDATE], true)
+				) {
+					$names[$name][] = $write->getKind() === VariableEffect::WRITE ? $write->getValue() : null;
+				}
 			}
 		}
 
-		return $names + $this->ofCalls($effects, $class, $read, $depth + 1);
+		return self::merged($names, $this->ofCalls($effects, $class, $read, $depth + 1));
+	}
+
+	/**
+	 * @param Names $names
+	 * @param Names $others
+	 * @return Names
+	 */
+	public static function merged(array $names, array $others): array
+	{
+		foreach ($others as $name => $values) {
+			$names[$name] ??= [];
+			foreach ($values as $value) {
+				if (!in_array($value, $names[$name], true)) {
+					$names[$name][] = $value;
+				}
+			}
+		}
+
+		return $names;
 	}
 
 	/**

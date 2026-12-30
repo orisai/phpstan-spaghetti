@@ -15,11 +15,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
-use function array_keys;
 use function array_shift;
-use function array_slice;
-use function count;
-use function implode;
 use function in_array;
 use function is_array;
 use function sprintf;
@@ -29,21 +25,22 @@ use function usort;
  * What HeaderOutputEndCollector found where an included file goes back to its includer (the end, a return, a throw no
  * top-level try catches): a wrong type at the writes that give it, otherwise at that point.
  *
- * @phpstan-type Places list<array{list<string>, bool, string|null}>
+ * @phpstan-import-type Places from WritePlaces
  *
  * @implements Rule<CollectedDataNode>
  */
 final class HeaderOutputEndRule implements Rule
 {
 
-	private const Listed = 3;
-
 	private const Bound = '&';
 
 	private TypeDescriptions $descriptions;
 
-	public function __construct(TypeDescriptions $descriptions)
+	private WritePlaces $places;
+
+	public function __construct(TypeDescriptions $descriptions, WritePlaces $places)
 	{
+		$this->places = $places;
 		$this->descriptions = $descriptions;
 	}
 
@@ -151,7 +148,7 @@ final class HeaderOutputEndRule implements Rule
 						} elseif ($targets === self::Bound) {
 							$by = 'bound here';
 						} else {
-							$by = 'written by ' . $this->writtenBy($targets);
+							$by = 'written by ' . WritePlaces::describe($targets);
 						}
 
 						$error = Findings::message(sprintf(
@@ -255,71 +252,17 @@ final class HeaderOutputEndRule implements Rule
 			}
 
 			if (!array_key_exists($line, $lines)) {
-				$lines[$line] = is_array($targets) ? $this->explaining($targets, $declaredType, $beyondType) : $targets;
+				$lines[$line] = is_array($targets)
+					? $this->places->explaining(
+						$targets,
+						$declaredType,
+						$beyondType,
+					)
+					: $targets;
 			}
 		}
 
 		return $lines;
-	}
-
-	/**
-	 * The writes of the targets whose assigned type carries what the declaration does not accept; those whose type is
-	 * not decided only when no decided one explains it, all of them when none does.
-	 *
-	 * @param Places $places
-	 * @return Places
-	 */
-	private function explaining(array $places, Type $declared, Type $beyond): array
-	{
-		$decided = [];
-		$undecided = [];
-		foreach ($places as $place) {
-			$type = $place[2] !== null ? $this->descriptions->resolve($place[2]) : null;
-			if ($type === null || $type->isSuperTypeOf(new MixedType())->yes()) {
-				$undecided[] = $place;
-			} elseif (
-				!$declared->isSuperTypeOf($type)->yes()
-				&& !TypeCombinator::intersect($type, $beyond) instanceof NeverType
-			) {
-				$decided[] = $place;
-			}
-		}
-
-		if ($decided !== []) {
-			return $decided;
-		}
-
-		return $undecided !== [] ? $undecided : $places;
-	}
-
-	/**
-	 * "included file inner.php, through outer.php": at most three files, each with the files whose includes run it from
-	 * the includer's target.
-	 *
-	 * @param Places $places
-	 */
-	private function writtenBy(array $places): string
-	{
-		$files = [];
-		$parts = [];
-		foreach ($places as [$chain, $deeper]) {
-			$part = $chain[0] . ($deeper ? ' … and deeper' : '');
-			foreach (array_slice($chain, 1) as $includer) {
-				$part .= ', through ' . $includer;
-			}
-
-			$files[$chain[0]] = true;
-			$parts[$part] = true;
-		}
-
-		$more = count($parts) - self::Listed;
-
-		return sprintf(
-			'included %s %s%s',
-			count($files) === 1 ? 'file' : 'files',
-			implode(', ', array_slice(array_keys($parts), 0, self::Listed)),
-			$more > 0 ? sprintf(' and %d more', $more) : '',
-		);
 	}
 
 }

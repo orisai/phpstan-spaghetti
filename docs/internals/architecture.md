@@ -959,8 +959,11 @@ Forwarding works, so no header is required:
   `checkExplicitMixed`/`checkImplicitMixed` asks for it, `never` and unknown classes, then the PHPDoc type of the
   assigned value is compared (`treatPhpDocTypesAsCertain` does not soften it there either). Only the top level of an
   include-only file (`included` of its summary): a function, method or closure the file declares is another scope,
-  a closure's `use (&$x)` write is not seen (as PHPStan's rule skips anonymous functions), and nor is a write by a file
-  the included file includes (PHPStan checks a by-reference parameter passed on only at the end with `@param-out`).
+  a closure's `use (&$x)` write is not seen (as PHPStan's rule skips anonymous functions).
+  `HeaderVariableIncludeTypeRule` compares in the same way what an include of the file leaves the variable with
+  (`SeedEffects::includeWrites()`, as for an output) and the values the calls there assign to the global
+  (`DefinedGlobals::valuesLeftByInclude()`); `WritePlaces` names the files, for which the last writes and their types are
+  kept for the declared inputs too ([design.md](design.md#declared-inputs-written-by-an-include)).
   The rule depends on `header:<file>` and `entry:<file>`. The exit is unchanged: the includers continue with what
   the file assigned, so the finding is where the contract is broken, and the site's own reads see the real type.
 - A variable missing at some site is possibly undefined: PHPStan reports reading it ("might not be defined") and

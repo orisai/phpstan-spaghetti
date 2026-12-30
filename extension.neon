@@ -296,6 +296,16 @@ services:
 			- phpstan.rules.rule
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderVariableIncludeTypeRule
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\WritePlaces
+		arguments:
+			currentWorkingDirectory: %currentWorkingDirectory%
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndRule
 		tags:
 			- phpstan.rules.rule
@@ -328,8 +338,6 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputIncludeCollector
-		arguments:
-			currentWorkingDirectory: %currentWorkingDirectory%
 		tags:
 			- phpstan.collector
 

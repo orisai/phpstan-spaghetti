@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use Closure;
+use OriPhpstan\Trace\Facts\Assumptions;
 use OriPhpstan\Trace\Facts\ControlFlow;
 use OriPhpstan\Trace\Facts\Point;
 use OriPhpstan\Trace\Facts\Tier;
@@ -23,7 +24,8 @@ use function in_array;
  * What the top level of a file, by its source alone, has run before an include or a read of a variable: the global
  * variables the calls may define, as CalledGlobals names them, and the positions of the includes.
  *
- * @phpstan-type Ran array{array<string, true>, list<int>}
+ * @phpstan-type Ran array{Names, list<int>}
+ * @phpstan-import-type Names from CalledGlobals
  */
 final class ScriptGlobals
 {
@@ -87,6 +89,64 @@ final class ScriptGlobals
 		return $ran;
 	}
 
+	/**
+	 * Whether every path of the file that ends runs the include.
+	 */
+	public function surelyRuns(string $file, int $position): bool
+	{
+		$effects = $this->effectsOf($file);
+		$flow = $effects->flow();
+		foreach (self::includes($effects) as $include) {
+			if ($include->getStartFilePos() === $position && $flow->runs($include) !== Tier::CERTAIN) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * What may have given the variable the value the file ends with, besides the file's own writes.
+	 *
+	 * @param Closure(string): void $read
+	 * @return array{list<Expr|null>, list<int>} the values its calls assign to the global, the includes' positions
+	 */
+	public function atEnd(string $file, string $name, Closure $read): array
+	{
+		$read($file);
+		$effects = $this->effectsOf($file);
+		$flow = $effects->flow();
+		$values = [];
+		foreach ($effects->calls() as $site) {
+			$call = $site->getNode();
+			$assigned = $this->called->ofCall($call, $effects, [], $read)[$name] ?? [];
+			if ($assigned !== [] && self::reachesEnd($call, $name, $flow)) {
+				$values = [...$values, ...$assigned];
+			}
+		}
+
+		$includes = [];
+		foreach (self::includes($effects) as $include) {
+			if (self::reachesEnd($include, $name, $flow)) {
+				$includes[] = $include->getStartFilePos();
+			}
+		}
+
+		return [$values, $includes];
+	}
+
+	private static function reachesEnd(Node $operation, string $name, ControlFlow $flow): bool
+	{
+		$writes = $flow->reachingWritesAtExit($name, Assumptions::none()->with($operation, $name, Tier::POSSIBLE));
+		foreach ($writes->getWrites() as $write) {
+			if ($write->getAssumedAt() === $operation) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private function effectsOf(string $file): VariableEffects
 	{
 		$script = $this->summaries->scriptNode($file);
@@ -120,7 +180,7 @@ final class ScriptGlobals
 			$classes = $classesOf !== null && ($call instanceof MethodCall || $call instanceof NullsafeMethodCall)
 				? $classesOf($call->var)
 				: [];
-			$names += $this->called->ofCall($call, $effects, $classes, $read);
+			$names = CalledGlobals::merged($names, $this->called->ofCall($call, $effects, $classes, $read));
 		}
 
 		$includes = [];

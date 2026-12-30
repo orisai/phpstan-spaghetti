@@ -14,6 +14,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use function array_keys;
 use function array_pop;
+use function in_array;
 use function sprintf;
 
 /**
@@ -174,6 +175,72 @@ final class DefinedGlobals
 	}
 
 	/**
+	 * The values the calls of what the include runs assign to the global and may leave it with.
+	 *
+	 * @param Scope&DependencyTracker $scope at the include
+	 * @return list<array{list<string>, Expr|null}> each with the file making the call and those whose includes run it,
+	 *     the nearest first; null for a value not seen
+	 */
+	public function valuesLeftByInclude(Include_ $include, string $name, Scope $scope): array
+	{
+		$reach = $this->store->getIncludeReach();
+		$values = [];
+		foreach ($reach->targetsAt($this->siteFile->of($scope), $include->getStartFilePos()) ?? [] as $target) {
+			foreach ($this->valuesLeftBy($target, $name, $scope, []) as $value) {
+				$values[] = $value;
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * The values the calls of the file, and of what it includes at its top level, assign to the global and may leave it
+	 * with.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 * @param list<string> $through the files whose includes run the file, the nearest first
+	 * @return list<array{list<string>, Expr|null}> each with the file making the call and those whose includes run it;
+	 *     null for a value not seen
+	 */
+	private function valuesLeftBy(string $file, string $name, Scope $scope, array $through): array
+	{
+		$foreign = $this->store->foreign($file);
+		if (in_array($file, $through, true) || ($foreign !== null && $foreign['notFollowed'] !== null)) {
+			return [];
+		}
+
+		$chain = [$file, ...$through];
+		[$assigned, $includes] = $this->scripts->atEnd($file, $name, self::tracked($scope));
+		$values = [];
+		foreach ($assigned as $value) {
+			$values[] = [$chain, $value];
+		}
+
+		foreach ($includes as $position) {
+			foreach ($this->store->getIncludeReach()->targetsAt($file, $position) ?? [] as $target) {
+				foreach ($this->valuesLeftBy($target, $name, $scope, $chain) as $value) {
+					$values[] = $value;
+				}
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * Whether the scope is of the top level of a file whose variables may be the globals.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function isInGlobalScope(Scope $scope): bool
+	{
+		return $scope->getFunction() === null
+			&& !$scope->isInAnonymousFunction()
+			&& $this->runsInGlobalScope($this->siteFile->of($scope), $scope);
+	}
+
+	/**
 	 * Whether the file's variables may be the globals: it is a script, or an include at the top level of such a file.
 	 *
 	 * @param Scope&DependencyTracker $scope
@@ -197,16 +264,6 @@ final class DefinedGlobals
 		}
 
 		return false;
-	}
-
-	/**
-	 * @param Scope&DependencyTracker $scope
-	 */
-	private function isInGlobalScope(Scope $scope): bool
-	{
-		return $scope->getFunction() === null
-			&& !$scope->isInAnonymousFunction()
-			&& $this->runsInGlobalScope($this->siteFile->of($scope), $scope);
 	}
 
 	/**

@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   unused ones
 - Findings: `includeNotDiscoverable`, `includedFileNotFound`, `includedFilePossiblyNotFound`, `includedFileExcluded`,
   `includedFileNotAnalysed`, `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
-  `headerVariableAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
+  `headerVariableAssignType`, `headerVariablePossiblyAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
   `optionalTagNotInHeader`, `unknownTag`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
 - An included file outside the analysed paths (`vendor/`, `scanDirectories`) is followed for what it does to the

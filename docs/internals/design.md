@@ -637,7 +637,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   does not state.
 - **An input that is also an output** (`@var int $count` and `@orisai-spaghetti-var-out string $count`) has the in-type
   on entry and the out type at the exit, as a by-reference parameter with `@param-out`; an input that is not an output
-  keeps `headerVariableAssignType` (an assignment checked against the declared type).
+  keeps `headerVariableAssignType` (an assignment checked against the declared type, also
+  [one by an include](#declared-inputs-written-by-an-include)).
 - **A declared output is checked where the file goes back to its includer, with PHPStan's type**, as a method's return
   type is checked at its `return` statements. The package does not invent another way of narrowing nor duplicate
   PHPStan's checks of inline `@var` and `assert()`.
@@ -704,6 +705,32 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `treatPhpDocTypesAsCertain: false` stays reported. Pinned by `HeaderOutputCaughtRuleTest` and
   `HeaderOutputCaughtNativeTypesRuleTest` (`Fixtures/DeadStops`: nothing under PHPDoc-certain types, the finding at line
   6 without).
+
+### Declared inputs written by an include
+
+- **An include that breaks an input's declared type is reported at the include.** `/** @var int $x */ include 'b.php';`
+  where `b.php` does `$x = 'text';`: after that line the header is not true. The finding is the one of the file's own
+  assignment (`headerVariableAssignType`, "Variable $x declared by the file header expects int, string assigned by
+  included file b.php."), once at the include, naming the file that writes the value and the files whose includes run it.
+  A variable set right again further down is reported too, as after an own assignment.
+  - **The weaker tier** (`headerVariablePossiblyAssignType`, "possibly assigned"): not every path of the file runs the
+    include (a branch, a loop, an earlier `return`), not every target or path of the included files writes the variable,
+    or the write is one the callee of a by-reference argument does not promise.
+  - A type is compared as for an own assignment: `mixed` only with `checkExplicitMixed`/`checkImplicitMixed`. An include
+    the package cannot follow may assign anything, a `mixed`: it is a finding, in the weaker tier, only with these.
+  - What the variable held before a write that is not certain is not blamed on the include.
+- **A variable that is also an output has the output's contract.** Its type is judged where the file goes back to its
+  includer ([Declared outputs](#declared-outputs)), not at the include, as for an own assignment. An optional input
+  is judged as a mandatory one.
+- **An included file outside the analysed paths** writes what is known of it: with a header its declared outputs, without
+  one what its code writes.
+- **A write through a function the included file calls** (`global $x`, `$GLOBALS['x'] = …`) is in the weaker tier, where the
+  files run in the global scope. A binding alone is no wrong type (`global $x; echo $x;`), so what counts is a value the
+  body, or one it calls, may leave the variable with: an expression of the same type everywhere (a literal, a constant,
+  `new Foo()`, a call of a function without variables). Any other value (`$x = $argument;`) is a `mixed`. A call whose
+  write the included file certainly replaces before it ends is not counted. Such a call in the declaring file itself is
+  not judged.
+- Pinned by `Integration\HeaderVariableIncludeTypeTest`.
 
 ### Which writes are blamed for a declared output
 

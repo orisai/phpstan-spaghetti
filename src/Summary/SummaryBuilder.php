@@ -248,6 +248,9 @@ final class SummaryBuilder
 
 	private OutputFlows $flows;
 
+	/** @var array<string, array<string, mixed>> by include-only file, the inputs its header declares */
+	private array $inputs = [];
+
 	private IncludeRuns $runs;
 
 	private IncludeContexts $contexts;
@@ -534,8 +537,9 @@ final class SummaryBuilder
 			}
 		}
 
+		$this->inputs = $this->declaredInputs($graph);
 		$store->putIncludeReach(
-			IncludeReach::build($graph, $this->facts, $scripts, $foreignReach, $this->declaredInputs($graph)),
+			IncludeReach::build($graph, $this->facts, $scripts, $foreignReach, $this->inputs),
 		);
 		$order = [];
 		$this->summarized = [];
@@ -1501,7 +1505,7 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * The names each file may write for an includer that declares them as outputs, directly or through the files
+	 * The names each file may write for an includer whose header declares them, directly or through the files
 	 * including it at their top level: the walks keep the types such a name is assigned on each line.
 	 *
 	 * @param list<string> $order
@@ -1513,7 +1517,7 @@ final class SummaryBuilder
 		do {
 			$changed = false;
 			foreach ($order as $file) {
-				$names = $this->facts->of($file)['outputs'] + ($needed[$file] ?? []);
+				$names = $this->facts->of($file)['outputs'] + ($this->inputs[$file] ?? []) + ($needed[$file] ?? []);
 				if ($names === []) {
 					continue;
 				}
@@ -1590,7 +1594,7 @@ final class SummaryBuilder
 		do {
 			$changed = false;
 			foreach ($order as $file) {
-				$names = $this->facts->of($file)['outputs'] + ($needed[$file] ?? []);
+				$names = $this->facts->of($file)['outputs'] + ($this->inputs[$file] ?? []) + ($needed[$file] ?? []);
 				if ($names === []) {
 					continue;
 				}
