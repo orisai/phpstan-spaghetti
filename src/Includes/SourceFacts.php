@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
+use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
 use OriPhpstan\Spaghetti\Typing\SeedStatement;
@@ -28,6 +29,7 @@ use PHPStan\PhpDocParser\Ast\PhpDoc\GenericTagValueNode;
 use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PHPStan\PhpDocParser\Parser\TokenIterator;
+use function array_fill_keys;
 use function array_keys;
 use function array_merge;
 use function array_pop;
@@ -388,8 +390,8 @@ final class SourceFacts
 				static fn (Node $node): bool => $node instanceof SeedStatement && $node->seed === Seed::Named,
 			) !== null,
 			'arguments' => $this->arguments($file),
-			'reads' => $reads->all ? null : $reads->forwarded,
-			'mentions' => $reads->all ? null : $reads->names,
+			'reads' => $reads->all ? null : $reads->forwarded + self::judged($reads, $outputs, $optionals),
+			'mentions' => $reads->all ? null : $reads->names + array_fill_keys(array_keys($outputs), true),
 			'values' => $reads->values,
 			'dynamicReads' => $reads->dynamicReads,
 			'reachesAny' => $reads->reachesAny,
@@ -422,6 +424,26 @@ final class SourceFacts
 		}
 
 		return $facts;
+	}
+
+	/**
+	 * The variables whose value on entry a header tag PHPStan does not know is checked against: an optional input where
+	 * the file is included, an output where the file stops with that value.
+	 *
+	 * @param array<string, mixed> $outputs
+	 * @param array<string, mixed> $optionals
+	 * @return array<string, true>
+	 */
+	private static function judged(ReadVariables $reads, array $outputs, array $optionals): array
+	{
+		$judged = array_fill_keys(array_keys($optionals), true);
+		foreach (ScopeVariables::names($outputs) as $name) {
+			if (!isset($reads->names[$name]) || isset($reads->thrown[$name])) {
+				$judged[$name] = true;
+			}
+		}
+
+		return $judged;
 	}
 
 	/**

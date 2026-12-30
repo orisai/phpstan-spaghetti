@@ -97,7 +97,8 @@ final class EntryReaches
 
 		$flow = clone $flow;
 		$tags = self::tags($parts);
-		$ends = self::ends($flow);
+		$ends = self::stops($flow, [StoppingPoint::END, StoppingPoint::RETURN]);
+		$throws = self::stops($flow, [StoppingPoint::THROW]);
 		$dynamicReads = self::dynamicReads($flow, $parts, $read);
 		$assigned = [];
 		foreach ($dynamicReads as $position => $_) {
@@ -159,13 +160,17 @@ final class EntryReaches
 			if (
 				isset($reaches->reads[$name])
 				|| self::isTagged($flow, $tags[$name] ?? [], $asked)
-				|| (isset($read->names[$name]) && self::reachesAnEnd($flow, $ends, $asked))
+				|| (isset($read->names[$name]) && self::reachesAny($flow, $ends, $asked))
 			) {
 				$reaches->forwards[$name] = true;
 			}
 
 			if (!isset($read->names[$name])) {
 				continue;
+			}
+
+			if (self::reachesAny($flow, $throws, $asked)) {
+				$read->thrown[$name] = true;
 			}
 
 			foreach ($dynamicReads as $position => $node) {
@@ -400,34 +405,30 @@ final class EntryReaches
 	}
 
 	/**
-	 * Where the top level gives its includer the variables: its end and its returns.
-	 *
+	 * @param list<string> $kinds
 	 * @return list<StoppingPoint>
 	 */
-	private static function ends(ControlFlow $flow): array
+	private static function stops(ControlFlow $flow, array $kinds): array
 	{
-		$ends = [];
+		$stops = [];
 		foreach ($flow->stoppingPoints() as $stop) {
-			if (
-				($stop->getKind() === StoppingPoint::END || $stop->getKind() === StoppingPoint::RETURN)
-				&& $stop->getRuns() !== Tier::NEVER
-			) {
-				$ends[] = $stop;
+			if (in_array($stop->getKind(), $kinds, true) && $stop->getRuns() !== Tier::NEVER) {
+				$stops[] = $stop;
 			}
 		}
 
-		return $ends;
+		return $stops;
 	}
 
 	/**
-	 * Whether the value on entry may be the variable's value at one of the ends.
+	 * Whether the value on entry may be the variable's value at one of the stopping points.
 	 *
-	 * @param list<StoppingPoint> $ends
+	 * @param list<StoppingPoint> $stops
 	 */
-	private static function reachesAnEnd(ControlFlow $flow, array $ends, string $name): bool
+	private static function reachesAny(ControlFlow $flow, array $stops, string $name): bool
 	{
-		foreach ($ends as $end) {
-			if (self::enters($flow->reachingWritesAtStop($end, $name))) {
+		foreach ($stops as $stop) {
+			if (self::enters($flow->reachingWritesAtStop($stop, $name))) {
 				return true;
 			}
 		}

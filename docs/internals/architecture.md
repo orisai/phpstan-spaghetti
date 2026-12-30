@@ -379,6 +379,13 @@ reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` reso
   the invalid tags are part of the summary (`FileSummary::$outputs`, in `headerDigest()`, so the `header:<file>` value
   and with it the includers change with them; `Integration\HeaderInvalidationTest`). The include resolver adds the
   outputs to what a target writes.
+- **What only the header names.** PHPStan does not know the package's tags, so a variable they alone name is no mention
+  of the file. A header's judgement needs it all the same, and every selection of names between files counts it: an
+  output is in the demand set of the file declaring it and, where the value on entry may reach a stopping point (the
+  file does not name it, or a `throw` comes before its writes, `ReadVariables::$thrown`), in its read set; an optional
+  input is in the read set (`SourceFacts::judged()`); an output is a write of the file. The header of a file outside the
+  analysed paths that is not followed counts as its reads (`SummaryBuilder::readSets()`) and writes
+  (`foreignOutputs()`). Pinned by `Integration\DeclaredVariablesTest`, where nothing but a header names the variable.
 - **The stopping points** ([design.md](design.md#typing-included-files)). `HeaderOutputEndCollector` (on every
   statement, acting on the `end` marker, whose scope is the end of the file, a top-level `Return_` and a top-level
   `throw` statement) collects what is wrong with an output at each stopping point, with its position: undefined,
@@ -529,13 +536,13 @@ core's `Facts\VariableEffects` (`Seam\Effects\Selection`, in `Seam\`, the only n
 
 | Id | Notion | Used by | Computed by |
 |---|---|---|---|
-| W-syn | the write set (`names`, `unset`, `arguments`; may write = names + arguments, `null` = anything), closed over top-level includes (`SummaryBuilder::closeOverIncludes()`) | the exit filter, the include resolver, the closed-outputs check (without call arguments: `FileSummary::$writes`) | `Selection::writtenAsPerFileFacts()` |
+| W-syn | the write set (`names`, `unset`, `arguments`; may write = names + arguments, `null` = anything) and the outputs the header declares, closed over top-level includes (`SummaryBuilder::closeOverIncludes()`) | the exit filter, the include resolver, the closed-outputs check (without call arguments: `FileSummary::$writes`) | `Selection::writtenAsPerFileFacts()` |
 | W-lines | the writes per top-level statement in order, each `[line, name, whether it replaces]`, an include `[line, null, …]` (`SourceFacts::writeLines()`) | "written by included file …" of an output finding | which variables and includes a statement writes: `writtenAsPerFileFacts()` of one statement (`FileVariables::writtenIn()`); whether it replaces: the certain region |
 | W-typed | PHPStan's `VariableAssignNode`s seen by the walk (`SummaryBuilder::walk()`, `typedWrites`) and by `HeaderAssignmentCheck` | `headerVariableAssignType`, an output's writes | PHPStan |
 | W-certain | the certain region, `SourceFacts::certainRegion()` (top-level statements before the first that may return), plus the callee's promise for by-reference arguments, closed over the region's includes (`SummaryBuilder::writtenByFiles()`) | the certain tier of the closed-outputs check | the region: the package; the promise: the core's scope tier (`OutputFlows::promised()`, `FileFlow::promises()`) |
 | W-reach | which top-level writes of a declared output reach a stopping point | `HeaderOutputEndRule` | the core's reaching writes (`FileFlow::reaching()`, `ControlFlow::reachingWrites()` at the scope tier, [below](#reaching-writes-of-an-output)) |
 | IDX | the reads an include's value may reach and the assignments that may reach an include, every function-like its own body | `Rule\IncludeDefinedVariableRule` | the core's reaching writes and flow (`IncludedValueReads`) |
-| R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything); the mentions themselves give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
+| R-names | the read set: the names a file mentions but those assigned before any read and before the end (what flows into it; `null` = everything), with what only the header names ([Declared outputs](#declared-outputs)); the mentions themselves, with the declared outputs, give the demand sets | the contexts, the bootstrap include of `variableDefinedByInclude` | `Selection::readAsPerFileFacts()`, the order by the core's reaching writes |
 | R-values | the value-read set, without the reads that only see the file's own writes; beside it the reads by name (`$dynamicReads`) | `headerVariableUnused`, the include resolver | `readAsPerFileFacts()`, the order as R-names |
 | R-globals | the globals a file run in a function reads (`global`, `$GLOBALS`, the functions it declares); beside it those by name (`$dynamicGlobals`) | `headerVariableUnused` | `Selection::globalReads()` of the top level as of a function's body |
 | R-req | the requirements, `Summary\RequirementRead`: PHPStan's node callback on `Variable`, minus PHPStan's own guards (`Scope::isInExpressionAssign()`, `isUndefinedExpressionAllowed()`), at a read the file does not define the variable for itself (`Summary\OwnDefinitions`) | `IncludeHeaderRule` | PHPStan's scope, the core's reaching writes (`ReadVariables::$readOrigins`, `$includeOrigins`) |

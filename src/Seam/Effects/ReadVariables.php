@@ -31,6 +31,9 @@ final class ReadVariables
 	/** @var array<string, true> the names without those assigned on every path before any read, the end and a return */
 	public array $forwarded = [];
 
+	/** @var array<string, true> the names whose value on entry may be the one at a throw of the top level */
+	public array $thrown = [];
+
 	public bool $all = false;
 
 	/** @var array<string, true> the values read at the top level or where it sees them (closure use, global) */

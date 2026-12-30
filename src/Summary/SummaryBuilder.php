@@ -541,21 +541,29 @@ final class SummaryBuilder
 
 		$this->pageSites = $this->pageSites($graph, $order);
 		$store->putFlags($graph->reachOf($this->onceTargets));
-		[$mentioned, $this->reads] = $this->readSets($graph, $order);
-		$writes = [];
+		[$mentioned, $reads] = $this->readSets($graph, $order);
+		$this->reads = array_diff_key($reads, $foreignReach);
+		$foreignOutputs = $this->foreignOutputs();
+		$writes = $foreignOutputs;
 		foreach ($order as $file) {
-			$writes[$file] = $this->facts->of($file)['writes'];
+			$facts = $this->facts->of($file);
+			$writes[$file] = $facts['writes'] === null ? null : $facts['writes'] + array_fill_keys(
+				array_keys($facts['outputs']),
+				true,
+			);
 		}
 
 		$this->writes = self::closeOverIncludes($graph, $order, $writes);
-		$own = [];
+		$own = $foreignOutputs;
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
-			$own[$file] = $facts['writes'] === null ? null : $facts['assigns'] + $facts['unsets'];
+			$own[$file] = $facts['writes'] === null
+				? null
+				: $facts['assigns'] + $facts['unsets'] + array_fill_keys(array_keys($facts['outputs']), true);
 		}
 
 		$this->ownWrites = self::closeOverIncludes($graph, $order, $own);
-		$this->demands = IncludeDemands::of($graph, $order, $mentioned, $this->reads);
+		$this->demands = IncludeDemands::of($graph, $order, $mentioned, $reads);
 		$this->lineNames = $this->lineNames($graph, $order);
 		$names = [];
 		foreach ($order as $file) {
@@ -681,6 +689,23 @@ final class SummaryBuilder
 	}
 
 	/**
+	 * @return array<string, array<string, true>> what each file outside the analysed paths that is not followed writes:
+	 *     the outputs its header declares
+	 */
+	private function foreignOutputs(): array
+	{
+		assert($this->store !== null);
+		$outputs = [];
+		foreach ($this->store->getForeign() as $file => $foreign) {
+			if ($foreign['notFollowed'] !== null) {
+				$outputs[$file] = array_fill_keys(array_keys($foreign['outputs']), true);
+			}
+		}
+
+		return $outputs;
+	}
+
+	/**
 	 * @return array<string, array<string, mixed>>
 	 */
 	private function declaredInputs(IncludeGraph $graph): array
@@ -704,7 +729,7 @@ final class SummaryBuilder
 	 */
 	private function declaredWrites(IncludeGraph $graph, array $order): array
 	{
-		$declared = [];
+		$declared = $this->foreignOutputs();
 		$undeclared = [];
 		$covered = [];
 		foreach ($order as $file) {
@@ -741,12 +766,13 @@ final class SummaryBuilder
 	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>>} what it may write,
 	 *     syntactically and as PHPStan's walks saw it (a by-reference argument), and what it writes on every path back
 	 *     to its includer (closed over the include statements before any possible return whose files certainly run
-	 *     there)
+	 *     there); of a file outside the analysed paths described by its header, the outputs that declares
 	 */
 	private function writtenByFiles(IncludeGraph $graph, array $order): array
 	{
 		$typed = [];
-		$certain = [];
+		$writes = $this->foreignOutputs();
+		$certain = $writes;
 		foreach ($order as $file) {
 			$typed[$file] = [];
 			$certain[$file] = $this->facts->of($file)['certain']['writes'];
@@ -762,7 +788,6 @@ final class SummaryBuilder
 		}
 
 		$typed = self::closeOverIncludes($graph, $order, $typed);
-		$writes = [];
 		foreach ($order as $file) {
 			$writes[$file] = $this->ownWrites[$file] === null ? null : $this->ownWrites[$file] + ($typed[$file] ?? []);
 		}
@@ -2453,7 +2478,8 @@ final class SummaryBuilder
 	/**
 	 * @param list<string> $order
 	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>|null>} what each file
-	 *     mentions, and what flows into it, closed over its includes
+	 *     mentions, and what flows into it, closed over its includes; what flows into a file outside the analysed paths
+	 *     too, the inputs its header declares
 	 */
 	private function readSets(IncludeGraph $graph, array $order): array
 	{
@@ -2463,40 +2489,32 @@ final class SummaryBuilder
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
 			$mentions[$file] = $facts['mentions'];
-			$reads[$file] = $facts['reads'] !== null && $this->reachesThis($graph, $file)
+			$reads[$file] = $facts['reads'] !== null && $this->reachesThis($file)
 				? $facts['reads'] + ['this' => true]
 				: $facts['reads'];
 			$assigned[$file] = $facts['assignedBefore'];
+		}
+
+		assert($this->store !== null);
+		foreach ($this->store->getForeign() as $file => $foreign) {
+			if ($foreign['notFollowed'] !== null) {
+				$reads[$file] = array_fill_keys(array_keys($foreign['header']), true);
+			}
 		}
 
 		return [$mentions, self::closeOverIncludes($graph, $order, $reads, $assigned)];
 	}
 
 	/**
-	 * Whether the file, or the header of a file outside the analysed paths it includes, names $this of a method
-	 * including it.
+	 * Whether the file names $this of a method including it.
 	 */
-	private function reachesThis(IncludeGraph $graph, string $file): bool
+	private function reachesThis(string $file): bool
 	{
 		$facts = $this->facts->of($file);
-		if (
-			$facts['this']
+
+		return $facts['this']
 			|| $facts['reachesAny']
-			|| ($facts['header'] !== null && isset($this->headerTypes->declared($facts['header'])['this']))
-		) {
-			return true;
-		}
-
-		assert($this->store !== null);
-		foreach ($graph->getSitesIn($file) as $site) {
-			foreach ($site->targets ?? [] as $target) {
-				if (isset($this->store->foreign($target)['header']['this'])) {
-					return true;
-				}
-			}
-		}
-
-		return false;
+			|| ($facts['header'] !== null && isset($this->headerTypes->declared($facts['header'])['this']));
 	}
 
 	/**
