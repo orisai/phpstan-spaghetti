@@ -14,6 +14,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use function array_keys;
 use function array_pop;
+use function sprintf;
 
 /**
  * Whether a function called earlier may have defined a variable as a global, which no scope of PHPStan has: asked only
@@ -46,6 +47,17 @@ final class DefinedGlobals
 		$this->called = $called;
 		$this->scripts = $scripts;
 		$this->siteFile = $siteFile;
+	}
+
+	/**
+	 * What a finding this class made weaker adds to its tip.
+	 */
+	public static function tip(string $name): string
+	{
+		return sprintf(
+			' A function called before may define it as a global (global $%s), which is not followed.',
+			$name,
+		);
 	}
 
 	/**
@@ -198,10 +210,12 @@ final class DefinedGlobals
 	}
 
 	/**
-	 * @param Ran $ran of the file
+	 * Whether what the file ran may define the variable.
+	 *
+	 * @param Ran $ran
 	 * @param Scope&DependencyTracker $scope
 	 */
-	private function defines(string $file, array $ran, string $name, Scope $scope): bool
+	public function defines(string $file, array $ran, string $name, Scope $scope): bool
 	{
 		if (CalledGlobals::has($ran[0], $name)) {
 			return true;

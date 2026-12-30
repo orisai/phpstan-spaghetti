@@ -396,10 +396,9 @@ reported by `HeaderOutputTagRule` on the tag's line). `Summary\HeaderTypes` reso
   `HeaderOutputCaughtCollector` (on `FileNode`) collects the `throw` statements inside a top-level `try` with the catch
   classes of the enclosing tries, which `HeaderOutputEndRule` matches against the thrown type the end collector
   records (a caught one is not a stopping point).
-  An undefined output is asked about once more when the walk is complete: `Seam\Effects\CalledGlobals` reads the bodies of
-  the calls and includes `FileFlow::ranBefore()` gives, in a file that may run in the global scope
-  (`FileSummary::$inGlobalScope`), for a binding of the global. Only such a finding costs it; the files read are
-  dependencies of the file.
+  An undefined output is asked about once more when the walk is complete: whether a call or an include
+  `FileFlow::ranBefore()` gives, or one before the file starts, may define it as a global (`Typing\DefinedGlobals`,
+  [Requirements](#requirements)).
 - **The rule.** `HeaderOutputEndRule`, on PHPStan's `CollectedDataNode`, attributes a wrong type to the writes that
   reach the stopping point and give it (one finding per write line and output) and reports the rest at the stopping
   point. Which writes reach is the tracing core's control flow of the file's top level

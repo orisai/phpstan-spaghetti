@@ -1100,7 +1100,7 @@ final class SummaryBuilder
 			$header = [];
 			$opaqueReads = [];
 			$removableTags = [];
-			$global = ($own['header'] !== [] || $own['outputs'] !== []) && $this->mayRunAtTopLevel($graph, $file);
+			$global = $own['header'] !== [] && $this->mayRunAtTopLevel($graph, $file);
 			foreach ($own['header'] as $name => [$description, $line]) {
 				$array = !$this->descriptions->resolve($description)->isArray()->no();
 				[$read, $opaqueRead] = $this->headerRead($graph, $file, $name, $array, $global);
@@ -1143,7 +1143,6 @@ final class SummaryBuilder
 				$declaredWrites[$file],
 				$opaqueReads,
 				$removableTags,
-				$global,
 			));
 		}
 	}

@@ -300,6 +300,18 @@ final class DeclaredVariablesTest extends AnalysedDirectoryCase
 				['a' => self::Output . self::include('m'), 'm' => self::include('b'), 'b' => "globalNamed();\n"],
 				['a.php:3' . $possibly],
 			],
+			'inIncluder' => [
+				[
+					'page' => "globalNamed();\n" . self::include('m'),
+					'm' => self::include('a'),
+					'a' => self::Output . "echo 1;\n",
+				],
+				['a.php:3' . $possibly],
+			],
+			'inIncluderAfter' => [
+				['page' => self::include('a') . "globalNamed();\n", 'a' => self::Output . "echo 1;\n"],
+				['a.php:3' . $certain],
+			],
 			'inFunction' => [
 				[
 					'page' => "function globalIncluder(): void\n{\n\t" . self::include('a') . "}\n",

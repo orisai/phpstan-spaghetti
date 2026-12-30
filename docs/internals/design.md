@@ -661,8 +661,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     finding then has the weaker tier, as after a write by name or an include that cannot be followed: the package says
     "is not defined" only where it sees everything that could define the variable. What the function does with the
     variable is not followed, so it has no type and stays reported: the contract asks the file for a value it can be
-    seen to give. Counted are the calls that may run before the stopping point, in the file and in the files it includes
-    at their top level, and what the called bodies call (`CalledGlobals::Depth` bodies deep); the callee of a method
+    seen to give. Counted are the calls that may run before the stopping point, in the file, in the files it includes
+    at their top level and in those including it before it starts, and what the called bodies call (`CalledGlobals::Depth` bodies deep); the callee of a method
     call is the method of the object's class as PHPStan types it at the file's top level, in a called body only of
     `$this` and `new`. A callee not known claims nothing. A file that only runs in functions has no globals: there the finding stays
     certain. Pinned by `Integration\DeclaredVariablesTest`.

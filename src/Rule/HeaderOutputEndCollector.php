@@ -10,6 +10,7 @@ use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
+use OriPhpstan\Spaghetti\Typing\DefinedGlobals;
 use OriPhpstan\Spaghetti\Typing\IncludeEnds;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
 use OriPhpstan\Spaghetti\Typing\Seed;
@@ -49,8 +50,6 @@ final class HeaderOutputEndCollector implements Collector
 
 	private const Tip = 'The include sites continue with the declared type.';
 
-	private const GlobalTip = self::Tip . ' A function called here may define it as a global (global $%s), which is not followed.';
-
 	private SummaryStore $store;
 
 	private TypeDescriptions $descriptions;
@@ -73,6 +72,8 @@ final class HeaderOutputEndCollector implements Collector
 
 	private CalledGlobals $calledGlobals;
 
+	private DefinedGlobals $definedGlobals;
+
 	private SiteFile $siteFile;
 
 	public function __construct(
@@ -83,9 +84,11 @@ final class HeaderOutputEndCollector implements Collector
 		SeedEffects $effects,
 		IncludeEnds $includeEnds,
 		SiteFile $siteFile,
-		CalledGlobals $calledGlobals
+		CalledGlobals $calledGlobals,
+		DefinedGlobals $definedGlobals
 	)
 	{
+		$this->definedGlobals = $definedGlobals;
 		$this->calledGlobals = $calledGlobals;
 		$this->siteFile = $siteFile;
 		$this->includeEnds = $includeEnds;
@@ -211,7 +214,7 @@ final class HeaderOutputEndCollector implements Collector
 				) {
 					$findings[$i][0] = 'orisai.spaghetti.headerOutputPossiblyUndefined';
 					$findings[$i][1] = self::possiblyUndefined($finding[4], $finding[7]);
-					$findings[$i][2] = sprintf(self::GlobalTip, $finding[4]);
+					$findings[$i][2] = self::Tip . DefinedGlobals::tip($finding[4]);
 
 					continue;
 				}
@@ -246,47 +249,39 @@ final class HeaderOutputEndCollector implements Collector
 	}
 
 	/**
-	 * Whether a function the file, or a file it includes, calls before the stopping point may define the output as a
-	 * global, which no scope of PHPStan has.
+	 * Whether a function called before the stopping point, by the file or before it starts, may define the output as a
+	 * global.
 	 *
 	 * @param Node|null $at null: the end
 	 * @param Scope&DependencyTracker $scope
 	 */
 	private function mayBeDefinedAsGlobal(string $file, FileFlow $flow, ?Node $at, string $name, Scope $scope): bool
 	{
-		$summary = $this->store->get($file);
-		if ($summary === null || !$summary->inGlobalScope) {
+		if (!$this->definedGlobals->runsInGlobalScope($file, $scope)) {
 			return false;
 		}
 
-		$read = static function (string $declaration) use ($scope): void {
-			$scope->trackFileDependency($declaration);
-		};
+		$names = [];
+		$includes = [];
 		foreach ($flow->ranBefore($at) as $node) {
-			if (!$node instanceof Include_) {
-				$receivers = $this->receivers[self::placeOf($node)] ?? [];
-				if (CalledGlobals::has(
-					$this->calledGlobals->ofCall($node, $flow->effects(), $receivers, $read),
-					$name,
-				)) {
-					return true;
-				}
+			if ($node instanceof Include_) {
+				$includes[] = $node->getStartFilePos();
 
 				continue;
 			}
 
-			foreach ($this->store->getIncludeReach()->runAt($file, $node->getStartFilePos()) as $included) {
-				$foreign = $this->store->foreign($included);
-				if (
-					($foreign === null || $foreign['notFollowed'] === null)
-					&& CalledGlobals::has($this->calledGlobals->ofFile($included, $read), $name)
-				) {
-					return true;
-				}
-			}
+			$names += $this->calledGlobals->ofCall(
+				$node,
+				$flow->effects(),
+				$this->receivers[self::placeOf($node)] ?? [],
+				static function (string $declaration) use ($scope): void {
+					$scope->trackFileDependency($declaration);
+				},
+			);
 		}
 
-		return false;
+		return $this->definedGlobals->defines($file, [$names, $includes], $name, $scope)
+			|| $this->definedGlobals->mayDefineBeforeEntry($file, $name, $scope);
 	}
 
 	private static function placeOf(Node $node): string

@@ -35,8 +35,6 @@ final class IncludeHeaderRule implements Rule
 
 	private const DeclaredTip = 'The header of the included file declares it.';
 
-	private const GlobalTip = ' A function called before may define it as a global (global $%s), which is not followed.';
-
 	private SummaryStore $store;
 
 	private TypeDescriptions $descriptions;
@@ -209,8 +207,7 @@ final class IncludeHeaderRule implements Rule
 					$certain ? 'orisai.spaghetti.includedVariableUndefined' : 'orisai.spaghetti.includedVariablePossiblyUndefined',
 				)
 				->tip(SentText::readable(
-					sprintf('It is read in %s.', $this->relative($file)) . ($asGlobal ? sprintf(
-						self::GlobalTip,
+					sprintf('It is read in %s.', $this->relative($file)) . ($asGlobal ? DefinedGlobals::tip(
 						$name,
 					) : ''),
 				))
@@ -243,7 +240,7 @@ final class IncludeHeaderRule implements Rule
 			->identifier(
 				$possibly ? 'orisai.spaghetti.includedVariablePossiblyUndefined' : 'orisai.spaghetti.includedVariableUndefined',
 			)
-			->tip(SentText::readable(self::DeclaredTip . ($asGlobal ? sprintf(self::GlobalTip, $name) : '')))
+			->tip(SentText::readable(self::DeclaredTip . ($asGlobal ? DefinedGlobals::tip($name) : '')))
 			->build();
 	}
 
