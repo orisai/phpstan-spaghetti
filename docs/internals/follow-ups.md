@@ -26,6 +26,10 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   which is no global there (`ReadVariables::$values`): the tag is not reported.
 - **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
   judged by what the body reads (`Selection::globalReads()`).
+- **The type a called function gives a global** ([design.md](design.md#phpstans-limits), with examples): a false
+  `includedVariableType` or `headerOutputType` after a call that changes the type, a wrong type not reported after it, an
+  `unset()` not seen. `CalledGlobals` has the values such a body leaves; using them needs PHPStan's scope to take a type
+  after a call, else each finding would contradict PHPStan's own next to it.
 - **A header variable a function called uses as a global** (`Rule\CalledReads`) is still reported as never read where the
   use is behind a callback given by its name (`array_map('read', $items)`), a method of an object a called body holds in
   a property or gets as an argument, an interface's method, a hook PHP calls by itself (`__toString()`, a destructor, an

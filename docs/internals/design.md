@@ -968,6 +968,16 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A possibly undefined forwarded variable may stay `mixed`.** PHPStan types every possibly undefined variable at the
   top level of a file as `mixed` (and so does narrowing it); no workaround keeps narrowing working, so this is a
   documented limitation of PHPStan.
+- **PHPStan's scope keeps a global's type across a call.** What a called function does with `global $x` or `$GLOBALS['x']`
+  changes nothing in the caller's scope, so the type findings and the values passed on are those before the call. With
+  `ret()` doing `global $x; $x = 'text';` and `uns()` unsetting `$GLOBALS['x']`:
+  - `$x = 1; ret(); include 'a.php';` where the header of `a.php` has `@var string $x`: a false `includedVariableType`
+    ("expects string, int given"); a false `headerOutputType` where a file with an output calls `ret()` itself;
+  - the same with `@var int $x`: nothing is reported, and `a.php` and the page go on with `1`;
+  - `$x = 1; uns(); include 'a.php';`: nothing is reported for an input or an output, and `isset($x)` is always true.
+
+  PHPStan alone says the same of the caller's own reads. The package corrects only a variable the scope certainly does
+  not define ([Requirements](#requirements-unguarded-reads), [Declared outputs](#declared-outputs)).
 - **PHPStan's limitations are written up to be raised upstream.** [phpstan-upstream.md](phpstan-upstream.md) holds
   each as a self-contained report: a reproduction with PHPStan alone, what it infers and what one would want, why it
   matters, the smallest change, what the package does meanwhile. The internal symbols the package uses and the public

@@ -268,6 +268,8 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
 - An include reached through a called function is not followed from the caller: in
   `function load() { include 'config.php'; } load();` the include runs in `load()`'s own scope, and the caller's
   variables, `_once` state and `global` variables are not passed in or changed by it.
+- A called function that changes the type of a global of the page (`function reset() { global $x; $x = null; }`) or unsets
+  it is not seen: PHPStan, and with it the include after the call, goes on with the type from before.
 - A helper that includes a path it is given and `extract()`s variables into it is reported as not discoverable:
   `function render($file, $vars) { extract($vars); include $file; }`.
 - With orisai/phpstan-nette, the fields of a Nette form do not cross an include: an included file sees the form's
