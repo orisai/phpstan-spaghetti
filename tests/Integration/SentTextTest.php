@@ -127,7 +127,10 @@ final class SentTextTest extends TestCase
 		);
 
 		self::assertSame($expected, $this->findings(['--debug']), 'in the main process');
+		// The first run kept its result: without it the workers analyse the files.
+		FileSystem::delete($this->directory . '/tmp');
 		self::assertSame($expected, $this->findings([]), 'in workers');
+		self::assertStringContainsString('Result cache not used', $this->errorOutput);
 		self::assertSame($expected, $this->findings([]), 'warm');
 		self::assertStringContainsString(' 0 files will be reanalysed.', $this->errorOutput);
 	}
