@@ -3,7 +3,6 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
-use OriPhpstan\Spaghetti\Seam\Effects\ScriptGlobals;
 use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -55,8 +54,6 @@ final class HeaderVariableIncludeTypeRule implements Rule
 
 	private DefinedGlobals $definedGlobals;
 
-	private ScriptGlobals $scripts;
-
 	private SiteFile $siteFile;
 
 	public function __construct(
@@ -66,7 +63,6 @@ final class HeaderVariableIncludeTypeRule implements Rule
 		SeedEffects $effects,
 		WritePlaces $places,
 		DefinedGlobals $definedGlobals,
-		ScriptGlobals $scripts,
 		SiteFile $siteFile
 	)
 	{
@@ -76,7 +72,6 @@ final class HeaderVariableIncludeTypeRule implements Rule
 		$this->effects = $effects;
 		$this->places = $places;
 		$this->definedGlobals = $definedGlobals;
-		$this->scripts = $scripts;
 		$this->siteFile = $siteFile;
 	}
 
@@ -118,7 +113,7 @@ final class HeaderVariableIncludeTypeRule implements Rule
 		foreach ($inputs as $name => [$description]) {
 			$declared = $this->descriptions->resolve($description);
 			$error = isset($writes[$name])
-				? $this->writeError($node, $name, $declared, $writes[$name], $scope)
+				? $this->writeError($name, $declared, $writes[$name], $scope)
 				: null;
 			$error ??= $this->globalError($node, $name, $declared, $scope);
 			if ($error !== null) {
@@ -130,18 +125,17 @@ final class HeaderVariableIncludeTypeRule implements Rule
 	}
 
 	/**
-	 * @param array{bool, Type|null, list<string>|null} $write as SeedEffects::includeWrites()
+	 * @param array{bool, Type|null, list<string>|null, bool} $write as SeedEffects::includeWrites()
 	 * @param Scope&DependencyTracker $scope
 	 */
 	private function writeError(
-		Include_ $include,
 		string $name,
 		Type $declared,
 		array $write,
 		Scope $scope
 	): ?IdentifierRuleError
 	{
-		[$certain, $assigned, $targets] = $write;
+		[$certain, $assigned, $targets, $known] = $write;
 		if ($assigned === null || !$this->isRefused($assigned, $declared, $scope)) {
 			return null;
 		}
@@ -161,7 +155,7 @@ final class HeaderVariableIncludeTypeRule implements Rule
 			$name,
 			$declared,
 			$assigned,
-			$certain && $this->scripts->surelyRuns($this->siteFile->of($scope), $include->getStartFilePos()),
+			$known,
 			$targets !== null
 				? WritePlaces::describe(
 					$this->places->explaining($this->places->of($name, $targets, $scope), $declared, $beyond),
@@ -236,7 +230,7 @@ final class HeaderVariableIncludeTypeRule implements Rule
 		string $name,
 		Type $declared,
 		Type $assigned,
-		bool $certain,
+		bool $known,
 		string $by,
 		string $tip
 	): IdentifierRuleError
@@ -248,11 +242,11 @@ final class HeaderVariableIncludeTypeRule implements Rule
 			$name,
 			$declared->describe($verbosity),
 			$assigned->describe($verbosity),
-			$certain ? 'assigned' : 'possibly assigned',
+			$known ? 'assigned' : 'possibly assigned',
 			$by,
 		))
 			->identifier(
-				$certain ? 'orisai.spaghetti.headerVariableAssignType' : 'orisai.spaghetti.headerVariablePossiblyAssignType',
+				$known ? 'orisai.spaghetti.headerVariableAssignType' : 'orisai.spaghetti.headerVariablePossiblyAssignType',
 			)
 			->tip(SentText::readable('The include sites continue with what is assigned.' . $tip))
 			->build();

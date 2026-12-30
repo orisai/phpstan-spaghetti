@@ -728,9 +728,12 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   assignment (`headerVariableAssignType`, "Variable $x declared by the file header expects int, string assigned by
   included file b.php."), once at the include, naming the file that writes the value and the files whose includes run it.
   A variable set right again further down is reported too, as after an own assignment.
-  - **The weaker tier** (`headerVariablePossiblyAssignType`, "possibly assigned"): not every path of the file runs the
-    include (a branch, a loop, an earlier `return`), not every target or path of the included files writes the variable,
-    or the write is one the callee of a by-reference argument does not promise.
+  - **The tier is the one the included code would have in the declaring file.** An own `$x = 'text';` in an `if` is
+    certain, so an include in a branch, in a loop or after an earlier `return` is too, and so is a write only some paths
+    or some targets of the include make, or a by-reference argument.
+  - **The weaker tier** (`headerVariablePossiblyAssignType`, "possibly assigned") is for a write that is not seen: an
+    include the package cannot follow, an included file that may write the variable by name or by such an include and
+    does not write it on every path, a function called there (below).
   - A type is compared as for an own assignment: `mixed` only with `checkExplicitMixed`/`checkImplicitMixed`. An include
     the package cannot follow may assign anything, a `mixed`: it is a finding, in the weaker tier, only with these.
   - What the variable held before a write that is not certain is not blamed on the include.

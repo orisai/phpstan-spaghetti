@@ -308,9 +308,10 @@ final class SeedEffects
 	 *
 	 * @param list<string> $names
 	 * @param Scope&DependencyTracker $scope
-	 * @return array<string, array{bool, Type|null, list<string>|null}> per name whether every target writes it on every
-	 *     path back to the includer, the type the targets leave it with, and the targets that may write it (null: an
-	 *     include the package cannot follow, which may write each of them with anything)
+	 * @return array<string, array{bool, Type|null, list<string>|null, bool}> per name whether every target writes it on
+	 *     every path back to the includer, the type the targets leave it with, the targets that may write it (null: an
+	 *     include the package cannot follow, which may write each of them with anything), and whether every such write is
+	 *     known
 	 */
 	public function includeWrites(Include_ $include, array $names, Scope $scope): array
 	{
@@ -333,7 +334,7 @@ final class SeedEffects
 
 			$writes = [];
 			foreach ($names as $name) {
-				$writes[$name] = [false, new MixedType(), null];
+				$writes[$name] = [false, new MixedType(), null, false];
 			}
 
 			return $writes;
@@ -362,8 +363,10 @@ final class SeedEffects
 					}
 
 					$certain = $declared || in_array($name, $summary->certainWrites, true);
+					$known = $certain || $summary->writes !== null;
 				} elseif ($foreign !== null && isset($foreign['outputs'][$name])) {
 					$certain = true;
+					$known = true;
 				} else {
 					continue;
 				}
@@ -372,6 +375,7 @@ final class SeedEffects
 				$perTarget[$name][$target] = [
 					$certain && $runs === IncludeRuns::Runs,
 					$left !== null ? $this->descriptions->resolve($left[0]) : null,
+					$known,
 				];
 			}
 		}
@@ -379,15 +383,17 @@ final class SeedEffects
 		$writes = [];
 		foreach ($perTarget as $name => $byTarget) {
 			$certain = $everyPath && count($byTarget) === count($targets);
+			$known = true;
 			$type = null;
-			foreach ($byTarget as [$targetCertain, $targetType]) {
+			foreach ($byTarget as [$targetCertain, $targetType, $targetKnown]) {
 				$certain = $certain && $targetCertain;
+				$known = $known && $targetKnown;
 				if ($targetType !== null) {
 					$type = $type !== null ? TypeCombinator::union($type, $targetType) : $targetType;
 				}
 			}
 
-			$writes[$name] = [$certain, $type, array_keys($byTarget)];
+			$writes[$name] = [$certain, $type, array_keys($byTarget), $known];
 		}
 
 		return $writes;

@@ -90,22 +90,6 @@ final class ScriptGlobals
 	}
 
 	/**
-	 * Whether every path of the file that ends runs the include.
-	 */
-	public function surelyRuns(string $file, int $position): bool
-	{
-		$effects = $this->effectsOf($file);
-		$flow = $effects->flow();
-		foreach (self::includes($effects) as $include) {
-			if ($include->getStartFilePos() === $position && $flow->runs($include) !== Tier::CERTAIN) {
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	/**
 	 * What may have given the variable the value the file ends with, besides the file's own writes.
 	 *
 	 * @param Closure(string): void $read

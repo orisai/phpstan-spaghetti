@@ -19,7 +19,6 @@ final class HeaderVariableIncludeTypeTest extends AnalysedDirectoryCase
 	public function testAnInputAnIncludedFileOverwrites(): void
 	{
 		$assigned = self::Expects . 'string assigned by included file src/';
-		$possibly = self::Expects . 'string possibly assigned by included file src/';
 		$b = self::include('b');
 		$once = self::include('b', 'include_once');
 		$text = ['page' => self::Page . self::include('a'), 'b' => self::Text];
@@ -40,22 +39,37 @@ final class HeaderVariableIncludeTypeTest extends AnalysedDirectoryCase
 			],
 			'conditional' => [
 				$text + ['a' => self::Input . "if (rand(0, 1) === 1) {\n\t" . $b . "}\n"],
-				['a.php:5' . $possibly . 'conditional/b.php.'],
+				['a.php:5' . $assigned . 'conditional/b.php.'],
 			],
 			'afterReturn' => [
 				$text + ['a' => self::Input . "if (rand(0, 1) === 1) {\n\treturn;\n}\n" . $b],
-				['a.php:7' . $possibly . 'afterReturn/b.php.'],
+				['a.php:7' . $assigned . 'afterReturn/b.php.'],
 			],
 			'conditionalWrite' => [
 				['b' => "if (rand(0, 1) === 1) {\n\t" . self::Text . "}\n", 'a' => self::Input . $b] + $text,
-				['a.php:4' . self::Expects . 'int|string possibly assigned by included file src/conditionalWrite/b.php.'],
+				['a.php:4' . self::Expects . 'int|string assigned by included file src/conditionalWrite/b.php.'],
 			],
 			'oneTarget' => [
 				$text + [
 					'a' => self::Input . "\$name = rand(0, 1) === 1 ? 'b' : 'c';\ninclude __DIR__ . '/' . \$name . '.php';\n",
 					'c' => "echo 1;\n",
 				],
-				['a.php:5' . $possibly . 'oneTarget/b.php.'],
+				['a.php:5' . $assigned . 'oneTarget/b.php.'],
+			],
+			'loop' => [
+				$text + ['a' => self::Input . "while (rand(0, 1) === 1) {\n\t" . $b . "}\n"],
+				['a.php:5' . $assigned . 'loop/b.php.'],
+			],
+			'byName' => [
+				['b' => self::Text . "extract(\$_GET);\n", 'a' => self::Input . $b] + $text,
+				['a.php:4' . $assigned . 'byName/b.php.'],
+			],
+			'maybeByName' => [
+				[
+					'b' => "if (rand(0, 1) === 1) {\n\t" . self::Text . "}\nextract(\$_GET);\n",
+					'a' => self::Input . $b,
+				] + $text,
+				['a.php:4' . self::Expects . 'int|string possibly assigned by included file src/maybeByName/b.php.'],
 			],
 			'once' => [$text + ['a' => self::Input . $once . $once], ['a.php:4' . $assigned . 'once/b.php.']],
 			'onceBefore' => [
