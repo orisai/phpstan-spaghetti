@@ -641,6 +641,16 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - `headerOutputUndefined`, `headerOutputPossiblyUndefined` (weaker) and `headerOutputType` are reported in the
     included file. Undefined and possibly undefined outputs are reported at the stopping point, also at a `throw` ("…
     is not defined when the file throws.").
+  - **An output a called function may define as a global is possibly undefined.** `global $x` or `$GLOBALS['x'] = …` in
+    a function the file calls defines the file's `$x` in the global scope, and PHPStan's scope has nothing of it. The
+    finding then has the weaker tier, as after a write by name or an include that cannot be followed: the package says
+    "is not defined" only where it sees everything that could define the variable. What the function does with the
+    variable is not followed, so it has no type and stays reported: the contract asks the file for a value it can be
+    seen to give. Counted are the calls that may run before the stopping point, in the file and in the files it includes
+    at their top level, and what the called bodies call (`CalledGlobals::Depth` bodies deep); the callee of a method
+    call is the method of the object's class as PHPStan types it at the file's top level, in a called body only of
+    `$this` and `new`. A callee not known claims nothing. A file that only runs in functions has no globals: there the finding stays
+    certain. Pinned by `Integration\DeclaredVariablesTest`.
   - `HeaderOutputEndCollector` (end marker, top-level `Return_`, each `Expr\Throw_`) records each stopping point's
     findings with its position and PHPStan's type; `HeaderOutputAssignCollector` records every top-level write of an
     output (line, position, assigned type) through `HeaderAssignmentCheck::outputWrite()`;

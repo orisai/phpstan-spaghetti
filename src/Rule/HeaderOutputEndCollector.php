@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\Effects\CalledGlobals;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Seam\SentText;
@@ -24,6 +25,7 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use PHPStan\Node\UnreachableStatementNode;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\MixedType;
@@ -47,6 +49,8 @@ final class HeaderOutputEndCollector implements Collector
 
 	private const Tip = 'The include sites continue with the declared type.';
 
+	private const GlobalTip = self::Tip . ' A function called here may define it as a global (global $%s), which is not followed.';
+
 	private SummaryStore $store;
 
 	private TypeDescriptions $descriptions;
@@ -64,6 +68,11 @@ final class HeaderOutputEndCollector implements Collector
 	/** @var list<array{Node, bool, list<Finding>}> */
 	private array $stops = [];
 
+	/** @var array<string, list<ClassReflection>> by the place of a method call of the top level, the classes of its object */
+	private array $receivers = [];
+
+	private CalledGlobals $calledGlobals;
+
 	private SiteFile $siteFile;
 
 	public function __construct(
@@ -73,9 +82,11 @@ final class HeaderOutputEndCollector implements Collector
 		OutputFlows $flows,
 		SeedEffects $effects,
 		IncludeEnds $includeEnds,
-		SiteFile $siteFile
+		SiteFile $siteFile,
+		CalledGlobals $calledGlobals
 	)
 	{
+		$this->calledGlobals = $calledGlobals;
 		$this->siteFile = $siteFile;
 		$this->includeEnds = $includeEnds;
 		$this->store = $store;
@@ -111,6 +122,10 @@ final class HeaderOutputEndCollector implements Collector
 		$flow = $this->flows->of($this->siteFile->of($scope));
 		if ($flow !== null && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 			$this->flows->feed($flow, $node, $scope);
+			if ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall) {
+				$this->receivers[self::placeOf($node)] = $scope->getType($node->var)->getObjectClassReflections();
+			}
+
 			if ($node instanceof Include_) {
 				$ends = $this->includeEnds->of($node, $scope);
 				if ($ends !== null) {
@@ -133,6 +148,7 @@ final class HeaderOutputEndCollector implements Collector
 				$this->flows->enter($this->siteFile->of($scope), $flow);
 				$this->file = $this->siteFile->of($scope);
 				$this->stops = [];
+				$this->receivers = [];
 			}
 
 			return null;
@@ -146,13 +162,13 @@ final class HeaderOutputEndCollector implements Collector
 
 		// @phpstan-ignore phpstanApi.instanceofAssumption (where the walk ends when the end marker is not reached)
 		if ($node instanceof UnreachableStatementNode) {
-			return self::holdsTheEnd($node) ? $this->complete($this->siteFile->of($scope)) : null;
+			return self::holdsTheEnd($node) ? $this->complete($this->siteFile->of($scope), $scope) : null;
 		}
 
 		$stops = $this->stop($node, $scope);
 
 		return $node instanceof SeedStatement && $node->seed === Seed::End
-			? $this->complete($this->siteFile->of($scope)) ?? $stops
+			? $this->complete($this->siteFile->of($scope), $scope) ?? $stops
 			: $stops;
 	}
 
@@ -170,9 +186,10 @@ final class HeaderOutputEndCollector implements Collector
 	/**
 	 * The walk has fed the whole top level: the writes that reach each stopping point met.
 	 *
+	 * @param Scope&DependencyTracker $scope
 	 * @return list<list<Finding>>|null
 	 */
-	private function complete(string $file): ?array
+	private function complete(string $file, Scope $scope): ?array
 	{
 		$flow = $this->flows->of($file);
 		if ($flow === null || $this->file !== $file) {
@@ -188,6 +205,17 @@ final class HeaderOutputEndCollector implements Collector
 			}
 
 			foreach ($findings as $i => $finding) {
+				if (
+					$finding[0] === 'orisai.spaghetti.headerOutputUndefined'
+					&& $this->mayBeDefinedAsGlobal($file, $flow, $atEnd ? null : $node, $finding[4], $scope)
+				) {
+					$findings[$i][0] = 'orisai.spaghetti.headerOutputPossiblyUndefined';
+					$findings[$i][1] = self::possiblyUndefined($finding[4], $finding[7]);
+					$findings[$i][2] = sprintf(self::GlobalTip, $finding[4]);
+
+					continue;
+				}
+
 				if ($finding[0] !== 'orisai.spaghetti.headerOutputType') {
 					continue;
 				}
@@ -212,8 +240,60 @@ final class HeaderOutputEndCollector implements Collector
 		}
 
 		$this->stops = [];
+		$this->receivers = [];
 
 		return $stops === [] ? null : $stops;
+	}
+
+	/**
+	 * Whether a function the file, or a file it includes, calls before the stopping point may define the output as a
+	 * global, which no scope of PHPStan has.
+	 *
+	 * @param Node|null $at null: the end
+	 * @param Scope&DependencyTracker $scope
+	 */
+	private function mayBeDefinedAsGlobal(string $file, FileFlow $flow, ?Node $at, string $name, Scope $scope): bool
+	{
+		$summary = $this->store->get($file);
+		if ($summary === null || !$summary->inGlobalScope) {
+			return false;
+		}
+
+		$read = static function (string $declaration) use ($scope): void {
+			$scope->trackFileDependency($declaration);
+		};
+		foreach ($flow->ranBefore($at) as $node) {
+			if (!$node instanceof Include_) {
+				$receivers = $this->receivers[self::placeOf($node)] ?? [];
+				if ($this->calledGlobals->mayDefine($node, $name, $flow->effects(), $receivers, $read)) {
+					return true;
+				}
+
+				continue;
+			}
+
+			foreach ($this->store->getIncludeReach()->runAt($file, $node->getStartFilePos()) as $included) {
+				$foreign = $this->store->foreign($included);
+				if (
+					($foreign === null || $foreign['notFollowed'] === null)
+					&& $this->calledGlobals->mayFileDefine($included, $name, $read)
+				) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	private static function placeOf(Node $node): string
+	{
+		return $node->getStartFilePos() . ':' . $node->getEndFilePos();
+	}
+
+	private static function possiblyUndefined(string $name, string $where): string
+	{
+		return sprintf('Variable $%s declared as output by the file header might not be defined %s.', $name, $where);
 	}
 
 	/**
@@ -309,11 +389,7 @@ final class HeaderOutputEndCollector implements Collector
 			if (!$certain) {
 				$errors[] = [
 					'orisai.spaghetti.headerOutputPossiblyUndefined',
-					sprintf(
-						'Variable $%s declared as output by the file header might not be defined %s.',
-						$name,
-						$where,
-					),
+					self::possiblyUndefined($name, $where),
 					self::Tip,
 					$node->getStartLine(),
 					$name,

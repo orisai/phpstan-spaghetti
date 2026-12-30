@@ -15,7 +15,7 @@ use function sha1;
  * @phpstan-type LastWrites array<string, list<array{list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
  * @phpstan-type OpaqueRead array{file: string, byName: string|null, global: bool, outside: string|null, valid: bool}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>, inGlobalScope: bool}
  */
 final class FileSummary
 {
@@ -82,6 +82,9 @@ final class FileSummary
 	/** @var list<string> the header variables whose tags can go without a new finding here or in another file */
 	public array $removableTags;
 
+	/** @var bool whether the variables of a file with a header may be globals: it runs at the top level of a script */
+	public bool $inGlobalScope;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -122,9 +125,11 @@ final class FileSummary
 		array $ends = [],
 		array $declaredWrites = [],
 		array $opaqueReads = [],
-		array $removableTags = []
+		array $removableTags = [],
+		bool $inGlobalScope = false
 	)
 	{
+		$this->inGlobalScope = $inGlobalScope;
 		$this->removableTags = $removableTags;
 		$this->opaqueReads = $opaqueReads;
 		$this->declaredWrites = $declaredWrites;
@@ -173,6 +178,7 @@ final class FileSummary
 			$data['declaredWrites'],
 			$data['opaqueReads'],
 			$data['removableTags'],
+			$data['inGlobalScope'],
 		);
 	}
 
@@ -200,6 +206,7 @@ final class FileSummary
 			$this->lastWrites,
 			$this->declaredWrites,
 			$this->opaqueReads,
+			$this->inGlobalScope,
 		]));
 	}
 
@@ -236,6 +243,7 @@ final class FileSummary
 			'declaredWrites' => $this->declaredWrites,
 			'opaqueReads' => $this->opaqueReads,
 			'removableTags' => $this->removableTags,
+			'inGlobalScope' => $this->inGlobalScope,
 		];
 	}
 

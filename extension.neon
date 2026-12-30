@@ -304,6 +304,11 @@ services:
 	- OriPhpstan\Spaghetti\Rule\TextFix
 
 	-
+		class: OriPhpstan\Spaghetti\Seam\Effects\CalledGlobals
+		arguments:
+			summaries: @orisai.trace.methodSummaries
+
+	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderOutputEndCollector
 		tags:
 			- phpstan.collector

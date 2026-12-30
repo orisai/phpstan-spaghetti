@@ -265,6 +265,87 @@ final class DeclaredVariablesTest extends AnalysedDirectoryCase
 		);
 	}
 
+	public function testAnOutputAFunctionDefinesAsAGlobal(): void
+	{
+		$binds = "global \$x;\n\t\$x = 1;\n";
+		$this->write(
+			'src/declared.php',
+			"function globalDeep(): void\n{\n\tglobalNamed();\n}\n\nfunction globalNamed(): void\n{\n\t" . $binds . "}\n\n"
+			. "function globalArray(): void\n{\n\t\$GLOBALS['x'] = 1;\n}\n\n"
+			. "function globalByName(string \$name): void\n{\n\tglobal \$\$name;\n\t\$\$name = 1;\n}\n\n"
+			. "function globalOther(): int\n{\n\tglobal \$y;\n\n\treturn \$GLOBALS['x'] ?? 1;\n}\n\n"
+			. "class GlobalSetter\n{\n\n\tpublic function set(): void\n\t{\n\t\tglobal \$x;\n\t\t\$x = 1;\n\t}\n\n"
+			. "\tpublic static function deep(): void\n\t{\n\t\t(new self())->set();\n\t\tself::other();\n\t}\n\n"
+			. "\tprivate static function other(): void\n\t{\n\t\tglobalNamed();\n\t}\n\n}\n",
+		);
+		$possibly = ':' . self::Declared . 'might not be defined at the end of the file.';
+		$certain = ':' . self::Declared . 'is not defined at the end of the file.';
+		$this->assertCases([
+			'own' => [
+				['a' => self::Output . "function globalOwn(): void\n{\n\t" . $binds . "}\n\nglobalOwn();\n"],
+				['a.php:9' . $possibly],
+			],
+			'ownNotCalled' => [
+				['a' => self::Output . "function globalNotCalled(): void\n{\n\t" . $binds . "}\n\necho 1;\n"],
+				['a.php:9' . $certain],
+			],
+			'deep' => [['a' => self::Output . "globalDeep();\n"], ['a.php:3' . $possibly]],
+			'array' => [['a' => self::Output . "globalArray();\n"], ['a.php:3' . $possibly]],
+			'byName' => [['a' => self::Output . "globalByName('x');\n"], ['a.php:3' . $possibly]],
+			'other' => [['a' => self::Output . "globalOther();\n"], ['a.php:3' . $certain]],
+			'closure' => [
+				['a' => self::Output . "(function (): void {\n\t" . $binds . "})();\n"],
+				['a.php:6' . $possibly],
+			],
+			'method' => [
+				['a' => self::Output . "\$setter = new \\GlobalSetter();\n\$setter->set();\n"],
+				['a.php:4' . $possibly],
+			],
+			'static' => [['a' => self::Output . "\\GlobalSetter::deep();\n"], ['a.php:3' . $possibly]],
+			'inIncluded' => [
+				['a' => self::Output . self::include('m'), 'm' => self::include('b'), 'b' => "globalNamed();\n"],
+				['a.php:3' . $possibly],
+			],
+			'inFunction' => [
+				[
+					'page' => "function globalIncluder(): void\n{\n\t" . self::include('a') . "}\n",
+					'a' => self::Output . "globalNamed();\n",
+				],
+				['a.php:3' . $certain],
+			],
+			'afterReturn' => [
+				['a' => self::Output . "if (rand(0, 1) === 1) {\n\treturn;\n}\n\nglobalNamed();\n"],
+				['a.php:4:' . self::Declared . 'is not defined when the file returns.', 'a.php:7' . $possibly],
+			],
+			'assignedAfter' => [['a' => self::Output . "globalNamed();\n\$x = 1;\n"], []],
+			'wrongType' => [
+				['a' => self::Output . "globalNamed();\n" . self::Text],
+				['a.php:4:' . self::Declared . 'expects int, string given at the end of the file, written here.'],
+			],
+		]);
+	}
+
+	public function testAnEditOfAFunctionDefiningAnOutputAsAGlobalIsSeen(): void
+	{
+		$function = static fn (string $body): string => "function globalEdited(): void\n{\n\t" . $body . "\n}\n";
+		$this->write('src/page.php', self::include('a'));
+		$this->write('src/a.php', self::Output . self::include('b'));
+		$this->write('src/b.php', "globalEdited();\n");
+		$output = 'a.php:3:' . self::Declared;
+
+		$this->write('src/functions.php', $function("global \$y;\n\t\$y = 1;"));
+		self::assertSame([$output . 'is not defined at the end of the file.'], $this->findings([]));
+
+		$this->write('src/functions.php', $function("global \$x;\n\t\$x = 1;"));
+		self::assertSame([$output . 'might not be defined at the end of the file.'], $this->findings([]));
+
+		$this->write('src/b.php', "echo 1;\n");
+		self::assertSame([$output . 'is not defined at the end of the file.'], $this->findings([]));
+
+		$this->write('src/b.php', "globalEdited();\n");
+		self::assertSame([$output . 'might not be defined at the end of the file.'], $this->findings([]));
+	}
+
 	public function testAnEditOfTheIncludedFileIsSeen(): void
 	{
 		$this->write('src/page.php', self::include('a'));

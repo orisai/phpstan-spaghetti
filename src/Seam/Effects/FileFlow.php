@@ -14,6 +14,7 @@ use OriPhpstan\Trace\Facts\Tier;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
@@ -136,6 +137,38 @@ final class FileFlow
 		}
 
 		return $this->positions($flow->reachingWrites($at, $name, $this->assumptions($name), true));
+	}
+
+	/**
+	 * The calls and the includes that may have run before the stopping point.
+	 *
+	 * @param Node|null $at null: the end
+	 * @return list<CallLike|Include_>
+	 */
+	public function ranBefore(?Node $at): array
+	{
+		$flow = $this->flow();
+		$candidates = [];
+		foreach ($this->effects()->calls() as $call) {
+			$candidates[] = $call->getNode();
+		}
+
+		foreach ($this->effects()->effects() as $effect) {
+			$node = $effect->getPoint()->getNode();
+			if ($node instanceof Include_) {
+				$candidates[] = $node;
+			}
+		}
+
+		$ran = [];
+		foreach ($candidates as $node) {
+			$tier = $at !== null && $flow->knows($at) ? $flow->ranBefore($node, $at) : $flow->runs($node);
+			if ($tier !== Tier::NEVER) {
+				$ran[] = $node;
+			}
+		}
+
+		return $ran;
 	}
 
 	/**

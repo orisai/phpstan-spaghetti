@@ -243,7 +243,6 @@ final class IncludeReach
 
 		[$targets, $dependencies] = $site;
 		$variables = [];
-		$walked = [];
 		$files = [$file => true];
 		foreach ($dependencies as $dependency) {
 			$files[$dependency] = true;
@@ -251,7 +250,6 @@ final class IncludeReach
 
 		foreach ($targets as $target) {
 			$reach = $this->files->get($target)[0] ?? null;
-			$files[$target] = true;
 			if ($reach === null) {
 				$variables = null;
 			} elseif ($variables !== null) {
@@ -261,18 +259,38 @@ final class IncludeReach
 			}
 		}
 
-		$reached = $targets;
-		while ($reached !== []) {
-			foreach ($this->files->get(array_pop($reached))[1] ?? [] as $included) {
-				if (!isset($walked[$included])) {
-					$walked[$included] = true;
-					$files[$included] = true;
-					$reached[] = $included;
+		$files += $this->withIncluded($targets);
+
+		return [$targets, self::sorted($variables), self::sorted($files) ?? []];
+	}
+
+	/**
+	 * The files the include at the byte offset of the file may run at their top level, its targets and what they include.
+	 *
+	 * @return list<string>
+	 */
+	public function runAt(string $file, int $position): array
+	{
+		return self::sorted($this->withIncluded($this->targetsAt($file, $position) ?? [])) ?? [];
+	}
+
+	/**
+	 * @param list<string> $files
+	 * @return array<string, true>
+	 */
+	private function withIncluded(array $files): array
+	{
+		$all = array_fill_keys($files, true);
+		while ($files !== []) {
+			foreach ($this->files->get(array_pop($files))[1] ?? [] as $included) {
+				if (!isset($all[$included])) {
+					$all[$included] = true;
+					$files[] = $included;
 				}
 			}
 		}
 
-		return [$targets, self::sorted($variables), self::sorted($files) ?? []];
+		return $all;
 	}
 
 	/**
