@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   header alone
 - The header of a file `excludePaths` leaves out is ignored, only the include is reported, and the file may be broken,
   huge or unreadable
-- Options `bootstrapFiles` and `entryScripts`
+- Options `bootstrapFiles`, `entryScripts` and `unseenCallsMayRead`
 - orisai/phpstan-nette told which locals each include may reach, so an include that never touches a form keeps its
   fields
 - The types are computed before the analysis in parallel processes, following PHPStan's

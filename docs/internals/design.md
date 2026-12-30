@@ -279,11 +279,15 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   body only `$this`). A call or an include the object is passed to is taken to leave its class.
   - A body that names the variable (`global $x`, `$GLOBALS['x']`), to read or only to write it, makes the finding go: a
     tag the fix removes must be one nothing needs. The order of the calls and the file's own writes does not count.
-  - A use by name in a called body, or an include there, makes it not judged, as in a function of the file.
-  - A call of the top level whose callee is not known (`$callback()`, `new $class`, a method of a `mixed`) makes it not
-    judged, as an include in a function that cannot be resolved does. A name that is not found does not, as an include
-    of a missing file, nor does a call in a called body, a callee without a body (an interface's method) or one deeper
-    than followed: the finding stays certain.
+  - **What a call does not show leaves the finding certain, with its fix**: a use by name in a called body, an include
+    there, a call of the top level whose callee is not known (`$callback()`, `new $class`, a method of a `mixed`). Such a
+    read is rare (a file a helper includes that has `global $x` itself), and one helper with an include would weaken the
+    finding in every file that reaches it.
+  - With `orisai.spaghetti.unseenCallsMayRead` on (default `false`) these make it not judged
+    (`headerVariableReadsOpaque`). A name that is not found does not, as an include of a missing file, nor does a call in
+    a called body, a callee without a body (an interface's method) or one deeper than followed. The option changes
+    nothing for the uses by name and the includes of the file, of its own functions and of the files it includes (below).
+  - Without the option a body is looked at only for `global` and `$GLOBALS`, the last one followed without its facts.
   - The rule asks this only for a variable nothing else reads, so the walk costs nothing elsewhere; each file read is a
     dependency of the file with the header. Pinned by `Integration\CalledReadsTest`.
 - **Where unknown code may read the variable, "never read" is not judged.** A header variable no known code reads is

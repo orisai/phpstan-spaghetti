@@ -6,12 +6,17 @@ use Closure;
 use OriPhpstan\Trace\Facts\Reason;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use OriPhpstan\Trace\Summary\MethodSummaries;
+use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node\Stmt\Global_;
+use PhpParser\NodeFinder;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\ClassReflection;
 use function array_keys;
@@ -36,11 +41,22 @@ final class NamedGlobals
 
 	private int $phpVersionId;
 
+	private bool $unseen;
+
 	/** @var array<string, array{Named, list<string>}> by body, class and depth: the globals, the files read */
 	private array $bodies = [];
 
-	public function __construct(CalledBodies $called, MethodSummaries $summaries, PhpVersion $phpVersion)
+	/**
+	 * @param bool $unseen whether to tell what a call does not show: the uses by name and the calls not known
+	 */
+	public function __construct(
+		CalledBodies $called,
+		MethodSummaries $summaries,
+		PhpVersion $phpVersion,
+		bool $unseen
+	)
 	{
+		$this->unseen = $unseen;
 		$this->called = $called;
 		$this->summaries = $summaries;
 		$this->phpVersionId = $phpVersion->getVersionId();
@@ -53,7 +69,8 @@ final class NamedGlobals
 	 *     top level is called on may have
 	 * @param Closure(string): void $read told the file of each declaration and body read
 	 * @return array{array<string, true>, list<ByName>, bool} the names, the uses by name (the file, what it is, null for
-	 *     an include, the names it may be, null for any), whether the top level calls what is not known
+	 *     an include, the names it may be, null for any), whether the top level calls what is not known; the last two only
+	 *     where the option asks for them
 	 */
 	public function ofFile(string $file, Closure $classesOf, Closure $read): array
 	{
@@ -72,7 +89,10 @@ final class NamedGlobals
 				&& $call->name instanceof Identifier
 				? $classesOf($call->var, $effects)
 				: [];
-			$unknown = $unknown || !($classes !== [] || self::isNamed($call) || self::isOwnClosure($call, $effects));
+			$unknown = $unknown || ($this->unseen && !($classes !== [] || self::isNamed($call) || self::isOwnClosure(
+				$call,
+				$effects,
+			)));
 			foreach ($classes !== [] ? $classes : [null] as $class) {
 				$named = self::merged($named, $this->ofCall(
 					$call,
@@ -184,18 +204,20 @@ final class NamedGlobals
 		$key = implode(':', [$file, $node->getStartFilePos(), $class !== null ? $class->getName() : '', $depth]);
 		if (!isset($this->bodies[$key])) {
 			$files = [$file => true];
-			$bodyEffects = VariableEffects::of($node, $this->phpVersionId);
-			$named = self::merged(
-				self::ofBody($file, $bodyEffects),
-				$this->ofCalls(
-					$bodyEffects,
+			$named = $this->unseen || self::usesGlobals($node)
+				? $this->ofBody($file, VariableEffects::of($node, $this->phpVersionId))
+				: [[], []];
+			if ($depth + 1 < self::Depth) {
+				$named = self::merged($named, $this->ofCalls(
+					VariableEffects::of($node, $this->phpVersionId),
 					$class,
 					static function (string $file) use (&$files): void {
 						$files[$file] = true;
 					},
 					$depth + 1,
-				),
-			);
+				));
+			}
+
 			$this->bodies[$key] = [$named, array_keys($files)];
 		}
 
@@ -207,9 +229,23 @@ final class NamedGlobals
 	}
 
 	/**
+	 * Whether the body has a `global` or `$GLOBALS`; without one its facts have no global to name.
+	 *
+	 * @param Function_|ClassMethod|Expr\Closure $body
+	 */
+	private static function usesGlobals($body): bool
+	{
+		return (new NodeFinder())->findFirst(
+			[$body],
+			static fn (Node $node): bool => $node instanceof Global_
+				|| ($node instanceof Variable && $node->name === 'GLOBALS'),
+		) !== null;
+	}
+
+	/**
 	 * @return Named
 	 */
-	private static function ofBody(string $file, VariableEffects $effects): array
+	private function ofBody(string $file, VariableEffects $effects): array
 	{
 		$reads = Selection::globalsReadBy($effects);
 		$names = $reads->values;
@@ -217,6 +253,10 @@ final class NamedGlobals
 			if ($effect->getName() !== null) {
 				$names[$effect->getName()] = true;
 			}
+		}
+
+		if (!$this->unseen) {
+			return [$names, []];
 		}
 
 		$byName = [];

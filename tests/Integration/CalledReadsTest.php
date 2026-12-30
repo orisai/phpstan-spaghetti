@@ -2,6 +2,10 @@
 
 namespace Tests\OriPhpstan\Spaghetti\Integration;
 
+use function file_get_contents;
+use function file_put_contents;
+use const FILE_APPEND;
+
 /**
  * A header variable the file does not read, but a function it calls may, as a global.
  */
@@ -18,6 +22,46 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 
 	public function testAFunctionDeclaredInAnotherFile(): void
 	{
+		$this->assertCalls(false);
+	}
+
+	public function testWhatACallDoesNotShowMayReadWithTheOption(): void
+	{
+		$this->turnOn();
+		$this->assertCalls(true);
+	}
+
+	public function testATagOnlyAnUnseenReadMayNeedIsRemovedUnlessTheOptionIsOn(): void
+	{
+		$code = self::Input . "\$_GET['a']();\n";
+		$this->write('src/page.php', self::Page . self::include('a'));
+		$this->write('src/a.php', $code);
+		$file = $this->directory . '/src/a.php';
+		$configuration = $this->directory . '/phpstan.neon';
+		$default = file_get_contents($configuration);
+		$this->turnOn();
+		$this->findings(['--fix']);
+		self::assertSame("<?php\n" . $code, file_get_contents($file));
+
+		file_put_contents($configuration, $default);
+		$this->findings(['--fix']);
+		self::assertSame("<?php\n\$_GET['a']();\n", file_get_contents($file));
+	}
+
+	private function turnOn(): void
+	{
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			"\torisai:\n\t\tspaghetti:\n\t\t\tunseenCallsMayRead: true\n",
+			FILE_APPEND,
+		);
+	}
+
+	/**
+	 * @param bool $unseen whether what a call does not show may read the variable
+	 */
+	private function assertCalls(bool $unseen): void
+	{
 		$this->write(
 			'src/functions.php',
 			"function readBound(): void\n{\n\tglobal \$x;\n\techo \$x;\n}\n\n"
@@ -26,6 +70,10 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 			. "function readOther(): void\n{\n\tglobal \$y;\n\techo \$y;\n}\n\n"
 			. "function readNamed(string \$name): void\n{\n\tglobal \$\$name;\n\techo \$\$name;\n}\n\n"
 			. "function readNamedKnown(string \$name): void\n{\n\tglobal \$\$name;\n\techo \$y ?? 1;\n}\n\n"
+			. "function readCalling(callable \$callback): void\n{\n\t\$callback();\n}\n\n"
+			. "function readDeepOther(): void\n{\n\treadDeeperOther();\n}\n\n"
+			. "function readDeeperOther(): void\n{\n\treadDeepestOther();\n}\n\n"
+			. "function readDeepestOther(): void\n{\n\treadOther();\n\t(function (): void {\n\t\treadBound();\n\t})();\n}\n\n"
 			. "function readDeep(): void\n{\n\treadDeeper();\n}\n\n"
 			. "function readDeeper(): void\n{\n\treadDeepest();\n\treadDeeper();\n}\n\n"
 			. "function readDeepest(): void\n{\n\treadBound();\n}\n\n"
@@ -42,9 +90,10 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 		$file = static fn (string $code): array => ['page' => self::Page . self::include(
 			'a',
 		), 'a' => self::Input . $code];
-		$byName = self::NotJudged . 'a variable variable in src/functions.php may use it by name.';
-		$call = static fn (string $directory, string $in = 'a'): string => self::NotJudged . 'a call in src/' . $directory . '/'
-			. $in . '.php cannot be resolved to a function, which may read it through global.';
+		$notJudged = static fn (string $why): string => $unseen ? self::NotJudged . $why : self::Unused;
+		$byName = $notJudged('a variable variable in src/functions.php may use it by name.');
+		$call = static fn (string $directory, string $in = 'a'): string => $notJudged('a call in src/' . $directory . '/'
+			. $in . '.php cannot be resolved to a function, which may read it through global.');
 		$this->assertCases([
 			'global' => [$file("readBound();\n"), []],
 			'key' => [$file("readKey();\n"), []],
@@ -66,8 +115,9 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 					'c',
 				) . "}\n", 'c' => "echo 1;\n"],
 				[
-					self::NotJudged
-					. 'a function in src/including/functions.php includes a file, which may read it through global.',
+					$notJudged(
+						'a function in src/including/functions.php includes a file, which may read it through global.',
+					),
 				],
 			],
 			'deep' => [$file("readDeep();\n"), []],
@@ -95,8 +145,15 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 				$file("\$own = static fn (): int => 1;\nif (rand(0, 1) === 1) {\n\t\$own = \$_GET['a'];\n}\n\necho \$own();\n"),
 				[$call('unknownClosure')],
 			],
+			'ownByName' => [
+				$file("echo 1;\nfunction readOwn(): void\n{\n\techo \$GLOBALS[\$_GET['a']];\n}\n"),
+				[self::NotJudged . '$GLOBALS in src/ownByName/a.php may use it by name.'],
+			],
+			'deepUnknown' => [$file("readCalling('any');\n"), [self::Unused]],
+			'lastBody' => [$file("readDeepOther();\n"), [self::Unused]],
 			'missingFunction' => [$file("readMissing();\n"), [self::Unused]],
 			'unknownFunction' => [$file("\$_GET['a']();\n"), [$call('unknownFunction')]],
+			'unknownName' => [$file("\$name = 'a';\n\$\$name();\n"), [$call('unknownName')]],
 			'unknownClass' => [$file("new \$_GET['a']();\n"), [$call('unknownClass')]],
 			'unknownMethod' => [
 				$file("(new \\ReaderOfX())->{\$_GET['a']}();\n"),

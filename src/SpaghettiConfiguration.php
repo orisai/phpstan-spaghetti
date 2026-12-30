@@ -16,7 +16,7 @@ final class SpaghettiConfiguration
 
 	private const Path = ['parameters', 'orisai', 'spaghetti'];
 
-	private const Options = ['workingDirectory', 'includePath', 'bootstrapFiles', 'entryScripts'];
+	private const Options = ['workingDirectory', 'includePath', 'bootstrapFiles', 'entryScripts', 'unseenCallsMayRead'];
 
 	/** @var array<mixed> */
 	private array $config;
