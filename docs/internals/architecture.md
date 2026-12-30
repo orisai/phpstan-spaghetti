@@ -498,9 +498,9 @@ graph with its top-level sites (under their index in the per-file facts), and wh
 summaries and the include resolver treat it as an include-only file. `SummaryBuilder` walks it without the functions and
 classes it declares (`PageStatements::withoutDeclarations()`). PHPStan does not analyse it, so no rule runs in it.
 
-In `prepare()` every such target gets a "foreign" record: why it is not followed (null for a followed one), its `@var` and
-`@orisai-spaghetti-var-out` types where its header describes it (`Summary\HeaderTypes`, in the file's name scope), and the
-first thing not known behind a followed one (`through`: an unresolved include, or a file not followed). An excluded or
+In `prepare()` every such target gets a "foreign" record: why it is not followed (null for a followed one), its `@var`,
+`@orisai-spaghetti-var-optional` and `@orisai-spaghetti-var-out` types where its header describes it
+(`Summary\HeaderTypes`, in the file's name scope), and the first thing not known behind a followed one (`through`: an unresolved include, or a file not followed). An excluded or
 too large file gets no facts, only what `Includes\ExcludedCode` tells of its bytes. `SummaryBuilder::outsideRead()` answers
 from them whether a file that is not followed reads a header variable of its includer
 ([design.md](design.md#unused-header-variables-and-reads-by-name)). The records are kept with the summaries
@@ -511,7 +511,8 @@ when it changes, not for an edit that leaves the record as it was; those values 
 analysed file, with the record in `header:<file>`. A walk including an excluded file by a path only its scope knows
 depends on that file being there, not on its content (`SummaryBuilder::areFiles()`). `SummaryStore::foreignResult()` is
 the result of including a file that is not followed: the declared outputs (certain, the declared types, value `mixed`) or
-none. `IncludedFileNotAnalysedRule` words the record, `IncludeHeaderRule` checks the `@var` tags at the site.
+none. `IncludedFileNotAnalysedRule` words the record, `IncludeHeaderRule` checks the inputs at the site, an
+optional one's type only where the site defines it.
 
 ### What an include defines
 

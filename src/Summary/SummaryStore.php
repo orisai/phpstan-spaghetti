@@ -40,7 +40,7 @@ use function unlink;
 use function unserialize;
 
 /**
- * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, outputs: Declared}
+ * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared}
  * @phpstan-import-type NotFollowed from OutsideFiles
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
@@ -379,7 +379,7 @@ final class SummaryStore
 
 		$foreign = $this->foreign($file);
 
-		return $foreign !== null ? [$foreign['header'], $foreign['outputs'], []] : null;
+		return $foreign !== null ? [$foreign['header'], $foreign['outputs'], $foreign['optional']] : null;
 	}
 
 	public function putIncludeReach(IncludeReach $includeReach): void

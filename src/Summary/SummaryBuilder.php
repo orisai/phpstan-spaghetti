@@ -869,10 +869,14 @@ final class SummaryBuilder
 					$this->foreignHashes[$target] = $this->sources->hashOf($target);
 					$notFollowed = $this->outsideFiles->notFollowed($target);
 					$facts = $notFollowed === OutsideFiles::Header ? $this->facts->of($target) : null;
+					$optionals = $facts !== null ? $this->headerTypes->outputs($target, $facts['optionals']) : [];
 					$foreign[$target] = [
 						'notFollowed' => $notFollowed,
 						'through' => null,
-						'header' => $facts !== null ? $this->headerTypes->inputs($target, $facts['header']) : [],
+						'header' => $facts !== null
+							? $this->headerTypes->inputs($target, $facts['header']) + $optionals
+							: [],
+						'optional' => array_keys($optionals),
 						'outputs' => $facts !== null ? $this->headerTypes->outputs($target, $facts['outputs']) : [],
 					];
 				}

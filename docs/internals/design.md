@@ -964,9 +964,9 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     analysed file is reported at the include site there (`includedVariableUndefined`, `variableDefinedByInclude`).
   - The functions and classes it declares are not walked, and the includes in them are not followed: they do nothing to
     the includer's variables unless called, and the tracing core reads called bodies itself.
-  - **A header wins over the code.** A file with a header (`@var` or `@orisai-spaghetti-var-out`) is not walked: its `@var`
-    tags are checked at the include site, its `@orisai-spaghetti-var-out` tags are what the includer sees after the include
-    (exactly those, certain, with the declared types; without any the includer's variables are unchanged), its value is
+  - **A header wins over the code.** A file with a header (any of its tags) is not walked: its `@var` tags
+    are checked at the include site, its `@orisai-spaghetti-var-optional` tags where the site defines the variable,
+    its `@orisai-spaghetti-var-out` tags are what the includer sees after the include (exactly those, certain, with the declared types; without any the includer's variables are unchanged), its value is
     PHPStan's own. A header saying something else than the code does is not reported, as nothing in the file is; in an
     analysed file the same difference is reported in the file.
   - **What is not followed is reported at the include site**, once per site and target:
@@ -987,7 +987,7 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     nothing, declares no read of a header variable and keeps no `--fix` from removing a tag. An edit of it neither
     walks nor analyses an includer again.
   - The sibling's include resolver answers for a followed file as for an analysed one; one that is not followed reaches no
-    local, unless its header names variables (`@var` or `@orisai-spaghetti-var-out`), then exactly those.
+    local, unless its header names variables (an input, optional or not, or an output), then exactly those.
   - Only a target that contains PHP code is reported. A file of inline HTML only (a static `.html` or `.txt`) does
     nothing when included, by construction. "Contains PHP code" is decided by PHP's own lexer, `token_get_all()` of the
     file's content: a file whose every token is `T_INLINE_HTML` has none, any other token (`<?php`, `<?=`, and `<?`

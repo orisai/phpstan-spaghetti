@@ -107,8 +107,9 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
   on some paths it maybe runs. A file with a single include site runs there.
 - **A file outside the analysed paths** (`scanDirectories`, `vendor/`, an extension PHPStan does not analyse) is followed
   for what it does to the includer's variables, with what it includes itself; nothing is reported in it, and what its
-  functions include is not followed. One with a header is described by the header alone: its `@var` tags are checked at
-  the include site, its `@orisai-spaghetti-var-out` tags are what the includer sees after it, its value is `mixed`.
+  functions include is not followed. One with a header is described by the header alone: its inputs (`@var`,
+  `@orisai-spaghetti-var-optional`) are checked at the include site, its `@orisai-spaghetti-var-out` tags are what the
+  includer sees after it, its value is `mixed`.
 - **A file `excludePaths` leaves out** is never followed and its header is ignored: the include is reported, otherwise
   the file is as if it did nothing. It may be broken or huge: only its tokens are looked at, for a use of a header
   variable.

@@ -191,6 +191,80 @@ final class DeclaredVariablesTest extends AnalysedDirectoryCase
 		]);
 	}
 
+	public function testAnOptionalInputOfAFileDescribedByItsHeader(): void
+	{
+		$optional = '@orisai-spaghetti-var-optional int $x';
+		$this->write('lib/optional.php', '/** ' . $optional . " */\necho \$x ?? 1;\n");
+		$this->write(
+			'lib/both.php',
+			"/**\n * " . $optional . "\n * @orisai-spaghetti-var-out string \$x\n */\n" . self::Text,
+		);
+		$include = "include __DIR__ . '/../../lib/optional.php';\n";
+		$both = "include __DIR__ . '/../../lib/both.php';\n";
+		$notFollowed = 'Included file lib/optional.php' . self::NotFollowed;
+		$type = 'Variable $x of included file lib/optional.php expects int, string given.';
+		$this->assertCases([
+			'wrong' => [
+				['page' => self::Text . $include],
+				['page.php:3:' . $notFollowed, 'page.php:3:' . $type],
+			],
+			'right' => [
+				['page' => "\$x = 1;\n" . $include],
+				['page.php:3:' . $notFollowed],
+			],
+			'missing' => [
+				['page' => $include],
+				['page.php:2:' . $notFollowed],
+			],
+			'conditional' => [
+				['page' => "if (rand(0, 1) === 1) {\n\t\$x = 1;\n}\n" . $include],
+				['page.php:5:' . $notFollowed],
+			],
+			'inFunction' => [
+				['page' => "function optionalInFunction(): void\n{\n\t" . self::Text . "\t" . $include . "}\n"],
+				['page.php:5:' . $notFollowed, 'page.php:5:' . $type],
+			],
+			'nested' => [
+				['page' => self::include('b') . self::include('m'), 'm' => $include, 'b' => self::Text],
+				['m.php:2:' . $notFollowed, 'm.php:2:' . $type],
+			],
+			'alsoOutput' => [
+				['page' => self::Text . $both . "\\PHPStan\\dumpType(\$x);\n"],
+				[
+					'page.php:3:Included file lib/both.php' . self::NotFollowed,
+					'page.php:3:Variable $x of included file lib/both.php expects int, string given.',
+					'page.php:4:Dumped type: string',
+				],
+			],
+		]);
+	}
+
+	public function testAnEditOfTheHeaderOfAFileOutsideTheAnalysedPathsIsSeen(): void
+	{
+		$header = static fn (string $tag): string => '/** ' . $tag . " \$x */\necho 1;\n";
+		$this->write('src/page.php', self::Text . "include __DIR__ . '/../lib/a.php';\n");
+		$notFollowed = 'page.php:3:Included file lib/a.php' . self::NotFollowed;
+		$type = 'page.php:3:Variable $x of included file lib/a.php expects int, string given.';
+
+		$this->write('lib/a.php', $header('@orisai-spaghetti-var-optional string'));
+		self::assertSame([$notFollowed], $this->findings([]));
+
+		$this->write('lib/a.php', $header('@orisai-spaghetti-var-optional int'));
+		self::assertSame([$notFollowed, $type], $this->findings([]));
+
+		$this->write('src/page.php', "include __DIR__ . '/../lib/a.php';\n");
+		self::assertSame(['page.php:2:Included file lib/a.php' . self::NotFollowed], $this->findings([]));
+
+		$this->write('lib/a.php', $header('@var int'));
+		self::assertSame(
+			[
+				'page.php:2:Included file lib/a.php' . self::NotFollowed,
+				'page.php:2:Variable $x of included file lib/a.php is not defined.',
+			],
+			$this->findings([]),
+		);
+	}
+
 	public function testAnEditOfTheIncludedFileIsSeen(): void
 	{
 		$this->write('src/page.php', self::include('a'));
