@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Seam\Effects;
 
 use Closure;
+use OriPhpstan\Trace\Facts\Reason;
 use OriPhpstan\Trace\Facts\VariableEffect;
 use OriPhpstan\Trace\Facts\VariableEffects;
 use PhpParser\Node\Expr;
@@ -28,8 +29,8 @@ use function in_array;
 use function is_string;
 
 /**
- * The type an expression of a file's top level has by what the file assigned to its variables, for a rule that runs
- * before PHPStan has a scope there.
+ * The type an expression of a file's top level, or of a body, has by what is assigned there to its variables, where
+ * PHPStan has no scope yet.
  */
 final class ScriptTypes
 {
@@ -50,9 +51,9 @@ final class ScriptTypes
 	}
 
 	/**
-	 * @param Scope $scope where the file starts
+	 * @param Scope $scope where the file or the body starts
 	 * @param array<string, Type> $entry the types the variables have there
-	 * @return Closure(Expr, VariableEffects): list<ClassReflection> the classes an expression of the top level may be of
+	 * @return Closure(Expr, VariableEffects): list<ClassReflection> the classes an expression there may be of
 	 */
 	public function classesOf(string $file, Scope $scope, array $entry): Closure
 	{
@@ -83,6 +84,10 @@ final class ScriptTypes
 		foreach ($variables as $variable) {
 			if (!is_string($variable->name)) {
 				return new MixedType();
+			}
+
+			if ($variable->name === 'this' && $scope->hasVariableType('this')->yes()) {
+				continue;
 			}
 
 			$type = $this->ofVariable($variable, $variable->name, $effects, $file, $scope, $entry, $depth);
@@ -134,6 +139,10 @@ final class ScriptTypes
 		int $depth
 	): Type
 	{
+		if ($write->getReason()->is(Reason::PARAMETER)) {
+			return $entry[(string) $write->getName()] ?? new MixedType();
+		}
+
 		$node = $write->getPoint()->getNode();
 		foreach ($effects->annotations() as $annotation) {
 			$statement = $annotation->getPoint()->getNode();

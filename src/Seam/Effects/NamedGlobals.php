@@ -9,10 +9,7 @@ use OriPhpstan\Trace\Summary\MethodSummaries;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
-use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
-use PhpParser\Node\Identifier;
-use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Global_;
@@ -47,7 +44,7 @@ final class NamedGlobals
 	private array $bodies = [];
 
 	/**
-	 * @param bool $unseen whether to tell what a call does not show: the uses by name and the calls not known
+	 * @param bool $unseen whether to tell the uses by name of the bodies
 	 */
 	public function __construct(
 		CalledBodies $called,
@@ -68,58 +65,25 @@ final class NamedGlobals
 	 * @param Closure(Expr, VariableEffects): list<ClassReflection> $classesOf the classes the object a method of the
 	 *     top level is called on may have
 	 * @param Closure(string): void $read told the file of each declaration and body read
-	 * @return array{array<string, true>, list<ByName>, bool} the names, the uses by name (the file, what it is, null for
-	 *     an include, the names it may be, null for any), whether the top level calls what is not known; the last two only
-	 *     where the option asks for them
+	 * @return Named the names, the uses by name (the file, what it is, null for an include, the names it may be, null for
+	 *     any), the latter only where the option asks for them
 	 */
 	public function ofFile(string $file, Closure $classesOf, Closure $read): array
 	{
 		$read($file);
 		$script = $this->summaries->scriptNode($file);
 		if ($script === null) {
-			return [[], [], false];
+			return [[], []];
 		}
 
 		$effects = VariableEffects::of($script, $this->phpVersionId);
 		$receiversOf = static fn (Expr $object): array => $classesOf($object, $effects);
 		$named = [[], []];
-		$unknown = false;
 		foreach ($effects->calls() as $site) {
-			$call = $site->getNode();
-			$unknown = $unknown || ($this->unseen && !(self::isNamed($call) || self::isOwnCallable($call, $effects)
-				|| (($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
-					&& $call->name instanceof Identifier
-					&& $receiversOf($call->var) !== [])));
-			$named = self::merged($named, $this->ofCall($call, $effects, null, $receiversOf, $read, 0));
+			$named = self::merged($named, $this->ofCall($site->getNode(), $effects, null, $receiversOf, $read, 0));
 		}
 
-		$named = self::merged($named, $this->ofDeclarations($effects, $read));
-
-		return [$named[0], $named[1], $unknown];
-	}
-
-	/**
-	 * Whether the call names what it runs, also where that is not found.
-	 */
-	private static function isNamed(CallLike $call): bool
-	{
-		if ($call instanceof FuncCall) {
-			return $call->name instanceof Name || CalledBodies::isLiteral($call->name);
-		}
-
-		return $call instanceof Expr\New_
-			? !$call->class instanceof Expr
-			: $call instanceof Expr\StaticCall && $call->class instanceof Name && $call->name instanceof Identifier;
-	}
-
-	/**
-	 * Whether the call is of a variable holding only closures and names the file gives it.
-	 */
-	private static function isOwnCallable(CallLike $call, VariableEffects $effects): bool
-	{
-		return $call instanceof FuncCall
-			&& $call->name instanceof Variable
-			&& ScriptTypes::isCallable($call->name, $effects);
+		return self::merged($named, $this->ofDeclarations($effects, $read));
 	}
 
 	/**

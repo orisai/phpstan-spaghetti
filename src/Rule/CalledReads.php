@@ -2,14 +2,15 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\Effects\Dependencies;
 use OriPhpstan\Spaghetti\Seam\Effects\NamedGlobals;
 use OriPhpstan\Spaghetti\Seam\Effects\ScriptTypes;
+use OriPhpstan\Spaghetti\Seam\Effects\UnseenCalls;
+use OriPhpstan\Spaghetti\Summary\EntryTypes;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
-use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use OriPhpstan\Spaghetti\Typing\DefinedGlobals;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
-use PHPStan\Type\Type;
 use function array_pop;
 use function in_array;
 
@@ -25,7 +26,14 @@ final class CalledReads
 
 	public const Including = 1;
 
-	public const UnknownCall = 2;
+	/** The kinds of UnseenCalls. */
+	public const UnknownCall = UnseenCalls::Unknown;
+
+	public const UnknownInBody = UnseenCalls::UnknownInBody;
+
+	public const TooDeep = UnseenCalls::TooDeep;
+
+	public const Converted = UnseenCalls::Converted;
 
 	private SummaryStore $store;
 
@@ -33,7 +41,9 @@ final class CalledReads
 
 	private ScriptTypes $types;
 
-	private TypeDescriptions $descriptions;
+	private UnseenCalls $unseen;
+
+	private EntryTypes $entries;
 
 	private DefinedGlobals $definedGlobals;
 
@@ -41,14 +51,16 @@ final class CalledReads
 		SummaryStore $store,
 		NamedGlobals $named,
 		ScriptTypes $types,
-		TypeDescriptions $descriptions,
+		UnseenCalls $unseen,
+		EntryTypes $entries,
 		DefinedGlobals $definedGlobals
 	)
 	{
 		$this->store = $store;
 		$this->named = $named;
 		$this->types = $types;
-		$this->descriptions = $descriptions;
+		$this->unseen = $unseen;
+		$this->entries = $entries;
 		$this->definedGlobals = $definedGlobals;
 	}
 
@@ -63,9 +75,7 @@ final class CalledReads
 			return [[], []];
 		}
 
-		$read = static function (string $file) use ($scope): void {
-			$scope->trackFileDependency($file);
-		};
+		$read = Dependencies::tracked($scope);
 		$names = [];
 		$opaque = [];
 		$seen = [$file => true];
@@ -73,18 +83,18 @@ final class CalledReads
 		$reach = $this->store->getIncludeReach();
 		while ($left !== []) {
 			$current = array_pop($left);
-			[$named, $byName, $unknown] = $this->named->ofFile(
-				$current,
-				$this->types->classesOf($current, $scope, $this->entryOf($current)),
-				$read,
-			);
+			$classesOf = $this->types->classesOf($current, $scope, $this->entries->of($current));
+			[$named, $byName] = $this->named->ofFile($current, $classesOf, $read);
 			$names += $named;
 			foreach ($byName as [$where, $what, $of]) {
 				$opaque[] = [$where, $what !== null ? self::ByName : self::Including, $what, $of];
 			}
 
-			if ($unknown) {
-				$opaque[] = [$current, self::UnknownCall, null, null];
+			foreach ($this->unseen->ofFile($current, $classesOf, $read) as [$where, $kind]) {
+				// What a body includes is among the uses by name.
+				if ($kind !== UnseenCalls::Included) {
+					$opaque[] = [$where, $kind, null, null];
+				}
 			}
 
 			foreach ($reach->positionsIn($current) as $position) {
@@ -127,20 +137,6 @@ final class CalledReads
 		$foreign = $this->store->foreign($file);
 
 		return $foreign === null || $foreign['notFollowed'] === null;
-	}
-
-	/**
-	 * @return array<string, Type>
-	 */
-	private function entryOf(string $file): array
-	{
-		$summary = $this->store->get($file);
-		$types = [];
-		foreach ($summary !== null ? $summary->header + $summary->entry : [] as $name => [$description]) {
-			$types[$name] = $this->descriptions->resolve($description);
-		}
-
-		return $types;
 	}
 
 }

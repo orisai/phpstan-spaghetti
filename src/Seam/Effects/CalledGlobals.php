@@ -37,6 +37,8 @@ final class CalledGlobals
 
 	private CalledBodies $called;
 
+	private UnseenCalls $unseen;
+
 	private MethodSummaries $summaries;
 
 	private int $phpVersionId;
@@ -47,8 +49,14 @@ final class CalledGlobals
 	/** @var array<string, array{Names, list<string>}> by file */
 	private array $files = [];
 
-	public function __construct(CalledBodies $called, MethodSummaries $summaries, PhpVersion $phpVersion)
+	public function __construct(
+		CalledBodies $called,
+		UnseenCalls $unseen,
+		MethodSummaries $summaries,
+		PhpVersion $phpVersion
+	)
 	{
+		$this->unseen = $unseen;
 		$this->called = $called;
 		$this->summaries = $summaries;
 		$this->phpVersionId = $phpVersion->getVersionId();
@@ -63,14 +71,35 @@ final class CalledGlobals
 	}
 
 	/**
-	 * @param VariableEffects $effects the facts of the top level making the call
+	 * @param string $file the file making the call at its top level
+	 * @param VariableEffects $effects the facts of the top level
 	 * @param Closure(Expr): list<ClassReflection> $receiversOf the classes an object the call names may have
 	 * @param Closure(string): void $read told the file of each declaration and body read
 	 * @return Names
 	 */
-	public function ofCall(CallLike $call, VariableEffects $effects, Closure $receiversOf, Closure $read): array
+	public function ofCall(
+		string $file,
+		CallLike $call,
+		VariableEffects $effects,
+		Closure $receiversOf,
+		Closure $read
+	): array
 	{
-		return $this->namesOf($call, $effects, null, $receiversOf, $read, 0);
+		$names = $this->namesOf($call, $effects, null, $receiversOf, $read, 0);
+
+		return $this->unseen->ofCall($file, $call, $effects, $receiversOf, $read) !== []
+			? self::merged($names, [self::Any => []])
+			: $names;
+	}
+
+	/**
+	 * The same for an object the top level converts to a string (UnseenCalls::conversionsOf()).
+	 *
+	 * @return Names
+	 */
+	public static function ofConversion(): array
+	{
+		return [self::Any => []];
 	}
 
 	/**
@@ -83,17 +112,19 @@ final class CalledGlobals
 	{
 		if (!isset($this->files[$file])) {
 			$files = [$file => true];
+			$record = static function (string $file) use (&$files): void {
+				$files[$file] = true;
+			};
 			$script = $this->summaries->scriptNode($file);
-			$names = $script !== null
-				? $this->ofCalls(
-					VariableEffects::of($script, $this->phpVersionId),
-					null,
-					static function (string $file) use (&$files): void {
-						$files[$file] = true;
-					},
-					0,
-				)
-				: [];
+			$names = [];
+			if ($script !== null) {
+				$effects = VariableEffects::of($script, $this->phpVersionId);
+				$names = $this->ofCalls($effects, null, $record, 0);
+				if ($this->unseen->ofTopLevel($file, $effects, static fn (): array => [], $record) !== []) {
+					$names[self::Any] ??= [];
+				}
+			}
+
 			$this->files[$file] = [$names, array_keys($files)];
 		}
 

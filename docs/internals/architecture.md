@@ -472,9 +472,12 @@ file by itself; `requires()` keeps a requirement PHPStan would not report there,
 `Typing\DefinedGlobals` is asked about a variable the site certainly does not define, a declared or a required one:
 whether a function called before may define it as a global. `Seam\Effects\ScriptGlobals` gives what the top level of a
 file ran before an include or a read (the core's control flow of the source) and `Seam\Effects\CalledGlobals` the names
-the called bodies define; `IncludeReach` leads to the includers (`includersOf()`) and to the files read. Only such a
+the called bodies define, any where a call does not show it and the option asks for it (`Seam\Effects\UnseenCalls`);
+`IncludeReach` leads to the includers (`includersOf()`) and to the files read. Only such a
 finding costs it. The dependencies of the answer: the content of the files read and, for each file whose includers were
-asked for, the value `includers:<file>` (whether it runs on its own, the files including it at their top level).
+asked for, the value `includers:<file>` (whether it runs on its own, the files including it at their top level). The answers of the
+walks through called bodies carry their dependencies as strings (`Seam\Effects\Dependencies`): a file, or a value such as
+the subclasses of a class.
 
 ### After an unresolved include or a write by name
 

@@ -14,9 +14,10 @@ parameters:
 			# them, in addition to the files nobody includes. Paths relative to the working directory of the analysis or
 			# absolute, * and ? as in fnmatch(); null: none.
 			entryScripts: null
-			# Whether what a call does not show may read a header variable as a global (an include or a use by name in a
-			# called function, a callee that is not known): orisai.spaghetti.headerVariableReadsOpaque in place of
-			# orisai.spaghetti.headerVariableUnused.
+			# Whether what a call does not show may use a variable as a global (an include or a use by name in a called
+			# function, a callee that is not known or not one body, a method of an object a called function holds, an
+			# object converted to a string, calls deeper than followed): orisai.spaghetti.headerVariableReadsOpaque in
+			# place of orisai.spaghetti.headerVariableUnused, "might not be defined" in place of "is not defined".
 			unseenCallsMayRead: false
 
 parametersSchema:
@@ -328,7 +329,16 @@ services:
 			summaries: @orisai.trace.methodSummaries
 			unseen: @orisai.spaghetti.configuration::get(unseenCallsMayRead)
 
+	-
+		class: OriPhpstan\Spaghetti\Seam\Effects\UnseenCalls
+		arguments:
+			summaries: @orisai.trace.methodSummaries
+			finality: @orisai.trace.finality
+			unseen: @orisai.spaghetti.configuration::get(unseenCallsMayRead)
+
 	- OriPhpstan\Spaghetti\Seam\Effects\ScriptTypes
+	- OriPhpstan\Spaghetti\Seam\Effects\BodyTypes
+	- OriPhpstan\Spaghetti\Summary\EntryTypes
 
 	-
 		class: OriPhpstan\Spaghetti\Seam\Effects\CalledGlobals

@@ -26,6 +26,7 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_values;
 use function count;
@@ -159,16 +160,9 @@ final class CalledBodies
 	 */
 	private static function takesCallable(array $callees, Arg $arg, int $position): bool
 	{
-		foreach ($callees as $callee) {
-			foreach ($callee->getVariants() as $variant) {
-				foreach ($variant->getParameters() as $i => $parameter) {
-					$isGiven = $arg->name !== null
-						? $parameter->getName() === $arg->name->toString()
-						: $i === $position || ($i < $position && $parameter->isVariadic());
-					if ($isGiven && TypeCombinator::removeNull($parameter->getType())->isCallable()->yes()) {
-						return true;
-					}
-				}
+		foreach (self::parametersOf($callees, $arg, $position) as $type) {
+			if (TypeCombinator::removeNull($type)->isCallable()->yes()) {
+				return true;
 			}
 		}
 
@@ -176,11 +170,36 @@ final class CalledBodies
 	}
 
 	/**
+	 * The types of the parameters the argument is given to.
+	 *
+	 * @param list<FunctionReflection|ExtendedMethodReflection> $callees
+	 * @return list<Type>
+	 */
+	public static function parametersOf(array $callees, Arg $arg, int $position): array
+	{
+		$types = [];
+		foreach ($callees as $callee) {
+			foreach ($callee->getVariants() as $variant) {
+				foreach ($variant->getParameters() as $i => $parameter) {
+					$isGiven = $arg->name !== null
+						? $parameter->getName() === $arg->name->toString()
+						: $i === $position || ($i < $position && $parameter->isVariadic());
+					if ($isGiven) {
+						$types[] = $parameter->getType();
+					}
+				}
+			}
+		}
+
+		return $types;
+	}
+
+	/**
 	 * The call of what the literal names: `'function'`, `'Class::method'`, `['Class', 'method']` or `[$object, 'method']`.
 	 *
 	 * @return FuncCall|StaticCall|MethodCall|null
 	 */
-	private static function callOf(Expr $callable): ?CallLike
+	public static function callOf(Expr $callable): ?CallLike
 	{
 		if ($callable instanceof String_) {
 			$name = ltrim($callable->value, '\\');
@@ -222,11 +241,13 @@ final class CalledBodies
 	}
 
 	/**
+	 * The functions and methods the call names, none of one not known.
+	 *
 	 * @param Closure(Expr): list<ClassReflection> $receiversOf
 	 * @param Closure(string): void $read
 	 * @return list<FunctionReflection|ExtendedMethodReflection>
 	 */
-	private function calleesOf(
+	public function calleesOf(
 		CallLike $call,
 		VariableEffects $effects,
 		?ClassReflection $lexicalClass,
@@ -281,7 +302,7 @@ final class CalledBodies
 	 * @param FunctionReflection|ExtendedMethodReflection $callee
 	 * @return Body|null
 	 */
-	private function bodyOf($callee): ?array
+	public function bodyOf($callee): ?array
 	{
 		$body = $this->summaries->bodyOf($callee);
 

@@ -2,9 +2,9 @@
 
 namespace OriPhpstan\Spaghetti\Typing;
 
-use Closure;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Seam\Effects\CalledGlobals;
+use OriPhpstan\Spaghetti\Seam\Effects\Dependencies;
 use OriPhpstan\Spaghetti\Seam\Effects\ScriptGlobals;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -77,7 +77,7 @@ final class DefinedGlobals
 			$file,
 			$include->getStartFilePos(),
 			static fn (Expr $object): array => $scope->getType($object)->getObjectClassReflections(),
-			self::tracked($scope),
+			Dependencies::tracked($scope),
 		);
 
 		return ($ran !== null && $this->defines($file, $ran, $name, $scope))
@@ -135,7 +135,7 @@ final class DefinedGlobals
 		$reach = $this->store->getIncludeReach();
 		while ($left !== []) {
 			$reading = array_pop($left);
-			foreach ($this->scripts->beforeReads($reading, $name, self::tracked($scope)) as $ran) {
+			foreach ($this->scripts->beforeReads($reading, $name, Dependencies::tracked($scope)) as $ran) {
 				if (!$this->defines($reading, $ran, $name, $scope)) {
 					return false;
 				}
@@ -211,7 +211,7 @@ final class DefinedGlobals
 		}
 
 		$chain = [$file, ...$through];
-		[$assigned, $includes] = $this->scripts->atEnd($file, $name, self::tracked($scope));
+		[$assigned, $includes] = $this->scripts->atEnd($file, $name, Dependencies::tracked($scope));
 		$values = [];
 		foreach ($assigned as $value) {
 			$values[] = [$chain, $value];
@@ -297,7 +297,7 @@ final class DefinedGlobals
 		$foreign = $this->store->foreign($file);
 
 		return ($foreign === null || $foreign['notFollowed'] === null)
-			&& CalledGlobals::has($this->called->ofFile($file, self::tracked($scope)), $name);
+			&& CalledGlobals::has($this->called->ofFile($file, Dependencies::tracked($scope)), $name);
 	}
 
 	private function requires(string $file, string $name): bool
@@ -332,8 +332,9 @@ final class DefinedGlobals
 			$this->before[$key] = [$ran, array_keys($files)];
 		}
 
+		$tracked = Dependencies::tracked($scope);
 		foreach ($this->before[$key][1] as $read) {
-			$scope->trackFileDependency($read);
+			$tracked($read);
 		}
 
 		return $this->before[$key][0];
@@ -348,17 +349,6 @@ final class DefinedGlobals
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::includersKey($file));
 
 		return $this->store->getIncludeReach()->includersOf($file);
-	}
-
-	/**
-	 * @param Scope&DependencyTracker $scope
-	 * @return Closure(string): void
-	 */
-	private static function tracked(Scope $scope): Closure
-	{
-		return static function (string $file) use ($scope): void {
-			$scope->trackFileDependency($file);
-		};
 	}
 
 }

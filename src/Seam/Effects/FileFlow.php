@@ -147,7 +147,6 @@ final class FileFlow
 	 */
 	public function ranBefore(?Node $at): array
 	{
-		$flow = $this->flow();
 		$candidates = [];
 		foreach ($this->effects()->calls() as $call) {
 			$candidates[] = $call->getNode();
@@ -162,13 +161,24 @@ final class FileFlow
 
 		$ran = [];
 		foreach ($candidates as $node) {
-			$tier = $at !== null && $flow->knows($at) ? $flow->ranBefore($node, $at) : $flow->runs($node);
-			if ($tier !== Tier::NEVER) {
+			if ($this->mayHaveRun($node, $at)) {
 				$ran[] = $node;
 			}
 		}
 
 		return $ran;
+	}
+
+	/**
+	 * @param Node $node a node of the file's top level
+	 * @param Node|null $at the stopping point; null: the end
+	 */
+	public function mayHaveRun(Node $node, ?Node $at): bool
+	{
+		$flow = $this->flow();
+		$tier = $at !== null && $flow->knows($at) ? $flow->ranBefore($node, $at) : $flow->runs($node);
+
+		return $tier !== Tier::NEVER;
 	}
 
 	/**

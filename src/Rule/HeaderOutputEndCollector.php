@@ -4,8 +4,10 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Seam\Effects\CalledGlobals;
+use OriPhpstan\Spaghetti\Seam\Effects\Dependencies;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
+use OriPhpstan\Spaghetti\Seam\Effects\UnseenCalls;
 use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -74,6 +76,8 @@ final class HeaderOutputEndCollector implements Collector
 
 	private DefinedGlobals $definedGlobals;
 
+	private UnseenCalls $unseenCalls;
+
 	private SiteFile $siteFile;
 
 	public function __construct(
@@ -85,9 +89,11 @@ final class HeaderOutputEndCollector implements Collector
 		IncludeEnds $includeEnds,
 		SiteFile $siteFile,
 		CalledGlobals $calledGlobals,
-		DefinedGlobals $definedGlobals
+		DefinedGlobals $definedGlobals,
+		UnseenCalls $unseenCalls
 	)
 	{
+		$this->unseenCalls = $unseenCalls;
 		$this->definedGlobals = $definedGlobals;
 		$this->calledGlobals = $calledGlobals;
 		$this->siteFile = $siteFile;
@@ -261,6 +267,7 @@ final class HeaderOutputEndCollector implements Collector
 			return false;
 		}
 
+		$tracked = Dependencies::tracked($scope);
 		$names = [];
 		$includes = [];
 		foreach ($flow->ranBefore($at) as $node) {
@@ -271,13 +278,18 @@ final class HeaderOutputEndCollector implements Collector
 			}
 
 			$names += $this->calledGlobals->ofCall(
+				$file,
 				$node,
 				$flow->effects(),
 				fn (Expr $object): array => $this->receivers[self::placeOf($object)] ?? [],
-				static function (string $declaration) use ($scope): void {
-					$scope->trackFileDependency($declaration);
-				},
+				$tracked,
 			);
+		}
+
+		foreach ($this->unseenCalls->conversionsOf($file, $flow->effects(), $tracked) as $object) {
+			if ($flow->mayHaveRun($object, $at)) {
+				$names += CalledGlobals::ofConversion();
+			}
 		}
 
 		return $this->definedGlobals->defines($file, [$names, $includes], $name, $scope)

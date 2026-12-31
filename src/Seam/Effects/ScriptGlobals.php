@@ -34,10 +34,18 @@ final class ScriptGlobals
 
 	private CalledGlobals $called;
 
+	private UnseenCalls $unseen;
+
 	private int $phpVersionId;
 
-	public function __construct(MethodSummaries $summaries, CalledGlobals $called, PhpVersion $phpVersion)
+	public function __construct(
+		MethodSummaries $summaries,
+		CalledGlobals $called,
+		UnseenCalls $unseen,
+		PhpVersion $phpVersion
+	)
 	{
+		$this->unseen = $unseen;
 		$this->summaries = $summaries;
 		$this->called = $called;
 		$this->phpVersionId = $phpVersion->getVersionId();
@@ -55,7 +63,7 @@ final class ScriptGlobals
 		$effects = $this->effectsOf($file);
 		foreach (self::includes($effects) as $include) {
 			if ($include->getStartFilePos() === $position) {
-				return $this->ranBefore($include, $effects, $effects->flow(), $classesOf, $read);
+				return $this->ranBefore($file, $include, $effects, $effects->flow(), $classesOf, $read);
 			}
 		}
 
@@ -80,7 +88,7 @@ final class ScriptGlobals
 				&& in_array($effect->getKind(), self::Reads, true)
 				&& $flow->reachingWrites($effect->getPoint(), $name)->getEffects() === []
 			) {
-				$ran[] = $this->ranBefore($effect->getPoint(), $effects, $flow, null, $read);
+				$ran[] = $this->ranBefore($file, $effect->getPoint(), $effects, $flow, null, $read);
 			}
 		}
 
@@ -102,7 +110,7 @@ final class ScriptGlobals
 		$values = [];
 		foreach ($effects->calls() as $site) {
 			$call = $site->getNode();
-			$assigned = $this->called->ofCall($call, $effects, $none, $read)[$name] ?? [];
+			$assigned = $this->called->ofCall($file, $call, $effects, $none, $read)[$name] ?? [];
 			if ($assigned !== [] && self::reachesEnd($call, $name, $flow)) {
 				$values = [...$values, ...$assigned];
 			}
@@ -146,6 +154,7 @@ final class ScriptGlobals
 	 * @return Ran
 	 */
 	private function ranBefore(
+		string $file,
 		$at,
 		VariableEffects $effects,
 		ControlFlow $flow,
@@ -161,11 +170,18 @@ final class ScriptGlobals
 			}
 
 			$names = CalledGlobals::merged($names, $this->called->ofCall(
+				$file,
 				$call,
 				$effects,
 				$classesOf ?? static fn (Expr $object): array => [],
 				$read,
 			));
+		}
+
+		foreach ($this->unseen->conversionsOf($file, $effects, $read) as $object) {
+			if ($flow->ranBefore($object, $at) !== Tier::NEVER) {
+				$names = CalledGlobals::merged($names, CalledGlobals::ofConversion());
+			}
 		}
 
 		$includes = [];

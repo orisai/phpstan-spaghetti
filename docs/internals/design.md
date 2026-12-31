@@ -190,7 +190,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     [declared outputs](#declared-outputs) (`CalledGlobals`). The object of a method call
     before the include has the type it has at the include.
   - The finding stays certain where the function is not called or is called later, in a file that only runs in functions
-    and for a callee not known or deeper than followed.
+    and, without `orisai.spaghetti.unseenCallsMayRead`, for a callee not known or deeper than followed.
   - Pinned by `Integration\CalledGlobalsTest`.
 - **A read no value of the includer reaches is the file's own.** PHPStan's scope certainly defines the variable there
   (the file wrote it on every path, an argument PHPStan saw written back included), or only the file's own `unset()` may
@@ -290,9 +290,23 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     read is rare (a file a helper includes that has `global $x` itself), and one helper with an include would weaken the
     finding in every file that reaches it.
   - With `orisai.spaghetti.unseenCallsMayRead` on (default `false`) these make it not judged
-    (`headerVariableReadsOpaque`). A name that is not found does not, as an include of a missing file, nor does a call in
-    a called body, a callee without a body (an interface's method) or one deeper than followed. The option changes
-    nothing for the uses by name and the includes of the file, of its own functions and of the files it includes (below).
+    (`headerVariableReadsOpaque`), and with them all else a call may run that no followed body shows
+    (`Seam\Effects\UnseenCalls`), so no finding is certain only because a call was not followed:
+    - a callee that is not one body: a method of an interface, an abstract one, one a subclass in the scanned files
+      overrides (`Hierarchy\Finality` of the core; not of an object made there), one answered by `__call()`,
+    - in a called body, or in a function the file declares, any callee not known, and a method of an object other than
+      `$this`, also where a declared type names its class: such a method is not followed. One of a class of PHP is known,
+    - a callback given to a function of PHP that is no closure and no literal name,
+    - an object converted to a string by a `__toString()` that is not PHP's: `echo`, `print`, `.`, `"$x"`, `(string)`, an
+      argument for a string parameter. Its class is that of the declared types (`Seam\Effects\BodyTypes`); a value of no
+      known class counts as no object, or nearly each `echo` would be such a call,
+    - a call of a body deeper than followed, unless that body is reached by fewer calls too (a recursion hides nothing).
+
+    A name that is not found does not count, as an include of a missing file. What PHP runs without a call in the code (a
+    destructor, an autoloader, `__get()`, an iterator) is not looked for. The option changes nothing for the uses by name
+    and the includes of the file, of its own functions and of the files it includes (below).
+  - The same option weakens "is not defined" to "might not be defined" for an input, a read and an output where such a
+    call may run before (`CalledGlobals`); an include or an `eval()` in a called body counts there too.
   - Without the option a body is looked at only for `global` and `$GLOBALS`, the last one followed without its facts.
   - The rule asks this only for a variable nothing else reads, so the walk costs nothing elsewhere; each file read is a
     dependency of the file with the header. Pinned by `Integration\CalledReadsTest`.
@@ -690,7 +704,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     seen to give. Counted are the calls that may run before the stopping point, in the file, in the files it includes
     at their top level and in those including it before it starts, and what the called bodies call (`CalledGlobals::Depth` bodies deep); the callee of a method
     call is the method of the object's class as PHPStan types it at the file's top level, in a called body only of
-    `$this` and `new`; a callback given in the call is taken to run, as for the header variables read. A callee not known claims nothing. A file that only runs in functions has no globals: there the finding stays
+    `$this` and `new`; a callback given in the call is taken to run, as for the header variables read. A callee not known claims nothing without
+    `orisai.spaghetti.unseenCallsMayRead`. A file that only runs in functions has no globals: there the finding stays
     certain. Pinned by `Integration\DeclaredVariablesTest`.
   - `HeaderOutputEndCollector` (end marker, top-level `Return_`, each `Expr\Throw_`) records each stopping point's
     findings with its position and PHPStan's type; `HeaderOutputAssignCollector` records every top-level write of an

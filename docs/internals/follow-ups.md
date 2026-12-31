@@ -24,9 +24,14 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   weakening them would need the fully sound model of such an include.
 - **A global a function called uses or defines** (`Seam\Effects\NamedGlobals`, `CalledGlobals`) is not seen behind a
   callback held in a variable, an array or a property, a method of an object a called body holds in a property or gets as
-  an argument, an interface's method, a hook PHP calls by itself (`__toString()`, a destructor, an autoloader) or more
-  bodies than are followed (each body read makes the page depend on one more file): a header variable only it uses is still reported as never read, one only it defines as not
-  defined.
+  an argument, an interface's method, `__toString()` or more bodies than are followed (each body read makes the page
+  depend on one more file): a header variable only it uses is still reported as never read, one only it defines as not
+  defined, unless `orisai.spaghetti.unseenCallsMayRead` is on. With the option on too: what PHP runs without a call in the
+  code (a destructor, an autoloader, `__get()`, `ArrayAccess`, an iterator) and a value of no known class converted to a
+  string.
+- **A method of an object of a known class in a called body** makes a finding not judged with
+  `orisai.spaghetti.unseenCallsMayRead` on, though the declared type names the body to follow; following it would judge
+  more of them, and read more bodies.
 - **What the functions of a file outside the analysed paths include** is not looked at: any such include makes the read of
   a header variable that is a global not judged, also one of a file whose code would tell.
 - **A header of a file outside the analysed paths that contradicts its code** is not reported: nothing in such a file is.

@@ -159,13 +159,34 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 			. "function readDeepest(): void\n{\n\treadBound();\n}\n\n"
 			. "function readTooDeep(): void\n{\n\treadDeep();\n}\n\n"
 			. "function readGiven(\\Reader &\$reader): void\n{\n\t\$reader->readAny();\n}\n\n"
+			. "function readRecursive(int \$i): int\n{\n\treturn \$i > 0 ? readRecursive(\$i - 1) : 0;\n}\n\n"
+			. "interface Reading\n{\n\n\tpublic function readAny(): void;\n\n}\n\n"
+			. "final class ReadText\n{\n\n\tpublic function __toString(): string\n\t{\n\t\treadBound();\n\n\t\treturn '';\n\t}\n\n}\n\n"
+			. "/** @param \\ReadText|null \$text */\nfunction printText(\$text): void\n{\n\techo \$text;\n}\n\n"
+			. "final class ReadHolder\n{\n\n\tprivate \\ReaderOfX \$reader;\n\n\tprivate \\ReadText \$text;\n\n"
+			. "\tpublic function __construct()\n\t{\n\t\t\$this->reader = new ReaderOfX();\n\t\t\$this->text = new ReadText();\n\t}\n\n"
+			. "\tpublic static function reading(): \\Reading\n\t{\n\t\treturn new ReaderOfX();\n\t}\n\n"
+			. "\tpublic function readHeld(): void\n\t{\n\t\t\$this->reader->readAny();\n\t}\n\n"
+			. "\tpublic function readTime(\\DateTime \$time): void\n\t{\n\t\techo \$time->format('Y');\n\t}\n\n"
+			. "\tpublic function printHeld(): void\n\t{\n\t\techo \"{\$this->text}\";\n\t}\n\n}\n\n"
+			. "class ReadBase\n{\n\n\tfinal public function __construct()\n\t{\n\t}\n\n"
+			. "\tpublic static function create(): self\n\t{\n\t\treturn new static();\n\t}\n\n"
+			. "\tpublic static function given(): self\n\t{\n\t\treturn new ReadOverriding();\n\t}\n\n"
+			. "\tpublic function readBase(): void\n\t{\n\t}\n\n}\n\n"
+			. "final class ReadOverriding extends ReadBase\n{\n\n\tpublic function readBase(): void\n\t{\n\t\treadBound();\n\t}\n\n"
+			. "\tpublic function readParent(): void\n\t{\n\t\tparent::readBase();\n\t}\n\n}\n\n"
+			. "abstract class ReadStatic\n{\n\n\tabstract public static function any(): void;\n\n}\n\n"
+			. "final class ReadMagic\n{\n\n\t/**\n\t * @param array<mixed> \$arguments\n\t */\n"
+			. "\tpublic function __call(string \$name, array \$arguments): void\n\t{\n\t\treadBound();\n\t}\n\n"
+			. "\t/**\n\t * @param array<mixed> \$arguments\n\t */\n"
+			. "\tpublic static function __callStatic(string \$name, array \$arguments): void\n\t{\n\t\treadBound();\n\t}\n\n}\n\n"
 			. "abstract class Reader\n{\n\n\tpublic static function make(): self\n\t{\n\t\treturn new ReaderOfX();\n\t}\n\n"
 			. "\tpublic static function all(): void\n\t{\n\t\treadBound();\n\t}\n\n"
 			. "\tpublic static function given(): void\n\t{\n\t\tarray_map([self::class, 'all'], [1]);\n\t}\n\n"
 			. "\tpublic function read(): void\n\t{\n\t\t\$this->readX();\n\t}\n\n"
 			. "\tprivate function readX(): void\n\t{\n\t\treadBound();\n\t}\n\n"
 			. "\tabstract public function readAny(): void;\n\n}\n\n"
-			. "final class ReaderOfX extends Reader\n{\n\n\tpublic function readAny(): void\n\t{\n\t\treadBound();\n\t}\n\n}\n",
+			. "final class ReaderOfX extends Reader implements Reading\n{\n\n\tpublic function readAny(): void\n\t{\n\t\treadBound();\n\t}\n\n}\n",
 		);
 		$this->write('lib/declares.php', "/** @orisai-spaghetti-var-out int \$y */\n\$y = 1;\n");
 		$file = static fn (string $code): array => ['page' => self::Page . self::include(
@@ -175,6 +196,13 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 		$byName = $notJudged('a variable variable in src/functions.php may use it by name.');
 		$call = static fn (string $directory, string $in = 'a'): string => $notJudged('a call in src/' . $directory . '/'
 			. $in . '.php cannot be resolved to a function, which may read it through global.');
+		$inBody = $notJudged('a function in src/functions.php makes a call that cannot be resolved to a function, which '
+			. 'may read it through global.');
+		$tooDeep = $notJudged('a function in src/functions.php calls functions too deep to follow, which may read it '
+			. 'through global.');
+		$string = static fn (string $in): string => $notJudged(
+			'an object in src/' . $in . '.php is converted to a string by a method, which may read it through global.',
+		);
 		$this->assertCases([
 			'global' => [$file("readBound();\n"), []],
 			'key' => [$file("readKey();\n"), []],
@@ -202,7 +230,7 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 				],
 			],
 			'deep' => [$file("readDeep();\n"), []],
-			'tooDeep' => [$file("readTooDeep();\n"), [self::Unused]],
+			'tooDeep' => [$file("readTooDeep();\n"), [$tooDeep]],
 			'staticMethod' => [$file("\\Reader::all();\n"), []],
 			'typed' => [$file("\\Reader::make()->read();\n"), []],
 			'assigned' => [$file("\$reader = new \\ReaderOfX();\n\$same = \$reader;\n\$same->readAny();\n"), []],
@@ -210,7 +238,7 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 				$file("(static function (\\Reader \$given): \\Reader {\n\treturn \$given;\n})(\\Reader::make())->read();\n"),
 				[],
 			],
-			'abstract' => [$file("\\Reader::make()->readAny();\n"), [self::Unused]],
+			'abstract' => [$file("\\Reader::make()->readAny();\n"), [$call('abstract')]],
 			'declared' => [
 				[
 					'page' => self::Page . "\$reader = new \\ReaderOfX();\n" . self::include('a'),
@@ -241,7 +269,10 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 					. "call_user_func('::a');\ncall_user_func(['Reader', 'parent::a']);\ncall_user_func('missing');\n"),
 				[self::Unused],
 			],
-			'callbackUnpacked' => [$file("array_map(...['readBound', [1]]);\n"), [self::Unused]],
+			'callbackUnpacked' => [
+				$file("array_map(...['readBound', [1]]);\n"),
+				[$call('callbackUnpacked')],
+			],
 			'callbackArrow' => [$file("array_map(static fn (int \$i) => \\Reader::all(), [1]);\n"), []],
 			'calledLiteral' => [$file("'readBound'();\n"), []],
 			'calledLiteralMethod' => [$file("['Reader', 'all']();\n"), []],
@@ -261,8 +292,95 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 				$file("echo 1;\nfunction readOwn(): void\n{\n\techo \$GLOBALS[\$_GET['a']];\n}\n"),
 				[self::NotJudged . '$GLOBALS in src/ownByName/a.php may use it by name.'],
 			],
-			'deepUnknown' => [$file("readCalling('any');\n"), [self::Unused]],
-			'lastBody' => [$file("readDeepOther();\n"), [self::Unused]],
+			'deepUnknown' => [$file("readCalling('any');\n"), [$inBody]],
+			'lastBody' => [$file("readDeepOther();\n"), [$tooDeep]],
+			'recursive' => [$file("readRecursive(5);\n"), [self::Unused]],
+			'interface' => [$file("\\ReadHolder::reading()->readAny();\n"), [$call('interface')]],
+			'held' => [$file("(new \\ReadHolder())->readHeld();\n"), [$inBody]],
+			'heldOfPhp' => [$file("(new \\ReadHolder())->readTime(new \\DateTime());\n"), [self::Unused]],
+			'heldPrinted' => [$file("(new \\ReadHolder())->printHeld();\n"), [$string('functions')]],
+			'printedParameter' => [$file("printText(new \\ReadText());\n"), [$string('functions')]],
+			'printedInAClosure' => [
+				$file("(static function (\\ReadText \$text): void {\n\techo \$text;\n})(new \\ReadText());\n"),
+				[$string('printedInAClosure/a')],
+			],
+			'echoed' => [$file("echo new \\ReadText();\n"), [$string('echoed/a')]],
+			'printed' => [$file("print \$text = new \\ReadText();\n"), [$string('printed/a')]],
+			'concatenated' => [$file("\$text = new \\ReadText();\necho 'a' . \$text;\n"), [$string('concatenated/a')]],
+			'appended' => [$file("\$text = 'a';\n\$text .= new \\ReadText();\n"), [$string('appended/a')]],
+			'interpolated' => [$file("\$text = new \\ReadText();\necho \"a {\$text}\";\n"), [$string('interpolated/a')]],
+			'cast' => [$file("\$text = (string) new \\ReadText();\n"), [$string('cast/a')]],
+			'stringArgument' => [$file("echo trim(new \\ReadText());\n"), [$string('stringArgument/a')]],
+			'stringArgumentVariadic' => [
+				$file("printf('%s %s', 'a', new \\ReadText());\n"),
+				[$string('stringArgumentVariadic/a')],
+			],
+			'objectArgument' => [$file("get_class(new \\ReadText());\nprintText(null);\n"), [$string('functions')]],
+			'noString' => [
+				$file("\$text = new \\ReadText();\n\$same = \$text;\n"
+					. "echo get_class(\$same), (int) method_exists(\$same, 'a'), new \\LogicException('a');\n"),
+				[self::Unused],
+			],
+			'printedInOwnFunction' => [
+				$file("echo 1;\nfunction printOwn(\\ReadText \$text): void\n{\n\techo \$text;\n}\n"),
+				[$string('printedInOwnFunction/a')],
+			],
+			'overridden' => [
+				$file("\\ReadBase::given()->readBase();\n"),
+				[$call('overridden')],
+			],
+			'overriddenElsewhere' => [$file("(new \\ReadBase())->readBase();\n"), [self::Unused]],
+			'magicMethod' => [$file("(new \\ReadMagic())->any();\n"), [$call('magicMethod')]],
+			'magicStatic' => [$file("\\ReadMagic::any();\n"), [$call('magicStatic')]],
+			'missingMethod' => [$file("(new \\ReadText())->any();\n\\ReadText::any();\n"), [self::Unused]],
+			'missingClass' => [$file("new \\ReadNone();\n\\ReadNone::any();\n"), [self::Unused]],
+			'noConstructor' => [$file("new \\ReadText();\n"), [self::Unused]],
+			'anonymousClass' => [
+				$file("new class {\n\n\tpublic function __construct()\n\t{\n\t\treadBound();\n\t}\n\n};\n"),
+				[$call('anonymousClass')],
+			],
+			'anonymousExtending' => [$file("new class extends \\ReadBase {\n\n};\n"), [$call('anonymousExtending')]],
+			'anonymousPlain' => [$file("new class {\n\n};\n"), [self::Unused]],
+			'newStatic' => [$file("\\ReadBase::create();\n"), [$inBody]],
+			'callbackVariable' => [
+				$file("\$callback = static function (int \$i): void {\n\treadBound();\n};\narray_map(\$callback, [1]);\n"),
+				[],
+			],
+			'callbackUnknown' => [$file("array_map(\$_GET['a'], [1]);\n"), [$call('callbackUnknown')]],
+			'callbackUnknownMethod' => [
+				$file("array_map([\\Reader::class, \$_GET['a']], [1]);\n"),
+				[$call('callbackUnknownMethod')],
+			],
+			'callbackUnknownObject' => [
+				$file("array_map([\$_GET['a'], 'read'], [1]);\n"),
+				[$call('callbackUnknownObject')],
+			],
+			'variableMagic' => [
+				$file("\$name = 'ReadMagic::any';\n\$name();\n"),
+				[$call('variableMagic')],
+			],
+			'abstractStatic' => [
+				$file("\\ReadStatic::any();\n"),
+				[$call('abstractStatic')],
+			],
+			'noClass' => [
+				$file("(static function (): void {\n\tself::any();\n})();\n"),
+				[
+					$notJudged('a function in src/noClass/a.php makes a call that cannot be resolved to a function, which may '
+						. 'read it through global.'),
+				],
+			],
+			'parent' => [$file("(new \\ReadOverriding())->readParent();\n"), [self::Unused]],
+			'firstClassCallable' => [
+				$file("array_map(readNamedKnown(...), ['a']);\narray_map(static fn (int \$i): int => \$i, [1]);\n"),
+				[self::Unused],
+			],
+			'unpacked' => [$file("echo max(...[1, 2]);\n"), [self::Unused]],
+			'callbackNull' => [$file("array_filter([1], null);\nset_error_handler(null);\n"), [self::Unused]],
+			'callbackInAnArray' => [
+				$file("preg_replace_callback_array(['/a/' => 'readBound'], 'a');\n"),
+				[$call('callbackInAnArray')],
+			],
 			'missingFunction' => [$file("readMissing();\n"), [self::Unused]],
 			'unknownFunction' => [$file("\$_GET['a']();\n"), [$call('unknownFunction')]],
 			'unknownName' => [$file("\$name = 'a';\n\$\$name();\n"), [$call('unknownName')]],
@@ -337,6 +455,47 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 			],
 			'page' => [['page' => self::include('a'), 'a' => "echo 1;\n", 'b' => self::Input . "readBound();\n"], []],
 		]);
+	}
+
+	public function testAnEditOfWhatACallDoesNotShowIsSeen(): void
+	{
+		$this->turnOn();
+		$this->write('src/page.php', self::Page . self::include('a'));
+		$this->write('src/a.php', self::Input . "\\EditedCaller::make()->call();\n(new \\EditedCaller())->call();\n");
+		$this->write(
+			'src/caller.php',
+			"class EditedCaller\n{\n\n\tpublic static function make(): self\n\t{\n\t\treturn new self();\n\t}\n\n"
+				. "\tpublic function call(): void\n\t{\n\t\t\$this->called();\n\t}\n\n"
+				. "\tprotected function called(): void\n\t{\n\t\techo EditedGiver::given();\n\t}\n\n}\n",
+		);
+		$giver = static fn (string $type): string => "class EditedGiver\n{\n\n\tpublic static function given(): " . $type
+			. "\n\t{\n\t\treturn new " . $type . "();\n\t}\n\n}\n";
+		$text = static fn (string $body): string => "class EditedText extends \\LogicException\n{\n\n" . $body . "}\n";
+		$this->write('src/giver.php', $giver('\\EditedText'));
+		$this->write('src/text.php', $text(''));
+		self::assertSame([self::Unused], $this->findings([]));
+
+		$this->write(
+			'src/text.php',
+			$text("\tpublic function __toString(): string\n\t{\n\t\treturn '';\n\t}\n\n"),
+		);
+		$converted = self::NotJudged
+			. 'an object in src/caller.php is converted to a string by a method, which may read it through global.';
+		self::assertSame([$converted], $this->findings([]));
+
+		$this->write('src/giver.php', $giver('\\LogicException'));
+		self::assertSame([self::Unused], $this->findings([]));
+
+		$subclass = "class EditedSubclass extends EditedCaller\n{\n\n"
+			. "\tprotected function called(): void\n\t{\n\t}\n\n}\n";
+		$this->write('src/subclass.php', $subclass);
+		self::assertSame(
+			[
+				self::NotJudged . 'a function in src/caller.php makes a call that cannot be resolved to a function, which may '
+					. 'read it through global.',
+			],
+			$this->findings([]),
+		);
 	}
 
 	public function testAnEditOfTheFunctionIsSeen(): void

@@ -112,6 +112,10 @@ final class SentTextTest extends TestCase
 			foreach (self::calls($nodes, 'trackValueDependency') as $call) {
 				$keys++;
 				$key = $call->getArgs()[1]->value;
+				if ($key instanceof StaticCall && self::isCallOf($key, SentText::class, 'encode')) {
+					continue;
+				}
+
 				if (
 					!($key instanceof StaticCall || $key instanceof Expr\ClassConstFetch)
 					|| !$key->class instanceof Name
@@ -123,7 +127,11 @@ final class SentTextTest extends TestCase
 		}
 
 		self::assertGreaterThan(20, $keys);
-		self::assertSame([], $plain, 'Name the value by a method of SummaryValueExtension, which encodes it.');
+		self::assertSame(
+			[],
+			$plain,
+			'Name the value by a method of SummaryValueExtension, which encodes it, or encode it there.',
+		);
 		foreach ([
 			SummaryValueExtension::entryKey("/a\xE8.php"),
 			SummaryValueExtension::exitKey("/a\xE8.php", 'context'),
