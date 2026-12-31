@@ -17,6 +17,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
+use function array_diff_key;
 use function array_fill_keys;
 use function array_keys;
 use function array_slice;
@@ -130,6 +131,7 @@ final class Selection
 		}
 
 		$read->defined = self::definedNames($effects);
+		$own = [];
 		$flow = $effects->flow();
 		$entry = $flow->isOpen() ? null : EntryReaches::of($effects, $flow, $parts, $read);
 		foreach ($ops as [, , , , $name, $kind]) {
@@ -137,6 +139,7 @@ final class Selection
 			if (($kind & self::Values) !== 0) {
 				if ($unordered || isset($entry->reads[$name])) {
 					$read->values[$name] = true;
+					$own += ($kind & self::Unordered) === 0 ? [$name => true] : [];
 				}
 
 				if (($kind & self::Unordered) === 0 && ($entry === null || isset($entry->readsPassed[$name]))) {
@@ -148,6 +151,8 @@ final class Selection
 				$read->forwarded[$name] = true;
 			}
 		}
+
+		$read->onlyGlobals = array_diff_key($read->values, $own);
 
 		return $read;
 	}
@@ -683,7 +688,9 @@ final class Selection
 			}
 
 			foreach ($names as $compacted) {
-				$ops[] = [$index, self::at($call), 1, count($ops), $compacted, self::Names | self::Values];
+				$ops[] = [$index, self::at($call), 1, count(
+					$ops,
+				), $compacted, $arrow ? self::Names : self::Names | self::Values];
 			}
 
 			return;
@@ -694,7 +701,8 @@ final class Selection
 				$called = $effect->getName();
 				if ($called !== null) {
 					if ($effect->getKind() === VariableEffect::READ) {
-						$ops[] = [$index, self::at($call), 1, count($ops), $called, self::Names | self::Values];
+						$flags = $arrow ? self::Names : self::Names | self::Values;
+						$ops[] = [$index, self::at($call), 1, count($ops), $called, $flags];
 					}
 
 					continue;

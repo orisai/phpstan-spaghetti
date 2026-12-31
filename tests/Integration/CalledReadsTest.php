@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Integration;
 
 use function file_get_contents;
 use function file_put_contents;
+use function sprintf;
 use const FILE_APPEND;
 
 /**
@@ -46,6 +47,37 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 		file_put_contents($configuration, $default);
 		$this->findings(['--fix']);
 		self::assertSame("<?php\n\$_GET['a']();\n", file_get_contents($file));
+	}
+
+	public function testAFileRunOnlyInAFunctionReadsNoGlobalByItsHeader(): void
+	{
+		$own = "echo 1;\nfunction %s(): void\n{\n\tglobal \$x;\n\techo \$x;\n}\n";
+		$inFunction = static fn (string $directory): string => 'function ' . $directory . "InFunction(): void\n{\n\t"
+			. self::Page . "\t" . self::include('a') . "}\n";
+		$this->assertCases([
+			'binds' => [
+				['page' => $inFunction('binds'), 'a' => self::Input . sprintf($own, 'bindsOwn')],
+				[self::Unused],
+			],
+			'key' => [['page' => $inFunction('key'), 'a' => self::Input . "echo \$GLOBALS['x'];\n"], [self::Unused]],
+			'keyAndOwn' => [['page' => $inFunction('keyAndOwn'), 'a' => self::Input . "echo \$GLOBALS['x'] . \$x;\n"], []],
+			'included' => [
+				[
+					'page' => $inFunction('included'),
+					'a' => self::Input . self::include('b'),
+					'b' => sprintf($own, 'includedOwn'),
+				],
+				[self::Unused],
+			],
+			'alsoAtTheTopLevel' => [
+				[
+					'page' => $inFunction('alsoAtTheTopLevel'),
+					'other' => self::Page . self::include('a'),
+					'a' => self::Input . sprintf($own, 'alsoOwn'),
+				],
+				[],
+			],
+		]);
 	}
 
 	private function turnOn(): void

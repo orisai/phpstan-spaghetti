@@ -43,6 +43,8 @@ final class ReadVariablesSelectionTest extends TestCase
 		yield 'closure' => ['function ($p) use ($a, &$b) { return $c . $p; };', ['a', 'b']];
 		yield 'closure with global' => ['function () { global $a; };', ['a']];
 		yield 'arrow function' => ['fn ($p) => $a + $p;', ['a']];
+		yield 'compact in an arrow function' => ["fn (\$a) => compact('a', 'b') + [\$c];", ['c']];
+		yield 'call_user_func of compact in an arrow function' => ["fn () => call_user_func('compact', 'a');", []];
 		yield 'nested arrow function' => ['fn ($p) => fn ($q) => $a + $p + $q;', ['a']];
 		yield 'function' => ["function f() {\n\$a = 1;\nglobal \$b;\nreturn \$GLOBALS['c'] . \$d;\n}", ['b', 'c']];
 		yield 'function writing to $GLOBALS' => ["function f() {\n\$GLOBALS['a'] = 1;\n}", []];

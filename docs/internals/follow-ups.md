@@ -22,8 +22,6 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   include-only file is analysed once, with the union of its contexts.
 - **Type findings after an unresolved include** ([design.md](design.md#include-model)) keep their tier; dropping or
   weakening them would need the fully sound model of such an include.
-- **`global $x` and `$GLOBALS['x']` in a file that runs only in functions** count as reads of its header variable `$x`,
-  which is no global there (`ReadVariables::$values`): the tag is not reported.
 - **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
   judged by what the body reads (`Selection::globalReads()`).
 - **The type a called function gives a global** ([design.md](design.md#phpstans-limits), with examples): a false
@@ -41,7 +39,6 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **The header of an analysed file included by a file outside the analysed paths** is not checked at that include, as
   nothing is reported there; what the file reads without declaring it is required of the analysed includer.
 - **The number of followed files outside the analysed paths** has no limit, only the size of each.
-- **`compact('x')` in an arrow function** counts as a read of the file's `$x`, which PHP does not give it.
 - **Files that use variables by name** pass every variable on to their includes and are taken to read any where
   `variableDefinedByInclude` and the forms ask (`mentions`, `reads` and `writes` of the facts `null`), also where the
   names are known.

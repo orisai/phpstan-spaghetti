@@ -114,6 +114,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type OpaqueRead from FileSummary
  * @phpstan-import-type Origins from ReadVariables
  * @phpstan-import-type Recorded from WalkDependencies
+ * @phpstan-import-type Facts from SourceFacts
  * @phpstan-import-type Foreign from SummaryStore
  * @phpstan-import-type NotFollowed from OutsideFiles
  */
@@ -1288,7 +1289,7 @@ final class SummaryBuilder
 
 			$seen[$current][(int) $inFunction] = true;
 			$facts = $this->facts->of($current);
-			if (isset($facts[$inFunction ? 'globals' : 'values'][$name])) {
+			if (self::reads($facts, $name, $inFunction, $global)) {
 				return [true, null];
 			}
 
@@ -1353,6 +1354,20 @@ final class SummaryBuilder
 	}
 
 	/**
+	 * Whether the file names the variable where it reads it.
+	 *
+	 * @param Facts $facts
+	 * @param bool $inFunction whether a function includes the file: it then reads the variable only as a global
+	 * @param bool $global whether the file's variables may be globals
+	 */
+	private static function reads(array $facts, string $name, bool $inFunction, bool $global): bool
+	{
+		return $inFunction
+			? isset($facts['globals'][$name])
+			: isset($facts['values'][$name]) && ($global || !isset($facts['onlyGlobals'][$name]));
+	}
+
+	/**
 	 * Whether a file that is not followed reads its includer's variable: by its header where that describes the scope
 	 * including it, by its own code in a function, where it has none by its tokens.
 	 *
@@ -1379,7 +1394,7 @@ final class SummaryBuilder
 
 		$facts = $this->facts->of($file);
 
-		if (isset($facts[$inFunction ? 'globals' : 'values'][$name])) {
+		if (self::reads($facts, $name, $inFunction, $global)) {
 			return true;
 		}
 

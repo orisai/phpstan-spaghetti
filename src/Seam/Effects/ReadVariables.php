@@ -39,6 +39,9 @@ final class ReadVariables
 	/** @var array<string, true> the values read at the top level or where it sees them (closure use, global) */
 	public array $values = [];
 
+	/** @var array<string, true> those of the values read only as globals (`global $x`, `$GLOBALS['x']`) */
+	public array $onlyGlobals = [];
+
 	/**
 	 * @var array<int, ByName> by position, the reads by name: what reads, the expressions giving the names (none:
 	 *     it reads any), the only variables it may concern, whether only one holding an array, whether it reads a global
