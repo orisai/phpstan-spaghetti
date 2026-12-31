@@ -359,7 +359,6 @@ final class SummaryBuilder
 		$this->analysed = array_fill_keys($files, true);
 		$this->salt = $salt;
 		$this->dependencies->reset($files);
-		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		$this->unions->start($cache->getUnions());
 		// Paths only the scope resolves (a variable holding a few strings) give edges the walks find; the graph is built
 		// again with them, so that they order the files and give their targets entries as the static ones do.
@@ -450,7 +449,6 @@ final class SummaryBuilder
 		$this->analysed = array_fill_keys($files, true);
 		$this->salt = $salt;
 		$this->dependencies->reset($files);
-		$this->constantTableBuilder->build($files, $this->pathResolver, $this->constants);
 		$this->startRound($scopeTargets);
 		$this->memo = $memo;
 		$this->reaches = $reaches;
@@ -479,7 +477,7 @@ final class SummaryBuilder
 		$store = $this->store;
 		assert($store instanceof SummaryStore);
 		$this->scopeTargets = $scopeTargets;
-		$graph = $this->graphBuilder->build($this->files, $scopeTargets);
+		$graph = $this->graph($scopeTargets);
 		$order = $this->prepare($graph, $this->salt);
 		$store->useResolver(
 			fn (string $target, array $entry, string $context): ?array => $this->resolve($target, $entry, $context),
@@ -487,6 +485,29 @@ final class SummaryBuilder
 		);
 
 		return [$graph, $order];
+	}
+
+	/**
+	 * The graph with the constants its files define, those outside the analysed paths too, which may name more files.
+	 *
+	 * @param array<string, array<int, list<string>>> $scopeTargets
+	 */
+	private function graph(array $scopeTargets): IncludeGraph
+	{
+		$outside = [];
+		do {
+			$known = count($outside);
+			$this->constantTableBuilder->build(
+				$this->files,
+				array_keys($outside),
+				$this->pathResolver,
+				$this->constants,
+			);
+			$graph = $this->graphBuilder->build($this->files, $scopeTargets);
+			$outside += array_diff_key(array_fill_keys($graph->getFiles(), true), $this->analysed);
+		} while (count($outside) !== $known);
+
+		return $graph;
 	}
 
 	/**

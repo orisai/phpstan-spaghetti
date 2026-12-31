@@ -22,16 +22,23 @@ final class ConstantTableBuilder
 
 	/**
 	 * @param list<string> $files
+	 * @param list<string> $outside the files outside the analysed paths they include: what those define counts for a
+	 *     constant no other file defines
 	 */
-	public function build(array $files, IncludePathResolver $resolver, ConstantTable $table): void
+	public function build(array $files, array $outside, IncludePathResolver $resolver, ConstantTable $table): void
 	{
 		// Only the constants an include path names, directly or through other constants: the table is part of every
 		// walk's key, so a constant nothing includes through changes no walk.
+		$own = new ConstantDefinitions();
 		$all = new ConstantDefinitions();
 		$wanted = [];
-		foreach ($files as $file) {
+		foreach ([...$files, ...$outside] as $index => $file) {
 			$facts = $this->facts->of($file);
 			$all->add($file, $facts['constants'], $facts['classes']);
+			if ($index < count($files)) {
+				$own->add($file, $facts['constants'], $facts['classes']);
+			}
+
 			foreach ($facts['sites'] as $site) {
 				$wanted += PathExpressions::constantNames($site[4]);
 			}
@@ -46,7 +53,8 @@ final class ConstantTableBuilder
 				continue;
 			}
 
-			foreach ($all->of($name) as [$value, $file]) {
+			$found = $own->of($name);
+			foreach ($found !== [] ? $found : $all->of($name) as [$value, $file]) {
 				$definitions[$name][] = [PathExpressions::decode($value), $file];
 				$wanted += PathExpressions::constantNames($value);
 			}

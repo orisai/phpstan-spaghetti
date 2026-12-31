@@ -18,7 +18,9 @@ the extension is classified in [object-identity.md](object-identity.md), under t
      constant in the universe, as `lowercased\class::NAME`, `self::`/`static::` of the class they stand in, an inherited
      one (`class::parent::NAME` of `parent::`) as that of the trait, interface or parent class declaring it
      (`Includes\ConstantDefinitions`), folded in the defining file, in rounds for constants built from constants; only
-     those an include path names, directly or through other constants, since the table is part of every walk's key;
+     those an include path names, directly or through other constants, since the table is part of every walk's key.
+     Those of a followed file outside the analysed paths count where no analysed file defines the constant; as they may
+     name more such files, the table and the graph are built again until no file is new (`SummaryBuilder::graph()`);
    - then the scope's constant strings, at most 32 (`IncludePathResolver::MaxCandidates`, which also bounds a
      concatenation's product and a union of branches); above it, or with a member that is not a constant string
      (`'a.php'|null`), the site is unresolved;
