@@ -175,14 +175,32 @@ final class ScriptTypes
 	}
 
 	/**
-	 * Whether the variable holds there only closures the file declares.
+	 * The expressions the variable may have its value of there.
+	 *
+	 * @return list<Expr>
 	 */
-	public static function isClosure(Variable $variable, VariableEffects $effects): bool
+	public static function valuesOf(Variable $variable, VariableEffects $effects): array
+	{
+		$values = [];
+		foreach (self::writesOf($variable, $effects) ?? [] as $write) {
+			$value = $write !== null ? $write->getValue() : null;
+			if ($value !== null) {
+				$values[] = $value;
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * Whether the variable holds there only closures and names the file gives it.
+	 */
+	public static function isCallable(Variable $variable, VariableEffects $effects): bool
 	{
 		$writes = self::writesOf($variable, $effects) ?? [];
 		foreach ($writes as $write) {
 			$value = $write !== null ? $write->getValue() : null;
-			if (!$value instanceof Expr\Closure && !$value instanceof Expr\ArrowFunction) {
+			if ($value === null || !CalledBodies::isLiteral($value)) {
 				return false;
 			}
 		}

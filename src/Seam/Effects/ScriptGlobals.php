@@ -13,8 +13,6 @@ use OriPhpstan\Trace\Summary\MethodSummaries;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Include_;
-use PhpParser\Node\Expr\MethodCall;
-use PhpParser\Node\Expr\NullsafeMethodCall;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\ClassReflection;
 use function array_values;
@@ -47,7 +45,7 @@ final class ScriptGlobals
 
 	/**
 	 * @param int $position where the include starts
-	 * @param (Closure(Expr): list<ClassReflection>)|null $classesOf the classes the object of a method call may have
+	 * @param (Closure(Expr): list<ClassReflection>)|null $classesOf the classes an object a call names may have
 	 * @param Closure(string): void $read told each file read
 	 * @return Ran|null null for an include in a function
 	 */
@@ -100,10 +98,11 @@ final class ScriptGlobals
 		$read($file);
 		$effects = $this->effectsOf($file);
 		$flow = $effects->flow();
+		$none = static fn (Expr $object): array => [];
 		$values = [];
 		foreach ($effects->calls() as $site) {
 			$call = $site->getNode();
-			$assigned = $this->called->ofCall($call, $effects, [], $read)[$name] ?? [];
+			$assigned = $this->called->ofCall($call, $effects, $none, $read)[$name] ?? [];
 			if ($assigned !== [] && self::reachesEnd($call, $name, $flow)) {
 				$values = [...$values, ...$assigned];
 			}
@@ -161,10 +160,12 @@ final class ScriptGlobals
 				continue;
 			}
 
-			$classes = $classesOf !== null && ($call instanceof MethodCall || $call instanceof NullsafeMethodCall)
-				? $classesOf($call->var)
-				: [];
-			$names = CalledGlobals::merged($names, $this->called->ofCall($call, $effects, $classes, $read));
+			$names = CalledGlobals::merged($names, $this->called->ofCall(
+				$call,
+				$effects,
+				$classesOf ?? static fn (Expr $object): array => [],
+				$read,
+			));
 		}
 
 		$includes = [];

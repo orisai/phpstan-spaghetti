@@ -30,10 +30,11 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   `includedVariableType` or `headerOutputType` after a call that changes the type, a wrong type not reported after it, an
   `unset()` not seen. `CalledGlobals` has the values such a body leaves; using them needs PHPStan's scope to take a type
   after a call, else each finding would contradict PHPStan's own next to it.
-- **A header variable a function called uses as a global** (`Rule\CalledReads`) is still reported as never read where the
-  use is behind a callback given by its name (`array_map('read', $items)`), a method of an object a called body holds in
-  a property or gets as an argument, an interface's method, a hook PHP calls by itself (`__toString()`, a destructor, an
-  autoloader) or more bodies than are followed.
+- **A global a function called uses or defines** (`Seam\Effects\NamedGlobals`, `CalledGlobals`) is not seen behind a
+  callback held in a variable, an array or a property, a method of an object a called body holds in a property or gets as
+  an argument, an interface's method, a hook PHP calls by itself (`__toString()`, a destructor, an autoloader) or more
+  bodies than are followed: a header variable only it uses is still reported as never read, one only it defines as not
+  defined.
 - **What the functions of a file outside the analysed paths include** is not looked at: any such include makes the read of
   a header variable that is a global not judged, also one of a file whose code would tell.
 - **A header of a file outside the analysed paths that contradicts its code** is not reported: nothing in such a file is.

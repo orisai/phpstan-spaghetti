@@ -71,6 +71,7 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 			. "function readNamed(string \$name): void\n{\n\tglobal \$\$name;\n\techo \$\$name;\n}\n\n"
 			. "function readNamedKnown(string \$name): void\n{\n\tglobal \$\$name;\n\techo \$y ?? 1;\n}\n\n"
 			. "function readCalling(callable \$callback): void\n{\n\t\$callback();\n}\n\n"
+			. "function readCallingAll(int \$i, callable ...\$callbacks): void\n{\n}\n\n"
 			. "function readDeepOther(): void\n{\n\treadDeeperOther();\n}\n\n"
 			. "function readDeeperOther(): void\n{\n\treadDeepestOther();\n}\n\n"
 			. "function readDeepestOther(): void\n{\n\treadOther();\n\t(function (): void {\n\t\treadBound();\n\t})();\n}\n\n"
@@ -81,6 +82,7 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 			. "function readGiven(\\Reader &\$reader): void\n{\n\t\$reader->readAny();\n}\n\n"
 			. "abstract class Reader\n{\n\n\tpublic static function make(): self\n\t{\n\t\treturn new ReaderOfX();\n\t}\n\n"
 			. "\tpublic static function all(): void\n\t{\n\t\treadBound();\n\t}\n\n"
+			. "\tpublic static function given(): void\n\t{\n\t\tarray_map([self::class, 'all'], [1]);\n\t}\n\n"
 			. "\tpublic function read(): void\n\t{\n\t\t\$this->readX();\n\t}\n\n"
 			. "\tprivate function readX(): void\n\t{\n\t\treadBound();\n\t}\n\n"
 			. "\tabstract public function readAny(): void;\n\n}\n\n"
@@ -139,6 +141,37 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 			],
 			'closure' => [$file("(function (): void {\n\treadBound();\n})();\n"), []],
 			'callback' => [$file("array_map(static function (int \$i): void {\n\treadBound();\n}, [1]);\n"), []],
+			'callbackName' => [$file("array_map('readBound', [1]);\n"), []],
+			'callbackNamedArgument' => [
+				$file("readCalling(callback: '\\readBound');\n"),
+				[],
+			],
+			'callbackVariadic' => [$file("readCallingAll(1, 'strlen', 'readBound');\n"), []],
+			'callbackNullable' => [$file("set_error_handler('readBound');\n"), []],
+			'callbackStaticMethod' => [$file("call_user_func('Reader::all');\n"), []],
+			'callbackOfAClass' => [$file("call_user_func(['\\Reader', 'all']);\ncall_user_func([\\Reader::class, 'all']);\n"), []],
+			'callbackOfAnObject' => [$file("call_user_func([new \\ReaderOfX(), 'readAny']);\n"), []],
+			'callbackInABody' => [$file("\\Reader::given();\n"), []],
+			'callbackConstructor' => [$file("new \\CallbackFilterIterator(new \\ArrayIterator([1]), 'readBound');\n"), []],
+			'callbackNoCallable' => [
+				$file("strlen('readBound');\nreadMissing('readBound');\narray_map('readOther', ['readBound']);\n"),
+				[self::Unused],
+			],
+			'callbackNoName' => [
+				$file("call_user_func('');\ncall_user_func([]);\ncall_user_func(['', 'a']);\ncall_user_func(['Reader', '']);\n"
+					. "call_user_func('::a');\ncall_user_func(['Reader', 'parent::a']);\ncall_user_func('missing');\n"),
+				[self::Unused],
+			],
+			'callbackUnpacked' => [$file("array_map(...['readBound', [1]]);\n"), [self::Unused]],
+			'callbackArrow' => [$file("array_map(static fn (int \$i) => \\Reader::all(), [1]);\n"), []],
+			'calledLiteral' => [$file("'readBound'();\n"), []],
+			'calledLiteralMethod' => [$file("['Reader', 'all']();\n"), []],
+			'variableFunction' => [$file("\$name = 'readBound';\n\$name();\n"), []],
+			'variableFunctionOther' => [$file("\$name = 'readOther';\n\$name();\n"), [self::Unused]],
+			'variableUnknown' => [
+				$file("\$call = [\$_GET['a'], 'read'];\n\$call();\n"),
+				[$call('variableUnknown')],
+			],
 			'ownFunction' => [$file("echo 1;\nfunction readByOwn(): void\n{\n\treadBound();\n}\n"), []],
 			'ownClosure' => [$file("\$own = static fn (): int => 1;\necho \$own();\n"), [self::Unused]],
 			'unknownClosure' => [

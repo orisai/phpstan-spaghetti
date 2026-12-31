@@ -81,28 +81,16 @@ final class NamedGlobals
 		}
 
 		$effects = VariableEffects::of($script, $this->phpVersionId);
+		$receiversOf = static fn (Expr $object): array => $classesOf($object, $effects);
 		$named = [[], []];
 		$unknown = false;
 		foreach ($effects->calls() as $site) {
 			$call = $site->getNode();
-			$classes = ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
-				&& $call->name instanceof Identifier
-				? $classesOf($call->var, $effects)
-				: [];
-			$unknown = $unknown || ($this->unseen && !($classes !== [] || self::isNamed($call) || self::isOwnClosure(
-				$call,
-				$effects,
-			)));
-			foreach ($classes !== [] ? $classes : [null] as $class) {
-				$named = self::merged($named, $this->ofCall(
-					$call,
-					$effects,
-					null,
-					static fn (Expr $object): ?ClassReflection => $class,
-					$read,
-					0,
-				));
-			}
+			$unknown = $unknown || ($this->unseen && !(self::isNamed($call) || self::isOwnCallable($call, $effects)
+				|| (($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
+					&& $call->name instanceof Identifier
+					&& $receiversOf($call->var) !== [])));
+			$named = self::merged($named, $this->ofCall($call, $effects, null, $receiversOf, $read, 0));
 		}
 
 		$named = self::merged($named, $this->ofDeclarations($effects, $read));
@@ -116,7 +104,7 @@ final class NamedGlobals
 	private static function isNamed(CallLike $call): bool
 	{
 		if ($call instanceof FuncCall) {
-			return $call->name instanceof Name || $call->name instanceof Expr\Closure;
+			return $call->name instanceof Name || CalledBodies::isLiteral($call->name);
 		}
 
 		return $call instanceof Expr\New_
@@ -125,13 +113,13 @@ final class NamedGlobals
 	}
 
 	/**
-	 * Whether the call is of a variable holding a closure the file declares, whose globals are the file's reads.
+	 * Whether the call is of a variable holding only closures and names the file gives it.
 	 */
-	private static function isOwnClosure(CallLike $call, VariableEffects $effects): bool
+	private static function isOwnCallable(CallLike $call, VariableEffects $effects): bool
 	{
 		return $call instanceof FuncCall
 			&& $call->name instanceof Variable
-			&& ScriptTypes::isClosure($call->name, $effects);
+			&& ScriptTypes::isCallable($call->name, $effects);
 	}
 
 	/**
@@ -158,14 +146,16 @@ final class NamedGlobals
 	 */
 	private function ofCalls(VariableEffects $effects, ?ClassReflection $lexicalClass, Closure $read, int $depth): array
 	{
-		$receiverOf = static fn (Expr $object): ?ClassReflection => $object instanceof Variable && $object->name === 'this'
-			? $lexicalClass
-			: null;
+		$receiversOf = static fn (Expr $object): array => $lexicalClass !== null
+			&& $object instanceof Variable
+			&& $object->name === 'this'
+				? [$lexicalClass]
+				: [];
 		$named = [[], []];
 		foreach ($effects->calls() as $site) {
 			$named = self::merged(
 				$named,
-				$this->ofCall($site->getNode(), $effects, $lexicalClass, $receiverOf, $read, $depth),
+				$this->ofCall($site->getNode(), $effects, $lexicalClass, $receiversOf, $read, $depth),
 			);
 		}
 
@@ -173,7 +163,7 @@ final class NamedGlobals
 	}
 
 	/**
-	 * @param Closure(Expr): (ClassReflection|null) $receiverOf
+	 * @param Closure(Expr): list<ClassReflection> $receiversOf
 	 * @param Closure(string): void $read
 	 * @return Named
 	 */
@@ -181,7 +171,7 @@ final class NamedGlobals
 		CallLike $call,
 		VariableEffects $effects,
 		?ClassReflection $lexicalClass,
-		Closure $receiverOf,
+		Closure $receiversOf,
 		Closure $read,
 		int $depth
 	): array
@@ -190,17 +180,24 @@ final class NamedGlobals
 			return [[], []];
 		}
 
-		$body = $this->called->of($call, $effects, $lexicalClass, $receiverOf, $read);
-		if ($body === null) {
-			return [[], []];
+		$named = [[], []];
+		foreach ($this->called->of($call, $effects, $lexicalClass, $receiversOf, $read) as [$file, $node, $class]) {
+			// The globals of a closure are those of the body it is in.
+			$named = self::merged($named, $file === null
+				? $this->ofCalls(VariableEffects::of($node, $this->phpVersionId), $class, $read, $depth + 1)
+				: $this->ofDeclared($file, $node, $class, $read, $depth));
 		}
 
-		[$file, $node, $class] = $body;
-		if ($file === null) {
-			// The globals of a closure called in place are those of the body it is in.
-			return $this->ofCalls(VariableEffects::of($node, $this->phpVersionId), $class, $read, $depth + 1);
-		}
+		return $named;
+	}
 
+	/**
+	 * @param Function_|ClassMethod|Expr\Closure|Expr\ArrowFunction $node
+	 * @param Closure(string): void $read
+	 * @return Named
+	 */
+	private function ofDeclared(string $file, $node, ?ClassReflection $class, Closure $read, int $depth): array
+	{
 		$key = implode(':', [$file, $node->getStartFilePos(), $class !== null ? $class->getName() : '', $depth]);
 		if (!isset($this->bodies[$key])) {
 			$files = [$file => true];
@@ -231,7 +228,7 @@ final class NamedGlobals
 	/**
 	 * Whether the body has a `global` or `$GLOBALS`; without one its facts have no global to name.
 	 *
-	 * @param Function_|ClassMethod|Expr\Closure $body
+	 * @param Function_|ClassMethod|Expr\Closure|Expr\ArrowFunction $body
 	 */
 	private static function usesGlobals($body): bool
 	{

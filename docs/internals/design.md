@@ -274,9 +274,13 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A function called may use the variable as a global** (`Rule\CalledReads`, `Seam\Effects\NamedGlobals`). Of a file
   whose variables may be the globals the calls are followed at its top level, in the functions and closures it declares
   and in the files it includes, `NamedGlobals::Depth` bodies deep: functions, static methods, constructors, closures
-  called in place and methods of an object whose class the top level tells (`Seam\Effects\ScriptTypes`: the
+  and names called in place or from a variable the file gave them (`$name = 'read'; $name()`), callbacks and methods of
+  an object whose class the top level tells (`Seam\Effects\ScriptTypes`: the
   file's entry, an assignment and its `@var`, the values of a `foreach`, a `catch`, a declared return type; in a called
   body only `$this`). A call or an include the object is passed to is taken to leave its class.
+  - **A callback given in the call is taken to run** (`Seam\Effects\CalledBodies`): a closure given to any call, a literal
+    name (`'read'`, `'Reader::read'`, `['Reader', 'read']`, `[$reader, 'read']`) given to a parameter whose type is a
+    callable. One in a variable or an array of callbacks, or given to a callee that is not known, is not followed.
   - A body that names the variable (`global $x`, `$GLOBALS['x']`), to read or only to write it, makes the finding go: a
     tag the fix removes must be one nothing needs. The order of the calls and the file's own writes does not count.
   - **What a call does not show leaves the finding certain, with its fix**: a use by name in a called body, an include
@@ -684,7 +688,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     seen to give. Counted are the calls that may run before the stopping point, in the file, in the files it includes
     at their top level and in those including it before it starts, and what the called bodies call (`CalledGlobals::Depth` bodies deep); the callee of a method
     call is the method of the object's class as PHPStan types it at the file's top level, in a called body only of
-    `$this` and `new`. A callee not known claims nothing. A file that only runs in functions has no globals: there the finding stays
+    `$this` and `new`; a callback given in the call is taken to run, as for the header variables read. A callee not known claims nothing. A file that only runs in functions has no globals: there the finding stays
     certain. Pinned by `Integration\DeclaredVariablesTest`.
   - `HeaderOutputEndCollector` (end marker, top-level `Return_`, each `Expr\Throw_`) records each stopping point's
     findings with its position and PHPStan's type; `HeaderOutputAssignCollector` records every top-level write of an

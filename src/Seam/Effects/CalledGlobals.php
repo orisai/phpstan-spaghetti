@@ -9,6 +9,7 @@ use OriPhpstan\Trace\Summary\MethodSummaries;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PHPStan\Php\PhpVersion;
@@ -63,25 +64,13 @@ final class CalledGlobals
 
 	/**
 	 * @param VariableEffects $effects the facts of the top level making the call
-	 * @param list<ClassReflection> $receivers the classes the object a method is called on may have
+	 * @param Closure(Expr): list<ClassReflection> $receiversOf the classes an object the call names may have
 	 * @param Closure(string): void $read told the file of each declaration and body read
 	 * @return Names
 	 */
-	public function ofCall(CallLike $call, VariableEffects $effects, array $receivers, Closure $read): array
+	public function ofCall(CallLike $call, VariableEffects $effects, Closure $receiversOf, Closure $read): array
 	{
-		$names = [];
-		foreach ($receivers !== [] ? $receivers : [null] as $receiver) {
-			$names = self::merged($names, $this->namesOf(
-				$call,
-				$effects,
-				null,
-				static fn (Expr $object): ?ClassReflection => $receiver,
-				$read,
-				0,
-			));
-		}
-
-		return $names;
+		return $this->namesOf($call, $effects, null, $receiversOf, $read, 0);
 	}
 
 	/**
@@ -131,14 +120,16 @@ final class CalledGlobals
 	 */
 	private function ofCalls(VariableEffects $effects, ?ClassReflection $lexicalClass, Closure $read, int $depth): array
 	{
-		$receiverOf = static fn (Expr $object): ?ClassReflection => $object instanceof Variable && $object->name === 'this'
-			? $lexicalClass
-			: null;
+		$receiversOf = static fn (Expr $object): array => $lexicalClass !== null
+			&& $object instanceof Variable
+			&& $object->name === 'this'
+				? [$lexicalClass]
+				: [];
 		$names = [];
 		foreach ($effects->calls() as $site) {
 			$names = self::merged(
 				$names,
-				$this->namesOf($site->getNode(), $effects, $lexicalClass, $receiverOf, $read, $depth),
+				$this->namesOf($site->getNode(), $effects, $lexicalClass, $receiversOf, $read, $depth),
 			);
 		}
 
@@ -146,7 +137,7 @@ final class CalledGlobals
 	}
 
 	/**
-	 * @param Closure(Expr): (ClassReflection|null) $receiverOf
+	 * @param Closure(Expr): list<ClassReflection> $receiversOf
 	 * @param Closure(string): void $read
 	 * @return Names
 	 */
@@ -154,21 +145,31 @@ final class CalledGlobals
 		CallLike $call,
 		VariableEffects $effects,
 		?ClassReflection $lexicalClass,
-		Closure $receiverOf,
+		Closure $receiversOf,
 		Closure $read,
 		int $depth
 	): array
 	{
-		$body = $depth < self::Depth ? $this->called->of($call, $effects, $lexicalClass, $receiverOf, $read) : null;
-		if ($body === null) {
-			return [];
+		$names = [];
+		$bodies = $depth < self::Depth
+			? $this->called->of($call, $effects, $lexicalClass, $receiversOf, $read)
+			: [];
+		foreach ($bodies as [$file, $node, $class]) {
+			$names = self::merged($names, $file === null
+				? $this->ofBody($node, $class, $read, $depth)
+				: $this->ofDeclared($file, $node, $class, $read, $depth));
 		}
 
-		[$file, $node, $class] = $body;
-		if ($file === null) {
-			return $this->ofBody($node, $class, $read, $depth);
-		}
+		return $names;
+	}
 
+	/**
+	 * @param Function_|ClassMethod|Expr\Closure|Expr\ArrowFunction $node
+	 * @param Closure(string): void $read
+	 * @return Names
+	 */
+	private function ofDeclared(string $file, $node, ?ClassReflection $class, Closure $read, int $depth): array
+	{
 		// A key of the place: the body itself may be freed and parsed again.
 		$place = [$file, $node->getStartFilePos(), $class !== null ? $class->getName() : '', $depth];
 		$key = implode(':', $place);
@@ -189,7 +190,7 @@ final class CalledGlobals
 	}
 
 	/**
-	 * @param Function_|ClassMethod|Expr\Closure $node
+	 * @param Function_|ClassMethod|Expr\Closure|Expr\ArrowFunction $node
 	 * @param Closure(string): void $read
 	 * @return Names
 	 */
@@ -202,7 +203,7 @@ final class CalledGlobals
 				continue;
 			}
 
-			$name = $effect->getName();
+			$name = $effect->getName() ?? self::literalName($effect);
 			$names[$name ?? self::Any] ??= [];
 			if ($name === null) {
 				continue;
@@ -223,6 +224,16 @@ final class CalledGlobals
 		}
 
 		return self::merged($names, $this->ofCalls($effects, $class, $read, $depth + 1));
+	}
+
+	/**
+	 * The name of `global ${'x'}`.
+	 */
+	private static function literalName(VariableEffect $effect): ?string
+	{
+		$variable = $effect->getVariable();
+
+		return $variable !== null && $variable->name instanceof String_ ? $variable->name->value : null;
 	}
 
 	/**

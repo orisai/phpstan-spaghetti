@@ -126,7 +126,7 @@ final class HeaderOutputEndCollector implements Collector
 		if ($flow !== null && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 			$this->flows->feed($flow, $node, $scope);
 			if ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall) {
-				$this->receivers[self::placeOf($node)] = $scope->getType($node->var)->getObjectClassReflections();
+				$this->receivers[self::placeOf($node->var)] = $scope->getType($node->var)->getObjectClassReflections();
 			}
 
 			if ($node instanceof Include_) {
@@ -273,7 +273,7 @@ final class HeaderOutputEndCollector implements Collector
 			$names += $this->calledGlobals->ofCall(
 				$node,
 				$flow->effects(),
-				$this->receivers[self::placeOf($node)] ?? [],
+				fn (Expr $object): array => $this->receivers[self::placeOf($object)] ?? [],
 				static function (string $declaration) use ($scope): void {
 					$scope->trackFileDependency($declaration);
 				},

@@ -59,6 +59,34 @@ final class CalledGlobalsTest extends AnalysedDirectoryCase
 				$files + ['page' => "(function (): void {\n\tglobal \$x;\n\t\$x = 1;\n})();\n" . $a],
 				['page.php:6' . $possibly('closure')],
 			],
+			'callbackName' => [
+				$files + ['page' => "array_map('calledDeep', [1]);\n" . $a],
+				['page.php:3' . $possibly('callbackName')],
+			],
+			'callbackOfAMethod' => [
+				$files + ['page' => "\$setter = new \\CalledSetter();\narray_map([\$setter, 'set'], [1]);\n" . $a],
+				['page.php:4' . $possibly('callbackOfAMethod')],
+			],
+			'callbackClosure' => [
+				$files + ['page' => "array_map(static function (int \$i): void {\n\tcalledDefine();\n}, [1]);\n" . $a],
+				['page.php:5' . $possibly('callbackClosure')],
+			],
+			'callbackOther' => [
+				$files + ['page' => "array_map('calledOther', [1]);\nstrlen('calledDefine');\n" . $a],
+				['page.php:4' . $certain('callbackOther')],
+			],
+			'variableFunction' => [
+				$files + ['page' => "\$name = 'calledDefine';\n\$name();\n" . $a],
+				['page.php:4' . $possibly('variableFunction')],
+			],
+			'variableClosure' => [
+				$files + ['page' => "\$run = static function (): void {\n\tcalledDefine();\n};\n\$run();\n" . $a],
+				['page.php:6' . $possibly('variableClosure')],
+			],
+			'literalName' => [
+				$files + ['page' => "(function (): void {\n\tglobal \${'y'};\n\t\${'y'} = 1;\n})();\n" . $a],
+				['page.php:6' . $certain('literalName')],
+			],
 			'notCalled' => [
 				$files + ['page' => "function calledNever(): void\n{\n\tglobal \$x;\n\t\$x = 1;\n}\n\n" . $a],
 				['page.php:8' . $certain('notCalled')],
