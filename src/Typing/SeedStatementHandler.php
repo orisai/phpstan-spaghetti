@@ -13,6 +13,7 @@ use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\StatementContext;
 use PHPStan\Analyser\StmtHandler;
+use PHPStan\Node\InvalidateExprNode;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use function is_string;
@@ -99,6 +100,14 @@ final class SeedStatementHandler implements StmtHandler
 			$scope = $stmt->seed === Seed::EnterMaybe || $stmt->seed === Seed::LeaveMaybe
 				? $scope->mergeWith($applied)
 				: $applied;
+		}
+
+		if ($stmt->seed === Seed::LeaveMaybe && $include instanceof Include_) {
+			foreach ($this->effects->touched($include, $scope) as $name) {
+				$object = new Variable($name);
+				$nodeScopeResolver->callNodeCallback($nodeCallback, new InvalidateExprNode($object), $scope, $storage);
+				$scope = $scope->invalidateExpression($object, true);
+			}
 		}
 
 		$entered = $stmt->seed === Seed::EnterMaybe ? $this->effects->entered($scope) : null;

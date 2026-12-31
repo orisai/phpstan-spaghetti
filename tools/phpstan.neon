@@ -49,6 +49,7 @@ parameters:
 		-
 			identifiers:
 				- phpstanApi.class
+				- phpstanApi.instanceofAssumption
 				- phpstanApi.method
 			path: ../src/Summary/SummaryBuilder.php
 

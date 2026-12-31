@@ -639,6 +639,12 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `includedFileNotAnalysed` of the site stands for. An analysed file between passes it on: what the outside file
   overwrites is read by the files including it, so that they get the variable and leave it `mixed`. Pinned by
   `Integration\NotAnalysedFilesTest`.
+- **An include forgets the properties of the objects the file may change**, as a call does of an object it is given. The
+  walk of a file collects the variables whose objects its top level hands to a call or calls a method of (PHPStan's
+  `InvalidateExprNode`, which the marker after an include passes on), `$this` included; they are part of the context's
+  result (`touched`). Of a file described by its header it is every object the header names and `$this`. An object reached through
+  another one (`change($o->child)`) forgets the outer one's properties too, only the name crosses the include. Static
+  properties stay, as after a call. Pinned by `Integration\IncludeInPlaceTest`.
 - **Certainty carries through unconditional includes.** A write of a file the closed file includes by an include
   statement at its top level before any possible `return` is certain when the included file writes it on every path
   itself: for every target of the site (all of them write it), the path naming no missing file, and a `_once` include

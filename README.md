@@ -108,6 +108,7 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
   variables, the include expression has the type of the file's `return` (`1` without one), and an include of a file
   that always ends the script (`exit()`, a never-returning call) ends the including code too. A variable the file
   only tests (`isset($flag)`, `??`) stays undefined, as in PHP.
+  What is known of the properties of an object the file changes, or may change, is forgotten.
 - **`include_once`/`require_once`** of a file included on every path before does nothing (`true`); of a file included
   on some paths it maybe runs. A file with a single include site runs there.
 - **A file outside the analysed paths** (`scanDirectories`, `vendor/`, an extension PHPStan does not analyse) is followed

@@ -351,7 +351,7 @@ final class SummaryStore
 			return $result;
 		}
 
-		$result ??= ['exit' => [], 'includeType' => 'mixed', 'requires' => [], 'ends' => []];
+		$result ??= ['exit' => [], 'includeType' => 'mixed', 'requires' => [], 'ends' => [], 'touched' => []];
 		if ($returns === 'never') {
 			$result['exit'] = null;
 			if ($result['includeType'] !== 'never') {
@@ -412,7 +412,7 @@ final class SummaryStore
 			$exit[$name] = [$description, true, false];
 		}
 
-		return ['exit' => $exit, 'includeType' => 'mixed', 'requires' => [], 'ends' => []];
+		return ['exit' => $exit, 'includeType' => 'mixed', 'requires' => [], 'ends' => [], 'touched' => []];
 	}
 
 	/**

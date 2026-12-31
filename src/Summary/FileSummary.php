@@ -13,9 +13,9 @@ use function sha1;
  * @phpstan-type Header array<string, array{string, int, bool}>
  * @phpstan-type Requires array<string, array{bool, string}>
  * @phpstan-type LastWrites array<string, list<array{list<string>, string|null}>>
- * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>}
+ * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>, touched: list<string>}
  * @phpstan-type OpaqueRead array{file: string, byName: string|null, global: bool, outside: string|null, valid: bool}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>, touched: list<string>}
  */
 final class FileSummary
 {
@@ -82,6 +82,9 @@ final class FileSummary
 	/** @var list<string> the header variables whose tags can go without a new finding here or in another file */
 	public array $removableTags;
 
+	/** @var list<string> the variables, `this` too, whose objects the top level hands to code that may change them */
+	public array $touched;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -101,6 +104,7 @@ final class FileSummary
 	 * @param list<string> $declaredWrites
 	 * @param array<string, OpaqueRead> $opaqueReads
 	 * @param list<string> $removableTags
+	 * @param list<string> $touched
 	 */
 	public function __construct(
 		array $entry,
@@ -122,9 +126,11 @@ final class FileSummary
 		array $ends = [],
 		array $declaredWrites = [],
 		array $opaqueReads = [],
-		array $removableTags = []
+		array $removableTags = [],
+		array $touched = []
 	)
 	{
+		$this->touched = $touched;
 		$this->removableTags = $removableTags;
 		$this->opaqueReads = $opaqueReads;
 		$this->declaredWrites = $declaredWrites;
@@ -173,6 +179,7 @@ final class FileSummary
 			$data['declaredWrites'],
 			$data['opaqueReads'],
 			$data['removableTags'],
+			$data['touched'],
 		);
 	}
 
@@ -207,7 +214,13 @@ final class FileSummary
 	{
 		return isset($this->contexts[$context])
 			? sha1(serialize($this->contexts[$context]))
-			: 'miss:' . sha1(serialize([$this->exit, $this->includeType, $this->requires, $this->ends]));
+			: 'miss:' . sha1(serialize([
+				$this->exit,
+				$this->includeType,
+				$this->requires,
+				$this->ends,
+				$this->touched,
+			]));
 	}
 
 	/**
@@ -236,6 +249,7 @@ final class FileSummary
 			'declaredWrites' => $this->declaredWrites,
 			'opaqueReads' => $this->opaqueReads,
 			'removableTags' => $this->removableTags,
+			'touched' => $this->touched,
 		];
 	}
 

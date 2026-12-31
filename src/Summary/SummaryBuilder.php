@@ -43,6 +43,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ScopeContext;
 use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Dependency\Dependencies;
+use PHPStan\Node\InvalidateExprNode;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\NeverType;
@@ -1248,6 +1249,7 @@ final class SummaryBuilder
 				$declaredWrites[$file],
 				$opaqueReads,
 				$removableTags,
+				$own['result']['touched'],
 			));
 		}
 	}
@@ -2179,6 +2181,7 @@ final class SummaryBuilder
 		$entered = false;
 		$base = null;
 		$flow = null;
+		$touched = [];
 		try {
 			$found = $this->nodeScopeResolver->processFileNodes(
 				$nodes,
@@ -2210,7 +2213,8 @@ final class SummaryBuilder
 					&$reachesEnd,
 					&$entered,
 					&$base,
-					&$flow
+					&$flow,
+					&$touched
 				): void {
 					if ($expressions !== [] && $node instanceof Expr) {
 						$this->nameRead($node, $scope, $file, $expressions, $settled, $names);
@@ -2259,6 +2263,19 @@ final class SummaryBuilder
 					}
 
 					if ($scope->getFunction() !== null || $scope->isInAnonymousFunction()) {
+						return;
+					}
+
+					if ($node instanceof InvalidateExprNode) {
+						$object = $node->getExpr();
+						while ($object instanceof Expr\PropertyFetch || $object instanceof Expr\ArrayDimFetch) {
+							$object = $object->var;
+						}
+
+						if ($object instanceof Expr\Variable && is_string($object->name)) {
+							$touched[$object->name] = true;
+						}
+
 						return;
 					}
 
@@ -2409,6 +2426,7 @@ final class SummaryBuilder
 			),
 			'requires' => $this->requires($reads, $definitions),
 			'ends' => $returns === [] ? self::sortedNames($stops) ?? [] : [],
+			'touched' => self::sortedNames($touched) ?? [],
 		];
 
 		$defines = self::sortedNames(array_intersect_key(

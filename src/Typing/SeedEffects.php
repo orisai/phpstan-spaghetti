@@ -3,6 +3,7 @@
 namespace OriPhpstan\Spaghetti\Typing;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
+use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
@@ -25,6 +26,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
+use function array_fill_keys;
 use function array_keys;
 use function count;
 use function implode;
@@ -335,6 +337,42 @@ final class SeedEffects
 		}
 
 		return $thrown === null ? null : ($thrown === [] ? 'void' : implode('|', array_keys($thrown)));
+	}
+
+	/**
+	 * The variables, `this` too, whose objects an include may change without assigning the variable: those the file hands
+	 * to other code, of a file described by its header all the header names.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 * @return list<string>
+	 */
+	public function touched(Include_ $include, Scope $scope): array
+	{
+		$touched = [];
+		foreach ($this->pathResolver->resolve($include->expr, $this->siteFile->of($scope), $scope) ?? [] as $target) {
+			$runs = $this->runs->of($include, $target, $scope);
+			if ($runs === IncludeRuns::NoOp || $runs === IncludeRuns::Unfollowed) {
+				continue;
+			}
+
+			$result = $this->contexts->after($include, $target, $scope);
+			$touched += array_fill_keys($result['touched'] ?? [], true);
+			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
+			$foreign = $this->store->foreign($target);
+			if ($foreign !== null && $foreign['notFollowed'] === OutsideFiles::Header) {
+				$touched += $foreign['header'] + array_fill_keys($foreign['optional'], true) + ['this' => true];
+			}
+		}
+
+		$names = [];
+		foreach (ScopeVariables::names($touched) as $name) {
+			$known = $name === 'this' ? $scope->isInClass() : !$scope->hasVariableType($name)->no();
+			if ($known && !$scope->getVariableType($name)->isObject()->no()) {
+				$names[] = $name;
+			}
+		}
+
+		return $names;
 	}
 
 	/**

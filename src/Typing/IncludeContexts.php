@@ -149,6 +149,7 @@ final class IncludeContexts
 			'includeType' => $summary->includeType,
 			'requires' => $summary->requires,
 			'ends' => $summary->ends,
+			'touched' => $summary->touched,
 		];
 	}
 
