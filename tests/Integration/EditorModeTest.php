@@ -42,6 +42,8 @@ final class EditorModeTest extends TestCase
 	/** PHPStan resolves `__DIR__` in the copy from the copy's directory. */
 	private const OfPhpstan = ['include.fileNotFound', 'includeOnce.fileNotFound'];
 
+	private const ShowPrice = "<?php\nfunction showPrice(): void\n{\n";
+
 	private const Files = [
 		'page.php' => "<?php\n\$count = 'five';\ninclude __DIR__ . '/header.php';\necho \$made;\n",
 		'header.php' => "<?php\n/** @var int \$count */\necho \$count;\ninclude __DIR__ . '/part.php';\n",
@@ -49,6 +51,9 @@ final class EditorModeTest extends TestCase
 		'Including.php' => "<?php\ntrait Including\n{\n\tpublic function show(): void\n\t{\n\t\t\$count = 1;\n"
 			. "\t\tinclude __DIR__ . '/header.php';\n\t}\n}\n",
 		'Shown.php' => "<?php\nfinal class Shown\n{\n\tuse Including;\n}\n",
+		'shop.php' => "<?php\n\$currency = 'CZK';\ninclude __DIR__ . '/price.php';\n",
+		'price.php' => "<?php\n/** @var string \$currency */\nshowPrice();\n",
+		'functions.php' => self::ShowPrice . "\tglobal \$currency;\n\techo \$currency;\n}\n",
 	];
 
 	private string $directory;
@@ -60,7 +65,8 @@ final class EditorModeTest extends TestCase
 		@mkdir($this->directory . '/editor', 0777, true);
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n"
+			. "\torisai:\n\t\tspaghetti:\n\t\t\tunseenCallsMayRead: true\n",
 		);
 		foreach (self::Files as $name => $code) {
 			file_put_contents($this->directory . '/src/' . $name, $code);
@@ -127,6 +133,18 @@ final class EditorModeTest extends TestCase
 			. "\t\tinclude __DIR__ . '/header.php';\n\t}\n}\n",
 			'orisai.spaghetti.includedVariableUndefined ',
 		];
+
+		yield 'a called function including a file' => [
+			'functions.php',
+			self::ShowPrice . "\tinclude \$_GET['price'];\n}\n",
+			'but a function in src/functions.php includes a file, which may read it through global.',
+		];
+
+		yield 'a called function using a global by name' => [
+			'functions.php',
+			self::ShowPrice . "\techo \$GLOBALS[\$_GET['price']];\n}\n",
+			'but $GLOBALS in src/functions.php may use it by name.',
+		];
 	}
 
 	/**
@@ -134,7 +152,11 @@ final class EditorModeTest extends TestCase
 	 */
 	public static function provideEditsAndRuns(): iterable
 	{
-		$inMainProcess = ['the header of the included file' => true, 'a trait' => true];
+		$inMainProcess = [
+			'the header of the included file' => true,
+			'a trait' => true,
+			'a called function using a global by name' => true,
+		];
 		foreach (self::provideEdits() as $name => $edit) {
 			yield $name => [...$edit, isset($inMainProcess[$name]) ? ['--debug'] : []];
 		}

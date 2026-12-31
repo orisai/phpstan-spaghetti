@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\Effects\Dependencies;
 use OriPhpstan\Spaghetti\Seam\Effects\NamedGlobals;
 use OriPhpstan\Spaghetti\Seam\Effects\ScriptTypes;
@@ -47,13 +48,16 @@ final class CalledReads
 
 	private DefinedGlobals $definedGlobals;
 
+	private EditedFile $editedFile;
+
 	public function __construct(
 		SummaryStore $store,
 		NamedGlobals $named,
 		ScriptTypes $types,
 		UnseenCalls $unseen,
 		EntryTypes $entries,
-		DefinedGlobals $definedGlobals
+		DefinedGlobals $definedGlobals,
+		EditedFile $editedFile
 	)
 	{
 		$this->store = $store;
@@ -62,6 +66,7 @@ final class CalledReads
 		$this->unseen = $unseen;
 		$this->entries = $entries;
 		$this->definedGlobals = $definedGlobals;
+		$this->editedFile = $editedFile;
 	}
 
 	/**
@@ -87,13 +92,15 @@ final class CalledReads
 			[$named, $byName] = $this->named->ofFile($current, $classesOf, $read);
 			$names += $named;
 			foreach ($byName as [$where, $what, $of]) {
-				$opaque[] = [$where, $what !== null ? self::ByName : self::Including, $what, $of];
+				$opaque[] = [$this->editedFile->toProject(
+					$where,
+				), $what !== null ? self::ByName : self::Including, $what, $of];
 			}
 
 			foreach ($this->unseen->ofFile($current, $classesOf, $read) as [$where, $kind]) {
 				// What a body includes is among the uses by name.
 				if ($kind !== UnseenCalls::Included) {
-					$opaque[] = [$where, $kind, null, null];
+					$opaque[] = [$this->editedFile->toProject($where), $kind, null, null];
 				}
 			}
 
