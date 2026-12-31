@@ -464,6 +464,9 @@ the scope before the include. The dynamic throw-type extensions (`DynamicFunctio
 ones) are asked for calls only, and an expression type resolver can type the include (an explicit `never` for a file
 that never returns ends the path after it) but not its throw point.
 
+Nor can it give the scope at the throw: with `throws.php` doing `$a = 'text'; throw new RuntimeException();`, a
+`catch (RuntimeException $e)` has `$a` as before the include (`'before'`), while PHP has `'text'` there.
+
 **Why it matters.** An extension that knows the included file (this package's summaries know that `throws.php` throws
 only `RuntimeException` and that `exits.php` only exits) cannot tell PHPStan, so a catch that cannot take what the
 file throws is walked: a read there is reported as a requirement of the includer's own includers, a write there as a
@@ -471,11 +474,14 @@ closed output, and the variables at a later stopping point carry the catch path.
 
 **Smallest change.** A throw-type extension for includes (`DynamicIncludeThrowTypeExtension::getThrowType(Include_,
 Scope): ?Type`, `null` keeping the implicit throw point, an explicit throw point of the type otherwise, `never` for
-none), or an explicit throw point taken from what an expression type resolver states with the include's type. The issue
+none), at best with the types of the variables at the throw, or an explicit throw point taken from what an expression type resolver states with the include's type. The issue
 text, ready to file, is
 [upstream-reports/include-throw-type-request.md](upstream-reports/include-throw-type-request.md).
 
-**Meanwhile.** The summaries keep how a file that never returns ends (`FileSummary::$ends`, the thrown classes or an
+**Meanwhile.** PHPStan takes the throw points of any statement from a `@throws` above it, so an include statement gets the
+`@throws` of the included file's header as such a comment (`Typing\IncludedThrows`,
+[design.md](design.md#what-a-header-says-the-file-throws-and-returns)); an include inside a larger statement does not.
+The summaries keep how a file that never returns ends (`FileSummary::$ends`, the thrown classes or an
 exit; [design.md](design.md#which-writes-are-blamed-for-a-declared-output), "A file that always throws carries the
 thrown classes"), and the analysis states a single class to the tracing core; every finding stays as PHPStan's walk
 gives it ([follow-ups.md](follow-ups.md#blocked-on-upstream), "A catch an always-throwing include does not reach").

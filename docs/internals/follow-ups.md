@@ -22,19 +22,23 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   include-only file is analysed once, with the union of its contexts.
 - **Type findings after an unresolved include** ([design.md](design.md#include-model)) keep their tier; dropping or
   weakening them would need the fully sound model of such an include.
-- **A global a function called uses or defines** (`Seam\Effects\NamedGlobals`, `CalledGlobals`) is not seen behind a
-  callback held in a variable, an array or a property, a method of an object a called body holds in a property or gets as
-  an argument, an interface's method, `__toString()` or more bodies than are followed (each body read makes the page
-  depend on one more file): a header variable only it uses is still reported as never read, one only it defines as not
-  defined, unless `orisai.spaghetti.unseenCallsMayRead` is on. With the option on too: what PHP runs without a call in the
-  code (a destructor, an autoloader, `__get()`, `ArrayAccess`, an iterator) and a value of no known class converted to a
-  string.
-- **A method of an object of a known class in a called body** makes a finding not judged with
-  `orisai.spaghetti.unseenCallsMayRead` on, though the declared type names the body to follow; following it would judge
-  more of them, and read more bodies.
-- **What the functions of a file outside the analysed paths include** is not looked at: any such include makes the read of
-  a header variable that is a global not judged, also one of a file whose code would tell.
-- **A header of a file outside the analysed paths that contradicts its code** is not reported: nothing in such a file is.
+- **Globals reached through the methods of objects.** What a call does with a global of the page is known where its callee is
+  ([design.md](design.md#unused-header-variables-and-reads-by-name), `Seam\Effects\NamedGlobals`, `CalledGlobals`): a function, a
+  static method, `new`, a method of an object whose class the page itself shows, four bodies deep. Not followed, so that a
+  header variable only such a body uses is reported as never read and one only it defines as not defined, or neither is
+  judged with `orisai.spaghetti.unseenCallsMayRead`:
+  - a method of an object a called body holds in a property or gets as an argument, also of a known class;
+  - a method of an interface, an abstract or an overridden one;
+  - `__call()`, `__callStatic()`, `__toString()`, and what PHP runs without a call in the code: a destructor, an
+    autoloader, `__get()`, `ArrayAccess`, an iterator (the option does not cover these);
+  - a callback held in a variable, an array or a property;
+  - bodies deeper than four, each one read makes the page depend on one more file;
+  - what the functions of a file outside the analysed paths include.
+
+  The way there: each of these gets expensive fast, so a fast check comes first. The most primitive one: whether the
+  codebase uses the `global` keyword or `$GLOBALS` at all (the tokens of the followed files and of the project's classes);
+  without them no call can reach a global and nothing of this is needed. Next, only the names used this way. Searching the
+  known implementations of an interface's method would be an option of its own, off by default.
 - **The header of an analysed file included by a file outside the analysed paths** is not checked at that include, as
   nothing is reported there; what the file reads without declaring it is required of the analysed includer.
 - **The number of followed files outside the analysed paths** has no limit, only the size of each.
@@ -57,12 +61,6 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   changes nothing and gives its target no context.
 - **The return direction.** References created by the included file are not linked at the include site; an include
   inside a larger expression (`if ((include 'x.php') === false)`) applies its value only.
-- **A header with an unnamed `@var` declares nothing.** Of a doc comment with a `@var int` that names no variable, PHPStan
-  returns only the unnamed tag (`PhpDocNodeResolver::resolveVarTags()`), so neither PHPStan nor this package sees the
-  named ones: no contract, no `headerVariableUnused`. PHPStan reports it from level 2 (`varTag.noVariable`), below
-  nothing does; a finding of its own could build on `Summary\HeaderTags`.
-- **Fixer and ordering** (not required by the design): if wanted as documentation of the contract, generate or update
-  the header from the summaries, in include order, as a PHPStan fixable error on the header.
 
 ## Forms across includes
 
@@ -130,7 +128,8 @@ The requests are in [phpstan-upstream.md](phpstan-upstream.md).
   they read from the disk under its hash. The test then belongs to `Integration\EditorModeTest`: a called function that no
   longer reads a global, `headerVariableUnused` in the caller.
 - **A catch an always-throwing include does not reach**: `try { require 'throws.php'; } catch (LogicException $e) {}`
-  with the file throwing a `RuntimeException` should skip the catch. The summaries carry the ends
+  with the file throwing a `RuntimeException` should skip the catch. With the `@throws` of a header it is reported
+  ([design.md](design.md#what-a-header-says-the-file-throws-and-returns)). For a file without one the summaries carry the ends
   (`FileSummary::$ends`), and the core's side exists (`CallEffect::throwing()` with `ThrownClass`es and `$orExit`,
   `exiting()`, `CatchResolver`/`PhpstanCatchResolver`; orisai/phpstan-trace `general-semantics.md`, "The catches a
   termination reaches, by class"). Blocked on PHPStan typing an include's throws

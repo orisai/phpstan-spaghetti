@@ -50,3 +50,25 @@ Without an extension nothing changes.
 An extension that follows includes knows what the included file throws. It can already give the include the type `never`
 through an `ExpressionTypeResolverExtension`, which ends the path after it, but PHPStan still walks each catch around
 it. Code in such a catch is analysed with variables that never get there.
+
+### The variables in the catch
+
+A file shares its variables with the including code, so a `catch` around the include should also see what the file wrote
+before it threw:
+
+```php
+<?php // main.php
+
+$a = 1;
+try {
+	require __DIR__ . '/writes.php';   // <?php $a = 'text'; throw new RuntimeException();
+} catch (RuntimeException $e) {
+	\PHPStan\dumpType($a);             // 1, PHP has 'text'
+}
+```
+
+The extension could return the types of the variables at the throw together with the type of the exception; the scope of the
+throw point would be the one before the include with these types.
+
+A `@throws` above the statement (`/** @throws RuntimeException */ require …;`) sets the thrown type today, but not from
+an extension, not for an include inside a larger statement, and not the variables.

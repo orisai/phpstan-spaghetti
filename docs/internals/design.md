@@ -1066,6 +1066,22 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 
   PHPStan alone says the same of the caller's own reads. The package corrects only a variable the scope certainly does
   not define ([Requirements](#requirements-unguarded-reads), [Declared outputs](#declared-outputs)).
+- **What crosses an include with or without a header, and what does not**:
+  - *Values a `catch` around the include sees* are those from before it: `$a = 1; try { include 'w.php'; } catch …` with
+    `w.php` doing `$a = 'text'; throw …;` has `1` there, right would be `1|'text'`. The walk knows each throw's scope,
+    but an extension cannot give it to PHPStan
+    ([the request](phpstan-upstream.md#an-extension-cannot-give-an-include-a-throw-type)).
+  - *A reference the file leaves bound* (`$x = &$y;`) gives both variables their types, a later write of one does not
+    change the other. In one file PHPStan links them.
+  - *Static properties and `$GLOBALS`* written by the file keep their types, as PHPStan keeps them after a call.
+  - *The class around the include*: PHP runs a file included from a method inside the class, PHPStan analyses it
+    outside of any. `self::`, `static::` and private or protected members in it are reported by PHPStan
+    (`outOfClass.self`, `outOfClass.static`, `property.private`, …); the README names the identifiers to ignore.
+- **A header of a file outside the analysed paths is believed**, also where the code contradicts it: the header is the
+  boundary, and nothing is reported in such a file.
+- **An unnamed `@var` in a header is PHPStan's.** Of a doc comment with a `@var int` that names no variable PHPStan
+  returns only the unnamed tag (`PhpDocNodeResolver::resolveVarTags()`), so the doc comment is no header; PHPStan reports
+  it (`varTag.noVariable`, level 2).
 - **PHPStan's limitations are written up to be raised upstream.** [phpstan-upstream.md](phpstan-upstream.md) holds
   each as a self-contained report: a reproduction with PHPStan alone, what it infers and what one would want, why it
   matters, the smallest change, what the package does meanwhile. The internal symbols the package uses and the public
@@ -1091,7 +1107,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     mutual aliases it may read back wider, or not at all: `mixed`). Sound and documented.
   - The package has no hand-written descent over value or offset types (`getIterableValueType()`,
     `getOffsetValueType()`, `getValueTypes()`, `getConstantArrays()` and the like appear nowhere in `src/`); its type
-    walks are `TypeTraverser::map()` in `TypeDescriptions::describe()` and `HeaderOutputTagRule::isUnresolvable()`,
+    walks are `TypeTraverser::map()` in `TypeDescriptions::describe()` and `HeaderTypes::isUnresolvable()`,
     which stop at a recursive reference, and `IncludePathResolver` asks `getConstantStrings()` once. Keep it so.
   - Pinned by `Summary\RecursiveAliasTest` (`Fixtures/Recursive`: a global `typeAliases` `Json` through a page's `@var`,
     a header `@var` and `@orisai-spaghetti-var-out` of `a.php`, `b.php` forwarding, `c.php`'s header: the build

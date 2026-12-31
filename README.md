@@ -282,6 +282,24 @@ Those that come from PHPStan itself are written up, with a reproduction and the 
   value; an include statement and an include assigned to a variable (`$config = include 'config.php';`) apply them.
 - A reference the included file creates (`$a = &$b;`) gives both variables their types, but does not link them after
   the include.
+- In a `catch` around an include the variables have their values from before it, not what the file wrote before it threw.
+- Static properties and `$GLOBALS['x']` an included file writes keep their types in the including code, as after a call.
+- PHP runs a file included from a method inside the class, PHPStan analyses it outside: `self::`, `static::` and private
+  or protected members in it are reported. Ignore the identifiers for such files:
+
+  ```neon
+  parameters:
+  	ignoreErrors:
+  		-
+  			identifiers:
+  				- outOfClass.parent
+  				- outOfClass.self
+  				- outOfClass.static
+  				- method.private
+  				- property.private
+  				# also .protected, and the same of classConstant, staticMethod and staticProperty
+  			paths: [templates/*]
+  ```
 - An include reached through a called function is not followed from the caller: in
   `function load() { include 'config.php'; } load();` the include runs in `load()`'s own scope, and the caller's
   variables, `_once` state and `global` variables are not passed in or changed by it.
