@@ -336,6 +336,16 @@ the workers can read.
 **Meanwhile.** `Summary\SummaryResultCacheMeta` builds the summaries in `getHash()`; a worker that finds none builds
 them itself (correct, slower).
 
+## A file dependency is hashed from the disk in editor mode
+
+A dependency declared by `trackFileDependency()` is a value of PHPStan's `FileResultCacheValueExtension`, which hashes the
+saved file also where `--tmp-file` replaces it, so a file depending on the edited one only this way keeps its findings
+from the result cache. Here these are the bodies of the functions a script calls (`Seam\Effects\Dependencies`): a header
+variable a called function reads as a global since the edit is still `headerVariableUnused`, and the other way round. The
+includes are not concerned, their values are the package's own. What to do about it:
+[follow-ups.md](follow-ups.md#blocked-on-upstream). The report to post:
+[upstream-reports/editor-mode-file-dependency-report.md](upstream-reports/editor-mode-file-dependency-report.md).
+
 ## No node after a file's top-level walk
 
 ```php

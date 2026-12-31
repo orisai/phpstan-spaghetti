@@ -122,6 +122,13 @@ still its own:
 
 The requests are in [phpstan-upstream.md](phpstan-upstream.md).
 
+- **An edited function in editor mode**: the files calling it keep the findings that rest on its body until the edit is
+  saved, as PHPStan's `FileResultCacheValueExtension` hashes the saved file behind `trackFileDependency()`
+  ([the report](phpstan-upstream.md#a-file-dependency-is-hashed-from-the-disk-in-editor-mode)). A prototype in the core,
+  giving that one service a `FileContentHasher` of its own whose memo holds the hash of the copy for the edited file, had
+  the same files analysed again as the saved edit. The shared hasher must not be changed: the source locators keep what
+  they read from the disk under its hash. The test then belongs to `Integration\EditorModeTest`: a called function that no
+  longer reads a global, `headerVariableUnused` in the caller.
 - **A catch an always-throwing include does not reach**: `try { require 'throws.php'; } catch (LogicException $e) {}`
   with the file throwing a `RuntimeException` should skip the catch. The summaries carry the ends
   (`FileSummary::$ends`), and the core's side exists (`CallEffect::throwing()` with `ThrownClass`es and `$orExit`,
