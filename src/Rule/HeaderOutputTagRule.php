@@ -3,25 +3,26 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Summary\HeaderTypes;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
+use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
 use PhpParser\Node;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\FileNode;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
-use PHPStan\Type\ErrorType;
 use PHPStan\Type\FileTypeMapper;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeTraverser;
+use function array_push;
 use function sprintf;
 use function strpos;
 
 /**
  * A header's @orisai-spaghetti-var-out or @orisai-spaghetti-var-optional tag that does not name a type and a variable,
- * or whose type is unresolvable or names an unknown class.
+ * or whose type, or the type of its @return, is unresolvable or names an unknown class.
  *
  * @implements Rule<FileNode>
  */
@@ -36,13 +37,17 @@ final class HeaderOutputTagRule implements Rule
 
 	private SiteFile $siteFile;
 
+	private TypeDescriptions $descriptions;
+
 	public function __construct(
 		SummaryStore $store,
 		FileTypeMapper $fileTypeMapper,
 		ReflectionProvider $reflectionProvider,
-		SiteFile $siteFile
+		SiteFile $siteFile,
+		TypeDescriptions $descriptions
 	)
 	{
+		$this->descriptions = $descriptions;
 		$this->siteFile = $siteFile;
 		$this->store = $store;
 		$this->fileTypeMapper = $fileTypeMapper;
@@ -102,45 +107,54 @@ final class HeaderOutputTagRule implements Rule
 			}
 
 			$described = sprintf('PHPDoc tag %s for variable $%s', $tag, $name);
-			if (self::isUnresolvable($varTag->getType())) {
+			if (HeaderTypes::isUnresolvable($varTag->getType())) {
 				$errors[] = Findings::message(sprintf('%s contains unresolvable type.', $described))
 					->identifier('varTag.unresolvableType')
 					->line($line)
 					->build();
-
-				continue;
+			} else {
+				array_push($errors, ...$this->unknownClasses($varTag->getType(), $described, $line));
 			}
+		}
 
-			foreach ($varTag->getType()->getReferencedClasses() as $class) {
-				if ($this->reflectionProvider->hasClass($class)) {
-					continue;
-				}
+		$signature = $this->store->signatureOf($file);
+		if ($signature !== null && $signature['unresolvable'] !== null) {
+			$errors[] = Findings::message('PHPDoc tag @return contains unresolvable type.')
+				->identifier('return.unresolvableType')
+				->line($signature['unresolvable'])
+				->build();
+		}
 
-				$errors[] = Findings::message(sprintf('%s contains unknown class %s.', $described, $class))
-					->identifier('class.notFound')
-					->line($line)
-					->tip('Learn more at https://phpstan.org/user-guide/discovering-symbols')
-					->build();
-			}
+		$returns = $signature['returns'] ?? null;
+		if ($returns !== null) {
+			array_push(
+				$errors,
+				...$this->unknownClasses($this->descriptions->resolve($returns[0]), 'PHPDoc tag @return', $returns[1]),
+			);
 		}
 
 		return $errors;
 	}
 
-	private static function isUnresolvable(Type $type): bool
+	/**
+	 * @return list<IdentifierRuleError>
+	 */
+	private function unknownClasses(Type $type, string $described, int $line): array
 	{
-		$found = false;
-		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$found): Type {
-			if ($type instanceof ErrorType || ($type instanceof NeverType && !$type->isExplicit())) {
-				$found = true;
-
-				return $type;
+		$errors = [];
+		foreach ($type->getReferencedClasses() as $class) {
+			if ($this->reflectionProvider->hasClass($class)) {
+				continue;
 			}
 
-			return $traverse($type);
-		});
+			$errors[] = Findings::message(sprintf('%s contains unknown class %s.', $described, $class))
+				->identifier('class.notFound')
+				->line($line)
+				->tip('Learn more at https://phpstan.org/user-guide/discovering-symbols')
+				->build();
+		}
 
-		return $found;
+		return $errors;
 	}
 
 }

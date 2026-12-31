@@ -24,8 +24,10 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeUtils;
 use function array_keys;
 use function count;
+use function implode;
 use function in_array;
 
 /**
@@ -301,6 +303,38 @@ final class SeedEffects
 		}
 
 		return $sure !== [] ? (new SpecifiedTypes($sure, []))->setAlwaysOverwriteTypes() : null;
+	}
+
+	/**
+	 * What the headers of the files an include may run say they throw, as a PHPDoc type; null where one says nothing.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function includeThrows(Include_ $include, Scope $scope): ?string
+	{
+		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::GraphKey);
+		$targets = $this->pathResolver->resolve($include->expr, $this->siteFile->of($scope), $scope);
+		$thrown = null;
+		foreach ($targets ?? [] as $target) {
+			if ($this->runs->of($include, $target, $scope) === IncludeRuns::NoOp) {
+				continue;
+			}
+
+			$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($target));
+			$throws = $this->store->signatureOf($target)['throws'] ?? null;
+			if ($throws === null) {
+				return null;
+			}
+
+			$thrown ??= [];
+			foreach (TypeUtils::flattenTypes($this->descriptions->resolve($throws[0])) as $type) {
+				if (!$type->isVoid()->yes()) {
+					$thrown['\\' . implode('&\\', $type->getObjectClassNames())] = true;
+				}
+			}
+		}
+
+		return $thrown === null ? null : ($thrown === [] ? 'void' : implode('|', array_keys($thrown)));
 	}
 
 	/**

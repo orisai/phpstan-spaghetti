@@ -50,6 +50,13 @@ final class SeedStatementHandler implements StmtHandler
 		$include = $stmt->getAttribute(SeedVisitor::IncludeAttribute);
 		/** @var array<string, array{list<Expr>, bool, bool}>|null $default */
 		$default = $stmt->getAttribute(OptionalDefaults::Attribute);
+		$included = $stmt->getAttribute(SeedVisitor::StatementAttribute);
+		if ($included instanceof Stmt && $include instanceof Include_) {
+			IncludedThrows::set($included, $this->effects->includeThrows($include, $scope));
+
+			return new InternalStatementResult($scope, false, false, [], [], []);
+		}
+
 		if ($stmt->seed === Seed::Defaulted && $default !== null) {
 			$specified = $this->effects->defaulted($default, $scope);
 		} elseif ($stmt->seed === Seed::Named) {

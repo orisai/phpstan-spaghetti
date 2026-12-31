@@ -231,6 +231,45 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     `Fixtures/RequiresPartly` and `Fixtures/RequiresDefined` (every kind of definition on some paths, the header
     declarations, a file passing the requirement on).
 
+### What a header says the file throws and returns
+
+- **`@throws` and `@return` of a header are the include's.** They are PHPStan's own tags with their meaning for a function:
+  the include throws what `@throws` names (`void`: nothing) and gives the type of `@return` (`never`: the path ends).
+  A tag the header does not have says nothing: anything may be thrown, the value is the one of the file's code
+  (`mixed` for a file outside the analysed paths). `@return void` keeps the computed value too, as an include always gives one.
+  The declared types win over the code, which is judged in the file.
+  - The two tags do not make a doc comment a header, only a variable does: a licence or a doc comment of the file with
+    a `@return` is no contract. In a header that is the doc comment of a function or a class they are of that declaration.
+  - A `@throws` that is no `Throwable` and a `@return` that cannot be resolved count as absent; PHPStan reports the first,
+    `HeaderOutputTagRule` the second and unknown classes of `@return`.
+  - The tags stay with a header whose last variable tag is reported as unused: the fix would leave no header.
+- **PHPStan reads a `@throws` on any statement**, so the marker before an include statement gives it one with the classes
+  of all its targets (`SeedEffects::includeThrows()`, `Typing\IncludedThrows`). One target that says nothing leaves
+  PHPStan's implicit throw point. Not touched: a statement with an own `@throws`, and one that does more than the
+  include (`$v = include …` and `return include …` do not, a path with a call does, except `dirname()`), as the tag would
+  speak for all of it.
+  - The comment is synthetic: it goes first, where PHPStan takes it, at the position of the statement's first comment,
+    so `--fix` never writes it. Each walk sets it anew, as a file of several contexts and a trait are walked more
+    than once.
+- **An analysed file is judged against its header as PHPStan judges a function**, with PHPStan's checks, identifiers,
+  levels and `exceptions` parameters; the package has no setting of its own.
+
+  | Setting | The code throws what `@throws` does not name | `@throws` names what the code does not throw |
+  |---|---|---|
+  | the defaults | nothing, for `@throws void` `throws.void` (level 3) | `throws.unusedType` (level 4) |
+  | `check.missingCheckedExceptionInThrows: true` | `missingType.checkedException` for a checked exception on every level, also in a header without `@throws` | `throws.unusedType` |
+  | `check.tooWideThrowType: false` | as without it | nothing |
+  | `implicitThrows: false` | as without it | also reported where a call without `@throws` or an include could throw it |
+  | `checkedException…`, `uncheckedException…` | which exceptions `missingType.checkedException` is about | no change |
+
+  - `HeaderThrowsRule` walks the top level again for its throw points, as PHPStan gives rules no node with those of a file.
+    It does so only for an included file with a header and a check that applies. PHPStan's rules themselves need
+    the reflection of a function, so their checks are called; the few lines of the `void` rule are mirrored.
+  - `HeaderReturnRule` calls the check of PHPStan's `ReturnTypeRule` at each top-level `return`. The end of the file is
+    `return.never` with `@return never`, and `return.missing` where the type does not accept the `1` PHP gives there.
+  - A file without a header has no contract and gets neither check.
+  - Pinned by `Integration\HeaderThrowsTest`, which compares each setting with functions of the same code.
+
 ### Unused header variables and reads by name
 
 - **A header variable nothing reads is reported on its tag.** `orisai.spaghetti.headerVariableUnused`, once per tag on

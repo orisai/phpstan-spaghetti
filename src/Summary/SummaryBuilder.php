@@ -117,6 +117,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type Facts from SourceFacts
  * @phpstan-import-type Foreign from SummaryStore
  * @phpstan-import-type Overwrite from SummaryStore
+ * @phpstan-import-type Signature from HeaderTypes
  * @phpstan-import-type NotFollowed from OutsideFiles
  */
 final class SummaryBuilder
@@ -561,6 +562,7 @@ final class SummaryBuilder
 		}
 
 		$this->inputs = $this->declaredInputs($graph);
+		$store->putSignatures($this->signatures($graph, $foreign));
 		$store->putIncludeReach(
 			IncludeReach::build($graph, $this->facts, $scripts, $foreignReach, $this->inputs),
 		);
@@ -624,6 +626,7 @@ final class SummaryBuilder
 					$targetReads[$target] = [
 						array_key_exists($target, $this->reads) ? $this->reads[$target] : [],
 						$store->flagsOf($target),
+						$store->signatureOf($target),
 					];
 					if (isset($foreign[$target]) && $foreign[$target]['notFollowed'] !== null) {
 						$foreignTargets[$target] = $foreign[$target];
@@ -772,6 +775,30 @@ final class SummaryBuilder
 		}
 
 		return $inputs;
+	}
+
+	/**
+	 * @param array<string, Foreign> $foreign
+	 * @return array<string, Signature> of each file whose header says what it throws or returns
+	 */
+	private function signatures(IncludeGraph $graph, array $foreign): array
+	{
+		$files = array_fill_keys($graph->getFiles(), true);
+		foreach ($foreign as $file => $outside) {
+			if ($outside['notFollowed'] === OutsideFiles::Header) {
+				$files[$file] = true;
+			}
+		}
+
+		$signatures = [];
+		foreach (array_keys($files) as $file) {
+			$signature = $this->headerTypes->signature($file, $this->facts->of($file)['header']);
+			if ($signature !== null) {
+				$signatures[$file] = $signature;
+			}
+		}
+
+		return $signatures;
 	}
 
 	/**
@@ -1243,11 +1270,17 @@ final class SummaryBuilder
 		bool $defined
 	): bool
 	{
+		assert($this->store !== null);
 		if (
 			($writes === null || isset($writes[$name]))
 			&& !isset($outputs[$name])
 			&& ($outputs !== [] || $others || (!$defined && $graph->getSitesOf($file) !== []))
 		) {
+			return false;
+		}
+
+		// Without a variable the doc comment is no header, and its @throws and @return say nothing.
+		if ($this->store->signatureOf($file) !== null && $outputs === [] && !$others) {
 			return false;
 		}
 

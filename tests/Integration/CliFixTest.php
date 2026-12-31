@@ -77,6 +77,15 @@ final class CliFixTest extends TestCase
 	{
 		$expected = [
 			'footer.php' => ['3: notIdentical.alwaysTrue', '4: cast.useless'],
+			'guarded.php' => [
+				'6: tests.oldString (fixable)',
+				'6: notIdentical.alwaysTrue',
+				'7: tests.oldString (fixable)',
+				'7: notIdentical.alwaysTrue',
+				'8: catch.neverThrown',
+				'9: tests.oldString (fixable)',
+				'11: tests.oldString (fixable)',
+			],
 			'header.php' => ['4: cast.useless (fixable)'],
 			'page.php' => ['6: cast.useless (fixable)', '7: tests.oldString (fixable)', '9: cast.useless'],
 			'stops.php' => ['5: deadCode.unreachable'],
@@ -90,6 +99,11 @@ final class CliFixTest extends TestCase
 		self::assertSame(
 			[
 				'footer.php' => ['3: notIdentical.alwaysTrue', '4: cast.useless'],
+				'guarded.php' => [
+					'6: notIdentical.alwaysTrue',
+					'7: notIdentical.alwaysTrue',
+					'8: catch.neverThrown',
+				],
 				'page.php' => ['9: cast.useless'],
 				'stops.php' => ['5: deadCode.unreachable'],
 			],

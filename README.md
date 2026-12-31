@@ -114,7 +114,7 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
   for what it does to the includer's variables, with what it includes itself; nothing is reported in it, and what its
   functions include is not followed. One with a header is described by the header alone: its inputs (`@var`,
   `@orisai-spaghetti-var-optional`) are checked at the include site, its `@orisai-spaghetti-var-out` tags are what the
-  includer sees after it, its value is `mixed`. A variable its code writes but the header does not name is `mixed` after the
+  includer sees after it, its value is the header's `@return` (`mixed` without one). A variable its code writes but the header does not name is `mixed` after the
   include, and reported when the includer reads it.
 - **A file `excludePaths` leaves out** is never followed and its header is ignored: the include is reported, otherwise
   the file is as if it did nothing. It may be broken or huge: only its tokens are looked at, for a use of a header
@@ -139,10 +139,12 @@ A PHPDoc at the top of an included file is its contract, like the signature of a
  * @var Connection $connection                        an input: every include site must pass it
  * @orisai-spaghetti-var-optional bool $requiresLogin an input a site may leave undefined
  * @orisai-spaghetti-var-out list<Row> $rows          an output: defined with this type wherever the file goes back
+ * @throws ConnectionFailed                           what the include may throw
+ * @return int                                        the value of the include
  */
 ```
 
-The header is the first doc block, up to the first statement, with one of these tags naming a variable. A licence or a
+The header is the first doc block, up to the first statement, with one of the first three tags naming a variable. A licence or a
 description before it is fine, and a `@var` for the variable the first statement assigns is not a header.
 
 - **`@var Type $name`**: inside the file the variable has the declared type; every include site must pass a subtype.
@@ -174,6 +176,13 @@ description before it is fine, and a `@var` for the variable the first statement
   `exit`, a never-returning call or a branch PHPStan knows never runs does not go back. The includer continues with
   exactly the declared type. An output may be an input too, with another type: inside the file it starts with the
   `@var` type.
+- **`@throws` and `@return`** in the header mean for the include what they mean for a call of a function: a `catch`
+  around it that nothing reaches is reported, a checked exception has to be declared by the including function, the value has the
+  declared type and code after an include of a file with `@return never` is dead. Without `@throws` anything may be
+  thrown, without `@return` the value is computed. PHPStan judges an analysed file by them as a function, with
+  your [`exceptions`](https://phpstan.org/blog/bring-your-exceptions-under-control) settings and its own identifiers
+  (`throws.unusedType`, `throws.void`, `missingType.checkedException`, `return.type`, `return.missing`, …). A `@throws` at
+  the include statement itself is stronger.
 - A file with a header may not change the includer's variables silently: one it overwrites or unsets without declaring
   it, which the includer then reads, is reported. Once it declares any output, its outputs are **closed**: a variable it
   creates is reported too.

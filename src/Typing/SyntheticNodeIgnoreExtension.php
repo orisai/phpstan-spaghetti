@@ -10,6 +10,9 @@ use PHPStan\Analyser\Scope;
 final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 {
 
+	/** The metadata of an error on a marker that is of the file. */
+	public const KeptMetadata = 'orisai.spaghetti.kept';
+
 	public function shouldIgnore(Error $error, Node $node, Scope $scope): bool
 	{
 		// IncludeHeaderRule checks the include sites against the header.
@@ -20,7 +23,7 @@ final class SyntheticNodeIgnoreExtension implements IgnoreErrorExtension
 			return true;
 		}
 
-		if (($error->getMetadata()[UnreachableAfterMarkerRule::MetadataKey] ?? false) === true) {
+		if (($error->getMetadata()[self::KeptMetadata] ?? false) === true) {
 			return false;
 		}
 

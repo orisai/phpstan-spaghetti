@@ -385,6 +385,20 @@ services:
 			- phpstan.rules.rule
 
 	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderThrowsRule
+		arguments:
+			exceptionTypeResolver: @exceptionTypeResolver
+			missingCheckedExceptionInThrows: %exceptions.check.missingCheckedExceptionInThrows%
+			tooWideThrowType: %exceptions.check.tooWideThrowType%
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\HeaderReturnRule
+		tags:
+			- phpstan.rules.rule
+
+	-
 		class: OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReadsFactory
 		arguments:
 			summaries: @orisai.trace.methodSummaries

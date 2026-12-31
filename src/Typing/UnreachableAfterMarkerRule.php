@@ -16,8 +16,6 @@ use PHPStan\Rules\RuleErrorBuilder;
 final class UnreachableAfterMarkerRule implements Rule
 {
 
-	public const MetadataKey = 'orisai.spaghetti.unreachable';
-
 	private bool $enabled;
 
 	public function __construct(Container $container)
@@ -46,7 +44,7 @@ final class UnreachableAfterMarkerRule implements Rule
 				RuleErrorBuilder::message('Unreachable statement - code above always terminates.')
 					->identifier('deadCode.unreachable')
 					->line($statement->getStartLine())
-					->metadata([self::MetadataKey => true])
+					->metadata([SyntheticNodeIgnoreExtension::KeptMetadata => true])
 					->build(),
 			];
 		}

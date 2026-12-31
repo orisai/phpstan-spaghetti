@@ -57,6 +57,15 @@ parameters:
 			identifier: phpstanApi.classConstant
 			path: ../src/Typing/UnreachableAfterMarkerRule.php
 
+		# The @throws and @return of a header are judged with PHPStan's own checks, where its rules for functions are on.
+		-
+			identifiers:
+				- phpstanApi.classConstant
+				- phpstanApi.method
+			paths:
+				- ../src/Rule/HeaderReturnRule.php
+				- ../src/Rule/HeaderThrowsRule.php
+
 		# The node PHPStan's own by-reference parameter rule checks gives every assignment of a variable alike.
 		-
 			identifier: phpstanApi.method

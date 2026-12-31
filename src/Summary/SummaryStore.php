@@ -12,8 +12,10 @@ use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\MainRun;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
+use OriPhpstan\Spaghetti\Typing\IncludeEnds;
 use PHPStan\DependencyInjection\Container;
 use RuntimeException;
+use Throwable;
 use function array_fill_keys;
 use function array_key_exists;
 use function array_keys;
@@ -43,6 +45,7 @@ use function unserialize;
  * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared, overwrites: array<string, Overwrite>}
  * @phpstan-type Overwrite array{bool, bool, bool}
  * @phpstan-import-type NotFollowed from OutsideFiles
+ * @phpstan-import-type Signature from HeaderTypes
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
  * @phpstan-import-type Result from FileSummary
@@ -105,6 +108,9 @@ final class SummaryStore
 
 	/** @var array<string, Foreign> */
 	private array $foreign = [];
+
+	/** @var array<string, Signature> */
+	private array $signatures = [];
 
 	/** @var (callable(string, Variables, string): (Result|null))|null */
 	private $resolver = null;
@@ -235,6 +241,7 @@ final class SummaryStore
 		$this->putFlags([]);
 		$this->includeReach = null;
 		$this->foreign = [];
+		$this->signatures = [];
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -308,6 +315,53 @@ final class SummaryStore
 		$this->unfollowedSites = $unfollowedSites;
 		$this->cycleSites = $cycleSites;
 		$this->onceTargets = $onceTargets;
+	}
+
+	/**
+	 * @param array<string, Signature> $signatures
+	 */
+	public function putSignatures(array $signatures): void
+	{
+		$this->signatures = $signatures;
+	}
+
+	/**
+	 * What the header of an included file, analysed or not, says it throws and returns.
+	 *
+	 * @return Signature|null
+	 */
+	public function signatureOf(string $file): ?array
+	{
+		$this->ensureBuilt();
+
+		return $this->signatures[$file] ?? null;
+	}
+
+	/**
+	 * What an include of the file gives with the value its header declares.
+	 *
+	 * @param Result|null $result what its code gives, null where that is not known
+	 * @return Result|null
+	 */
+	public function declaredResult(string $file, ?array $result): ?array
+	{
+		$signature = $this->signatureOf($file);
+		$returns = $signature['returns'][0] ?? 'void';
+		if ($signature === null || $returns === 'void') {
+			return $result;
+		}
+
+		$result ??= ['exit' => [], 'includeType' => 'mixed', 'requires' => [], 'ends' => []];
+		if ($returns === 'never') {
+			$result['exit'] = null;
+			if ($result['includeType'] !== 'never') {
+				$result['ends'] = [IncludeEnds::Exit, Throwable::class];
+			}
+		}
+
+		$result['includeType'] = $returns;
+
+		return $result;
 	}
 
 	/**
@@ -551,6 +605,7 @@ final class SummaryStore
 		 *     flags: array<string, int>,
 		 *     unfollowedSites: array<string, true>,
 		 *     foreign: array<string, Foreign>,
+		 *     signatures: array<string, Signature>,
 		 *     constants: array<string, list<string>|null>,
 		 * } $head
 		 */
@@ -560,6 +615,7 @@ final class SummaryStore
 		$this->putGraph($head['noOpSites'], $head['cycleSites'], $head['onceTargets'], $head['unfollowedSites']);
 		$this->includeReach = IncludeReach::ofStore($store);
 		$this->foreign = $head['foreign'];
+		$this->signatures = $head['signatures'];
 		$this->constants->replace($head['constants']);
 	}
 
@@ -579,6 +635,7 @@ final class SummaryStore
 			'flags' => $this->flags,
 			'unfollowedSites' => $this->unfollowedSites,
 			'foreign' => $this->foreign,
+			'signatures' => $this->signatures,
 			'constants' => $this->constants->all(),
 		], [
 			self::Build => [self::Dependencies => serialize($this->dependencies)],

@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   back to its includer; the header is the first doc comment declaring a variable, also after a licence
 - A variable of the includer that a file with a header overwrites or unsets without declaring it, reported when read
   afterwards; `mixed` there after a file outside the analysed paths
+- `@throws` and `@return` (also `never`) of a header applied at the include and checked in the file as those of a function,
+  with PHPStan's `exceptions` settings
 - Variables an included file reads without defining or declaring them, reported at the include sites that do not pass
   them; one it defines itself on some paths only is reported in the file by PHPStan; after a write by name
   (`extract($row)`, `$$name = …`, `eval`) in the weaker tier, unless it is known to write other names; `$argc` and `$argv`

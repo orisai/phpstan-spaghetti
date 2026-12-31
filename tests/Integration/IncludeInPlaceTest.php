@@ -43,6 +43,27 @@ final class IncludeInPlaceTest extends AnalysedDirectoryCase
 		],
 	];
 
+	public function testWhatAFileDescribedByItsHeaderOverwrites(): void
+	{
+		$this->write('lib/writes.php', "/** @var int \$a */\n\$x = 'text';\necho \$a;\n");
+		$this->write(
+			'src/output.php',
+			"/** @orisai-spaghetti-var-out int \$x */\n\$a = \$x = 1;\n" . self::include('../lib/writes'),
+		);
+		$this->write('src/page.php', self::include('output'));
+		$this->write(
+			'src/value.php',
+			"\$a = 1;\n\$x = " . self::include('../lib/writes') . "\\PHPStan\\dumpType(compact('x'));\n",
+		);
+		$this->setLevel(9);
+		$this->identifiers = 'orisai\.spaghetti\.header|phpstan\.dumpType';
+		$this->assertFindings([
+			'output.php:4:Variable $x declared as output by the file header expects int, mixed given at the end of the file,'
+				. ' written by included file lib/writes.php.',
+			'value.php:4:Dumped type: array{x: mixed}',
+		]);
+	}
+
 	public function testTheVariablesAfterAnIncludeAreThoseAfterItsCode(): void
 	{
 		$expected = [];

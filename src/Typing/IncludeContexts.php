@@ -118,6 +118,16 @@ final class IncludeContexts
 	 */
 	private function result(string $target, array $entry, string $context, Scope $scope): ?array
 	{
+		return $this->store->declaredResult($target, $this->computed($target, $entry, $context, $scope));
+	}
+
+	/**
+	 * @param Variables $entry
+	 * @param Scope&DependencyTracker $scope
+	 * @return Result|null
+	 */
+	private function computed(string $target, array $entry, string $context, Scope $scope): ?array
+	{
 		if ($this->store->isBuilding()) {
 			return $this->store->resolveContext($target, $entry, $context);
 		}

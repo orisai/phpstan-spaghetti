@@ -33,11 +33,18 @@ use PHPStan\File\FileFinder;
 use PHPStan\File\FileFinderResult;
 use PHPStan\Fixable\Patcher;
 use PHPStan\Internal\ComposerHelper;
+use PHPStan\Node\FileNode;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Parser\Parser;
 use PHPStan\Process\CpuCoreCounter;
 use PHPStan\Rules\DeadCode\UnreachableStatementRule;
+use PHPStan\Rules\Exceptions\MissingCheckedExceptionInThrowsCheck;
+use PHPStan\Rules\Exceptions\ThrowsVoidFunctionWithExplicitThrowPointRule;
+use PHPStan\Rules\Exceptions\TooWideFunctionThrowTypeRule;
+use PHPStan\Rules\Exceptions\TooWideThrowTypeCheck;
+use PHPStan\Rules\FunctionReturnTypeCheck;
+use PHPStan\Rules\Functions\ReturnTypeRule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
@@ -279,6 +286,69 @@ final class ApiFreshnessTest extends PHPStanTestCase
 				'NodeScopeResolver::processNodes() started inside a walk no longer leaves the outer walk intact',
 			),
 		);
+	}
+
+	public function testAThrowsTagOfAStatementIsItsThrowPoint(): void
+	{
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		self::assertInstanceOf(Parser::class, $parser);
+		$resolver = self::getContainer()->getByType(NodeScopeResolver::class);
+		// PHPStan resolves a doc comment of the top level in a file with statements there.
+		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(
+			ScopeContext::create(__DIR__ . '/../Typing/Fixtures/NotAnalysed/page.php'),
+		);
+		$thrown = [];
+		foreach ([
+			'' => 'include $argv[0];',
+			'void' => "/** @throws void */\ninclude \$argv[0];",
+			'class' => "/** @throws \\LogicException */\n/** @throws \\RuntimeException */\ninclude \$argv[0];",
+			'namespace' => "namespace A;\nthrow new \\LogicException();",
+		] as $case => $code) {
+			$stmts = $parser->parseString("<?php\n" . $code);
+			$result = $resolver->processStmtNodes(
+				new FileNode($stmts),
+				$stmts,
+				$scope,
+				static function (): void {
+				},
+				StatementContext::createTopLevel(),
+			);
+			$thrown[$case] = [];
+			foreach ($result->getThrowPoints() as $throwPoint) {
+				$thrown[$case][] = ($throwPoint->isExplicit() ? 'explicit ' : 'implicit ')
+					. $throwPoint->getType()->describe(VerbosityLevel::precise());
+			}
+		}
+
+		self::assertSame(
+			['' => ['implicit Throwable'], 'void' => [], 'class' => ['explicit LogicException'], 'namespace' => []],
+			$thrown,
+			self::message('the throw points of NodeScopeResolver::processStmtNodes()'),
+		);
+	}
+
+	public function testChecksOfAFunctionsThrowsAndReturn(): void
+	{
+		self::assertSignature(
+			MissingCheckedExceptionInThrowsCheck::class,
+			'check',
+			['?' . Type::class, 'array'],
+			'array',
+		);
+		self::assertSignature(TooWideThrowTypeCheck::class, 'check', [Type::class, 'array'], 'array');
+		self::assertSignature(
+			FunctionReturnTypeCheck::class,
+			'checkReturnType',
+			[Scope::class, Type::class, '?' . Expr::class, Node::class, 'string', 'string', 'string', 'string', 'bool'],
+			'array',
+		);
+		foreach ([
+			ReturnTypeRule::class,
+			ThrowsVoidFunctionWithExplicitThrowPointRule::class,
+			TooWideFunctionThrowTypeRule::class,
+		] as $rule) {
+			self::assertTrue(class_exists($rule), self::message('class ' . $rule));
+		}
 	}
 
 	public function testAWalkGivesTheFilesItDependsOn(): void

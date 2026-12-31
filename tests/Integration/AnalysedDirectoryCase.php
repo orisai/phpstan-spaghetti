@@ -9,6 +9,7 @@ use function array_map;
 use function dirname;
 use function explode;
 use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function getenv;
 use function is_dir;
@@ -19,6 +20,7 @@ use function preg_match;
 use function proc_close;
 use function proc_open;
 use function sort;
+use function str_replace;
 use function stream_get_contents;
 use function strlen;
 use function strpos;
@@ -35,6 +37,9 @@ abstract class AnalysedDirectoryCase extends TestCase
 	private const Root = __DIR__ . '/../..';
 
 	protected string $directory;
+
+	/** The identifiers of the findings a test sees. */
+	protected string $identifiers = 'orisai\.|phpstan\.dumpType';
 
 	private string $errorOutput = '';
 
@@ -55,6 +60,12 @@ abstract class AnalysedDirectoryCase extends TestCase
 	{
 		FileSystem::delete($this->directory);
 		parent::tearDown();
+	}
+
+	final protected function setLevel(int $level): void
+	{
+		$file = $this->directory . '/phpstan.neon';
+		file_put_contents($file, str_replace('level: 5', 'level: ' . $level, (string) file_get_contents($file)));
 	}
 
 	/**
@@ -112,7 +123,7 @@ abstract class AnalysedDirectoryCase extends TestCase
 		foreach (array_map(static fn (string $line): string => trim($line), explode("\n", $output)) as $line) {
 			if (
 				strpos($line, $source) === 0
-				&& preg_match('~^(.+:\d+:.+) \[identifier=(?:orisai\.|phpstan\.dumpType)~', $line, $match) === 1
+				&& preg_match('~^(.+:\d+:.+) \[identifier=(?:' . $this->identifiers . ')~', $line, $match) === 1
 			) {
 				$findings[] = substr($match[1], strlen($source));
 			}

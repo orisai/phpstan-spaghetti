@@ -2,13 +2,23 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use PHPStan\Type\ErrorType;
 use PHPStan\Type\FileTypeMapper;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\ObjectType;
+use PHPStan\Type\Type;
+use PHPStan\Type\TypeTraverser;
+use Throwable;
 use function is_string;
+use function preg_match;
+use function substr_count;
+use const PREG_OFFSET_CAPTURE;
 
 /**
  * The types a file's header declares: its inputs (`@var`) and its outputs (`@orisai-spaghetti-var-out`), resolved in
  * the file's name scope as PHPStan resolves the header's own tags.
  *
+ * @phpstan-type Signature array{throws: array{string, int}|null, returns: array{string, int}|null, unresolvable: int|null}
  * @phpstan-import-type Declared from FileSummary
  */
 final class HeaderTypes
@@ -28,7 +38,7 @@ final class HeaderTypes
 	}
 
 	/**
-	 * @param array{string, int, array<string, true>}|null $header
+	 * @param array{string, int, array<string, true>, bool}|null $header
 	 * @return Declared
 	 */
 	public function inputs(string $file, ?array $header): array
@@ -58,9 +68,78 @@ final class HeaderTypes
 	}
 
 	/**
+	 * What the header says the file throws and returns (`@throws`, `@return`), each with its line, and the line of a
+	 * `@return` nobody can resolve.
+	 *
+	 * @param array{string, int, array<string, true>, bool}|null $header
+	 * @return Signature|null
+	 */
+	public function signature(string $file, ?array $header): ?array
+	{
+		if ($header === null || $header[3]) {
+			return null;
+		}
+
+		[$doc, $line] = $header;
+		$resolved = $this->fileTypeMapper->getResolvedPhpDoc($file, null, null, null, $doc);
+		$tag = $resolved->getThrowsTag();
+		$throws = $tag !== null ? $tag->getType() : null;
+		if (
+			$throws !== null
+			&& !$throws->isVoid()->yes()
+			&& !(new ObjectType(Throwable::class))->isSuperTypeOf(
+				$throws,
+			)->yes()
+		) {
+			$throws = null;
+		}
+
+		$tag = $resolved->getReturnTag();
+		$returns = $tag !== null ? $tag->getType() : null;
+		$returnLine = $line + self::lineIn($doc, 'return');
+		$unresolvable = $returns !== null && self::isUnresolvable($returns);
+		if ($throws === null && $returns === null) {
+			return null;
+		}
+
+		return [
+			'throws' => $throws !== null
+				? [$this->descriptions->describe($throws), $line + self::lineIn($doc, 'throws')]
+				: null,
+			'returns' => $returns !== null && !$unresolvable
+				? [$this->descriptions->describe($returns), $returnLine]
+				: null,
+			'unresolvable' => $unresolvable ? $returnLine : null,
+		];
+	}
+
+	public static function isUnresolvable(Type $type): bool
+	{
+		$found = false;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$found): Type {
+			if ($type instanceof ErrorType || ($type instanceof NeverType && !$type->isExplicit())) {
+				$found = true;
+
+				return $type;
+			}
+
+			return $traverse($type);
+		});
+
+		return $found;
+	}
+
+	private static function lineIn(string $doc, string $tag): int
+	{
+		$found = preg_match('~@(?:phan-|phpstan-|psalm-)?' . $tag . '\b~', $doc, $match, PREG_OFFSET_CAPTURE) === 1;
+
+		return $found ? substr_count($doc, "\n", 0, $match[0][1]) : 0;
+	}
+
+	/**
 	 * The variables a header declares as an input, optional ones included.
 	 *
-	 * @param array{string, int, array<string, true>} $header
+	 * @param array{string, int, array<string, true>, bool} $header
 	 * @return array<string, true>
 	 */
 	public function declared(array $header): array

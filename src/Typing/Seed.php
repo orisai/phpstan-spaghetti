@@ -28,6 +28,9 @@ final class Seed
 	/** Where a flag of the scope is false: the start of a function, an unset() of `$argc` or `$argv`. */
 	public const Reset = 'reset';
 
+	/** Before an include statement: what the header of the included file says it throws. */
+	public const Throws = 'throws';
+
 	public const Included = 'included';
 
 	public const Optional = 'optional';

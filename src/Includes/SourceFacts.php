@@ -101,7 +101,7 @@ use const T_INLINE_HTML;
  *     names: list<string>,
  *     php: bool,
  *     valid: bool,
- *     header: array{string, int, array<string, true>}|null,
+ *     header: array{string, int, array<string, true>, bool}|null,
  *     outputs: array<string, array{string, int, string}>,
  *     invalidOutputs: list<array{string, string, int}>,
  *     optionals: array<string, array{string, int, string}>,
@@ -489,7 +489,7 @@ final class SourceFacts
 	/**
 	 * The header's tags of a name.
 	 *
-	 * @param array{string, int, array<string, true>}|null $header
+	 * @param array{string, int, array<string, true>, bool}|null $header
 	 * @return array{array<string, array{string, int, string}>, list<array{string, string, int}>} the declared type of
 	 *     each variable by name, with the tag's line, and the tags that do not name a type and a variable
 	 */

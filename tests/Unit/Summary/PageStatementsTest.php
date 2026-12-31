@@ -33,13 +33,15 @@ final class PageStatementsTest extends PHPStanTestCase
 		yield 'after the last include' => [
 			'$a = 1; include "a.php"; $b = 2; include "b.php"; $c = 3; foreach ($c as $d) { echo $d; }',
 			['a.php', 'b.php'],
-			[...self::Enter, '$a = 1;', 'include "a.php";', ...self::Leave, '$b = 2;', 'include "b.php";', ...self::Leave, 'end'],
+			[...self::Enter, '$a = 1;', ...self::include('a'), ...self::Leave, '$b = 2;', ...self::include(
+				'b',
+			), ...self::Leave, 'end'],
 		];
 
 		yield 'after an include that gets nothing' => [
 			'$a = 1; include "a.php"; $b = 2; include "outside.php"; $c = 3;',
 			['a.php'],
-			[...self::Enter, '$a = 1;', 'include "a.php";', ...self::Leave, 'end'],
+			[...self::Enter, '$a = 1;', ...self::include('a'), ...self::Leave, 'end'],
 		];
 
 		yield 'no include that gets anything' => ['$a = 1; include "outside.php"; echo $a;', [], [...self::Enter, 'end']];
@@ -52,13 +54,15 @@ final class PageStatementsTest extends PHPStanTestCase
 		yield 'declarations' => [
 			'function f() { return 1; } class C { function m() {} } $a = f(); include "a.php"; function g() {}',
 			['a.php'],
-			[...self::Enter, '$a = f();', 'include "a.php";', ...self::Leave, 'end'],
+			[...self::Enter, '$a = f();', ...self::include('a'), ...self::Leave, 'end'],
 		];
 
 		yield 'an include in a declaration after the others' => [
 			'include "a.php"; $a = 1; function f($b) { include "b.php"; } $a = 2;',
 			['a.php', 'b.php'],
-			[...self::Enter, 'include "a.php";', ...self::Leave, '$a = 1;', 'function f($b) { include "b.php"; }', 'end'],
+			[...self::Enter, ...self::include(
+				'a',
+			), ...self::Leave, '$a = 1;', 'function f($b) { include "b.php"; }', 'end'],
 		];
 
 		yield 'a class using a trait, whose methods may include' => [
@@ -70,7 +74,7 @@ final class PageStatementsTest extends PHPStanTestCase
 		yield 'a namespace' => [
 			'namespace N; use A\B; $a = 1; include "a.php"; $b = 2;',
 			['a.php'],
-			['use A\B;', ...self::Enter, '$a = 1;', 'include "a.php";', ...self::Leave, 'end'],
+			['use A\B;', ...self::Enter, '$a = 1;', ...self::include('a'), ...self::Leave, 'end'],
 		];
 	}
 
@@ -104,6 +108,14 @@ final class PageStatementsTest extends PHPStanTestCase
 			static fn (Node $node): string => $node instanceof SeedStatement ? $node->seed : self::code($code, $node),
 			$statements,
 		));
+	}
+
+	/**
+	 * @return list<string> an include statement with the marker before it
+	 */
+	private static function include(string $name): array
+	{
+		return ['throws', 'include "' . $name . '.php";'];
 	}
 
 	private static function code(string $code, Node $node): string

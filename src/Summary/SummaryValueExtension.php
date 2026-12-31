@@ -78,23 +78,25 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		}
 
 		$summary = $this->store->get($file);
+		$signature = $prefix !== self::EntryPrefix ? $this->store->signatureOf($file) : null;
+		$declared = $signature !== null ? sha1(serialize($signature)) : '';
 		if ($summary === null) {
 			$foreign = $this->store->foreign($file);
 
 			// A file outside the analysed paths that is not followed: its header and why.
-			return $foreign !== null ? 'foreign:' . sha1(serialize($foreign)) : 'none';
+			return $foreign !== null ? 'foreign:' . sha1(serialize($foreign)) . $declared : 'none';
 		}
 
 		if ($prefix === self::EntryPrefix) {
 			return $summary->entryDigest();
 		}
 
-		return $prefix === self::HeaderPrefix
+		return $declared . ($prefix === self::HeaderPrefix
 			? $summary->headerDigest() . sha1(serialize([
 				$this->store->getIncludeReach()->undeclaredFirstReads($file),
 				$this->store->foreign($file),
 			]))
-			: $summary->contextDigest($context);
+			: $summary->contextDigest($context));
 	}
 
 	public function keyToResultCache(string $key): string

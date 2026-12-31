@@ -46,6 +46,12 @@ final class SeedVisitor extends NodeVisitorAbstract
 	/** The writes by name before a Seed::Named marker. */
 	public const WritesAttribute = 'orisai.spaghetti.writes';
 
+	/** On the header of a file: it was the doc comment of a function or a class, which its other tags describe. */
+	public const DeclarationAttribute = 'orisai.spaghetti.declaration';
+
+	/** The include statement after a Seed::Throws marker. */
+	public const StatementAttribute = 'orisai.spaghetti.statement';
+
 	/** The flags a Seed::Reset marker sets. */
 	public const FlagsAttribute = 'orisai.spaghetti.flags';
 
@@ -255,6 +261,15 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		$before = $between ? [$this->named($settled, $node->getStartLine(), self::anchorBefore($node))] : [];
+		$throwing = self::throwingInclude($node);
+		if ($throwing !== null) {
+			$before[] = new SeedStatement(
+				Seed::Throws,
+				$this->attributes($node->getStartLine(), self::anchorBefore($node), $throwing)
+					+ [self::StatementAttribute => $node],
+			);
+		}
+
 		if ($settled !== []) {
 			$this->nameInBlocks($node, $settled);
 			$after[] = $this->named($settled, $node->getEndLine(), $node->getEndTokenPos() + 1);
@@ -410,6 +425,34 @@ final class SeedVisitor extends NodeVisitorAbstract
 		$comments = $stmt->getComments();
 
 		return $comments !== [] ? $comments[0]->getStartTokenPos() : $stmt->getStartTokenPos();
+	}
+
+	/**
+	 * The include of a statement that does nothing else that may throw.
+	 */
+	private static function throwingInclude(Stmt $stmt): ?Include_
+	{
+		$include = $stmt instanceof Stmt\Expression || $stmt instanceof Stmt\Return_ ? $stmt->expr : null;
+		if ($include instanceof Assign && $include->var instanceof Variable) {
+			$include = $include->expr;
+		}
+
+		if (!$include instanceof Include_) {
+			return null;
+		}
+
+		$call = (new NodeFinder())->findFirst(
+			[$include->expr],
+			static fn (Node $node): bool => $node instanceof Include_
+				|| $node instanceof Expr\Throw_
+				|| ($node instanceof CallLike && !(
+					$node instanceof Expr\FuncCall
+					&& $node->name instanceof Node\Name
+					&& $node->name->toLowerString() === 'dirname'
+				)),
+		);
+
+		return $call === null ? $include : null;
 	}
 
 	/**
@@ -607,7 +650,15 @@ final class SeedVisitor extends NodeVisitorAbstract
 
 		$first->setAttribute('comments', $kept);
 
-		return self::headerStatement($moved, $moved[count($moved) - 1]->getEndTokenPos() + 1);
+		$header = self::headerStatement($moved, $moved[count($moved) - 1]->getEndTokenPos() + 1);
+		$header->setAttribute(self::DeclarationAttribute, self::isDescribed($first));
+
+		return $header;
+	}
+
+	private static function isDescribed(Node $node): bool
+	{
+		return $node instanceof Stmt\Function_ || $node instanceof Stmt\ClassLike;
 	}
 
 	/**
@@ -627,7 +678,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 * a statement's the last.
 	 *
 	 * @param array<Node> $nodes
-	 * @return array{string, int, array<string, true>}|null
+	 * @return array{string, int, array<string, true>, bool}|null as headerDocs()
 	 */
 	public static function header(array $nodes, HeaderTags $tags): ?array
 	{
@@ -636,16 +687,17 @@ final class SeedVisitor extends NodeVisitorAbstract
 			return null;
 		}
 
-		[$doc, $written] = $docs[0];
+		[$doc, $written, $declaration] = $docs[0];
 
-		return [$doc->getText(), $doc->getStartLine(), $written];
+		return [$doc->getText(), $doc->getStartLine(), $written, $declaration];
 	}
 
 	/**
 	 * The header and, after it, the doc comments one of which is the header where those before it are gone.
 	 *
 	 * @param array<Node> $nodes
-	 * @return list<array{Doc, array<string, true>}> each with the variables its statement writes
+	 * @return list<array{Doc, array<string, true>, bool}> each with the variables its statement writes and whether the
+	 *     statement declares a function or a class, which the other tags describe
 	 */
 	public static function headerDocs(array $nodes, HeaderTags $tags): array
 	{
@@ -662,7 +714,11 @@ final class SeedVisitor extends NodeVisitorAbstract
 			$written = $node instanceof Stmt && $node->getDocComment() !== null ? self::writtenNames($node) : [];
 			foreach (array_reverse($node->getComments()) as $comment) {
 				if ($comment instanceof Doc && $tags->declares($comment->getText(), $written)) {
-					$docs[] = [$comment, $written];
+					$docs[] = [
+						$comment,
+						$written,
+						self::isDescribed($node) || $node->getAttribute(self::DeclarationAttribute) === true,
+					];
 				}
 			}
 
