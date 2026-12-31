@@ -15,9 +15,10 @@ the extension is classified in [object-identity.md](object-identity.md), under t
    `Includes\IncludePathResolver`:
    - literal strings, `__DIR__`, `__FILE__`, `dirname()`;
    - constants of the `ConstantTable`: every `define()` and `const` outside functions and classes and every class
-     constant in the universe, as `lowercased\class::NAME`, `self::`/`static::` of the declaring class, folded in the
-     defining file, a few rounds for constants built from constants; only those an include path names, directly or
-     through other constants, since the table is part of every walk's key;
+     constant in the universe, as `lowercased\class::NAME`, `self::`/`static::` of the class they stand in, an inherited
+     one (`class::parent::NAME` of `parent::`) as that of the trait, interface or parent class declaring it
+     (`Includes\ConstantDefinitions`), folded in the defining file, in rounds for constants built from constants; only
+     those an include path names, directly or through other constants, since the table is part of every walk's key;
    - then the scope's constant strings, at most 32 (`IncludePathResolver::MaxCandidates`, which also bounds a
      concatenation's product and a union of branches); above it, or with a member that is not a constant string
      (`'a.php'|null`), the site is unresolved;
@@ -1053,7 +1054,7 @@ file its reach), so a worker answers from the summaries it loads:
   not followed reaches what its header names (its `@var` and `@orisai-spaghetti-var-out` variables), nothing without a
   header, nor one `excludePaths` leaves out;
 - dependencies: the including file, the targets and every file they include at the top level, transitively, and the
-  files defining the constants the path names (directly or through other constants), so a stored answer of the
+  files defining the constants the path names (directly, inherited or through other constants), so a stored answer of the
   consumer is re-validated when any of them changes; a target outside the analysed paths is named too (its header is
   part of the answer);
 - fingerprint: the parse salt (this package's code, PHPStan's version, the analysed PHP version) and the

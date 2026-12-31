@@ -11,7 +11,6 @@ use function array_pop;
 use function array_reverse;
 use function count;
 use function in_array;
-use function ltrim;
 use function sort;
 
 /**
@@ -64,7 +63,7 @@ final class IncludeReach
 		array $inputs = []
 	): self
 	{
-		$definitions = [];
+		$definitions = new ConstantDefinitions();
 		$variables = [];
 		$included = [];
 		$readFirst = [];
@@ -78,10 +77,7 @@ final class IncludeReach
 
 		foreach ($graph->getFiles() as $file) {
 			$fileFacts = $facts->of($file);
-			foreach ($fileFacts['constants'] as [$name]) {
-				$definitions[ltrim($name, '\\')][$file] = true;
-			}
-
+			$definitions->add($file, $fileFacts['constants'], $fileFacts['classes']);
 			$own = $fileFacts['mentions'] === null || $fileFacts['reachesAny'] || $fileFacts['writes'] === null
 				? null
 				: $fileFacts['values'] + $fileFacts['writes'] + array_fill_keys(
@@ -187,13 +183,9 @@ final class IncludeReach
 					}
 
 					$seen[$name] = true;
-					foreach (array_keys($definitions[$name] ?? []) as $definingFile) {
+					foreach ($definitions->of($name) as [$value, $definingFile]) {
 						$constantFiles[$definingFile] = true;
-						foreach ($facts->of($definingFile)['constants'] as [$defined, $value]) {
-							if (ltrim($defined, '\\') === $name) {
-								$wanted += PathExpressions::constantNames($value);
-							}
-						}
+						$wanted += PathExpressions::constantNames($value);
 					}
 				}
 

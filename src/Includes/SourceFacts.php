@@ -31,8 +31,10 @@ use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PHPStan\PhpDocParser\Parser\TokenIterator;
 use function array_fill_keys;
 use function array_keys;
+use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_push;
 use function array_slice;
 use function arsort;
 use function basename;
@@ -69,6 +71,7 @@ use const T_INLINE_HTML;
  *
  * @phpstan-type Facts array{
  *     constants: list<array{string, Encoded}>,
+ *     classes: list<array{string, string|null, list<string>}>,
  *     sites: list<array{int, int, bool, bool, Encoded, int}>,
  *     script: bool,
  *     byName: bool,
@@ -383,6 +386,7 @@ final class SourceFacts
 		) !== null;
 		$facts = [
 			'constants' => self::constants($nodes),
+			'classes' => self::classes($nodes),
 			'sites' => $sites,
 			'script' => $script,
 			'byName' => (new NodeFinder())->findFirst(
@@ -686,6 +690,48 @@ final class SourceFacts
 		$traverser->traverse($nodes);
 
 		return $visitor->reaches;
+	}
+
+	/**
+	 * The lowercased names of every class, interface, trait and enum, its parent and what else gives it constants: the
+	 * traits, then the interfaces.
+	 *
+	 * @param array<Node> $nodes
+	 * @return list<array{string, string|null, list<string>}>
+	 */
+	private static function classes(array $nodes): array
+	{
+		$classes = [];
+		foreach ((new NodeFinder())->findInstanceOf($nodes, Stmt\ClassLike::class) as $node) {
+			// An anonymous class leaves its namespaced name uninitialized.
+			if (!isset($node->namespacedName)) {
+				continue;
+			}
+
+			$others = [];
+			foreach ($node->getTraitUses() as $use) {
+				array_push($others, ...$use->traits);
+			}
+
+			if ($node instanceof Stmt\Class_ || $node instanceof Stmt\Enum_) {
+				array_push($others, ...$node->implements);
+			} elseif ($node instanceof Stmt\Interface_) {
+				array_push($others, ...$node->extends);
+			}
+
+			$parent = $node instanceof Stmt\Class_ && $node->extends !== null
+				? $node->extends->toLowerString()
+				: null;
+			if ($parent !== null || $others !== []) {
+				$classes[] = [
+					$node->namespacedName->toLowerString(),
+					$parent,
+					array_map(static fn (Name $name): string => $name->toLowerString(), $others),
+				];
+			}
+		}
+
+		return $classes;
 	}
 
 	/**

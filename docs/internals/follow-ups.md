@@ -52,10 +52,11 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
 - **A header split by lines.** The header on the first assignment is split off the assignment's own `@var` tags by
   lines (`Typing\SeedVisitor::split()`); a doc with a tag on its first or last line (`/** @var int $a */`, two tags on
   one line) stays whole with the statement, its other variables applied after the sites' types.
-- **Include resolution.** Constants defined in bootstrap files or outside the analysed paths, and class constants
-  inherited from a parent or an interface (`parent::`, `static::` of a subclass), resolve only through the scope (as
-  edges the walks find, one more graph round), not in the constant table. A path that may hold a non-literal string (a
-  parameter, a function's return value, `$_GET`) or more than 32 strings stays unresolved by design.
+- **Include resolution.** Constants defined outside the analysed paths resolve only through the scope, so one built from
+  `__DIR__` (no constant string for PHPStan) does not, also where the file defining it is included; one a file of
+  `bootstrapFiles` defines has its value there. `static::NAME` is taken to be the constant of the class it stands in. A
+  path that may hold a non-literal string (a parameter, a function's return value, `$_GET`) or more than 32 strings
+  stays unresolved by design.
 - **Cycles.** A plain back edge of a cycle that also has a `_once` edge is not followed: its value is `mixed`, it
   changes nothing and gives its target no context.
 - **The return direction.** References created by the included file are not linked at the include site; an include

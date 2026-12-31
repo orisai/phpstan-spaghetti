@@ -92,7 +92,7 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
 ## What it does
 
 - **Include paths** built from literal strings, `__DIR__`, `__FILE__`, `dirname()`, constants of a `define()` or
-  `const`, class constants (`Paths::Root`, `self::Root`) and variables holding a few literal strings are followed. A
+  `const`, class constants (`Paths::Root`, `self::Root`, inherited ones too) and variables holding a few literal strings are followed. A
   relative path is resolved as PHP does: `./` and `../` from the working directory, any other one from the include
   path, then the including file's directory, then the working directory.
 - **Conditional includes** (`include $admin ? 'admin.php' : 'user.php';`, a `match` of literal arms, a variable a

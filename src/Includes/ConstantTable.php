@@ -41,9 +41,9 @@ final class ConstantTable
 	}
 
 	/**
-	 * The key of a class constant of a named class in the table.
+	 * The key of a class constant of a named class in the table, `class::parent::NAME` of its parent's.
 	 *
-	 * @param string|null $class the class self and static name
+	 * @param string|null $class the class self, static and parent are of
 	 */
 	public static function classConstantName(Expr $expr, ?string $class): ?string
 	{
@@ -52,17 +52,17 @@ final class ConstantTable
 		}
 
 		$className = $expr->class->toLowerString();
-		if ($className === 'self' || $className === 'static') {
+		$constant = $expr->name->toString();
+		if ($className === 'self' || $className === 'static' || $className === 'parent') {
 			if ($class === null) {
 				return null;
 			}
 
+			$constant = $className === 'parent' ? ConstantDefinitions::Parent . $constant : $constant;
 			$className = $class;
-		} elseif ($className === 'parent') {
-			return null;
 		}
 
-		return strtolower(ltrim($className, '\\')) . '::' . $expr->name->toString();
+		return strtolower(ltrim($className, '\\')) . '::' . $constant;
 	}
 
 	/**

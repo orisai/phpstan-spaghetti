@@ -7,8 +7,8 @@ use function array_key_first;
 use function array_merge;
 use function array_unique;
 use function array_values;
+use function count;
 use function ksort;
-use function ltrim;
 
 final class ConstantTableBuilder
 {
@@ -27,14 +27,11 @@ final class ConstantTableBuilder
 	{
 		// Only the constants an include path names, directly or through other constants: the table is part of every
 		// walk's key, so a constant nothing includes through changes no walk.
-		$encodedDefinitions = [];
+		$all = new ConstantDefinitions();
 		$wanted = [];
 		foreach ($files as $file) {
 			$facts = $this->facts->of($file);
-			foreach ($facts['constants'] as [$name, $value]) {
-				$encodedDefinitions[ltrim($name, '\\')][] = [$value, $file];
-			}
-
+			$all->add($file, $facts['constants'], $facts['classes']);
 			foreach ($facts['sites'] as $site) {
 				$wanted += PathExpressions::constantNames($site[4]);
 			}
@@ -45,12 +42,11 @@ final class ConstantTableBuilder
 		while ($wanted !== []) {
 			$name = array_key_first($wanted);
 			unset($wanted[$name]);
-			if (isset($definitions[$name]) || !isset($encodedDefinitions[$name])) {
+			if (isset($definitions[$name])) {
 				continue;
 			}
 
-			$definitions[$name] = [];
-			foreach ($encodedDefinitions[$name] as [$value, $file]) {
+			foreach ($all->of($name) as [$value, $file]) {
 				$definitions[$name][] = [PathExpressions::decode($value), $file];
 				$wanted += PathExpressions::constantNames($value);
 			}
@@ -58,9 +54,9 @@ final class ConstantTableBuilder
 
 		ksort($definitions);
 
-		// Constants defined through other constants resolve once those are known; a few rounds settle every chain.
+		// Constants defined through other constants resolve once those are known, each round at least one more.
 		$constants = [];
-		for ($round = 0; $round < 4; $round++) {
+		for ($round = 0; $round <= count($definitions); $round++) {
 			$table->replace($constants);
 			$next = [];
 			foreach ($definitions as $name => $values) {
