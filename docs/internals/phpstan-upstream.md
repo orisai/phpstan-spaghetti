@@ -84,7 +84,8 @@ unguarded and, without the package's own typing, also guarded.
    narrowing paths that read the same method see it too.
 
 Option 1 is the smallest and keeps PHPStan's default; it is also what a host project with a closed set of entry
-scripts would set for all its scripts.
+scripts would set for all its scripts. The issue text, ready to file, is
+[upstream-reports/top-level-variable-type-request.md](upstream-reports/top-level-variable-type-request.md).
 
 **Meanwhile.** Inside an included file a possibly defined variable stays `mixed` (README, "Known limitations"). An
 optional input gets its type back after its default: `Typing\OptionalDefaults` puts a marker after each top-level
@@ -94,6 +95,36 @@ statement naming it, and where PHPStan's scope says the statement left it certai
 the declared type from `Typing\OptionalReadTypeExtension`, which types the narrowed variable and the guarded forms
 themselves while a marker says the input keeps the value it entered the file with ("A guarded read has the declared
 type").
+
+## A global keeps its type across a call that writes it
+
+```php
+<?php
+
+function set(): void
+{
+	global $x;
+	$x = 'text';
+}
+
+$x = 1;
+set();
+\PHPStan\dumpType($x);  // 1  (wanted: 'text', or mixed)
+if ($x === 'text') {}     // "Strict comparison using === between 1 and 'text' will always evaluate to false."
+```
+
+**What happens.** No call changes the caller's variables but through its arguments by reference, and no extension is
+asked for more. An `unset($GLOBALS['x'])` in the function is not seen either: `isset($x)` "always exists".
+
+**Why it matters.** Pages that keep their state in globals: PHPStan's own conditions after the call are false, and the
+type of this package's `includedVariableType` and `headerOutputType` is the one from before the call.
+
+**Smallest change.** The type of a global a called function writes forgotten after the call, or an extension point naming
+the globals a call may have changed with their types. The issue text, ready to file, is
+[upstream-reports/global-after-call-request.md](upstream-reports/global-after-call-request.md).
+
+**Meanwhile.** Only whether a call may define a global counts (`Seam\Effects\CalledGlobals`), not its type
+([design.md](design.md#phpstans-limits)).
 
 ## An `||` or `&&` expression statement does not define its right side's variable
 
@@ -430,7 +461,9 @@ closed output, and the variables at a later stopping point carry the catch path.
 
 **Smallest change.** A throw-type extension for includes (`DynamicIncludeThrowTypeExtension::getThrowType(Include_,
 Scope): ?Type`, `null` keeping the implicit throw point, an explicit throw point of the type otherwise, `never` for
-none), or an explicit throw point taken from what an expression type resolver states with the include's type.
+none), or an explicit throw point taken from what an expression type resolver states with the include's type. The issue
+text, ready to file, is
+[upstream-reports/include-throw-type-request.md](upstream-reports/include-throw-type-request.md).
 
 **Meanwhile.** The summaries keep how a file that never returns ends (`FileSummary::$ends`, the thrown classes or an
 exit; [design.md](design.md#which-writes-are-blamed-for-a-declared-output), "A file that always throws carries the

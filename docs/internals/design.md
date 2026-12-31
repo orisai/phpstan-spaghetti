@@ -268,9 +268,11 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A file run in a function reads the header's variables as globals.** What a function, method or closure of the file
   (or of a file it includes at its top level) includes sees that function's variables, so a plain read of the name there
   is no read; `global $x`, `$GLOBALS['x']` and the functions it declares reading either are (`ReadVariables::$globals`),
-  followed through its own includes. A file that itself runs only in functions has no global header variables: none of
-  this applies to it, and `global $x` or `$GLOBALS['x']` in it is no read of them (`ReadVariables::$onlyGlobals`). What its top level, or that of a file it includes there, cannot name (an unresolved include,
-  `get_defined_vars()`, `$$name`, `eval`) sees the function's variables and is a cause as elsewhere; `$GLOBALS` is not.
+  followed through its own includes. A `global $x` counts also where the function only writes the variable, as in a
+  function the file calls (below). A file that itself runs only in functions has no global header variables: none of
+  this applies to it, and `global $x` or `$GLOBALS['x']` in it is no read of them (`ReadVariables::$onlyGlobals`).
+  What its top level, or that of a file it includes there, cannot name (an unresolved include, `get_defined_vars()`,
+  `$$name`, `eval`) sees the function's variables and is a cause as elsewhere; `$GLOBALS` is not.
 - **A function called may use the variable as a global** (`Rule\CalledReads`, `Seam\Effects\NamedGlobals`). Of a file
   whose variables may be the globals the calls are followed at its top level, in the functions and closures it declares
   and in the files it includes, `NamedGlobals::Depth` bodies deep: functions, static methods, constructors, closures

@@ -22,16 +22,10 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   include-only file is analysed once, with the union of its contexts.
 - **Type findings after an unresolved include** ([design.md](design.md#include-model)) keep their tier; dropping or
   weakening them would need the fully sound model of such an include.
-- **A `global $x` whose function only writes `$x`** counts as a read of the header variable, although `global $$name` is
-  judged by what the body reads (`Selection::globalReads()`).
-- **The type a called function gives a global** ([design.md](design.md#phpstans-limits), with examples): a false
-  `includedVariableType` or `headerOutputType` after a call that changes the type, a wrong type not reported after it, an
-  `unset()` not seen. `CalledGlobals` has the values such a body leaves; using them needs PHPStan's scope to take a type
-  after a call, else each finding would contradict PHPStan's own next to it.
 - **A global a function called uses or defines** (`Seam\Effects\NamedGlobals`, `CalledGlobals`) is not seen behind a
   callback held in a variable, an array or a property, a method of an object a called body holds in a property or gets as
   an argument, an interface's method, a hook PHP calls by itself (`__toString()`, a destructor, an autoloader) or more
-  bodies than are followed: a header variable only it uses is still reported as never read, one only it defines as not
+  bodies than are followed (each body read makes the page depend on one more file): a header variable only it uses is still reported as never read, one only it defines as not
   defined.
 - **What the functions of a file outside the analysed paths include** is not looked at: any such include makes the read of
   a header variable that is a global not judged, also one of a file whose code would tell.
@@ -140,9 +134,15 @@ The requests are in [phpstan-upstream.md](phpstan-upstream.md).
   holding it); with a node after a file's top-level walk
   ([the request](phpstan-upstream.md#no-node-after-a-files-top-level-walk)) the collector's `UnreachableStatementNode`
   inference goes, and the end marker too if the node carries the final scope.
-- **A closed top level**: PHPStan's `projectType: closed` is no closed top level; the per-file "closed top level" of
-  [phpstan-upstream.md](phpstan-upstream.md#a-maybe-defined-variable-at-the-top-level-reads-as-mixed) is still to be
-  proposed upstream.
+- **A variable possibly undefined at the top level** is `mixed`
+  ([the request](phpstan-upstream.md#a-maybe-defined-variable-at-the-top-level-reads-as-mixed); PHPStan's
+  `projectType: closed` is no closed top level): with a closed one the markers of `Typing\OptionalDefaults` and the types
+  of `Typing\OptionalReadTypeExtension` go.
+- **The type a called function gives a global** ([design.md](design.md#phpstans-limits), with examples): a false
+  `includedVariableType` or `headerOutputType` after a call that changes the type, a wrong type not reported after it, an
+  `unset()` not seen. `CalledGlobals` has the values such a body leaves; using them needs PHPStan's scope to take a type
+  after a call ([the request](phpstan-upstream.md#a-global-keeps-its-type-across-a-call-that-writes-it)), else each finding
+  would contradict PHPStan's own next to it.
 
 ## Deferred
 
