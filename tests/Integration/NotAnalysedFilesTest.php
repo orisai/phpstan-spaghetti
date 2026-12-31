@@ -185,13 +185,16 @@ final class NotAnalysedFilesTest extends TestCase
 			$notFollowed,
 		];
 
-		foreach (['src/excluded', '{ analyse: [src/excluded] }', '*/excluded/*, vendor'] as $exclude) {
-			file_put_contents($this->directory . '/phpstan.neon', str_replace(
-				"\t\t- src/excluded\n",
-				$exclude[0] === '{' ? "\t\tanalyse:\n\t\t\t- src/excluded\n" : "\t\t- '"
-					. str_replace(', ', "'\n\t\t- '", $exclude) . "'\n",
-				$configuration,
-			));
+		foreach ([
+			'a list' => "\t\t- src/excluded\n",
+			'analyse' => "\t\tanalyse:\n\t\t\t- src/excluded\n",
+			'analyseAndScan' => "\t\tanalyseAndScan:\n\t\t\t- src/excluded\n",
+			'a pattern' => "\t\t- '*/excluded/*'\n\t\t- 'vendor'\n",
+		] as $exclude => $lines) {
+			file_put_contents(
+				$this->directory . '/phpstan.neon',
+				str_replace("\t\t- src/excluded\n", $lines, $configuration),
+			);
 			self::assertSame($excluded, $this->messages($options, null, null, $identifiers), $exclude . ', cold');
 			self::assertSame($excluded, $this->messages($options, null, null, $identifiers), $exclude . ', warm');
 		}
