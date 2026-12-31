@@ -114,7 +114,8 @@ Without it, a wrong inline `@var` above a variable the include sites pass, or on
   for what it does to the includer's variables, with what it includes itself; nothing is reported in it, and what its
   functions include is not followed. One with a header is described by the header alone: its inputs (`@var`,
   `@orisai-spaghetti-var-optional`) are checked at the include site, its `@orisai-spaghetti-var-out` tags are what the
-  includer sees after it, its value is `mixed`.
+  includer sees after it, its value is `mixed`. A variable its code writes but the header does not name is `mixed` after the
+  include, and reported when the includer reads it.
 - **A file `excludePaths` leaves out** is never followed and its header is ignored: the include is reported, otherwise
   the file is as if it did nothing. It may be broken or huge: only its tokens are looked at, for a use of a header
   variable.
@@ -173,8 +174,9 @@ description before it is fine, and a `@var` for the variable the first statement
   `exit`, a never-returning call or a branch PHPStan knows never runs does not go back. The includer continues with
   exactly the declared type. An output may be an input too, with another type: inside the file it starts with the
   `@var` type.
-- Once a file declares any output, its outputs are **closed**: a variable it defines, overwrites or unsets without
-  declaring it, which the includer then reads, is reported.
+- A file with a header may not change the includer's variables silently: one it overwrites or unsets without declaring
+  it, which the includer then reads, is reported. Once it declares any output, its outputs are **closed**: a variable it
+  creates is reported too.
 - Passing a variable to a by-reference parameter is a write with the out type PHPStan resolves for the call
   (`@param-out`, also a conditional or generic one). It is certain only where the callee promises the write (a
   `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a function PHPStan models such
@@ -205,7 +207,7 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `headerOutputType` | A declared output has a wrong type where the file goes back, reported at the writes that give it ("… expects string, string\|null given at the end of the file, written here."; "… written by included file fill.php."; "… bound here." for a reference binding). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, narrow it (`assert()`, a condition), or widen the tag. |
 | `headerOutputInvalid` | An `@orisai-spaghetti-var-out` tag that does not name a type and a variable; its type is checked as a `@var` type (`class.notFound`, `varTag.unresolvableType`). | Write `@orisai-spaghetti-var-out Type $name`. |
 | `outputTagNotInHeader`, `optionalTagNotInHeader` | An `@orisai-spaghetti-var-out` or `@orisai-spaghetti-var-optional` tag outside the file's header doc block; it is ignored. | Move it to the header. |
-| `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput` | A file with declared outputs defines, overwrites or unsets a variable it does not declare, and the includer reads it afterwards (possibly: only on some paths, through a by-reference argument the callee does not promise to write, or a closure's `use (&$x)`). | Declare the output, or stop writing the variable. |
+| `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput` | A file with a header overwrites or unsets a variable of the includer it does not declare, or one with declared outputs defines it, and the includer reads it afterwards (possibly: only on some paths, through a by-reference argument the callee does not promise to write, or a closure's `use (&$x)`). | Declare the output, or stop writing the variable. |
 | `unknownTag` | An `@orisai-spaghetti-*` tag of an unknown name in an analysed file; it is ignored. | Fix the name. |
 | `variableDefinedByInclude` | A variable only the include defines is read after it ("Variable $filename read after the include is defined only by included file export.php."): a hidden output. Not reported at a bootstrap include, the first include on its path in the including code, where that code assigned before it only variables the included file reads, or a file of `bootstrapFiles`; nor for a variable declared as an output by the file defining it, or as an input by each later included file reading it when the including code does not read it itself. | Define the variable before the include, declare it with `@orisai-spaghetti-var-out` in the defining file or `@var` in the included file reading it, or list the file in `bootstrapFiles`. |
 

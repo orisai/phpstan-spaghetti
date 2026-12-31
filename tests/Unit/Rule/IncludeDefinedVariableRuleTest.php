@@ -96,6 +96,28 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAFileWithAHeaderOverwritingOrUnsettingAVariableOfTheIncluderIsReportedWithoutOutputsToo(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/OverwritesHeader';
+		$files = [];
+		foreach (['page', 'part', 'further', 'bootstrap', 'settings', 'no_header', 'plain'] as $file) {
+			$files[] = $fixtures . '/' . $file . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$tip = 'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.';
+		$message = static fn (string $name, string $how, string $file): string => 'Variable $' . $name
+			. ' read after the include ' . $how . ' by included file ' . $fixtures . '/' . $file
+			. '.php, which does not declare it as an output.';
+		$this->analyse($files, [
+			[$message('name', 'is overwritten', 'part'), 12, $tip],
+			[$message('sometimes', 'may be overwritten', 'part'), 12, $tip],
+			[$message('gone', 'is unset', 'part'), 12, $tip],
+			[$message('further', 'is overwritten', 'part'), 12, $tip],
+			[$message('own', 'is overwritten', 'settings'), 5, $tip],
+		]);
+	}
+
 	public function testALaterIncludeReadsAVariableWhenItsFirstMentionInPhpsOrderReadsIt(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/FirstMention';

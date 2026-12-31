@@ -116,6 +116,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type Recorded from WalkDependencies
  * @phpstan-import-type Facts from SourceFacts
  * @phpstan-import-type Foreign from SummaryStore
+ * @phpstan-import-type Overwrite from SummaryStore
  * @phpstan-import-type NotFollowed from OutsideFiles
  */
 final class SummaryBuilder
@@ -548,7 +549,7 @@ final class SummaryBuilder
 		$foreignReach = [];
 		foreach ($foreign as $file => $foreignFile) {
 			if ($foreignFile['notFollowed'] !== null) {
-				$foreignReach[$file] = [$foreignFile['header'], $foreignFile['outputs']];
+				$foreignReach[$file] = [$foreignFile['header'], $foreignFile['outputs'] + $foreignFile['overwrites']];
 			}
 		}
 
@@ -576,8 +577,8 @@ final class SummaryBuilder
 		$store->putFlags($graph->reachOf($this->onceTargets));
 		[$mentioned, $reads] = $this->readSets($graph, $order);
 		$this->reads = array_diff_key($reads, $foreignReach);
-		$foreignOutputs = $this->foreignOutputs();
-		$writes = $foreignOutputs;
+		$foreignWrites = $this->foreignWrites();
+		$writes = $foreignWrites;
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
 			$writes[$file] = $facts['writes'] === null ? null : $facts['writes'] + array_fill_keys(
@@ -587,7 +588,7 @@ final class SummaryBuilder
 		}
 
 		$this->writes = self::closeOverIncludes($graph, $order, $writes);
-		$own = $foreignOutputs;
+		$own = $foreignWrites;
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
 			$own[$file] = $facts['writes'] === null
@@ -739,6 +740,25 @@ final class SummaryBuilder
 	}
 
 	/**
+	 * @return array<string, array<string, true>> what each file outside the analysed paths that is not followed writes:
+	 *     the outputs its header declares and what its code writes besides
+	 */
+	private function foreignWrites(bool $certain = false): array
+	{
+		assert($this->store !== null);
+		$writes = $this->foreignOutputs();
+		foreach (array_keys($writes) as $file) {
+			foreach ($this->store->overwritesOf($file) as $name => [$isCertain]) {
+				if ($isCertain || !$certain) {
+					$writes[$file][$name] = true;
+				}
+			}
+		}
+
+		return $writes;
+	}
+
+	/**
 	 * @return array<string, array<string, mixed>>
 	 */
 	private function declaredInputs(IncludeGraph $graph): array
@@ -764,6 +784,10 @@ final class SummaryBuilder
 	{
 		$declared = $this->foreignOutputs();
 		$undeclared = [];
+		foreach ($this->foreignWrites() as $file => $writes) {
+			$undeclared[$file] = array_diff_key($writes, $declared[$file]);
+		}
+
 		$covered = [];
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
@@ -799,13 +823,14 @@ final class SummaryBuilder
 	 * @return array{array<string, array<string, true>|null>, array<string, array<string, true>>} what it may write,
 	 *     syntactically and as PHPStan's walks saw it (a by-reference argument), and what it writes on every path back
 	 *     to its includer (closed over the include statements before any possible return whose files certainly run
-	 *     there); of a file outside the analysed paths described by its header, the outputs that declares
+	 *     there); of a file outside the analysed paths described by its header, the outputs that declares and what its
+	 *     code writes
 	 */
 	private function writtenByFiles(IncludeGraph $graph, array $order): array
 	{
 		$typed = [];
-		$writes = $this->foreignOutputs();
-		$certain = $writes;
+		$writes = $this->foreignWrites();
+		$certain = $this->foreignWrites(true);
 		foreach ($order as $file) {
 			$typed[$file] = [];
 			$certain[$file] = $this->facts->of($file)['certain']['writes'];
@@ -903,14 +928,17 @@ final class SummaryBuilder
 					$notFollowed = $this->outsideFiles->notFollowed($target);
 					$facts = $notFollowed === OutsideFiles::Header ? $this->facts->of($target) : null;
 					$optionals = $facts !== null ? $this->headerTypes->outputs($target, $facts['optionals']) : [];
+					$inputs = $facts !== null
+						? $this->headerTypes->inputs($target, $facts['header']) + $optionals
+						: [];
+					$outputs = $facts !== null ? $this->headerTypes->outputs($target, $facts['outputs']) : [];
 					$foreign[$target] = [
 						'notFollowed' => $notFollowed,
 						'through' => null,
-						'header' => $facts !== null
-							? $this->headerTypes->inputs($target, $facts['header']) + $optionals
-							: [],
+						'header' => $inputs,
 						'optional' => array_keys($optionals),
-						'outputs' => $facts !== null ? $this->headerTypes->outputs($target, $facts['outputs']) : [],
+						'outputs' => $outputs,
+						'overwrites' => $facts !== null ? self::overwrites($facts, $inputs + $outputs) : [],
 					];
 				}
 			}
@@ -922,6 +950,29 @@ final class SummaryBuilder
 		}
 
 		return $foreign;
+	}
+
+	/**
+	 * What the top level of the file writes besides the variables its header names.
+	 *
+	 * @param Facts $facts
+	 * @param array<string, mixed> $declared
+	 * @return array<string, Overwrite>
+	 */
+	private static function overwrites(array $facts, array $declared): array
+	{
+		$overwrites = [];
+		foreach (self::sortedNames(array_diff_key($facts['assigns'] + $facts['unsets'], $declared)) ?? [] as $name) {
+			if ($name !== 'this' && !in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
+				$overwrites[$name] = [
+					isset($facts['certain']['writes'][$name]),
+					isset($facts['defines'][$name]) || !isset($facts['unsets'][$name]),
+					isset($facts['unsets'][$name]),
+				];
+			}
+		}
+
+		return $overwrites;
 	}
 
 	/**
@@ -1141,6 +1192,7 @@ final class SummaryBuilder
 						$name,
 						$own['outputs'],
 						$writes[$file],
+						count($own['header']) > 1,
 						isset($certainWrites[$file][$name]) || ($entries[$file][$name][1] ?? false),
 					)
 				) {
@@ -1178,6 +1230,7 @@ final class SummaryBuilder
 	 *
 	 * @param array<string, mixed> $outputs
 	 * @param array<string, true>|null $writes
+	 * @param bool $others whether the header declares another variable too, so that the file keeps a header
 	 * @param bool $defined whether an includer has the variable after the file on every path
 	 */
 	private function isTagRemovable(
@@ -1186,13 +1239,14 @@ final class SummaryBuilder
 		string $name,
 		array $outputs,
 		?array $writes,
+		bool $others,
 		bool $defined
 	): bool
 	{
 		if (
 			($writes === null || isset($writes[$name]))
 			&& !isset($outputs[$name])
-			&& ($outputs !== [] || (!$defined && $graph->getSitesOf($file) !== []))
+			&& ($outputs !== [] || $others || (!$defined && $graph->getSitesOf($file) !== []))
 		) {
 			return false;
 		}
@@ -2416,6 +2470,7 @@ final class SummaryBuilder
 		array &$reads
 	): void
 	{
+		assert($this->store !== null);
 		$position = $include->getStartFilePos();
 		$facts = $this->facts->of($file);
 		$origins = $facts['includeOrigins'][$position] ?? [];
@@ -2430,7 +2485,9 @@ final class SummaryBuilder
 			$walked = $this->memo[$target][$context] ?? null;
 			$definitions->included(
 				$position,
-				$walked !== null ? $walked['defines'] : array_keys($result['exit'] ?? []),
+				$walked !== null
+					? $walked['defines']
+					: ScopeVariables::names(($result['exit'] ?? []) + $this->store->overwritesOf($target)),
 			);
 			foreach ($result !== null ? $result['requires'] : [] as $name => [$certain, $in]) {
 				if (($entry[$name][1] ?? false) || isset($optional[$name])) {
@@ -2549,7 +2606,8 @@ final class SummaryBuilder
 		assert($this->store !== null);
 		foreach ($this->store->getForeign() as $file => $foreign) {
 			if ($foreign['notFollowed'] !== null) {
-				$reads[$file] = array_fill_keys(array_keys($foreign['header']), true);
+				// What it overwrites is passed through the files including it, which then leave it overwritten.
+				$reads[$file] = array_fill_keys(array_keys($foreign['header'] + $foreign['overwrites']), true);
 			}
 		}
 

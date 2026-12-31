@@ -26,7 +26,7 @@ final class NotAnalysedTypeInferenceTest extends TypeInferenceTestCase
 	 *
 	 * @dataProvider provideAsserts
 	 */
-	public function testAFileOutsideTheAnalysedPathsIsFollowedWithoutAHeaderAndGivesOnlyTheOutputsOfItsHeader(
+	public function testAFileOutsideTheAnalysedPathsIsFollowedWithoutAHeaderAndGivesTheOutputsOfItsHeaderAndMixedForTheRest(
 		string $assertType,
 		string $file,
 		...$args

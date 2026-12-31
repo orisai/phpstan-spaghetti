@@ -40,7 +40,8 @@ use function unlink;
 use function unserialize;
 
 /**
- * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared}
+ * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared, overwrites: array<string, Overwrite>}
+ * @phpstan-type Overwrite array{bool, bool, bool}
  * @phpstan-import-type NotFollowed from OutsideFiles
  * @phpstan-import-type Shape from FileSummary
  * @phpstan-import-type Variables from FileSummary
@@ -358,6 +359,17 @@ final class SummaryStore
 		}
 
 		return ['exit' => $exit, 'includeType' => 'mixed', 'requires' => [], 'ends' => []];
+	}
+
+	/**
+	 * What the code of a file outside the analysed paths described by its header writes without declaring it.
+	 *
+	 * @return array<string, Overwrite> whether on every path back to the includer, whether it may assign it, whether it may
+	 *     unset it
+	 */
+	public function overwritesOf(string $file): array
+	{
+		return $this->foreign($file)['overwrites'] ?? [];
 	}
 
 	/**

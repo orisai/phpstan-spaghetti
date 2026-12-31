@@ -367,6 +367,15 @@ final class SeedEffects
 				} elseif ($foreign !== null && isset($foreign['outputs'][$name])) {
 					$certain = true;
 					$known = true;
+				} elseif (isset($foreign['overwrites'][$name])) {
+					[$certain, $assigns] = $foreign['overwrites'][$name];
+					$perTarget[$name][$target] = [
+						$certain && $runs === IncludeRuns::Runs,
+						$assigns ? new MixedType(true) : null,
+						true,
+					];
+
+					continue;
 				} else {
 					continue;
 				}
@@ -508,6 +517,10 @@ final class SeedEffects
 				}
 			}
 
+			if ($runs !== IncludeRuns::NoOp) {
+				$targetVariables += $this->overwritten($include, $target, $runs === IncludeRuns::Runs);
+			}
+
 			if (in_array($target, $onceTargets, true)) {
 				$targetVariables[OnceFlags::variableName($target)] = [new ConstantBooleanType(true), true, false];
 			}
@@ -525,6 +538,29 @@ final class SeedEffects
 		}
 
 		return $this->mergeTargets($perTarget, $scope);
+	}
+
+	/**
+	 * The variables a file outside the analysed paths writes though its header does not name them.
+	 *
+	 * @return array<string, Effect>
+	 */
+	private function overwritten(Include_ $include, string $target, bool $runs): array
+	{
+		$variables = [];
+		foreach (ScopeVariables::names($this->store->overwritesOf($target)) as $name) {
+			[$certain, $assigns, $unsets] = $this->store->overwritesOf($target)[$name];
+			if ($name === $include->getAttribute(SeedVisitor::AssignedAttribute)) {
+				continue;
+			}
+
+			$certain = $certain && $runs;
+			$variables[$name] = !$assigns || ($unsets && !$runs) ? [null, $certain && !$assigns, false] : [new MixedType(
+				true,
+			), $certain || $unsets, $unsets];
+		}
+
+		return $variables;
 	}
 
 	/**

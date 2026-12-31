@@ -143,7 +143,10 @@ final class IncludeDefinedVariableRule implements Rule
 			$contract = $this->store->contractOf($target);
 			// A file declaring any output declares all of them, bootstrap or not.
 			$closed = $contract !== null && $contract[1] !== [];
-			if (!$closed && $this->isBootstrap($target, $include, $bodyReads)) {
+			// A file with a header tells what it does to the variables of its includer.
+			$headed = $contract !== null && ($contract[0] !== [] || $closed);
+			$bootstrap = !$closed && $this->isBootstrap($target, $include, $bodyReads);
+			if ($bootstrap && !$headed) {
 				continue;
 			}
 
@@ -158,13 +161,16 @@ final class IncludeDefinedVariableRule implements Rule
 			foreach (ScopeVariables::names($exit) as $name) {
 				$variable = $exit[$name];
 				$existed = isset($defined[$name]);
+				if (isset($contract[1][$name]) || ($closed || $existed ? isset($contract[0][$name]) : $bootstrap)) {
+					continue;
+				}
+
 				if (
-					($closed && (isset($contract[0][$name]) || isset($contract[1][$name])))
-					|| ($variable === null && !$existed)
+					($variable === null && !$existed)
 					|| $name === 'this'
 					|| OnceFlags::fileOf($name) !== null
 					|| in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)
-					|| ($existed && !$closed)
+					|| ($existed && !$headed)
 					|| (!$closed && $summary !== null && in_array($name, $summary->declaredWrites, true))
 					// A variable it had: only one the file (or what it includes at its top level) writes itself counts, not one
 					// it merely passes to a call.
@@ -180,6 +186,16 @@ final class IncludeDefinedVariableRule implements Rule
 				$candidates[$name] = $existed ? ($variable === null ? 'unset' : 'overwritten') : 'defined';
 			}
 
+			$certainly = array_fill_keys($summary !== null ? $summary->certainWrites : [], true);
+			foreach ($this->store->overwritesOf($target) as $name => [$certain, $assigns]) {
+				if (isset($defined[$name])) {
+					$candidates[$name] = $assigns ? 'overwritten' : 'unset';
+					$certainly += $certain ? [$name => true] : [];
+				} elseif ($assigns && !$bootstrap) {
+					$candidates[$name] = 'defined';
+				}
+			}
+
 			$names = ScopeVariables::names($candidates);
 			$readAfter = $this->readsAfter($file, $bodyReads, $include, $names, $scope);
 			foreach ($names as $name) {
@@ -187,14 +203,9 @@ final class IncludeDefinedVariableRule implements Rule
 					continue;
 				}
 
-				if ($closed) {
-					$how = $candidates[$name];
-					$errors[] = $this->undeclared(
-						$name,
-						$target,
-						$how,
-						$how === 'defined' || ($summary !== null && in_array($name, $summary->certainWrites, true)),
-					);
+				$how = $candidates[$name];
+				if ($closed || $how !== 'defined') {
+					$errors[] = $this->undeclared($name, $target, $how, $how === 'defined' || isset($certainly[$name]));
 
 					continue;
 				}

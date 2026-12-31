@@ -462,6 +462,66 @@ final class NotAnalysedFilesTest extends TestCase
 				'page.php:4 Dumped type: array{1, int}',
 			],
 		];
+
+		$undeclared = static fn (string $name, string $how, string $by): string => 'page.php:3 Variable $' . $name
+			. ' read after the include ' . $how . ' by included file ' . $by . ', which does not declare it as an output.';
+		$overwritten = 'vendor/lib/overwrites.php';
+		$read = '\\PHPStan\\dumpType([$count, $always, $kept, $maybe]);' . "\n"
+			. '\\PHPStan\\dumpType([$gone ?? null, $mayGo ?? null]);' . "\n";
+		$dumped = [
+			'page.php:4 Dumped type: array{1, mixed, 1, mixed}',
+			'page.php:5 Dumped type: array{mixed, mixed}',
+			$undeclared('always', 'is overwritten', '%s'),
+			$undeclared('maybe', 'may be overwritten', '%s'),
+			$undeclared('gone', 'is unset', '%s'),
+		];
+		$had = "<?php\n\$count = \$always = \$kept = \$maybe = \$gone = \$mayGo = \$both = 1;\n";
+
+		yield 'with a header not naming what it writes' => [
+			$had . "include __DIR__ . '/../" . $overwritten . "';\n" . $read,
+			[
+				'page.php:3 Included file ' . $overwritten . self::Message,
+				...str_replace('%s', $overwritten, $dumped),
+				$undeclared('mayGo', 'may be unset', $overwritten),
+			],
+		];
+
+		yield 'with a header not naming what it writes, included by an analysed file with a header' => [
+			$had . "include __DIR__ . '/passing.php';\n" . $read,
+			[
+				...str_replace('%s', 'src/passing.php', $dumped),
+				$undeclared('mayGo', 'may be overwritten', 'src/passing.php'),
+			],
+		];
+
+		yield 'with a header not naming what it writes, which the includer does not have' => [
+			"<?php\n\$count = 1;\ninclude __DIR__ . '/../" . $overwritten . "';\necho \$always;\n",
+			[
+				'page.php:3 Included file ' . $overwritten . self::Message,
+				'page.php:3 Variable $always read after the include is defined only by included file ' . $overwritten . '.',
+				'page.php:4 Parameter #1 (mixed) of echo cannot be converted to string.',
+			],
+		];
+
+		yield 'with a header not naming what it both writes and unsets' => [
+			$had . "include __DIR__ . '/../" . $overwritten . "';\n\\PHPStan\\dumpType(\$both ?? null);\n",
+			[
+				'page.php:3 Included file ' . $overwritten . self::Message,
+				'page.php:4 Dumped type: mixed',
+				$undeclared('both', 'may be overwritten', $overwritten),
+			],
+		];
+
+		yield 'with a header not naming what it writes, in one of the targets' => [
+			"<?php\n\$count = \$always = \$both = 1;\ninclude __DIR__ . (rand(0, 1) === 1 ? '/../" . $overwritten
+			. "' : '/empty.php');\n\\PHPStan\\dumpType([\$always, \$both ?? null]);\n",
+			[
+				'page.php:3 Included file ' . $overwritten . self::Message,
+				'page.php:4 Dumped type: array{mixed, mixed}',
+				$undeclared('always', 'is overwritten', $overwritten),
+				$undeclared('both', 'may be overwritten', $overwritten),
+			],
+		];
 	}
 
 	/**
@@ -483,6 +543,9 @@ final class NotAnalysedFilesTest extends TestCase
 			'large' => str_repeat("echo 'some text';\n", 40_000),
 			'undeclared' => "include __DIR__ . '/../../src/undeclared.php';\n",
 			'declared' => "include __DIR__ . '/../../src/declared.php';\n",
+			'overwrites' => "/** @var int \$count */\necho \$count;\n\$always = 'text';\n"
+				. "if (rand(0, 1) === 1) {\n\t\$maybe = 'text';\n\tunset(\$mayGo);\n\t\$both = 'text';\n\tunset(\$both);\n}\n"
+				. "unset(\$gone);\n",
 			'header' => "/**\n * @var string \$a\n * @orisai-spaghetti-var-out int \$out\n */\necho \$a;\n\$a = 5;\n",
 		];
 		foreach ($library as $name => $code) {
@@ -492,6 +555,11 @@ final class NotAnalysedFilesTest extends TestCase
 		file_put_contents($this->directory . '/src/part.php', "<?php\n\\PHPStan\\dumpType(\$given ?? null);\n");
 		file_put_contents($this->directory . '/src/undeclared.php', "<?php\necho \$count;\n");
 		file_put_contents($this->directory . '/src/declared.php', "<?php\n/** @var int \$count */\necho \$count;\n");
+		file_put_contents($this->directory . '/src/empty.php', "<?php\n");
+		file_put_contents(
+			$this->directory . '/src/passing.php',
+			"<?php\n/** @var int \$count */\ninclude __DIR__ . '/../vendor/lib/overwrites.php';\n",
+		);
 		file_put_contents($this->directory . '/src/page.php', $page);
 		sort($expected);
 		$messages = array_values(array_filter(
@@ -537,6 +605,16 @@ final class NotAnalysedFilesTest extends TestCase
 			'a parse error' => ['if (', '', [$dumped('1'), $not(' and cannot be parsed: what it does')]],
 			'a header' => ["/** @orisai-spaghetti-var-out float \$a */\n\$a = 'x';", '', [
 				$dumped('float'),
+				$not(': what it does'),
+			]],
+			'a header not naming what the code writes' => ["/** @orisai-spaghetti-var-optional int \$b */\n\$a = 'x';", '', [
+				$dumped('mixed'),
+				$not(': what it does'),
+				'page.php:3 Variable $a read after the include is overwritten by included file vendor/lib/lib.php, which does'
+					. ' not declare it as an output.',
+			]],
+			'the code no longer writing it' => ['/** @orisai-spaghetti-var-optional int $b */', '', [
+				$dumped('1'),
 				$not(': what it does'),
 			]],
 			'nothing' => ['', '', [$dumped('1')]],

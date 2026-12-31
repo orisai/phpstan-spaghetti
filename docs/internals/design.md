@@ -107,7 +107,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **The header is the included file's contract.** A PHPDoc at the top of an included file may declare its variables.
   As with a method's parameter types, inside the file a declared variable has the declared type, and every include
   site must pass a subtype. There is no mode in which the site's type wins. A header does not change what the
-  including file sees afterwards unless the file writes the variable. Narrowing to the types really passed and dead
+  including file sees afterwards unless the file writes the variable. What the file does to variables the header does
+  not name is reported where the includer reads them afterwards (below). Narrowing to the types really passed and dead
   code for types that never arrive need rules of their own ([follow-ups.md](follow-ups.md#deferred)).
 - **A doc comment is a header by what it declares.** The header is the first doc comment up to the first statement
   (before or on `declare`, `namespace`, inline HTML, an import; of several on one statement the last) that has an
@@ -473,6 +474,12 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 
 ### What an included file gives its includers
 
+- **Without a header the includer's variables are computed**: after the include each is the union of what it was and
+  of everything the file may have written, possibly undefined where the file may unset it or creates it on some paths
+  only; the same for an analysed file and one outside the analysed paths that is followed. An include gives exactly what
+  PHPStan gives for the file's code in place of the include, so what PHPStan does not see there is not seen here either:
+  `extract()` or `$$name` with a name that is not known, `$GLOBALS['x'] = …`, a called function's `global $x`
+  ([phpstan-upstream.md](phpstan-upstream.md)). Pinned by `Integration\IncludeInPlaceTest`.
 - **Both an automatic check and declared outputs.** The full analysis works out of the box; a declaration is a
   deliberate interface tightening what is allowed. Out of the box, every variable an included file writes is an output
   and only the surprising ones are reported, in the weaker tier (`variableDefinedByInclude`): a variable not defined in
@@ -481,7 +488,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   Deliberately, a header may declare outputs after PHPStan's `@param-out` (`@orisai-spaghetti-var-out Type $name`): the
   file must leave the variable with that type on every path back to the includer, the includer sees the declared type,
   and once a file declares any output its outputs are closed (below). A file without `@orisai-spaghetti-var-out` keeps
-  the automatic check.
+  the automatic check for the variables it creates; with any header it may not overwrite one of the includer's without
+  declaring it (below).
 - **Which includes are bootstrap includes.** The automatic criterion is the default: the site is the includer's first
   include and before it the includer assigns only variables the target reads. A parameter listing bootstrap files
   replaces it when set.
@@ -570,9 +578,10 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   that the includer did not define before, that the header declares neither as output nor as input and that the
   includer reads afterwards is reported (`undeclaredIncludeOutput`, certain wording), bootstrap include or not;
   `variableDefinedByInclude` is not reported for such a file. A tag on a file nobody includes does nothing.
-- **Closed outputs also cover overwrites.** A variable the includer had (defined or possibly defined) that the file
-  writes, is not declared (neither output nor input: an input keeps `headerVariableAssignType`) and that the includer
-  reads afterwards is reported at the include site: "Variable $i read after the include is overwritten by included file
+- **A file with a header does not overwrite silently.** Whatever its header declares, inputs only too, a variable the
+  includer had (defined or possibly defined) that the file writes, is not declared (neither output nor input: an input
+  keeps `headerVariableAssignType`; without declared outputs also not one every file writing it declares as its output) and
+  that the includer reads afterwards is reported at the include site, bootstrap include or not: "Variable $i read after the include is overwritten by included file
   loop.php, which does not declare it as an output." (for example the included file's `foreach ($rows as $i => …)`
   clobbering the includer's `$i`). A write is what the file itself, or a file it includes at its top level, writes
   syntactically at the top level: an assignment (also an operator assignment or a write through an offset or a property
@@ -582,6 +591,15 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   overwritten", "is unset", `undeclaredIncludeOutput`) when the write is on every path back to the includer, otherwise
   possible ("may be overwritten", "may be unset", `possiblyUndeclaredIncludeOutput`): inside a branch or a loop (a
   `foreach` that may not iterate), after a possible `return`.
+- **An overwritten variable of a file outside the analysed paths is `mixed`.** Such a file with a header is not walked,
+  so of a variable the header does not name its code tells only that it is written: after the include it is `mixed`,
+  possibly undefined where the file may unset it or creates it on some paths only (`Foreign`'s `overwrites`,
+  `SeedEffects::overwritten()`), and it is reported like one of an analysed file, a new one too (`undeclaredIncludeOutput`
+  where the header declares outputs, else `variableDefinedByInclude`). A header naming the variable is believed. Not
+  known: what the file writes by name, by a by-reference argument or through what it includes itself, which the
+  `includedFileNotAnalysed` of the site stands for. An analysed file between passes it on: what the outside file
+  overwrites is read by the files including it, so that they get the variable and leave it `mixed`. Pinned by
+  `Integration\NotAnalysedFilesTest`.
 - **Certainty carries through unconditional includes.** A write of a file the closed file includes by an include
   statement at its top level before any possible `return` is certain when the included file writes it on every path
   itself: for every target of the site (all of them write it), the path naming no missing file, and a `_once` include
@@ -765,8 +783,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
 - **A variable that is also an output has the output's contract.** Its type is judged where the file goes back to its
   includer ([Declared outputs](#declared-outputs)), not at the include, as for an own assignment. An optional input
   is judged as a mandatory one.
-- **An included file outside the analysed paths** writes what is known of it: with a header its declared outputs, without
-  one what its code writes.
+- **An included file outside the analysed paths** writes what is known of it: with a header its declared outputs
+  and, as `mixed`, what its code writes besides, without one what its code writes.
 - **A write through a function the included file calls** (`global $x`, `$GLOBALS['x'] = …`) is in the weaker tier, where the
   files run in the global scope. A binding alone is no wrong type (`global $x; echo $x;`), so what counts is a value the
   body, or one it calls, may leave the variable with: an expression of the same type everywhere (a literal, a constant,
@@ -1071,8 +1089,8 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     the includer's variables unless called, and the tracing core reads called bodies itself.
   - **A header wins over the code.** A file with a header (any of its tags) is not walked: its `@var` tags
     are checked at the include site, its `@orisai-spaghetti-var-optional` tags where the site defines the variable,
-    its `@orisai-spaghetti-var-out` tags are what the includer sees after the include (exactly those, certain, with the declared types; without any the includer's variables are unchanged), its value is
-    PHPStan's own. A header saying something else than the code does is not reported, as nothing in the file is; in an
+    its `@orisai-spaghetti-var-out` tags are what the includer sees after the include (certain, with the declared types), its value is PHPStan's own. A variable the header does not name but the code writes is
+    `mixed` afterwards and reported ([Closed outputs](#closed-outputs)). A header saying something else than the code does is not reported, as nothing in the file is; in an
     analysed file the same difference is reported in the file.
   - **What is not followed is reported at the include site**, once per site and target:
 
@@ -1092,7 +1110,8 @@ Rules for the design of [forms-bridge.md](forms-bridge.md) and any later trace t
     nothing, declares no read of a header variable and keeps no `--fix` from removing a tag. An edit of it neither
     walks nor analyses an includer again.
   - The sibling's include resolver answers for a followed file as for an analysed one; one that is not followed reaches no
-    local, unless its header names variables (an input, optional or not, or an output), then exactly those.
+    local, unless it has a header, then the variables that names (an input, optional or not, or an output) and those its code
+    writes.
   - Only a target that contains PHP code is reported. A file of inline HTML only (a static `.html` or `.txt`) does
     nothing when included, by construction. "Contains PHP code" is decided by PHP's own lexer, `token_get_all()` of the
     file's content: a file whose every token is `T_INLINE_HTML` has none, any other token (`<?php`, `<?=`, and `<?`
