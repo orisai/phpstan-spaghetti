@@ -144,7 +144,7 @@ final class IncludeDefinedVariableRule implements Rule
 			// A file declaring any output declares all of them, bootstrap or not.
 			$closed = $contract !== null && $contract[1] !== [];
 			// A file with a header tells what it does to the variables of its includer.
-			$headed = $contract !== null && ($contract[0] !== [] || $closed);
+			$headed = $contract !== null && ($contract[0] !== [] || $contract[3] !== [] || $closed);
 			$bootstrap = !$closed && $this->isBootstrap($target, $include, $bodyReads);
 			if ($bootstrap && !$headed) {
 				continue;
@@ -161,7 +161,11 @@ final class IncludeDefinedVariableRule implements Rule
 			foreach (ScopeVariables::names($exit) as $name) {
 				$variable = $exit[$name];
 				$existed = isset($defined[$name]);
-				if (isset($contract[1][$name]) || ($closed || $existed ? isset($contract[0][$name]) : $bootstrap)) {
+				if (
+					isset($contract[1][$name])
+					|| (!isset($contract[3][$name])
+						&& ($closed || $existed ? isset($contract[0][$name]) : $bootstrap))
+				) {
 					continue;
 				}
 
@@ -191,7 +195,7 @@ final class IncludeDefinedVariableRule implements Rule
 				if (isset($defined[$name])) {
 					$candidates[$name] = $assigns ? 'overwritten' : 'unset';
 					$certainly += $certain ? [$name => true] : [];
-				} elseif ($assigns && !$bootstrap) {
+				} elseif ($assigns && (!$bootstrap || isset($contract[3][$name]))) {
 					$candidates[$name] = 'defined';
 				}
 			}
@@ -204,8 +208,15 @@ final class IncludeDefinedVariableRule implements Rule
 				}
 
 				$how = $candidates[$name];
-				if ($closed || $how !== 'defined') {
-					$errors[] = $this->undeclared($name, $target, $how, $how === 'defined' || isset($certainly[$name]));
+				$clobbered = isset($contract[3][$name]);
+				if ($closed || $clobbered || $how !== 'defined') {
+					$errors[] = $this->undeclared(
+						$name,
+						$target,
+						$how,
+						$clobbered || $how === 'defined' || isset($certainly[$name]),
+						$clobbered,
+					);
 
 					continue;
 				}
@@ -228,20 +239,29 @@ final class IncludeDefinedVariableRule implements Rule
 		return $errors;
 	}
 
-	private function undeclared(string $name, string $target, string $how, bool $certain): IdentifierRuleError
+	private function undeclared(
+		string $name,
+		string $target,
+		string $how,
+		bool $certain,
+		bool $clobbered
+	): IdentifierRuleError
 	{
 		return Findings::message(sprintf(
-			'Variable $%s read after the include %s %s by included file %s, which does not declare it as an output.',
+			'Variable $%s read after the include %s %s by included file %s, which %s.',
 			$name,
 			$certain ? 'is' : 'may be',
 			$how,
 			$this->relative($target),
+			$clobbered ? 'declares it as clobbered' : 'does not declare it as an output',
 		))
 			->identifier(
 				$certain ? 'orisai.spaghetti.undeclaredIncludeOutput' : 'orisai.spaghetti.possiblyUndeclaredIncludeOutput',
 			)
 			->tip(
-				'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.',
+				$clobbered
+					? 'Keep the value under another name in the including file, or assign it there again.'
+					: 'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.',
 			)
 			->build();
 	}

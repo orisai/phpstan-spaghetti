@@ -42,7 +42,7 @@ use function unlink;
 use function unserialize;
 
 /**
- * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared, overwrites: array<string, Overwrite>}
+ * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared, overwrites: array<string, Overwrite>, clobbered: array<string, int>}
  * @phpstan-type Overwrite array{bool, bool, bool}
  * @phpstan-import-type NotFollowed from OutsideFiles
  * @phpstan-import-type Signature from HeaderTypes
@@ -427,9 +427,9 @@ final class SummaryStore
 	}
 
 	/**
-	 * The header (inputs, outputs and the optional inputs' names) of an included file, analysed or not.
+	 * The header (inputs, outputs, the optional inputs' names and the clobbered variables) of an included file, analysed or not.
 	 *
-	 * @return array{Declared, Declared, list<string>}|null
+	 * @return array{Declared, Declared, list<string>, array<string, int>}|null
 	 */
 	public function contractOf(string $file): ?array
 	{
@@ -440,12 +440,14 @@ final class SummaryStore
 				$header[$name] = [$description, $line];
 			}
 
-			return [$header, $summary->outputs, $summary->optional];
+			return [$header, $summary->outputs, $summary->optional, $summary->clobbered];
 		}
 
 		$foreign = $this->foreign($file);
 
-		return $foreign !== null ? [$foreign['header'], $foreign['outputs'], $foreign['optional']] : null;
+		return $foreign !== null
+			? [$foreign['header'], $foreign['outputs'], $foreign['optional'], $foreign['clobbered']]
+			: null;
 	}
 
 	public function putIncludeReach(IncludeReach $includeReach): void

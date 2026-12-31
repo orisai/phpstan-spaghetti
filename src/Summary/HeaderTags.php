@@ -16,12 +16,14 @@ use function assert;
 use function count;
 use function is_int;
 use function preg_match;
+use function preg_match_all;
 use function preg_quote;
 use function strlen;
 use function substr;
 use function substr_count;
 use function trim;
 use const PREG_OFFSET_CAPTURE;
+use const PREG_SET_ORDER;
 
 /**
  * Where the tags of a doc comment that declare a variable are: from the `@` to the end of the description.
@@ -34,6 +36,8 @@ final class HeaderTags
 	public const Optional = '@orisai-spaghetti-var-optional';
 
 	public const Output = '@orisai-spaghetti-var-out';
+
+	public const Clobbered = '@orisai-spaghetti-var-clobbered';
 
 	/** The tags PHPStan reads as @var, the one it prefers last. */
 	private const VarTags = ['@var', '@phan-var', '@psalm-var', '@phpstan-var'];
@@ -126,14 +130,14 @@ final class HeaderTags
 	}
 
 	/**
-	 * Whether the doc is a file header where its statement stands first: it declares an output or an optional input, or
-	 * names a variable the statement does not write.
+	 * Whether the doc is a file header where its statement stands first: it declares an output, an optional input or a
+	 * clobbered variable, or names a variable the statement does not write.
 	 *
 	 * @param array<string, true> $written the variables the statement writes
 	 */
 	public function declares(string $doc, array $written): bool
 	{
-		if (preg_match('~^\s*(?:/\*\*|\*)?\s*@orisai-spaghetti-var-(?:out|optional)\b~m', $doc) === 1) {
+		if (preg_match('~^\s*(?:/\*\*|\*)?\s*@orisai-spaghetti-var-(?:out|optional|clobbered)\b~m', $doc) === 1) {
 			return true;
 		}
 
@@ -148,6 +152,21 @@ final class HeaderTags
 		}
 
 		return false;
+	}
+
+	/**
+	 * @return list<array{string, int}> the value of each tag naming a clobbered variable, and its line counted from 0
+	 */
+	public function clobbered(string $doc): array
+	{
+		$pattern = '~^[ \t]*(?:/\*\*|\*)?[ \t]*' . self::Clobbered . '\b[ \t]*([^\r\n]*?)[ \t]*(?:\*/)?[ \t]*$~m';
+		preg_match_all($pattern, $doc, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+		$clobbered = [];
+		foreach ($matches as $match) {
+			$clobbered[] = [$match[1][0], substr_count($doc, "\n", 0, $match[1][1])];
+		}
+
+		return $clobbered;
 	}
 
 	/**

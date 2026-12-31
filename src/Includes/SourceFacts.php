@@ -53,6 +53,7 @@ use function is_file;
 use function is_int;
 use function is_string;
 use function mkdir;
+use function preg_match;
 use function rename;
 use function serialize;
 use function sha1;
@@ -105,6 +106,7 @@ use const T_INLINE_HTML;
  *     outputs: array<string, array{string, int, string}>,
  *     invalidOutputs: list<array{string, string, int}>,
  *     optionals: array<string, array{string, int, string}>,
+ *     clobbered: array<string, int>,
  * }
  * @phpstan-import-type Encoded from PathExpressions
  * @phpstan-import-type Origins from ReadVariables
@@ -380,6 +382,8 @@ final class SourceFacts
 		[$outputs, $invalidOutputs] = $this->tagged($header, '@orisai-spaghetti-var-out');
 		[$optionals, $invalidOptionals] = $this->tagged($header, '@orisai-spaghetti-var-optional');
 
+		[$clobbered, $invalidClobbered] = $this->clobbered($header);
+
 		$sites = self::sites($nodes);
 		$script = (new NodeFinder())->findFirst(
 			$nodes,
@@ -422,8 +426,9 @@ final class SourceFacts
 			'valid' => $this->sources->isValid($file),
 			'header' => $header,
 			'outputs' => $outputs,
-			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals),
+			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals, $invalidClobbered),
 			'optionals' => $optionals,
+			'clobbered' => $clobbered,
 		];
 		if ($sites === [] && !$script) {
 			$this->sources->forget($file);
@@ -520,6 +525,32 @@ final class SourceFacts
 		}
 
 		return [$outputs, $invalid];
+	}
+
+	/**
+	 * The variables the header says the file uses for itself.
+	 *
+	 * @param array{string, int, array<string, true>, bool}|null $header
+	 * @return array{array<string, int>, list<array{string, string, int}>} the line of the tag by name, and the tags that
+	 *     do not name a variable
+	 */
+	private function clobbered(?array $header): array
+	{
+		if ($header === null) {
+			return [[], []];
+		}
+
+		$clobbered = [];
+		$invalid = [];
+		foreach ($this->headerTags->clobbered($header[0]) as [$value, $line]) {
+			if (preg_match('~^\$(\w+)(?!\S)~', $value, $match) === 1) {
+				$clobbered[$match[1]] = $header[1] + $line;
+			} else {
+				$invalid[] = [HeaderTags::Clobbered, $value, $header[1] + $line];
+			}
+		}
+
+		return [$clobbered, $invalid];
 	}
 
 	/**

@@ -15,7 +15,7 @@ use function sha1;
  * @phpstan-type LastWrites array<string, list<array{list<string>, string|null}>>
  * @phpstan-type Result array{exit: Exit|null, includeType: string, requires: Requires, ends: list<string>, touched: list<string>}
  * @phpstan-type OpaqueRead array{file: string, byName: string|null, global: bool, outside: string|null, valid: bool}
- * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>, touched: list<string>}
+ * @phpstan-type Shape array{entry: Variables, included: bool, exit: Exit|null, includeType: string, header: Header, reads: list<string>|null, contexts: array<string, Result>, outputs: Declared, invalidOutputs: list<array{string, string, int}>, writes: list<string>|null, certainWrites: list<string>, outputTags: array<string, array{string, int, string}>, requires: Requires, optional: list<string>, optionalTags: array<string, array{string, int, string}>, lastWrites: LastWrites, ends: list<string>, declaredWrites: list<string>, opaqueReads: array<string, OpaqueRead>, removableTags: list<string>, touched: list<string>, clobbered: array<string, int>}
  */
 final class FileSummary
 {
@@ -85,6 +85,9 @@ final class FileSummary
 	/** @var list<string> the variables, `this` too, whose objects the top level hands to code that may change them */
 	public array $touched;
 
+	/** @var array<string, int> the variables the header says the file uses for itself, with the line of the tag */
+	public array $clobbered;
+
 	/**
 	 * @param Variables $entry
 	 * @param Exit|null $exit
@@ -105,6 +108,7 @@ final class FileSummary
 	 * @param array<string, OpaqueRead> $opaqueReads
 	 * @param list<string> $removableTags
 	 * @param list<string> $touched
+	 * @param array<string, int> $clobbered
 	 */
 	public function __construct(
 		array $entry,
@@ -127,9 +131,11 @@ final class FileSummary
 		array $declaredWrites = [],
 		array $opaqueReads = [],
 		array $removableTags = [],
-		array $touched = []
+		array $touched = [],
+		array $clobbered = []
 	)
 	{
+		$this->clobbered = $clobbered;
 		$this->touched = $touched;
 		$this->removableTags = $removableTags;
 		$this->opaqueReads = $opaqueReads;
@@ -180,6 +186,7 @@ final class FileSummary
 			$data['opaqueReads'],
 			$data['removableTags'],
 			$data['touched'],
+			$data['clobbered'],
 		);
 	}
 
@@ -207,6 +214,7 @@ final class FileSummary
 			$this->lastWrites,
 			$this->declaredWrites,
 			$this->opaqueReads,
+			$this->clobbered,
 		]));
 	}
 
@@ -250,6 +258,7 @@ final class FileSummary
 			'opaqueReads' => $this->opaqueReads,
 			'removableTags' => $this->removableTags,
 			'touched' => $this->touched,
+			'clobbered' => $this->clobbered,
 		];
 	}
 

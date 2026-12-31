@@ -40,10 +40,15 @@ final class HeaderTagPlacementRule implements Rule
 		$header = $tags === [] ? null : SeedVisitor::header($node->getNodes(), $this->tags);
 		$errors = [];
 		foreach ($tags as [$name, $line]) {
-			if (!in_array($name, [HeaderTags::Output, HeaderTags::Optional], true)) {
+			if (!in_array($name, [HeaderTags::Output, HeaderTags::Optional, HeaderTags::Clobbered], true)) {
 				$errors[] = Findings::message(sprintf('Unknown PHPDoc tag %s.', $name))
 					->identifier('orisai.spaghetti.unknownTag')
-					->tip(sprintf('The tags of this package are %s and %s.', HeaderTags::Output, HeaderTags::Optional))
+					->tip(sprintf(
+						'The tags of this package are %s, %s and %s.',
+						HeaderTags::Output,
+						HeaderTags::Optional,
+						HeaderTags::Clobbered,
+					))
 					->line($line)
 					->build();
 
@@ -63,9 +68,11 @@ final class HeaderTagPlacementRule implements Rule
 				$name,
 			))
 				->identifier(
-					$name === HeaderTags::Output
-						? 'orisai.spaghetti.outputTagNotInHeader'
-						: 'orisai.spaghetti.optionalTagNotInHeader',
+					$name === HeaderTags::Clobbered
+						? 'orisai.spaghetti.clobberedTagNotInHeader'
+						: ($name === HeaderTags::Output
+							? 'orisai.spaghetti.outputTagNotInHeader'
+							: 'orisai.spaghetti.optionalTagNotInHeader'),
 				)
 				->line($line)
 				->build();

@@ -966,7 +966,8 @@ final class SummaryBuilder
 						'header' => $inputs,
 						'optional' => array_keys($optionals),
 						'outputs' => $outputs,
-						'overwrites' => $facts !== null ? self::overwrites($facts, $inputs + $outputs) : [],
+						'overwrites' => $facts !== null ? self::overwrites($facts, $inputs, $outputs) : [],
+						'clobbered' => $facts !== null ? $facts['clobbered'] : [],
 					];
 				}
 			}
@@ -981,15 +982,21 @@ final class SummaryBuilder
 	}
 
 	/**
-	 * What the top level of the file writes besides the variables its header names.
+	 * What the top level of the file writes besides the variables its header names, and those it says are clobbered.
 	 *
 	 * @param Facts $facts
-	 * @param array<string, mixed> $declared
+	 * @param array<string, mixed> $inputs
+	 * @param array<string, mixed> $outputs
 	 * @return array<string, Overwrite>
 	 */
-	private static function overwrites(array $facts, array $declared): array
+	private static function overwrites(array $facts, array $inputs, array $outputs): array
 	{
 		$overwrites = [];
+		foreach (array_keys(array_diff_key($facts['clobbered'], $outputs)) as $name) {
+			$overwrites[$name] = [true, true, true];
+		}
+
+		$declared = $inputs + $outputs + $overwrites;
 		foreach (self::sortedNames(array_diff_key($facts['assigns'] + $facts['unsets'], $declared)) ?? [] as $name) {
 			if ($name !== 'this' && !in_array($name, Scope::SUPERGLOBAL_VARIABLES, true)) {
 				$overwrites[$name] = [
@@ -1220,7 +1227,7 @@ final class SummaryBuilder
 						$name,
 						$own['outputs'],
 						$writes[$file],
-						count($own['header']) > 1,
+						count($own['header']) > 1 || $this->facts->of($file)['clobbered'] !== [],
 						isset($certainWrites[$file][$name]) || ($entries[$file][$name][1] ?? false),
 					)
 				) {
@@ -1250,6 +1257,7 @@ final class SummaryBuilder
 				$opaqueReads,
 				$removableTags,
 				$own['result']['touched'],
+				$this->facts->of($file)['clobbered'],
 			));
 		}
 	}
@@ -2411,6 +2419,10 @@ final class SummaryBuilder
 			// The includers see the declared type of an output, as a caller sees a @param-out type.
 			foreach ($outputs as $name => [$description]) {
 				$exit[$name] = [$description, true, false];
+			}
+
+			foreach (array_keys(array_diff_key($facts['clobbered'], $outputs)) as $name) {
+				$exit[$name] = ['mixed', true, true];
 			}
 		}
 

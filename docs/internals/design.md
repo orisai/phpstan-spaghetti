@@ -639,6 +639,18 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `includedFileNotAnalysed` of the site stands for. An analysed file between passes it on: what the outside file
   overwrites is read by the files including it, so that they get the variable and leave it `mixed`. Pinned by
   `Integration\NotAnalysedFilesTest`.
+- **A header may name the variables the file uses for itself**: `@orisai-spaghetti-var-clobbered $i`, no type. After the
+  include the variable is `mixed` and possibly undefined, whatever the code leaves, and a read of it before the next write is
+  reported as `undeclaredIncludeOutput`, saying that the header declares it as clobbered. So a file outside the analysed
+  paths can say what a look at its code does not show (a write by name, through its own includes), and an analysed one
+  keeps its names free to change.
+  - It is no permission: the finding is the same with and without the tag, only the wording and the certainty differ.
+    The tag is not asked for anywhere.
+  - An input may be clobbered too, an output may not: the output's type counts and the tag is reported. A tag naming a
+    variable neither the file nor what it includes at its top level writes is reported (`headerClobberedUnused`), not where
+    a write by name may write it. A write by a called function (`global $i`) is not seen there.
+  - `HeaderTags::clobbered()`, `FileSummary::$clobbered`, `Foreign`'s `clobbered`, whose names are among its
+    `overwrites`. Pinned by `Integration\ClobberedVariableTest`.
 - **An include forgets the properties of the objects the file may change**, as a call does of an object it is given. The
   walk of a file collects the variables whose objects its top level hands to a call or calls a method of (PHPStan's
   `InvalidateExprNode`, which the marker after an include passes on), `$this` included; they are part of the context's

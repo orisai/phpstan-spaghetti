@@ -625,7 +625,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			}
 
 			preg_match_all(
-				'~@(?:(?:phan-|phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional))\s([^\n]*)~',
+				'~@(?:(?:phan-|phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional|clobbered))\s([^\n]*)~',
 				$comment->getText(),
 				$tags,
 			);
