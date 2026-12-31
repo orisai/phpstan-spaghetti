@@ -25,15 +25,18 @@ final class FileVariables
 	/** @var array<int, int> */
 	private array $indexes;
 
+	private ?int $phpVersionId;
+
 	/**
 	 * @param list<FilePart> $parts
 	 * @param array<int, int> $indexes
 	 */
-	private function __construct(VariableEffects $effects, array $parts, array $indexes)
+	private function __construct(VariableEffects $effects, array $parts, array $indexes, ?int $phpVersionId)
 	{
 		$this->effects = $effects;
 		$this->parts = $parts;
 		$this->indexes = $indexes;
+		$this->phpVersionId = $phpVersionId;
 	}
 
 	/**
@@ -98,7 +101,7 @@ final class FileVariables
 			}
 		}
 
-		return new self($effects, $parts, $indexes);
+		return new self($effects, $parts, $indexes, $phpVersionId);
 	}
 
 	/**
@@ -136,7 +139,11 @@ final class FileVariables
 
 	public function read(): ReadVariables
 	{
-		return Selection::readAsPerFileFacts($this->effects, $this->parts);
+		return Selection::readAsPerFileFacts(
+			$this->effects,
+			$this->parts,
+			$this->phpVersionId !== null && $this->phpVersionId < 80_000,
+		);
 	}
 
 	/**

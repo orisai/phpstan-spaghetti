@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Typing;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\NodeFinder;
@@ -38,6 +39,9 @@ final class ReadNames
 	/** The expression is the call of parse_str(). */
 	public const Parsed = 'parse_str';
 
+	/** The expression is the argument of assert(), code where it is a string. */
+	public const Asserted = 'assert';
+
 	/**
 	 * The key of an expression of a file.
 	 */
@@ -63,6 +67,13 @@ final class ReadNames
 			return $string !== null && self::isKnown($string, $scope, $onceTargets, $settled)
 				? self::appended($scope->getType($string))
 				: null;
+		}
+
+		if ($kind === self::Asserted) {
+			return ($expr instanceof CallLike || self::isKnown($expr, $scope, $onceTargets, $settled))
+				&& $scope->getType($expr)->isString()->no()
+					? []
+					: null;
 		}
 
 		if (!self::isKnown($expr, $scope, $onceTargets, $settled)) {

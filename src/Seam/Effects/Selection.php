@@ -103,8 +103,9 @@ final class Selection
 	 * them with what a closure's `use` and a function's `global` and `$GLOBALS` read; all for a read by name.
 	 *
 	 * @param list<FilePart> $parts
+	 * @param bool $runsStrings whether `assert()` runs a string as code, as below PHP 8.0
 	 */
-	public static function readAsPerFileFacts(VariableEffects $effects, array $parts): ReadVariables
+	public static function readAsPerFileFacts(VariableEffects $effects, array $parts, bool $runsStrings): ReadVariables
 	{
 		$read = new ReadVariables();
 		$ops = [];
@@ -123,6 +124,10 @@ final class Selection
 		$read->globals = array_fill_keys(array_keys($inFunction->values), true);
 		$read->dynamicGlobals = $inFunction->dynamicReads;
 		$read->nameExpressions += $inFunction->nameExpressions;
+		if ($runsStrings) {
+			self::assertedReads($effects, false, $read);
+		}
+
 		self::sort($ops);
 		foreach ($ops as [, , , , $name, $kind]) {
 			if (($kind & self::Names) !== 0) {
@@ -765,6 +770,53 @@ final class Selection
 			null,
 			$name === 'parse_str' || $name === 'mb_parse_str',
 		);
+	}
+
+	/**
+	 * The `assert()` of an expression that may be a string, which may read any variable of its scope.
+	 *
+	 * @param bool $inFunction whether the body is a function's or an arrow function's, where such code reaches the globals
+	 */
+	private static function assertedReads(VariableEffects $body, bool $inFunction, ReadVariables $read): void
+	{
+		foreach ($body->calls() as $call) {
+			$node = $call->getNode();
+			$asserted = $node instanceof Expr\FuncCall
+				&& $node->name instanceof Node\Name
+				&& $node->name->toLowerString() === 'assert'
+				? $node->getRawArgs()[0] ?? null
+				: null;
+			if (
+				!$asserted instanceof Node\Arg
+				|| self::isBoolean($asserted->value)
+				|| self::readsByName('assert', [$asserted])
+			) {
+				continue;
+			}
+
+			$position = $node->getStartFilePos();
+			$use = self::byName('assert()', [self::nameOf($read, $asserted->value, ReadNames::Asserted)], true);
+			$read->dynamicGlobals[$position] = $use;
+			$use['global'] = $inFunction;
+			$read->dynamicReads[$position] = $use;
+		}
+
+		foreach ($body->declarations() as $declaration) {
+			self::assertedReads($declaration->effects(), true, $read);
+		}
+	}
+
+	private static function isBoolean(Expr $expr): bool
+	{
+		return $expr instanceof Expr\Instanceof_
+			|| $expr instanceof Expr\BooleanNot
+			|| $expr instanceof Expr\Isset_
+			|| $expr instanceof Expr\Empty_
+			|| ($expr instanceof Expr\BinaryOp && in_array(
+				$expr->getOperatorSigil(),
+				['&&', '||', 'and', 'or', 'xor', '==', '!=', '===', '!==', '<', '<=', '>', '>='],
+				true,
+			));
 	}
 
 	/**

@@ -80,6 +80,53 @@ final class CalledReadsTest extends AnalysedDirectoryCase
 		]);
 	}
 
+	public function testAssertOfAStringRunsItBelowPhp8(): void
+	{
+		file_put_contents($this->directory . '/phpstan.neon', "\tphpVersion: 70400\n", FILE_APPEND);
+		$file = static fn (string $code): array => ['page' => self::Page . self::include(
+			'a',
+		), 'a' => self::Input . $code];
+		$opaque = static fn (string $directory): string => self::NotJudged . 'assert() in src/' . $directory
+			. '/a.php may use it by name.';
+		$this->assertCases([
+			'variable' => [$file("\$code = '\$x > 0';\nassert(\$code);\n"), [$opaque('variable')]],
+			'unknown' => [$file("assert(\$_GET['a']);\n"), [$opaque('unknown')]],
+			'called' => [$file("assert(trim(' \$x '));\n"), [$opaque('called')]],
+			'inAFunction' => [
+				$file("echo 1;\nfunction assertsCode(string \$code): void\n{\n\tassert(\$code);\n}\n"),
+				[$opaque('inAFunction')],
+			],
+			'writtenByName' => [
+				$file("\$flag = true;\nextract(\$_GET);\nassert(\$flag);\n"),
+				[$opaque('writtenByName')],
+			],
+			'boolean' => [
+				$file("\$flag = rand(0, 1) === 1;\nassert(\$flag);\nassert(is_int(rand()));\nassert(!\$flag || isset(\$other));\n"),
+				[self::Unused],
+			],
+			'runInAFunction' => [
+				[
+					'page' => "function assertsIncluding(): void\n{\n\t" . self::Page . "\t" . self::include(
+						'a',
+					) . "}\n",
+					'a' => self::Input . "\$f = static function (string \$code): void {\n\tassert(\$code);\n};\n",
+				],
+				[self::Unused],
+			],
+		]);
+	}
+
+	public function testAssertOfAStringIsAValueSincePhp8(): void
+	{
+		file_put_contents($this->directory . '/phpstan.neon', "\tphpVersion: 80000\n", FILE_APPEND);
+		$this->assertCases([
+			'value' => [
+				['page' => self::Page . self::include('a'), 'a' => self::Input . "assert(\$_GET['a']);\n"],
+				[self::Unused],
+			],
+		]);
+	}
+
 	private function turnOn(): void
 	{
 		file_put_contents(

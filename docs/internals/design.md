@@ -347,7 +347,7 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   | `$$name` as a value, in `isset()` and `??`, with an operator (`.=`, `++`), an offset or a property of it written, a reference to it, an argument | the names of its type |
   | `compact($names)` | the names of its type, nested arrays included |
   | `$GLOBALS[$key]` read, updated or its offset written | the global of that name |
-  | `$GLOBALS` as a whole, `get_defined_vars()`, `eval`; `assert()` of code below PHP 8.0 | any |
+  | `$GLOBALS` as a whole, `get_defined_vars()`, `eval`; below PHP 8.0 `assert()` of an expression that may be a string | any |
   | `global $$name` in a function | the global of that name, where the body reads a variable of that name (any, where it reads by name or includes a file); nothing at the top level |
   | `parse_str($query)` below PHP 8.0 | a variable declared as an array, which it may append to (`a[]=1`) |
 
