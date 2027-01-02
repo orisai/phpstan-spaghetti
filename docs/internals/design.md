@@ -652,8 +652,9 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   - **Where every includer is known, an analysed file needs no such tag**: in a closed project (`projectType`, read by
     `Seam\Packages`) and in a file marked `@internal`. The walk of the file tells what it writes, so removing the tag
     changes no other finding. It makes no header there, so neither its doc comment's `@throws` counts nor is a header
-    after it hidden. Wherever it stands, it is reported (`clobberedTagNotNeeded`). What such a file writes by name is not
-    checked for overwrites (above), with the tag neither.
+    after it hidden (in an open project it does where another doc comment holds the `@internal`). Wherever it stands, it
+    is reported (`clobberedTagNotNeeded`). What such a file writes by name is not checked for overwrites (above), with the
+    tag neither.
   - The facts of a file are the same whether it is analysed or not, so they hold both headers: `SourceFacts::of()` reads
     the one of an analysed file, `ofOutside()` the one of a file outside. `Foreign`'s `clobbered` are among its
     `overwrites`. Pinned by `Integration\ClobberedVariableTest`.
