@@ -401,7 +401,7 @@ final class Selection
 	 */
 	private static function isWritingCall(Node $at, array $list): bool
 	{
-		if (!$at instanceof Expr\FuncCall || !$at->name instanceof Node\Name || $at->isFirstClassCallable()) {
+		if (!$at instanceof Expr\FuncCall || !$at->name instanceof Node\Name || $at->isPartialFunctionApplication()) {
 			return false;
 		}
 
@@ -679,6 +679,10 @@ final class Selection
 		ReadVariables $read
 	): void
 	{
+		if ($call->isPartialFunctionApplication()) {
+			return;
+		}
+
 		$function = $name->toLowerString();
 		if ($function === 'compact') {
 			[$names, $any] = self::compactedNames($call, $list);

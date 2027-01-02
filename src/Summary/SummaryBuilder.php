@@ -2330,7 +2330,7 @@ final class SummaryBuilder
 
 					// Certain only where the callee promises the write: the call and PHPStan's write-back of an argument in
 					// the certain region, for the tracing core's scope tier, asked once the walk is done.
-					if ($flow !== null && $node instanceof Expr\CallLike && !$node->isFirstClassCallable()) {
+					if ($flow !== null && $node instanceof Expr\CallLike && !$node->isPartialFunctionApplication()) {
 						foreach ($node->getArgs() as $arg) {
 							if (isset($certainArguments[$arg->value->getStartFilePos()])) {
 								$this->flows->feed($flow, $node, $scope);

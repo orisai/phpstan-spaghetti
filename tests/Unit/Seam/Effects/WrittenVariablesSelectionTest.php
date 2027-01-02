@@ -36,6 +36,7 @@ final class WrittenVariablesSelectionTest extends TestCase
 		yield 'any argument' => ['f($a, $b[0], $c->d, [$e], ...$f);', ['a', 'b', 'c', 'f']];
 		yield 'method and constructor arguments' => ['$o->m($a); new C($b); C::s($c);', ['a', 'b', 'c']];
 		yield 'first-class callable' => ['f(...);', []];
+		yield 'partial application' => ['f($a, ?); extract($_GET, ?); parse_str($b, ?);', ['_GET', 'a', 'b']];
 		yield 'array item by reference' => ['$a = [&$b];', ['a', 'b']];
 		yield 'global' => ['global $a;', ['a']];
 		yield 'static' => ['static $a;', ['a']];

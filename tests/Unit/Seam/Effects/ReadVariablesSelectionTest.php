@@ -512,6 +512,19 @@ final class ReadVariablesSelectionTest extends TestCase
 		self::assertSame(['g', 'h', 'j'], $values);
 	}
 
+	public function testACallableCreatedFromAFunctionOfTheScopeReadsNothing(): void
+	{
+		$visitor = self::visit(
+			"extract(...); compact(...); get_defined_vars(...); extract(\$a, ?); extract(?); compact('b', ?);"
+			. "call_user_func('extract', ?); assert('\$c', ?);",
+			PhpVersion::fromComponents(8, 6),
+		);
+
+		self::assertFalse($visitor->all);
+		self::assertSame([], $visitor->dynamicReads);
+		self::assertSame(['a'], array_keys($visitor->values));
+	}
+
 	private static function visit(string $code, ?PhpVersion $version = null, ?int $phpVersionId = null): ReadVariables
 	{
 		$factory = new ParserFactory();

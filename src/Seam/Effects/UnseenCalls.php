@@ -718,7 +718,7 @@ final class UnseenCalls
 		}
 
 		// `function(...)` is among the calls.
-		if ($callback instanceof CallLike && $callback->isFirstClassCallable()) {
+		if ($callback instanceof CallLike && $callback->isPartialFunctionApplication()) {
 			return true;
 		}
 

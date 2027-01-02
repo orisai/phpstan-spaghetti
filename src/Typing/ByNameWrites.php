@@ -191,7 +191,7 @@ final class ByNameWrites
 	 */
 	private static function writesTheScope(FuncCall $call, int $phpVersionId): bool
 	{
-		if (!$call->name instanceof Name || $call->isFirstClassCallable()) {
+		if (!$call->name instanceof Name || $call->isPartialFunctionApplication()) {
 			return false;
 		}
 

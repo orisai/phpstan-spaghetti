@@ -591,7 +591,7 @@ final class SourceFacts
 
 				if ($expr instanceof Include_) {
 					$region['includes'][$expr->getStartLine()] = true;
-				} elseif ($expr instanceof Expr\CallLike && !$expr->isFirstClassCallable()) {
+				} elseif ($expr instanceof Expr\CallLike && !$expr->isPartialFunctionApplication()) {
 					foreach ($expr->getArgs() as $arg) {
 						if ($arg->value instanceof Expr\Variable && is_string($arg->value->name)) {
 							$region['arguments'][$arg->value->getStartFilePos()] = true;
