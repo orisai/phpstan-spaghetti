@@ -24,8 +24,10 @@ use function str_replace;
 use function stream_get_contents;
 use function strlen;
 use function strpos;
+use function strtr;
 use function substr;
 use function trim;
+use const DIRECTORY_SEPARATOR;
 use const PHP_BINARY;
 
 /**
@@ -118,9 +120,11 @@ abstract class AnalysedDirectoryCase extends TestCase
 		proc_close($process);
 		self::assertStringNotContainsString('Internal error', $output . $this->errorOutput);
 
-		$source = $this->directory . '/src/';
+		$source = strtr($this->directory, DIRECTORY_SEPARATOR, '/') . '/src/';
 		$findings = [];
 		foreach (array_map(static fn (string $line): string => trim($line), explode("\n", $output)) as $line) {
+			$file = (int) strpos($line, '.php:');
+			$line = strtr(substr($line, 0, $file), DIRECTORY_SEPARATOR, '/') . substr($line, $file);
 			if (
 				strpos($line, $source) === 0
 				&& preg_match('~^(.+:\d+:.+) \[identifier=(?:' . $this->identifiers . ')~', $line, $match) === 1

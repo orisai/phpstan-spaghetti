@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use PhpParser\Node;
@@ -13,9 +14,6 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
 use function sprintf;
-use function strlen;
-use function strpos;
-use function substr;
 
 /**
  * An include of a file with PHP code outside the analysed paths or excluded from them, where what it does is not followed.
@@ -141,9 +139,7 @@ final class IncludedFileNotAnalysedRule implements Rule
 
 	private function relative(string $file): string
 	{
-		$base = $this->currentWorkingDirectory . '/';
-
-		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+		return FilePaths::relative($this->currentWorkingDirectory, $file);
 	}
 
 }

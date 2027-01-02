@@ -20,16 +20,12 @@ use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use function array_keys;
-use function array_merge;
 use function count;
 use function dirname;
-use function explode;
-use function implode;
 use function in_array;
 use function is_file;
 use function strpos;
 use function strtolower;
-use function substr;
 
 final class IncludePathResolver
 {
@@ -101,7 +97,9 @@ final class IncludePathResolver
 
 	private function find(string $path, string $file, ?Scope $scope): ?string
 	{
-		foreach ($this->candidates($path, $file) as $candidate) {
+		$directory = dirname($file);
+		$workingDirectory = $this->workingDirectory ?? $directory;
+		foreach (PathCandidates::of($path, $directory, $workingDirectory, $this->includePath) as $candidate) {
 			if (is_file($candidate)) {
 				return $this->configuredPaths->nameOf($candidate);
 			}
@@ -309,71 +307,6 @@ final class IncludePathResolver
 		}
 
 		return $union === [] || count($union) > self::MaxCandidates ? null : $union;
-	}
-
-	/**
-	 * @return list<string>
-	 */
-	private function candidates(string $path, string $file): array
-	{
-		if ($path === '') {
-			return [];
-		}
-
-		if ($path[0] === '/' || strpos($path, '://') !== false) {
-			return [$this->normalize($path)];
-		}
-
-		$workingDirectory = $this->workingDirectory ?? dirname($file);
-		if (strpos($path, './') === 0 || strpos($path, '../') === 0) {
-			return [$this->normalize($workingDirectory . '/' . $path)];
-		}
-
-		$candidates = [];
-		foreach ($this->includePath as $directory) {
-			if ($directory === '.') {
-				$directory = $workingDirectory;
-			} elseif ($directory === '' || ($directory[0] !== '/' && strpos($directory, '://') === false)) {
-				$directory = $workingDirectory . '/' . $directory;
-			}
-
-			$candidates[] = $this->normalize($directory . '/' . $path);
-		}
-
-		$candidates[] = $this->normalize(dirname($file) . '/' . $path);
-		$candidates[] = $this->normalize($workingDirectory . '/' . $path);
-
-		return $candidates;
-	}
-
-	private function normalize(string $path): string
-	{
-		$scheme = '';
-		$schemeEnd = strpos($path, '://');
-		if ($schemeEnd !== false) {
-			$scheme = substr($path, 0, $schemeEnd + 3);
-			$path = substr($path, $schemeEnd + 3);
-		}
-
-		$parts = [];
-		foreach (explode('/', $path) as $segment) {
-			if ($segment === '' || $segment === '.') {
-				continue;
-			}
-
-			if ($segment === '..') {
-				if ($parts !== []) {
-					unset($parts[count($parts) - 1]);
-					$parts = array_merge($parts);
-				}
-
-				continue;
-			}
-
-			$parts[] = $segment;
-		}
-
-		return $scheme . '/' . implode('/', $parts);
 	}
 
 	private function isDirname(FuncCall $call): bool

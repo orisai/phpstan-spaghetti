@@ -13,7 +13,9 @@ use function implode;
 use function sprintf;
 use function strlen;
 use function strpos;
+use function strtr;
 use function substr;
+use const DIRECTORY_SEPARATOR;
 
 /**
  * @implements Rule<Include_>
@@ -48,10 +50,12 @@ final class IncludedFileNotFoundRule implements Rule
 			return [];
 		}
 
-		$directory = dirname($this->siteFile->of($scope)) . '/';
+		$directory = strtr(dirname($this->siteFile->of($scope)), DIRECTORY_SEPARATOR, '/') . '/';
 		$paths = [];
 		foreach ($missing as $path) {
-			$paths[] = strpos($path, $directory) === 0 ? substr($path, strlen($directory)) : $path;
+			$paths[] = strpos(strtr($path, DIRECTORY_SEPARATOR, '/'), $directory) === 0
+				? substr($path, strlen($directory))
+				: $path;
 		}
 
 		$require = $node->type === Include_::TYPE_REQUIRE || $node->type === Include_::TYPE_REQUIRE_ONCE;

@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -23,9 +24,6 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\VerbosityLevel;
 use function in_array;
 use function sprintf;
-use function strlen;
-use function strpos;
-use function substr;
 
 /**
  * @implements Rule<Include_>
@@ -246,9 +244,7 @@ final class IncludeHeaderRule implements Rule
 
 	private function relative(string $file): string
 	{
-		$base = $this->currentWorkingDirectory . '/';
-
-		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+		return FilePaths::relative($this->currentWorkingDirectory, $file);
 	}
 
 }
