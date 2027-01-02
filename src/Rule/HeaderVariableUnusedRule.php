@@ -5,6 +5,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 use OriPhpstan\Spaghetti\Includes\OutsideFiles;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Seam\SentText;
 use OriPhpstan\Spaghetti\Summary\FileSummary;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
@@ -23,9 +24,6 @@ use function count;
 use function in_array;
 use function sort;
 use function sprintf;
-use function strlen;
-use function strpos;
-use function substr;
 
 /**
  * @phpstan-import-type OpaqueRead from FileSummary
@@ -296,9 +294,7 @@ final class HeaderVariableUnusedRule implements Rule
 
 	private function relative(string $file): string
 	{
-		$base = $this->currentWorkingDirectory . '/';
-
-		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+		return FilePaths::relative($this->currentWorkingDirectory, $file);
 	}
 
 }

@@ -2,10 +2,10 @@
 
 namespace OriPhpstan\Spaghetti\Includes;
 
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use function realpath;
-use function strlen;
-use function strncmp;
-use function substr;
+use function strcasecmp;
+use const DIRECTORY_SEPARATOR;
 
 /**
  * The paths of the analysis as they are configured, through symlinks included, which is how PHPStan names their files.
@@ -13,8 +13,11 @@ use function substr;
 final class ConfiguredPaths
 {
 
-	/** @var array<string, string|false> the real path of each */
+	/** @var array<string, string> by the configured path */
 	private array $paths = [];
+
+	/** @var array<string, string> the real path of each that exists */
+	private array $realPaths = [];
 
 	/** @var array<string, string> */
 	private array $names = [];
@@ -26,7 +29,11 @@ final class ConfiguredPaths
 	public function __construct(array $paths, array $analysedPaths)
 	{
 		foreach ([...$paths, ...$analysedPaths] as $path) {
-			$this->paths[$path] = realpath($path);
+			$this->paths[$path] = FilePaths::normalized($path);
+			$real = realpath($path);
+			if ($real !== false) {
+				$this->realPaths[$path] = FilePaths::normalized($real);
+			}
 		}
 	}
 
@@ -40,25 +47,38 @@ final class ConfiguredPaths
 
 	private function find(string $file): string
 	{
-		foreach ($this->paths as $path => $real) {
-			if (self::isIn($file, $path)) {
-				return $file;
-			}
+		if (FilePaths::isInOneOf($this->paths, FilePaths::normalized($file))) {
+			return $this->asStored($file);
 		}
 
-		$realFile = realpath($file);
-		foreach ($this->paths as $path => $real) {
-			if ($realFile !== false && $real !== false && self::isIn($realFile, $real)) {
-				return $path . substr($realFile, strlen($real));
+		$real = realpath($file);
+		if ($real === false) {
+			return $file;
+		}
+
+		$real = FilePaths::normalized($real);
+		foreach ($this->realPaths as $path => $realPath) {
+			if ($real === $realPath) {
+				return $path;
+			}
+
+			$name = FilePaths::relative($realPath, $real);
+			if (!FilePaths::isAbsolute($name)) {
+				return FilePaths::absolute($path, $name);
 			}
 		}
 
 		return $file;
 	}
 
-	private static function isIn(string $file, string $path): bool
+	/**
+	 * Windows finds a file by its name in any case, PHPStan names it by the case it is stored in.
+	 */
+	private function asStored(string $file): string
 	{
-		return $file === $path || strncmp($file, $path . '/', strlen($path) + 1) === 0;
+		$real = DIRECTORY_SEPARATOR === '\\' ? realpath($file) : false;
+
+		return $real !== false && strcasecmp($real, $file) === 0 ? $real : $file;
 	}
 
 }

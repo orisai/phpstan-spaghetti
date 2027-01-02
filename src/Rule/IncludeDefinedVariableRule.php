@@ -7,6 +7,7 @@ use OriPhpstan\Spaghetti\Includes\SiteFile;
 use OriPhpstan\Spaghetti\Seam\EditedFile;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReads;
 use OriPhpstan\Spaghetti\Seam\Effects\IncludedValueReadsFactory;
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -33,9 +34,6 @@ use function count;
 use function in_array;
 use function realpath;
 use function sprintf;
-use function strlen;
-use function strpos;
-use function substr;
 
 /**
  * A variable an include defines and the including code then reads, where the include is not a bootstrap include.
@@ -103,7 +101,7 @@ final class IncludeDefinedVariableRule implements Rule
 		} else {
 			$this->bootstrapFiles = [];
 			foreach ($bootstrapFiles as $file) {
-				$path = strpos($file, '/') === 0 ? $file : $currentWorkingDirectory . '/' . $file;
+				$path = FilePaths::absolute($currentWorkingDirectory, $file);
 				$this->bootstrapFiles[(string) (realpath($path) !== false ? realpath($path) : $path)] = true;
 			}
 		}
@@ -419,9 +417,7 @@ final class IncludeDefinedVariableRule implements Rule
 
 	private function relative(string $file): string
 	{
-		$base = $this->currentWorkingDirectory . '/';
-
-		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+		return FilePaths::relative($this->currentWorkingDirectory, $file);
 	}
 
 }

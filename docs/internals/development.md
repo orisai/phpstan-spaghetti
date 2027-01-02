@@ -38,6 +38,14 @@ How the tests, the gates, the coverage check and the text rules of this reposito
   test (`COMPOSER_VENDOR_DIR`) and has no checkout of orisai/phpstan-nette beside this one, so such a path passes
   locally only (`Unit\Architecture\ProfileVendorPathsTest`).
 
+### Windows
+
+CI runs the tests of the group `windows` on Windows: the include paths with the paths of both systems as data
+(`PathCandidatesTest`) and a small project analysed in the main process, in workers and warm (`PortabilityTest`), whose
+findings are the same on every system and with CRLF line endings. Paths are compared and named through `Seam\FilePaths`,
+the core's. A backslash separates directories on Windows only, as in PHP; a file included there by a name in
+another case is the file PHPStan analyses.
+
 ## Gates
 
 `make gates` runs every check CI would run on the committed state of the code and records the results; `make gates-check`

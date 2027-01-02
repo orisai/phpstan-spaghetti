@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Names, strings and paths that are not valid UTF-8 (sources of an older encoding) give the same findings with any
   number of processes and on a warm run; a message shows such a byte as `\xE8`
 - An unknown option under `orisai.spaghetti` is an error
+- Windows, and files with CRLF line endings
 - PHPStan's editor mode (`--tmp-file`, `--instead-of`): an unsaved file is analysed with the files including it and the
   ones it includes, and changes no cache a later run reads
 

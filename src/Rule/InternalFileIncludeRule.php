@@ -4,6 +4,7 @@ namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\IncludePathResolver;
 use OriPhpstan\Spaghetti\Includes\SiteFile;
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Seam\Packages;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
@@ -13,9 +14,6 @@ use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
 use function sprintf;
-use function strlen;
-use function strpos;
-use function substr;
 
 /**
  * An include of a file another package marks `@internal`.
@@ -88,9 +86,7 @@ final class InternalFileIncludeRule implements Rule
 
 	private function relative(string $file): string
 	{
-		$base = $this->currentWorkingDirectory . '/';
-
-		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+		return FilePaths::relative($this->currentWorkingDirectory, $file);
 	}
 
 }

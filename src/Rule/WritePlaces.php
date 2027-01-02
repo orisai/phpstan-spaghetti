@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -16,9 +17,6 @@ use function array_slice;
 use function count;
 use function implode;
 use function sprintf;
-use function strlen;
-use function strpos;
-use function substr;
 
 /**
  * The files where an include writes a variable of the including file's header, for a message.
@@ -118,9 +116,7 @@ final class WritePlaces
 
 	public function relative(string $file): string
 	{
-		$base = $this->currentWorkingDirectory . '/';
-
-		return strpos($file, $base) === 0 ? substr($file, strlen($base)) : $file;
+		return FilePaths::relative($this->currentWorkingDirectory, $file);
 	}
 
 	/**

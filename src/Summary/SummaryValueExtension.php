@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Seam\SentText;
 use PHPStan\Analyser\ResultCache\ResultCacheValueExtension;
 use function serialize;
@@ -110,9 +111,9 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		$key = SentText::decode($key);
 		$prefix = self::prefixOf($key);
 		$file = substr($key, strlen($prefix));
-		$base = $this->currentWorkingDirectory . '/';
-		if (strpos($file, $base) === 0) {
-			$key = $prefix . substr($file, strlen($base));
+		$relative = FilePaths::relative($this->currentWorkingDirectory, $file);
+		if (!FilePaths::isAbsolute($relative)) {
+			$key = $prefix . $relative;
 		}
 
 		return SentText::encode($key);
@@ -127,8 +128,8 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 		$storedKey = SentText::decode($storedKey);
 		$prefix = self::prefixOf($storedKey);
 		$file = substr($storedKey, strlen($prefix));
-		if ($file !== '' && $file[0] !== '/') {
-			$storedKey = $prefix . $this->currentWorkingDirectory . '/' . $file;
+		if ($file !== '' && !FilePaths::isAbsolute($file)) {
+			$storedKey = $prefix . FilePaths::absolute($this->currentWorkingDirectory, $file);
 		}
 
 		return SentText::encode($storedKey);

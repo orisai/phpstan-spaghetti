@@ -21,6 +21,7 @@ use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
+use OriPhpstan\Spaghetti\Seam\FilePaths;
 use OriPhpstan\Spaghetti\Seam\LockedWalks;
 use OriPhpstan\Spaghetti\Seam\Packages;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
@@ -82,7 +83,6 @@ use function realpath;
 use function serialize;
 use function sha1;
 use function sort;
-use function strpos;
 use const FNM_PATHNAME;
 
 /**
@@ -317,9 +317,9 @@ final class SummaryBuilder
 		$this->checkMaybeUndefinedVariables = $checkMaybeUndefinedVariables;
 		$this->entryScripts = [];
 		foreach ($entryScripts ?? [] as $pattern) {
-			$path = strpos($pattern, '/') === 0 ? $pattern : $currentWorkingDirectory . '/' . $pattern;
+			$path = FilePaths::absolute($currentWorkingDirectory, $pattern);
 			$real = realpath($path);
-			$this->entryScripts[] = $real !== false ? $real : $path;
+			$this->entryScripts[] = FilePaths::normalized($real !== false ? $real : $path);
 		}
 
 		$this->runs = $runs;
@@ -2676,6 +2676,7 @@ final class SummaryBuilder
 			return false;
 		}
 
+		$file = FilePaths::normalized($file);
 		foreach ($this->entryScripts as $pattern) {
 			if ($pattern === $file || fnmatch($pattern, $file, FNM_PATHNAME)) {
 				return false;
