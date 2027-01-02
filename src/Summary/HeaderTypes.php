@@ -10,7 +10,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use Throwable;
 use function is_string;
-use function preg_match;
+use function preg_match_all;
 use function substr_count;
 use const PREG_OFFSET_CAPTURE;
 
@@ -23,6 +23,11 @@ use const PREG_OFFSET_CAPTURE;
  */
 final class HeaderTypes
 {
+
+	/** In the order PHPStan prefers them (`PhpDocNodeResolver`). */
+	private const ReturnTags = ['phpstan-return', 'psalm-return', 'phan-real-return', 'phan-return', 'return'];
+
+	private const ThrowsTags = ['phpstan-throws', 'throws'];
 
 	private FileTypeMapper $fileTypeMapper;
 
@@ -96,7 +101,7 @@ final class HeaderTypes
 
 		$tag = $resolved->getReturnTag();
 		$returns = $tag !== null ? $tag->getType() : null;
-		$returnLine = $line + self::lineIn($doc, 'return');
+		$returnLine = $line + self::lineIn($doc, self::ReturnTags);
 		$unresolvable = $returns !== null && self::isUnresolvable($returns);
 		if ($throws === null && $returns === null) {
 			return null;
@@ -104,7 +109,7 @@ final class HeaderTypes
 
 		return [
 			'throws' => $throws !== null
-				? [$this->descriptions->describe($throws), $line + self::lineIn($doc, 'throws')]
+				? [$this->descriptions->describe($throws), $line + self::lineIn($doc, self::ThrowsTags)]
 				: null,
 			'returns' => $returns !== null && !$unresolvable
 				? [$this->descriptions->describe($returns), $returnLine]
@@ -129,11 +134,21 @@ final class HeaderTypes
 		return $found;
 	}
 
-	private static function lineIn(string $doc, string $tag): int
+	/**
+	 * The line of the last of the tags PHPStan takes, counted from 0 at the doc's first.
+	 *
+	 * @param list<string> $tags
+	 */
+	private static function lineIn(string $doc, array $tags): int
 	{
-		$found = preg_match('~@(?:phan-|phpstan-|psalm-)?' . $tag . '\b~', $doc, $match, PREG_OFFSET_CAPTURE) === 1;
+		foreach ($tags as $tag) {
+			$count = (int) preg_match_all('~@' . $tag . '(?![\w-])~', $doc, $matches, PREG_OFFSET_CAPTURE);
+			if ($count > 0) {
+				return substr_count($doc, "\n", 0, $matches[0][$count - 1][1]);
+			}
+		}
 
-		return $found ? substr_count($doc, "\n", 0, $match[0][1]) : 0;
+		return 0;
 	}
 
 	/**

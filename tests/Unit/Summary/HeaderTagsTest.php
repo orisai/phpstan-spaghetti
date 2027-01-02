@@ -27,6 +27,8 @@ final class HeaderTagsTest extends PHPStanTestCase
 		yield 'not a name starting with it' => ["/**\n * @var int \$xy\n * @var int \$x\n */", 2];
 		yield 'not a mention in a description' => ["/**\n * @var int \$y as \$x\n * @var int \$x\n */", 2];
 		yield 'the tag PHPStan takes' => ["/**\n * @var int \$x\n * @psalm-var int \$x\n * @phpstan-var int \$x\n */", 3];
+		yield 'the last of the same tags' => ["/**\n * @var int \$x\n * @var string \$x\n */", 2];
+		yield 'phan below psalm' => ["/**\n * @psalm-var int \$x\n * @phan-var int \$x\n */", 1];
 		yield 'other tags and one without a name' => ["/**\n * @var int\n * @orisai-spaghetti-var-out int\n * @see x\n * @var int \$x\n */", 4];
 		yield 'CRLF' => ["/**\r\n * @var int \$y\r\n * @var int \$x\r\n */", 2];
 	}

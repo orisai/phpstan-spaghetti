@@ -193,7 +193,7 @@ final class HeaderTags
 		$best = -1;
 		foreach ($this->of($doc) as $tag) {
 			$rank = array_search($tag['name'], self::VarTags, true);
-			if ($tag['variable'] === $variable && $rank !== false && $rank > $best) {
+			if ($tag['variable'] === $variable && $rank !== false && $rank >= $best) {
 				$best = $rank;
 				$line = $tag['line'];
 			}
