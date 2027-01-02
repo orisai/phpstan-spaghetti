@@ -217,8 +217,8 @@ foreach ($rows as $row) {
 ```
 
 - A file without a header needs nothing: its code is followed.
-- Mark a file only your package includes `@internal`, in its header or in a doc comment of its own before the code: nothing
-  has to be named there.
+- Mark a file only your package includes `@internal`, in its header or in a doc comment of its own before the code. Nothing
+  has to be named there, and an include of it from another package is reported.
 - In an application set `projectType: closed`: every includer is known, no file needs `@orisai-spaghetti-var-clobbered`.
 
 ## Findings
@@ -242,6 +242,7 @@ All rules are on at every level. Each identifier is prefixed `orisai.spaghetti.`
 | `headerVariableReadsOpaque` | No known code reads the header variable, but the file, or one it includes, has an include that cannot be resolved to a file, includes a file that is not followed and may read it (excluded, too large or not parseable, or including a further file in a function), or reads variables by a name that is not known (`$$name`, `compact($names)`, `get_defined_vars()`, `$GLOBALS[$key]`, `eval`; not `extract($row)` or `$$name = …`, which only write, nor a name PHPStan knows, as after `$name = 'title'`). With `unseenCallsMayRead: true` also where a function called there includes a file or uses variables by a name that is not known, or where a call does not show what it runs: a callee not known (`$callback()`, `new $class`, a method of a `mixed`), a method of an interface, an abstract or an overridden one, a method of an object other than `$this` in a called function, an object converted to a string by its `__toString()`, calls deeper than four. Whether the variable is used is not judged. The message names the file of the first such place. | Resolve the include path, add the included file to `paths` or give it a header (an excluded one: remove it from `excludePaths`), name the variable where it is used, or remove the tag if nothing uses the variable there. |
 | `headerOutputUndefined`, `headerOutputPossiblyUndefined` | A declared output is (possibly) not defined where the file goes back to its includer. | Define it on every path, or remove the `@orisai-spaghetti-var-out` tag. |
 | `headerOutputType` | A declared output has a wrong type where the file goes back, reported at the writes that give it ("… expects string, string\|null given at the end of the file, written here."; "… written by included file fill.php."; "… bound here." for a reference binding). A `mixed` value only with `checkExplicitMixed`. | Assign the declared type, narrow it (`assert()`, a condition), or widen the tag. |
+| `includedFileInternal` | The included file is marked `@internal` and belongs to another package. | Use what the package offers instead. |
 | `headerWriteUndeclared` | With `projectType: open`, a file with a header, not marked `@internal`, or what it includes may write a variable the header does not name. | Add `@orisai-spaghetti-var-clobbered $name`, or `@orisai-spaghetti-var-out Type $name` when it is for the includer; mark the file `@internal`; or set `projectType: closed`. |
 | `headerClobberedUnused` | With `projectType: open`, an `@orisai-spaghetti-var-clobbered` tag for a variable nothing writes, or for a declared output. | Remove the tag. |
 | `clobberedTagNotNeeded` | An `@orisai-spaghetti-var-clobbered` tag in an `@internal` file or with `projectType: closed`; it is ignored, every includer is known and the code tells what the file writes. | Remove the tag. |

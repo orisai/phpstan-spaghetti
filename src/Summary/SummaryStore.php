@@ -116,6 +116,9 @@ final class SummaryStore
 	/** @var array<string, array<string, Clobber>> by analysed file */
 	private array $clobbered = [];
 
+	/** @var array<string, true> */
+	private array $internal = [];
+
 	/** @var (callable(string, Variables, string): (Result|null))|null */
 	private $resolver = null;
 
@@ -247,6 +250,7 @@ final class SummaryStore
 		$this->foreign = [];
 		$this->signatures = [];
 		$this->clobbered = [];
+		$this->internal = [];
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -348,6 +352,24 @@ final class SummaryStore
 		$this->ensureBuilt();
 
 		return $this->clobbered[$file] ?? [];
+	}
+
+	/**
+	 * @param array<string, true> $internal
+	 */
+	public function putInternal(array $internal): void
+	{
+		$this->internal = $internal;
+	}
+
+	/**
+	 * Whether the included file, analysed or not, is marked `@internal`.
+	 */
+	public function isInternal(string $file): bool
+	{
+		$this->ensureBuilt();
+
+		return isset($this->internal[$file]);
 	}
 
 	/**
@@ -646,6 +668,7 @@ final class SummaryStore
 		 *     foreign: array<string, Foreign>,
 		 *     signatures: array<string, Signature>,
 		 *     clobbered: array<string, array<string, Clobber>>,
+		 *     internal: array<string, true>,
 		 *     constants: array<string, list<string>|null>,
 		 * } $head
 		 */
@@ -657,6 +680,7 @@ final class SummaryStore
 		$this->foreign = $head['foreign'];
 		$this->signatures = $head['signatures'];
 		$this->clobbered = $head['clobbered'];
+		$this->internal = $head['internal'];
 		$this->constants->replace($head['constants']);
 	}
 
@@ -678,6 +702,7 @@ final class SummaryStore
 			'foreign' => $this->foreign,
 			'signatures' => $this->signatures,
 			'clobbered' => $this->clobbered,
+			'internal' => $this->internal,
 			'constants' => $this->constants->all(),
 		], [
 			self::Build => [self::Dependencies => serialize($this->dependencies)],

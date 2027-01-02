@@ -675,7 +675,10 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
     an include of it is analysed.
 - **`@internal` marks a file** by a doc comment up to its first statement: the header, or one of its own, also before
   `declare` or an import. The doc comment of a function, class or constant describes that (`SeedVisitor::isInternal()`).
-  As in PHPStan only the plain tag counts, not `@psalm-internal`. Pinned by
+  As in PHPStan only the plain tag counts, not `@psalm-internal`. The package is the scope: an include from a file of
+  another installed package is reported (`includedFileInternal`), in a closed project too; a file no installed package
+  holds is the project's own. PHPStan's scope of a symbol, its root namespace, does not exist for a file. Of a file
+  that is excluded, broken or too large the tag is not read; its include is reported as such. Pinned by
   `Integration\InternalFileTest`.
 - **An include forgets the properties of the objects the file may change**, as a call does of an object it is given. The
   walk of a file collects the variables whose objects its top level hands to a call or calls a method of (PHPStan's

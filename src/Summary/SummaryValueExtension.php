@@ -96,6 +96,7 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 				$this->store->getIncludeReach()->undeclaredFirstReads($file),
 				$this->store->foreign($file),
 				$this->store->clobberedBy($file),
+				$this->store->isInternal($file),
 			]))
 			: $summary->contextDigest($context));
 	}

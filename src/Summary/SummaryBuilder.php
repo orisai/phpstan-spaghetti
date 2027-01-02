@@ -554,6 +554,7 @@ final class SummaryBuilder
 		);
 		$foreign = $this->foreign($graph);
 		$store->putForeign($foreign);
+		$store->putInternal($this->internal($graph, $foreign));
 		$foreignReach = [];
 		foreach ($foreign as $file => $foreignFile) {
 			if ($foreignFile['notFollowed'] !== null) {
@@ -812,6 +813,30 @@ final class SummaryBuilder
 		}
 
 		return $signatures;
+	}
+
+	/**
+	 * @param array<string, Foreign> $foreign
+	 * @return array<string, true> the included files marked `@internal`, as far as their code is read
+	 */
+	private function internal(IncludeGraph $graph, array $foreign): array
+	{
+		$internal = [];
+		foreach ($graph->getFiles() as $file) {
+			foreach ($graph->getSitesIn($file) as $site) {
+				foreach ($site->targets ?? [] as $target) {
+					$isRead = !isset($foreign[$target])
+						|| in_array($foreign[$target]['notFollowed'], [null, OutsideFiles::Header], true);
+					if ($isRead && $this->facts->of($target)['internal']) {
+						$internal[$target] = true;
+					}
+				}
+			}
+		}
+
+		ksort($internal);
+
+		return $internal;
 	}
 
 	/**

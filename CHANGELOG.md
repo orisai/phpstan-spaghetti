@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   afterwards; `mixed` there after a file outside the analysed paths
 - `@orisai-spaghetti-var-clobbered` naming a variable a file uses for itself; with `projectType: open` a header has to name
   every variable the file may write, unless the file is `@internal`
+- `@internal` of a file: an include of it from another package is reported
 - What is known of the properties of an object forgotten after an include of a file that may change it
 - `@throws` and `@return` (also `never`) of a header applied at the include and checked in the file as those of a function,
   with PHPStan's `exceptions` settings
@@ -38,7 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `headerVariableAssignType`, `headerVariablePossiblyAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
   `optionalTagNotInHeader`, `clobberedTagNotInHeader`, `clobberedTagNotNeeded`, `headerWriteUndeclared`, `headerClobberedUnused`,
-  `unknownTag`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
+  `includedFileInternal`, `unknownTag`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
 - An included file outside the analysed paths (`vendor/`, `scanDirectories`) is followed for what it does to the
   includer's variables, with what it includes, and nothing is reported in it; one with a header is described by the
   header alone
