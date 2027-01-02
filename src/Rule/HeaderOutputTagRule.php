@@ -3,9 +3,7 @@
 namespace OriPhpstan\Spaghetti\Rule;
 
 use OriPhpstan\Spaghetti\Includes\SiteFile;
-use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Summary\HeaderTypes;
-use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Summary\SummaryStore;
 use OriPhpstan\Spaghetti\Summary\SummaryValueExtension;
 use OriPhpstan\Spaghetti\Summary\TypeDescriptions;
@@ -19,8 +17,8 @@ use PHPStan\Rules\Rule;
 use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\Type;
 use function array_push;
-use function in_array;
 use function sprintf;
+use function strpos;
 
 /**
  * A header's @orisai-spaghetti-var-out or @orisai-spaghetti-var-optional tag that does not name a type and a variable,
@@ -75,38 +73,16 @@ final class HeaderOutputTagRule implements Rule
 
 		$errors = [];
 		foreach ($summary->invalidOutputs as [$tag, $value, $line]) {
-			$clobbered = $tag === HeaderTags::Clobbered;
 			$errors[] = Findings::message(sprintf(
-				'PHPDoc tag %s has invalid value (%s): it needs %s.',
+				'PHPDoc tag %s has invalid value (%s): it needs a type and a variable.',
 				$tag,
 				$value,
-				$clobbered ? 'a variable' : 'a type and a variable',
 			))
 				->identifier('orisai.spaghetti.headerOutputInvalid')
 				->line($line)
-				->tip($clobbered
-					? 'Name a variable the file uses for itself as @orisai-spaghetti-var-clobbered $name.'
-					: ($tag === HeaderTags::Optional
-						? 'Declare an optional input of the included file as @orisai-spaghetti-var-optional Type $name.'
-						: 'Declare an output of the included file as @orisai-spaghetti-var-out Type $name.'))
-				->build();
-		}
-
-		foreach (ScopeVariables::names($summary->included ? $summary->clobbered : []) as $name) {
-			$output = isset($summary->outputs[$name]);
-			if (!$output && ($summary->writes === null || in_array($name, $summary->writes, true))) {
-				continue;
-			}
-
-			$errors[] = Findings::message(sprintf(
-				$output
-					? 'Variable $%s declared as clobbered by the file header is also an output.'
-					: 'Variable $%s declared as clobbered by the file header is never written by the file or the files it includes.',
-				$name,
-			))
-				->identifier('orisai.spaghetti.headerClobberedUnused')
-				->line($summary->clobbered[$name])
-				->tip('Remove the @orisai-spaghetti-var-clobbered tag.')
+				->tip(strpos($tag, 'optional') !== false
+					? 'Declare an optional input of the included file as @orisai-spaghetti-var-optional Type $name.'
+					: 'Declare an output of the included file as @orisai-spaghetti-var-out Type $name.')
 				->build();
 		}
 

@@ -625,7 +625,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 			}
 
 			preg_match_all(
-				'~@(?:(?:phan-|phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional|clobbered))\s([^\n]*)~',
+				'~@(?:(?:phan-|phpstan-|psalm-)?var|orisai-spaghetti-var-(?:out|optional))\s([^\n]*)~',
 				$comment->getText(),
 				$tags,
 			);
@@ -678,11 +678,12 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 * a statement's the last.
 	 *
 	 * @param array<Node> $nodes
+	 * @param bool $outside whether as in a file outside the analysed paths, where a clobbered variable makes a header
 	 * @return array{string, int, array<string, true>, bool}|null as headerDocs()
 	 */
-	public static function header(array $nodes, HeaderTags $tags): ?array
+	public static function header(array $nodes, HeaderTags $tags, bool $outside = false): ?array
 	{
-		$docs = self::headerDocs($nodes, $tags);
+		$docs = self::headerDocs($nodes, $tags, $outside);
 		if ($docs === []) {
 			return null;
 		}
@@ -699,12 +700,12 @@ final class SeedVisitor extends NodeVisitorAbstract
 	 * @return list<array{Doc, array<string, true>, bool}> each with the variables its statement writes and whether the
 	 *     statement declares a function or a class, which the other tags describe
 	 */
-	public static function headerDocs(array $nodes, HeaderTags $tags): array
+	public static function headerDocs(array $nodes, HeaderTags $tags, bool $outside = false): array
 	{
 		$docs = [];
 		foreach ($nodes as $node) {
 			if ($node instanceof Stmt\Namespace_) {
-				return [...$docs, ...self::headerDocs($node->stmts, $tags)];
+				return [...$docs, ...self::headerDocs($node->stmts, $tags, $outside)];
 			}
 
 			if ($node->getAttribute(self::SyntheticAttribute) === true) {
@@ -713,7 +714,13 @@ final class SeedVisitor extends NodeVisitorAbstract
 
 			$written = $node instanceof Stmt && $node->getDocComment() !== null ? self::writtenNames($node) : [];
 			foreach (array_reverse($node->getComments()) as $comment) {
-				if ($comment instanceof Doc && $tags->declares($comment->getText(), $written)) {
+				if (
+					$comment instanceof Doc
+					&& (
+						$tags->declares($comment->getText(), $written)
+						|| ($outside && $tags->clobbered($comment->getText()) !== [])
+					)
+				) {
 					$docs[] = [
 						$comment,
 						$written,

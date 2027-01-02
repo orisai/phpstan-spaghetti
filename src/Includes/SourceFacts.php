@@ -53,7 +53,6 @@ use function is_file;
 use function is_int;
 use function is_string;
 use function mkdir;
-use function preg_match;
 use function rename;
 use function serialize;
 use function sha1;
@@ -70,6 +69,7 @@ use const T_INLINE_HTML;
  * What the rich parse of a file gives the summary build besides the walk, cached per file under its content's hash and
  * what the parse depends on.
  *
+ * @phpstan-type OutsideHeader array{header: array{string, int, array<string, true>, bool}|null, outputs: array<string, array{string, int, string}>, optionals: array<string, array{string, int, string}>, clobbered: array<string, true>}
  * @phpstan-type Facts array{
  *     constants: list<array{string, Encoded}>,
  *     classes: list<array{string, string|null, list<string>}>,
@@ -106,7 +106,8 @@ use const T_INLINE_HTML;
  *     outputs: array<string, array{string, int, string}>,
  *     invalidOutputs: list<array{string, string, int}>,
  *     optionals: array<string, array{string, int, string}>,
- *     clobbered: array<string, int>,
+ *     clobbered: array<string, true>,
+ *     outside: OutsideHeader|null,
  * }
  * @phpstan-import-type Encoded from PathExpressions
  * @phpstan-import-type Origins from ReadVariables
@@ -187,6 +188,18 @@ final class SourceFacts
 		$this->used[$file] = $cached;
 
 		return $cached['facts'];
+	}
+
+	/**
+	 * The facts of a file outside the analysed paths: its header may name clobbered variables.
+	 *
+	 * @return Facts
+	 */
+	public function ofOutside(string $file): array
+	{
+		$facts = $this->of($file);
+
+		return $facts['outside'] !== null ? $facts['outside'] + $facts : $facts;
 	}
 
 	/**
@@ -382,8 +395,6 @@ final class SourceFacts
 		[$outputs, $invalidOutputs] = $this->tagged($header, '@orisai-spaghetti-var-out');
 		[$optionals, $invalidOptionals] = $this->tagged($header, '@orisai-spaghetti-var-optional');
 
-		[$clobbered, $invalidClobbered] = $this->clobbered($header);
-
 		$sites = self::sites($nodes);
 		$script = (new NodeFinder())->findFirst(
 			$nodes,
@@ -426,9 +437,10 @@ final class SourceFacts
 			'valid' => $this->sources->isValid($file),
 			'header' => $header,
 			'outputs' => $outputs,
-			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals, $invalidClobbered),
+			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals),
 			'optionals' => $optionals,
-			'clobbered' => $clobbered,
+			'clobbered' => [],
+			'outside' => $this->outsideHeader($nodes),
 		];
 		if ($sites === [] && !$script) {
 			$this->sources->forget($file);
@@ -528,29 +540,24 @@ final class SourceFacts
 	}
 
 	/**
-	 * The variables the header says the file uses for itself.
+	 * The header of the file where it is outside the analysed paths.
 	 *
-	 * @param array{string, int, array<string, true>, bool}|null $header
-	 * @return array{array<string, int>, list<array{string, string, int}>} the line of the tag by name, and the tags that
-	 *     do not name a variable
+	 * @param array<Node> $nodes
+	 * @return OutsideHeader|null null where no variable is clobbered, so that it is the header of an analysed file
 	 */
-	private function clobbered(?array $header): array
+	private function outsideHeader(array $nodes): ?array
 	{
-		if ($header === null) {
-			return [[], []];
-		}
+		$header = SeedVisitor::header($nodes, $this->headerTags, true);
+		$clobbered = $header !== null ? $this->headerTags->clobbered($header[0]) : [];
 
-		$clobbered = [];
-		$invalid = [];
-		foreach ($this->headerTags->clobbered($header[0]) as [$value, $line]) {
-			if (preg_match('~^\$(\w+)(?!\S)~', $value, $match) === 1) {
-				$clobbered[$match[1]] = $header[1] + $line;
-			} else {
-				$invalid[] = [HeaderTags::Clobbered, $value, $header[1] + $line];
-			}
-		}
-
-		return [$clobbered, $invalid];
+		return $clobbered !== []
+			? [
+				'header' => $header,
+				'outputs' => $this->tagged($header, HeaderTags::Output)[0],
+				'optionals' => $this->tagged($header, HeaderTags::Optional)[0],
+				'clobbered' => $clobbered,
+			]
+			: null;
 	}
 
 	/**

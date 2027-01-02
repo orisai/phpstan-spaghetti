@@ -7,12 +7,14 @@ use function sprintf;
 use function str_replace;
 
 /**
- * `@orisai-spaghetti-var-clobbered`: a variable the file uses for itself, of analysed files and of files outside.
+ * `@orisai-spaghetti-var-clobbered`: a variable a file outside the analysed paths uses for itself.
  */
 final class ClobberedVariableTest extends AnalysedDirectoryCase
 {
 
 	private const Outside = 'Included file lib/%s.php is outside the analysed paths: what it does is not followed.';
+
+	private const NotNeeded = 'PHPDoc tag @orisai-spaghetti-var-clobbered is ignored in an analysed file, whose code tells what it writes.';
 
 	public function testTheVariableIsNotToBeCountedOnAfterTheInclude(): void
 	{
@@ -20,10 +22,11 @@ final class ClobberedVariableTest extends AnalysedDirectoryCase
 		$dump = "\\PHPStan\\dumpType(compact('i'));\n";
 		$header = "/** @orisai-spaghetti-var-clobbered \$i a counter */\n";
 		$loop = "for (\$i = 0; \$i < 5; \$i++) {\n}\n";
-		$read = 'Variable $i read after the include is overwritten by included file %s, which declares it as clobbered.';
+		$read = 'Variable $i read after the include is overwritten by included file lib/%s.php, which declares it as clobbered.';
 		$cases = [
 			'written' => [$header . $loop, $before . '%s' . $dump, true],
 			'written_sometimes' => [$header . "if (rand(0, 1) === 1) {\n\t\$i = 5;\n}\n", $before . '%s' . $dump, true],
+			'by_name' => [$header . "extract(\$_GET);\n", $before . '%s' . $dump, true],
 			'also_an_input' => [
 				"/**\n * @var int \$i\n * @orisai-spaghetti-var-clobbered \$i\n */\n\$i = \$i + 1;\n",
 				$before . '%s' . $dump,
@@ -35,28 +38,35 @@ final class ClobberedVariableTest extends AnalysedDirectoryCase
 		];
 		$expected = [];
 		foreach ($cases as $name => [$file, $page, $isRead]) {
-			foreach (['src/' => '', 'lib/' => '../lib/'] as $directory => $path) {
-				$prefix = $directory === 'src/' ? 'analysed_' : 'outside_';
-				$this->write($directory . $name . '.php', $file);
-				$this->write('src/' . $prefix . $name . '.php', sprintf($page, self::include($path . $name)));
-				$line = $name === 'created' ? 2 : 3;
-				$target = $directory . $name . '.php';
-				if ($isRead) {
-					$expected[] = $prefix . $name . '.php:' . $line . ':'
-						. sprintf($name === 'created' ? str_replace('overwritten', 'defined', $read) : $read, $target);
-					$expected[] = $prefix . $name . '.php:' . ($line + 1) . ':Dumped type: array{i?: mixed}';
-				} elseif ($name === 'written_again') {
-					$expected[] = $prefix . $name . '.php:5:Dumped type: array{i: 1}';
-				}
-
-				if ($directory === 'lib/') {
-					$expected[] = $prefix . $name . '.php:' . $line . ':' . sprintf(self::Outside, $name);
-				}
+			$this->write('lib/' . $name . '.php', $file);
+			$this->write('src/' . $name . '.php', sprintf($page, self::include('../lib/' . $name)));
+			$line = $name === 'created' ? 2 : 3;
+			if ($isRead) {
+				$expected[] = $name . '.php:' . $line . ':'
+					. sprintf($name === 'created' ? str_replace('overwritten', 'defined', $read) : $read, $name);
+				$expected[] = $name . '.php:' . ($line + 1) . ':Dumped type: array{i?: mixed}';
+			} elseif ($name === 'written_again') {
+				$expected[] = $name . '.php:5:Dumped type: array{i: 1}';
 			}
+
+			$expected[] = $name . '.php:' . $line . ':' . sprintf(self::Outside, $name);
 		}
 
 		sort($expected);
 		$this->assertFindings($expected);
+	}
+
+	public function testTheDeclaredOutputCountsOverTheTag(): void
+	{
+		$this->write(
+			'lib/part.php',
+			"/**\n * @orisai-spaghetti-var-out int \$i\n * @orisai-spaghetti-var-clobbered \$i\n */\n\$i = 1;\n",
+		);
+		$this->write('src/page.php', self::include('../lib/part') . "\\PHPStan\\dumpType(compact('i'));\n");
+		$this->assertFindings([
+			'page.php:2:' . sprintf(self::Outside, 'part'),
+			'page.php:3:Dumped type: array{i: int}',
+		]);
 	}
 
 	public function testAFileBetweenPassesItOn(): void
@@ -75,44 +85,38 @@ final class ClobberedVariableTest extends AnalysedDirectoryCase
 		]);
 	}
 
-	public function testATagSayingNothingIsReported(): void
+	public function testInAnAnalysedFileTheTagIsReportedAndDoesNothing(): void
 	{
+		$tag = "/** @orisai-spaghetti-var-clobbered \$i */\n";
+		$write = "\$i = 'a';\n";
+		$page = "\$i = 1;\n" . self::include('a') . "\\PHPStan\\dumpType(compact('i'));\n";
 		$this->assertCases([
-			'unused' => [
-				['a' => "/**\n * @var int \$b\n * @orisai-spaghetti-var-clobbered \$i\n */\necho \$b;\n", 'page' => "\$b = 1;\n" . self::include(
-					'a',
-				)],
-				['a.php:4:Variable $i declared as clobbered by the file header is never written by the file or the files it includes.'],
+			'without' => [['a' => "\n" . $write, 'page' => $page], ["page.php:4:Dumped type: array{i: 'a'}"]],
+			'only_tag' => [
+				['a' => $tag . $write, 'page' => $page],
+				['a.php:2:' . self::NotNeeded, "page.php:4:Dumped type: array{i: 'a'}"],
 			],
-			'included' => [
-				['a' => "/** @orisai-spaghetti-var-clobbered \$i */\n" . self::include('b'), 'b' => "\$i = 1;\n"],
-				[],
+			'before_the_header' => [
+				['a' => $tag . "/** @var int \$b */\necho \$b;\n"],
+				['a.php:2:' . self::NotNeeded, 'page.php:2:Variable $b of included file src/before_the_header/a.php is not defined.'],
 			],
-			'by_name' => [
-				['a' => "/** @orisai-spaghetti-var-clobbered \$i */\nextract(\$_GET);\n"],
-				[],
-			],
-			'output' => [
-				['a' => "/**\n * @orisai-spaghetti-var-out int \$i\n * @orisai-spaghetti-var-clobbered \$i\n */\n\$i = 1;\n"],
-				['a.php:4:Variable $i declared as clobbered by the file header is also an output.'],
-			],
-			'invalid' => [
-				['a' => "/**\n * @orisai-spaghetti-var-clobbered int \$i\n * @orisai-spaghetti-var-clobbered\n */\n\$i = 1;\n"],
+			'in_the_header' => [
 				[
-					'a.php:3:PHPDoc tag @orisai-spaghetti-var-clobbered has invalid value (int $i): it needs a variable.',
-					'a.php:4:PHPDoc tag @orisai-spaghetti-var-clobbered has invalid value (): it needs a variable.',
+					'a' => "/**\n * @var int \$b\n * @orisai-spaghetti-var-clobbered \$i\n */\n" . $write . "echo \$b;\n",
+					'page' => "\$b = 1;\n" . $page,
+				],
+				[
+					'a.php:4:' . self::NotNeeded,
+					'page.php:4:Variable $i read after the include is overwritten by included file src/in_the_header/a.php,'
+						. ' which does not declare it as an output.',
+					"page.php:5:Dumped type: array{i: 'a'}",
 				],
 			],
-			'not_in_header' => [
-				['a' => "echo 1;\n/** @orisai-spaghetti-var-clobbered \$i */\n\$i = 1;\n"],
-				[
-					'a.php:3:PHPDoc tag @orisai-spaghetti-var-clobbered is only read in the file\'s header doc block; here it is ignored.',
-				],
+			'without_variable' => [
+				['a' => "echo 1;\n/** @orisai-spaghetti-var-clobbered */\necho 2;\n"],
+				['a.php:3:' . self::NotNeeded],
 			],
-			'not_included' => [
-				['a' => "echo 1;\n", 'c' => "/** @orisai-spaghetti-var-clobbered \$i */\necho 1;\n"],
-				[],
-			],
+			'not_included' => [['a' => "echo 1;\n", 'c' => $tag . "echo 1;\n"], ['c.php:2:' . self::NotNeeded]],
 		]);
 	}
 

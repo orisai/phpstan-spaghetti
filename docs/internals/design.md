@@ -639,17 +639,20 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   `includedFileNotAnalysed` of the site stands for. An analysed file between passes it on: what the outside file
   overwrites is read by the files including it, so that they get the variable and leave it `mixed`. Pinned by
   `Integration\NotAnalysedFilesTest`.
-- **A header may name the variables the file uses for itself**: `@orisai-spaghetti-var-clobbered $i`, no type. After the
-  include the variable is `mixed` and possibly undefined, whatever the code leaves, and a read of it before the next write is
-  reported as `undeclaredIncludeOutput`, saying that the header declares it as clobbered. So a file outside the analysed
-  paths can say what a look at its code does not show (a write by name, through its own includes), and an analysed one
-  keeps its names free to change.
-  - It is no permission: the finding is the same with and without the tag, only the wording and the certainty differ.
-    The tag is not asked for anywhere.
-  - An input may be clobbered too, an output may not: the output's type counts and the tag is reported. A tag naming a
-    variable neither the file nor what it includes at its top level writes is reported (`headerClobberedUnused`), not where
-    a write by name may write it. A write by a called function (`global $i`) is not seen there.
-  - `HeaderTags::clobbered()`, `FileSummary::$clobbered`, `Foreign`'s `clobbered`, whose names are among its
+- **A header of a file outside the analysed paths may name the variables the file uses for itself**:
+  `@orisai-spaghetti-var-clobbered $i`, no type. After the include the variable is `mixed` and possibly undefined, whatever
+  the code leaves, and a read of it before the next write is reported as `undeclaredIncludeOutput`, saying that the header
+  declares it as clobbered. So the file can say what a look at its code does not show: a write by name, through its own
+  includes.
+  - It is no permission: a read afterwards is reported with and without the tag, only the wording and the certainty
+    differ. The tag is not asked for anywhere.
+  - An input may be clobbered too. An output may not: its type counts.
+  - In an analysed file the tag does nothing, as the walk of the file tells what it writes: removing it changes no other
+    finding. It makes no header there, so neither its doc comment's `@throws` counts nor is a header after it hidden.
+    Wherever it stands, it is reported (`clobberedTagNotNeeded`). What such a file writes by name is not checked for
+    overwrites (above), with the tag neither.
+  - The facts of a file are the same whether it is analysed or not, so they hold both headers: `SourceFacts::of()` reads
+    the one of an analysed file, `ofOutside()` the one of a file outside. `Foreign`'s `clobbered` are among its
     `overwrites`. Pinned by `Integration\ClobberedVariableTest`.
 - **An include forgets the properties of the objects the file may change**, as a call does of an object it is given. The
   walk of a file collects the variables whose objects its top level hands to a call or calls a method of (PHPStan's

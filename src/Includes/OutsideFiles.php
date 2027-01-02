@@ -73,7 +73,7 @@ final class OutsideFiles
 			return $this->excludedCode->hasCode($file) ? self::Large : self::Nothing;
 		}
 
-		$facts = $this->facts->of($file);
+		$facts = $this->facts->ofOutside($file);
 		if (!$facts['valid']) {
 			return self::Invalid;
 		}

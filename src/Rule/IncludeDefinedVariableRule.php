@@ -161,11 +161,7 @@ final class IncludeDefinedVariableRule implements Rule
 			foreach (ScopeVariables::names($exit) as $name) {
 				$variable = $exit[$name];
 				$existed = isset($defined[$name]);
-				if (
-					isset($contract[1][$name])
-					|| (!isset($contract[3][$name])
-						&& ($closed || $existed ? isset($contract[0][$name]) : $bootstrap))
-				) {
+				if (isset($contract[1][$name]) || ($closed || $existed ? isset($contract[0][$name]) : $bootstrap)) {
 					continue;
 				}
 

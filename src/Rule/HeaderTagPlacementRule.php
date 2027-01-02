@@ -55,6 +55,19 @@ final class HeaderTagPlacementRule implements Rule
 				continue;
 			}
 
+			if ($name === HeaderTags::Clobbered) {
+				$errors[] = Findings::message(sprintf(
+					'PHPDoc tag %s is ignored in an analysed file, whose code tells what it writes.',
+					$name,
+				))
+					->identifier('orisai.spaghetti.clobberedTagNotNeeded')
+					->tip('Remove the tag. Only a file outside the analysed paths needs it.')
+					->line($line)
+					->build();
+
+				continue;
+			}
+
 			if (
 				$header !== null
 				&& $line >= $header[1]
@@ -68,11 +81,9 @@ final class HeaderTagPlacementRule implements Rule
 				$name,
 			))
 				->identifier(
-					$name === HeaderTags::Clobbered
-						? 'orisai.spaghetti.clobberedTagNotInHeader'
-						: ($name === HeaderTags::Output
-							? 'orisai.spaghetti.outputTagNotInHeader'
-							: 'orisai.spaghetti.optionalTagNotInHeader'),
+					$name === HeaderTags::Output
+						? 'orisai.spaghetti.outputTagNotInHeader'
+						: 'orisai.spaghetti.optionalTagNotInHeader',
 				)
 				->line($line)
 				->build();

@@ -784,16 +784,20 @@ final class SummaryBuilder
 	 */
 	private function signatures(IncludeGraph $graph, array $foreign): array
 	{
-		$files = array_fill_keys($graph->getFiles(), true);
+		$headers = [];
+		foreach ($graph->getFiles() as $file) {
+			$headers[$file] = $this->facts->of($file)['header'];
+		}
+
 		foreach ($foreign as $file => $outside) {
 			if ($outside['notFollowed'] === OutsideFiles::Header) {
-				$files[$file] = true;
+				$headers[$file] = $this->facts->ofOutside($file)['header'];
 			}
 		}
 
 		$signatures = [];
-		foreach (array_keys($files) as $file) {
-			$signature = $this->headerTypes->signature($file, $this->facts->of($file)['header']);
+		foreach ($headers as $file => $header) {
+			$signature = $this->headerTypes->signature($file, $header);
 			if ($signature !== null) {
 				$signatures[$file] = $signature;
 			}
@@ -954,7 +958,7 @@ final class SummaryBuilder
 
 					$this->foreignHashes[$target] = $this->sources->hashOf($target);
 					$notFollowed = $this->outsideFiles->notFollowed($target);
-					$facts = $notFollowed === OutsideFiles::Header ? $this->facts->of($target) : null;
+					$facts = $notFollowed === OutsideFiles::Header ? $this->facts->ofOutside($target) : null;
 					$optionals = $facts !== null ? $this->headerTypes->outputs($target, $facts['optionals']) : [];
 					$inputs = $facts !== null
 						? $this->headerTypes->inputs($target, $facts['header']) + $optionals
@@ -1227,7 +1231,7 @@ final class SummaryBuilder
 						$name,
 						$own['outputs'],
 						$writes[$file],
-						count($own['header']) > 1 || $this->facts->of($file)['clobbered'] !== [],
+						count($own['header']) > 1,
 						isset($certainWrites[$file][$name]) || ($entries[$file][$name][1] ?? false),
 					)
 				) {
@@ -1257,7 +1261,6 @@ final class SummaryBuilder
 				$opaqueReads,
 				$removableTags,
 				$own['result']['touched'],
-				$this->facts->of($file)['clobbered'],
 			));
 		}
 	}
@@ -1510,7 +1513,7 @@ final class SummaryBuilder
 			return is_array($read) ? [$read[0], $inFunction, $read[1]] : $read;
 		}
 
-		$facts = $this->facts->of($file);
+		$facts = $this->facts->ofOutside($file);
 
 		if (self::reads($facts, $name, $inFunction, $global)) {
 			return true;
@@ -2419,10 +2422,6 @@ final class SummaryBuilder
 			// The includers see the declared type of an output, as a caller sees a @param-out type.
 			foreach ($outputs as $name => [$description]) {
 				$exit[$name] = [$description, true, false];
-			}
-
-			foreach (array_keys(array_diff_key($facts['clobbered'], $outputs)) as $name) {
-				$exit[$name] = ['mixed', true, true];
 			}
 		}
 
