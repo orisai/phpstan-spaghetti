@@ -118,6 +118,24 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testInALoopAnotherIncludeReadsWhatOneLeftOnThePreviousPass(): void
+	{
+		$fixtures = __DIR__ . '/Fixtures/OverwritesLoop';
+		$files = [];
+		foreach (['page', 'initialised', 'declared', 'alone', 'leaves', 'initialises', 'declares'] as $file) {
+			$files[] = $fixtures . '/' . $file . '.php';
+		}
+
+		self::getContainer()->getByType(SummaryStore::class)->build($files);
+		$tip = 'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.';
+		$message = 'Variable $label read after the include may be overwritten by included file '
+			. $fixtures . '/leaves.php, which does not declare it as an output.';
+		$this->analyse($files, [
+			[$message, 5, $tip],
+			[$message, 7, $tip],
+		]);
+	}
+
 	public function testALaterIncludeReadsAVariableWhenItsFirstMentionInPhpsOrderReadsIt(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/FirstMention';
