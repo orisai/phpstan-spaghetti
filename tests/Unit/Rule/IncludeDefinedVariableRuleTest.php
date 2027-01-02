@@ -118,21 +118,40 @@ final class IncludeDefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
-	public function testInALoopAnotherIncludeReadsWhatOneLeftOnThePreviousPass(): void
+	public function testInALoopAnIncludeReadsWhatOneLeftOnThePreviousPass(): void
 	{
 		$fixtures = __DIR__ . '/Fixtures/OverwritesLoop';
 		$files = [];
-		foreach (['page', 'initialised', 'declared', 'alone', 'leaves', 'initialises', 'declares'] as $file) {
+		foreach ([
+			'page',
+			'alone',
+			'once_of_two',
+			'initialised',
+			'declared',
+			'alone_initialised',
+			'alone_reset',
+			'alone_declared',
+			'alone_once',
+			'no_loop',
+			'leaves',
+			'leaves_once',
+			'leaves_twice',
+			'initialises',
+			'declares',
+		] as $file) {
 			$files[] = $fixtures . '/' . $file . '.php';
 		}
 
 		self::getContainer()->getByType(SummaryStore::class)->build($files);
 		$tip = 'Declare it with @orisai-spaghetti-var-out in the header of the included file, or assign it in the including file.';
 		$message = 'Variable $label read after the include may be overwritten by included file '
-			. $fixtures . '/leaves.php, which does not declare it as an output.';
+			. $fixtures . '/%s.php, which does not declare it as an output.';
 		$this->analyse($files, [
-			[$message, 5, $tip],
-			[$message, 7, $tip],
+			[sprintf($message, 'leaves'), 4, $tip],
+			[sprintf($message, 'leaves_once'), 4, $tip],
+			[sprintf($message, 'leaves_twice'), 4, $tip],
+			[sprintf($message, 'leaves'), 5, $tip],
+			[sprintf($message, 'leaves'), 7, $tip],
 		]);
 	}
 

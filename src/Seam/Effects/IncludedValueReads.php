@@ -111,13 +111,13 @@ final class IncludedValueReads
 	}
 
 	/**
-	 * The variables of which a read of the body, or a later include whose files read the variable first, may read the
-	 * value the include leaves them with, on a path no write and no unknown effect replaces it on.
+	 * The variables of which a read of the body, or an include running later (in a loop also the same one) whose files
+	 * read the variable first, may read the value the include leaves, which nothing known or unknown replaces.
 	 *
 	 * @param list<string> $names
 	 * @param Closure(Include_, string): (bool|null) $writes whether another include of the body surely writes the
 	 *     variable (true), may write it (null) or never does (false)
-	 * @param Closure(Include_, string): bool $readsFirst whether another include's files may read the variable before
+	 * @param Closure(Include_, string): bool $readsFirst whether an include's files may read the variable before
 	 *     writing it
 	 * @param ClassReflection|null $lexicalClass the class whose code the body is, null for a function or a top level
 	 * @param Closure(string): void $read told the file of each declaration of a callee read
@@ -138,6 +138,7 @@ final class IncludedValueReads
 
 		// What ends before the include and any loop around it runs before it only.
 		$from = $this->loopAround($include)[0];
+		$isInLoop = $from !== $include->getStartFilePos();
 		$sameAnswers = [];
 		$ownAnswers = [];
 		foreach ($names as $name) {
@@ -161,7 +162,15 @@ final class IncludedValueReads
 					continue;
 				}
 
-				if ($effect->getKind() !== VariableEffect::MAY_WRITE || $operation === $include) {
+				if ($effect->getKind() !== VariableEffect::MAY_WRITE) {
+					continue;
+				}
+
+				if ($operation === $include) {
+					if ($isInLoop) {
+						$includes[] = $include;
+					}
+
 					continue;
 				}
 

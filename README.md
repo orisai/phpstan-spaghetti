@@ -189,9 +189,9 @@ description before it is fine, and a `@var` for the variable the first statement
   writing it again is reported. The variables such a file assigns are known from its code; the tag names those it writes
   by name (`extract()`) or through its own includes. In an analysed file it is ignored and reported.
 - A file with a header may not change the includer's variables silently: one it overwrites or unsets without declaring
-  it, which the includer then reads, is reported. In a loop another include may read on the next pass what this one left:
-  initialise the variable in the included file before using it, or declare it. Once it declares any output, its outputs are **closed**: a variable it
-  creates is reported too.
+  it, which the includer then reads, is reported. In a loop an include, also the same one, may read on the next pass what
+  this one left: initialise the variable in the included file before using it, or declare it. Once it declares any
+  output, its outputs are **closed**: a variable it creates is reported too.
 - Passing a variable to a by-reference parameter is a write with the out type PHPStan resolves for the call
   (`@param-out`, also a conditional or generic one). It is certain only where the callee promises the write (a
   `@param-out`, an internal function's out type such as `preg_match()`'s `$matches`, or a function PHPStan models such

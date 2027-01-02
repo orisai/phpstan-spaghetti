@@ -197,7 +197,7 @@ final class IncludeDefinedVariableRule implements Rule
 			}
 
 			$names = ScopeVariables::names($candidates);
-			$readAfter = $this->readsAfter($file, $bodyReads, $include, $names, $scope);
+			$readAfter = $this->readsAfter($file, $target, $bodyReads, $include, $names, $scope);
 			foreach ($names as $name) {
 				if (!isset($readAfter[$name])) {
 					continue;
@@ -276,6 +276,7 @@ final class IncludeDefinedVariableRule implements Rule
 	 */
 	private function readsAfter(
 		string $file,
+		string $target,
 		IncludedValueReads $bodyReads,
 		Include_ $include,
 		array $names,
@@ -283,6 +284,7 @@ final class IncludeDefinedVariableRule implements Rule
 	): array
 	{
 		$reach = $this->store->getIncludeReach();
+		$isOnce = $include->type === Include_::TYPE_INCLUDE_ONCE || $include->type === Include_::TYPE_REQUIRE_ONCE;
 
 		return $bodyReads->reachRead(
 			$include,
@@ -291,13 +293,17 @@ final class IncludeDefinedVariableRule implements Rule
 				$reach->targetsAt($file, $later->getStartFilePos()),
 				$name,
 			),
-			static function (Include_ $later, string $name) use ($reach, $file, $scope): bool {
-				foreach ($reach->targetsAt($file, $later->getStartFilePos()) ?? [] as $target) {
+			static function (Include_ $later, string $name) use ($reach, $file, $target, $include, $isOnce, $scope): bool {
+				foreach ($reach->targetsAt($file, $later->getStartFilePos()) ?? [] as $laterTarget) {
+					if ($isOnce && $later === $include && $laterTarget === $target) {
+						continue;
+					}
+
 					$scope->trackValueDependency(
 						SummaryValueExtension::class,
-						SummaryValueExtension::headerKey($target),
+						SummaryValueExtension::headerKey($laterTarget),
 					);
-					if ($reach->readsFirstUndeclared($target, $name)) {
+					if ($reach->readsFirstUndeclared($laterTarget, $name)) {
 						return true;
 					}
 				}

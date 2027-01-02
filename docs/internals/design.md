@@ -543,9 +543,8 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   read, a guarded read, an update, a write through it or a capture (an arrow function, a closure's `use`) that the
   include's write may reach on some path counts. A branch, a `catch`, a `foreach` that may run no time and an early
   `return` leave a path that keeps the included value; a read before the include in a loop sees it from the next
-  iteration, and so does another include there whose file reads the variable before surely writing it (two files on the
-  branches of an `if` in a loop). The same include reading on the next pass what it left itself is not asked about: only
-  PHPStan's `variable.undefined` in the included file tells of it, where the file does not initialise the variable.
+  iteration, and so does an include there whose file reads the variable before surely writing it: another one (two files
+  on the branches of an `if` in a loop) or the same one on its next pass, but for a file a `_once` include ran already.
   Pinned by `Rule\IncludeDefinedVariableRuleTest` (`Rule\Fixtures\OverwritesLoop`). A whole-variable argument counts as a read when the callee's declaration takes it by value or the tracing
   core does not know the callee (a method of an object of unknown class), as a value is passed. Taken by reference
   (`Dispatch\ArgumentPassing`), the callee's body decides (`Summary\MethodSummaries::bodyOf()`,
