@@ -51,7 +51,7 @@ abstract class AnalysedDirectoryCase extends TestCase
 		mkdir($this->directory . '/lib', 0777, true);
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: 5\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n"
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: 5\n\tprojectType: closed\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n"
 			. "\tparallel:\n\t\tjobSize: 1\n\t\tminimumNumberOfJobsPerProcess: 1\n\t\tmaximumNumberOfProcesses: 2\n",
 		);
 	}
@@ -60,6 +60,12 @@ abstract class AnalysedDirectoryCase extends TestCase
 	{
 		FileSystem::delete($this->directory);
 		parent::tearDown();
+	}
+
+	final protected function openProject(): void
+	{
+		$file = $this->directory . '/phpstan.neon';
+		file_put_contents($file, str_replace("\tprojectType: closed\n", '', (string) file_get_contents($file)));
 	}
 
 	final protected function setLevel(int $level): void

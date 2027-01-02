@@ -8,6 +8,7 @@ use PhpParser\Comment\Doc;
 use PHPStan\Analyser\FixedErrorDiff;
 use PHPStan\Fixable\Patcher;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Toolkit\ProjectPackages;
 use function hash;
 use function str_replace;
 use function strlen;
@@ -170,7 +171,7 @@ final class HeaderTagRemovalTest extends PHPStanTestCase
 		$end = (int) strrpos($code, '*/') + 1;
 
 		return new HeaderTagRemoval(
-			new HeaderTags(),
+			new HeaderTags(ProjectPackages::of('closed')),
 			$code,
 			new Doc('', substr_count($code, "\n", 0, $start) + 1, $start, 0, 0, $end, strlen($code)),
 			['own' => true],

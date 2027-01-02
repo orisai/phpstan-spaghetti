@@ -4,6 +4,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Summary;
 
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use PHPStan\Testing\PHPStanTestCase;
+use Tests\OriPhpstan\Spaghetti\Toolkit\ProjectPackages;
 
 final class HeaderTagsTest extends PHPStanTestCase
 {
@@ -35,7 +36,7 @@ final class HeaderTagsTest extends PHPStanTestCase
 	 */
 	public function testTheLineOfAVariable(string $doc, int $line): void
 	{
-		self::assertSame($line, (new HeaderTags())->lineOf($doc, 'x'));
+		self::assertSame($line, (new HeaderTags(ProjectPackages::of('closed')))->lineOf($doc, 'x'));
 	}
 
 	/**
@@ -63,7 +64,29 @@ final class HeaderTagsTest extends PHPStanTestCase
 	 */
 	public function testWhetherADocIsAHeader(string $doc, bool $declares): void
 	{
-		self::assertSame($declares, (new HeaderTags())->declares($doc, ['own' => true]));
+		foreach (['open', 'closed'] as $projectType) {
+			self::assertSame(
+				$declares,
+				(new HeaderTags(ProjectPackages::of($projectType)))->declares($doc, ['own' => true]),
+			);
+		}
+	}
+
+	public function testAClobberedVariableMakesAHeaderOfAnOpenProjectOnly(): void
+	{
+		$open = new HeaderTags(ProjectPackages::of('open'));
+		$doc = '/** @orisai-spaghetti-var-clobbered $own */';
+		self::assertTrue($open->declares($doc, ['own' => true]));
+		self::assertFalse((new HeaderTags(ProjectPackages::of('closed')))->declares($doc, ['own' => true]));
+		self::assertFalse($open->declares("/**\n * @internal\n * @orisai-spaghetti-var-clobbered \$own\n */", []));
+	}
+
+	public function testTheInternalTagIsReadAsPhpstanReadsIt(): void
+	{
+		$tags = new HeaderTags(ProjectPackages::of('closed'));
+		self::assertTrue($tags->isInternal("/**\n * Text.\n *\n * @internal for the package\n */"));
+		self::assertFalse($tags->isInternal('/** Not @internal, a mention. */'));
+		self::assertFalse($tags->isInternal('/** @internals */'));
 	}
 
 }

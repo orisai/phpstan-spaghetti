@@ -22,6 +22,7 @@ use OriPhpstan\Spaghetti\Seam\Effects\FileFlow;
 use OriPhpstan\Spaghetti\Seam\Effects\OutputFlows;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
 use OriPhpstan\Spaghetti\Seam\LockedWalks;
+use OriPhpstan\Spaghetti\Seam\Packages;
 use OriPhpstan\Spaghetti\Seam\WalkDependencies;
 use OriPhpstan\Spaghetti\Typing\IncludeContexts;
 use OriPhpstan\Spaghetti\Typing\IncludeEnds;
@@ -118,6 +119,7 @@ use const FNM_PATHNAME;
  * @phpstan-import-type Facts from SourceFacts
  * @phpstan-import-type Foreign from SummaryStore
  * @phpstan-import-type Overwrite from SummaryStore
+ * @phpstan-import-type Clobber from SummaryStore
  * @phpstan-import-type Signature from HeaderTypes
  * @phpstan-import-type NotFollowed from OutsideFiles
  */
@@ -272,6 +274,8 @@ final class SummaryBuilder
 
 	private SiteFile $siteFile;
 
+	private Packages $packages;
+
 	/**
 	 * @param list<string>|null $entryScripts
 	 */
@@ -303,9 +307,11 @@ final class SummaryBuilder
 		?array $entryScripts,
 		bool $checkMaybeUndefinedVariables,
 		bool $cliArgumentsVariablesRegistered,
-		SiteFile $siteFile
+		SiteFile $siteFile,
+		Packages $packages
 	)
 	{
+		$this->packages = $packages;
 		$this->siteFile = $siteFile;
 		$this->cliArgumentsVariablesRegistered = $cliArgumentsVariablesRegistered;
 		$this->checkMaybeUndefinedVariables = $checkMaybeUndefinedVariables;
@@ -570,7 +576,7 @@ final class SummaryBuilder
 		$order = [];
 		$this->summarized = [];
 		foreach ($graph->getOrder() as $file) {
-			if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== []) {
+			if ($graph->isIncludeOnly($file) || $graph->getSitesIn($file) !== [] || $this->isShared($file)) {
 				$order[] = $file;
 				$this->summarized[$file] = true;
 			}
@@ -591,6 +597,7 @@ final class SummaryBuilder
 		}
 
 		$this->writes = self::closeOverIncludes($graph, $order, $writes);
+		$store->putClobbered($this->clobbered($order));
 		$own = $foreignWrites;
 		foreach ($order as $file) {
 			$facts = $this->facts->of($file);
@@ -628,6 +635,7 @@ final class SummaryBuilder
 						array_key_exists($target, $this->reads) ? $this->reads[$target] : [],
 						$store->flagsOf($target),
 						$store->signatureOf($target),
+						$store->clobberedBy($target),
 					];
 					if (isset($foreign[$target]) && $foreign[$target]['notFollowed'] !== null) {
 						$foreignTargets[$target] = $foreign[$target];
@@ -804,6 +812,40 @@ final class SummaryBuilder
 		}
 
 		return $signatures;
+	}
+
+	/**
+	 * Whether code outside the analysis may include the file, knowing of it what its header says.
+	 */
+	private function isShared(string $file): bool
+	{
+		if (!$this->packages->isOpen()) {
+			return false;
+		}
+
+		$facts = $this->facts->of($file);
+
+		return $facts['header'] !== null && !$facts['internal'];
+	}
+
+	/**
+	 * @param list<string> $order
+	 * @return array<string, array<string, Clobber>>
+	 */
+	private function clobbered(array $order): array
+	{
+		$clobbered = [];
+		foreach ($order as $file) {
+			$facts = $this->facts->of($file);
+			foreach (ScopeVariables::names(array_diff_key($facts['clobbered'], $facts['outputs'])) as $name) {
+				$clobbered[$file][$name] = [
+					'byName' => $facts['writes'] === null,
+					'written' => $this->writes[$file] === null || isset($this->writes[$file][$name]),
+				];
+			}
+		}
+
+		return $clobbered;
 	}
 
 	/**
@@ -1231,7 +1273,7 @@ final class SummaryBuilder
 						$name,
 						$own['outputs'],
 						$writes[$file],
-						count($own['header']) > 1,
+						count($own['header']) > 1 || $store->clobberedBy($file) !== [],
 						isset($certainWrites[$file][$name]) || ($entries[$file][$name][1] ?? false),
 					)
 				) {

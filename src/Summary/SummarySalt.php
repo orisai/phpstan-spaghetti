@@ -137,6 +137,8 @@ final class SummarySalt
 			'phpstan' => ComposerHelper::getPhpStanVersion(),
 			'phpVersion' => $this->container->getByType(PhpVersion::class)->getVersionId(),
 			'code' => self::code($this->codeRoots),
+			// In an open project another tag makes a doc comment a header.
+			'projectType' => $this->container->getParameter('projectType'),
 			// The per-file facts select from the tracing core's variable effects.
 			'effects' => self::code([FileVariables::effectsCode()]),
 			'visitors' => $this->inputs->codeOfServices(self::ParserTags),

@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   back to its includer; the header is the first doc comment declaring a variable, also after a licence
 - A variable of the includer that a file with a header overwrites or unsets without declaring it, reported when read
   afterwards; `mixed` there after a file outside the analysed paths
-- `@orisai-spaghetti-var-clobbered` naming a variable a file outside the analysed paths uses for itself
+- `@orisai-spaghetti-var-clobbered` naming a variable a file uses for itself; with `projectType: open` a header has to name
+  every variable the file may write, unless the file is `@internal`
 - What is known of the properties of an object forgotten after an include of a file that may change it
 - `@throws` and `@return` (also `never`) of a header applied at the include and checked in the file as those of a function,
   with PHPStan's `exceptions` settings
@@ -36,7 +37,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `includedFileNotAnalysed`, `includeCycle`, `includedVariableType`, `includedVariableUndefined`, `includedVariablePossiblyUndefined`,
   `headerVariableAssignType`, `headerVariablePossiblyAssignType`, `headerVariableUnused`, `headerVariableReadsOpaque`, `headerOutputUndefined`,
   `headerOutputPossiblyUndefined`, `headerOutputType`, `headerOutputInvalid`, `outputTagNotInHeader`,
-  `optionalTagNotInHeader`, `clobberedTagNotNeeded`, `unknownTag`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
+  `optionalTagNotInHeader`, `clobberedTagNotInHeader`, `clobberedTagNotNeeded`, `headerWriteUndeclared`, `headerClobberedUnused`,
+  `unknownTag`, `undeclaredIncludeOutput`, `possiblyUndeclaredIncludeOutput`, `variableDefinedByInclude`
 - An included file outside the analysed paths (`vendor/`, `scanDirectories`) is followed for what it does to the
   includer's variables, with what it includes, and nothing is reported in it; one with a header is described by the
   header alone

@@ -81,7 +81,7 @@ final class TrialTest extends TestCase
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
 			"includes:\n\t- phar://phpstan.phar/conf/bleedingEdge.neon\n\t- " . self::Root . "/extension.neon\n\n"
-			. "parameters:\n\tlevel: max\n\ttmpDir: tmp\n"
+			. "parameters:\n\tlevel: max\n\tprojectType: closed\n\ttmpDir: tmp\n"
 			. "\tpaths:\n\t\t- " . self::Root . "/tests/Integration/Fixtures/Trial\n",
 		);
 

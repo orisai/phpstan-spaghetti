@@ -95,6 +95,7 @@ final class SummaryValueExtension implements ResultCacheValueExtension
 			? $summary->headerDigest() . sha1(serialize([
 				$this->store->getIncludeReach()->undeclaredFirstReads($file),
 				$this->store->foreign($file),
+				$this->store->clobberedBy($file),
 			]))
 			: $summary->contextDigest($context));
 	}

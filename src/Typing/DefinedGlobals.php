@@ -118,6 +118,35 @@ final class DefinedGlobals
 	}
 
 	/**
+	 * By a call of the file, or of what it includes.
+	 *
+	 * @param Scope&DependencyTracker $scope
+	 */
+	public function mayDefineWithin(string $file, string $name, Scope $scope): bool
+	{
+		$reach = $this->store->getIncludeReach();
+		$seen = [$file => true];
+		$left = [$file];
+		while ($left !== []) {
+			$current = array_pop($left);
+			if ($this->mayFileDefine($current, $name, $scope)) {
+				return true;
+			}
+
+			foreach ($reach->positionsIn($current) as $position) {
+				foreach ($reach->targetsAt($current, $position) ?? [] as $target) {
+					if (!isset($seen[$target])) {
+						$seen[$target] = true;
+						$left[] = $target;
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Before each read of the variable in the included file, or in what it includes at its top level, that requires it
 	 * of the includer: only then no read is certainly of an undefined variable.
 	 *

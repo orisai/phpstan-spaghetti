@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Rule;
 
+use OriPhpstan\Spaghetti\Seam\Packages;
 use OriPhpstan\Spaghetti\Seam\PackageTags;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Typing\SeedVisitor;
@@ -22,10 +23,19 @@ use function substr_count;
 final class HeaderTagPlacementRule implements Rule
 {
 
+	private const NotInHeader = [
+		HeaderTags::Output => 'orisai.spaghetti.outputTagNotInHeader',
+		HeaderTags::Optional => 'orisai.spaghetti.optionalTagNotInHeader',
+		HeaderTags::Clobbered => 'orisai.spaghetti.clobberedTagNotInHeader',
+	];
+
 	private HeaderTags $tags;
 
-	public function __construct(HeaderTags $tags)
+	private Packages $packages;
+
+	public function __construct(HeaderTags $tags, Packages $packages)
 	{
+		$this->packages = $packages;
 		$this->tags = $tags;
 	}
 
@@ -38,6 +48,9 @@ final class HeaderTagPlacementRule implements Rule
 	{
 		$tags = PackageTags::ofFile($scope->getFile(), $node->getNodes());
 		$header = $tags === [] ? null : SeedVisitor::header($node->getNodes(), $this->tags);
+		$isShared = $tags !== []
+			&& $this->packages->isOpen()
+			&& !SeedVisitor::isInternal($node->getNodes(), $this->tags);
 		$errors = [];
 		foreach ($tags as [$name, $line]) {
 			if (!in_array($name, [HeaderTags::Output, HeaderTags::Optional, HeaderTags::Clobbered], true)) {
@@ -55,13 +68,14 @@ final class HeaderTagPlacementRule implements Rule
 				continue;
 			}
 
-			if ($name === HeaderTags::Clobbered) {
+			if ($name === HeaderTags::Clobbered && !$isShared) {
 				$errors[] = Findings::message(sprintf(
-					'PHPDoc tag %s is ignored in an analysed file, whose code tells what it writes.',
+					'PHPDoc tag %s is ignored in %s: every includer is known and the code tells what it writes.',
 					$name,
+					$this->packages->isOpen() ? 'an @internal file' : 'a file of a closed project',
 				))
 					->identifier('orisai.spaghetti.clobberedTagNotNeeded')
-					->tip('Remove the tag. Only a file outside the analysed paths needs it.')
+					->tip('Remove the tag. Only a file code outside the package may include needs it.')
 					->line($line)
 					->build();
 
@@ -80,11 +94,7 @@ final class HeaderTagPlacementRule implements Rule
 				'PHPDoc tag %s is only read in the file\'s header doc block; here it is ignored.',
 				$name,
 			))
-				->identifier(
-					$name === HeaderTags::Output
-						? 'orisai.spaghetti.outputTagNotInHeader'
-						: 'orisai.spaghetti.optionalTagNotInHeader',
-				)
+				->identifier(self::NotInHeader[$name])
 				->line($line)
 				->build();
 		}

@@ -210,7 +210,9 @@ final class IncludeDefinedVariableRule implements Rule
 						$name,
 						$target,
 						$how,
-						$clobbered || $how === 'defined' || isset($certainly[$name]),
+						($clobbered && ($summary === null || $summary->writes === null))
+							|| $how === 'defined'
+							|| isset($certainly[$name]),
 						$clobbered,
 					);
 

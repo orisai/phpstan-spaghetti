@@ -103,7 +103,11 @@ final class HeaderThrowsRule implements Rule
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::headerKey($file));
 		$scope->trackValueDependency(SummaryValueExtension::class, SummaryValueExtension::entryKey($file));
 		$summary = $this->store->get($file);
-		if ($summary === null || !$summary->included || ($summary->header === [] && $summary->outputs === [])) {
+		if (
+			$summary === null
+			|| !$summary->included
+			|| ($summary->header === [] && $summary->outputs === [] && $this->store->clobberedBy($file) === [])
+		) {
 			return [];
 		}
 

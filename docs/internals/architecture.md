@@ -527,7 +527,8 @@ when it changes, not for an edit that leaves the record as it was; those values 
 analysed file, with the record in `header:<file>`. A walk including an excluded file by a path only its scope knows
 depends on that file being there, not on its content (`SummaryBuilder::areFiles()`). `SummaryStore::foreignResult()` is
 the result of including a file that is not followed: the declared outputs (certain, the declared types, value `mixed`) or
-none. `IncludedFileNotAnalysedRule` words the record, `IncludeHeaderRule` checks the inputs at the site, an
+none. Of analysed files the store holds what their headers say they clobber (`clobberedBy()`, open project only),
+part of `header:<file>`. `IncludedFileNotAnalysedRule` words the record, `IncludeHeaderRule` checks the inputs at the site, an
 optional one's type only where the site defines it.
 
 ### What an include defines

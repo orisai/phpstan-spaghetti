@@ -2,6 +2,7 @@
 
 namespace OriPhpstan\Spaghetti\Summary;
 
+use OriPhpstan\Spaghetti\Seam\Packages;
 use PHPStan\PhpDocParser\Ast\Attribute;
 use PHPStan\PhpDocParser\Ast\PhpDoc\GenericTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\VarTagValueNode;
@@ -20,6 +21,7 @@ use function preg_match;
 use function preg_match_all;
 use function preg_quote;
 use function strlen;
+use function strpos;
 use function substr;
 use function substr_count;
 use function trim;
@@ -49,8 +51,11 @@ final class HeaderTags
 	/** @var array{string, list<Tag>}|null of the last doc: a header is asked about once for each variable it declares */
 	private ?array $last = null;
 
-	public function __construct()
+	private bool $isOpen;
+
+	public function __construct(Packages $packages)
 	{
+		$this->isOpen = $packages->isOpen();
 		$config = new ParserConfig(['lines' => true, 'indexes' => true]);
 		$constants = new ConstExprParser($config);
 		$this->lexer = new Lexer($config);
@@ -130,14 +135,18 @@ final class HeaderTags
 	}
 
 	/**
-	 * Whether the doc is a file header where its statement stands first: it declares an output or an optional input, or
-	 * names a variable the statement does not write.
+	 * Whether the doc is a file header where its statement stands first: it declares an output, an optional input or, in
+	 * an open project, a clobbered variable, or names a variable the statement does not write.
 	 *
 	 * @param array<string, true> $written the variables the statement writes
 	 */
 	public function declares(string $doc, array $written): bool
 	{
 		if (preg_match('~^\s*(?:/\*\*|\*)?\s*@orisai-spaghetti-var-(?:out|optional)\b~m', $doc) === 1) {
+			return true;
+		}
+
+		if ($this->isOpen && $this->clobbered($doc) !== [] && !$this->isInternal($doc)) {
 			return true;
 		}
 
@@ -164,6 +173,15 @@ final class HeaderTags
 		preg_match_all('~^\s*(?:/\*\*|\*)?\s*' . self::Clobbered . '[ \t]+\$(\w+)(?!\S)~m', $doc, $matches);
 
 		return array_fill_keys($matches[1], true);
+	}
+
+	/**
+	 * Whether the doc has an `@internal` tag, as PHPStan reads it.
+	 */
+	public function isInternal(string $doc): bool
+	{
+		return strpos($doc, '@internal') !== false
+			&& $this->parser->parse(new TokenIterator($this->lexer->tokenize($doc)))->getTagsByName('@internal') !== [];
 	}
 
 	/**

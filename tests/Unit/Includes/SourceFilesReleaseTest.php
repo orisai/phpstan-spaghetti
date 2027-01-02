@@ -5,6 +5,7 @@ namespace Tests\OriPhpstan\Spaghetti\Unit\Includes;
 use OriPhpstan\Spaghetti\Includes\SourceFacts;
 use OriPhpstan\Spaghetti\Includes\SourceFiles;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
+use OriPhpstan\Spaghetti\Seam\Packages;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use PHPStan\Parser\Parser;
 use PHPStan\Php\PhpVersion;
@@ -117,6 +118,7 @@ final class SourceFilesReleaseTest extends PHPStanTestCase
 			self::getContainer()->getByType(PhpDocParser::class),
 			self::getContainer()->getByType(PhpVersion::class),
 			self::getContainer()->getByType(HeaderTags::class),
+			self::getContainer()->getByType(Packages::class),
 			$directory,
 		);
 	}

@@ -44,6 +44,7 @@ use function unserialize;
 /**
  * @phpstan-type Foreign array{notFollowed: NotFollowed|null, through: array{NotFollowed|null, string}|null, header: Declared, optional: list<string>, outputs: Declared, overwrites: array<string, Overwrite>, clobbered: array<string, true>}
  * @phpstan-type Overwrite array{bool, bool, bool}
+ * @phpstan-type Clobber array{byName: bool, written: bool}
  * @phpstan-import-type NotFollowed from OutsideFiles
  * @phpstan-import-type Signature from HeaderTypes
  * @phpstan-import-type Shape from FileSummary
@@ -111,6 +112,9 @@ final class SummaryStore
 
 	/** @var array<string, Signature> */
 	private array $signatures = [];
+
+	/** @var array<string, array<string, Clobber>> by analysed file */
+	private array $clobbered = [];
 
 	/** @var (callable(string, Variables, string): (Result|null))|null */
 	private $resolver = null;
@@ -242,6 +246,7 @@ final class SummaryStore
 		$this->includeReach = null;
 		$this->foreign = [];
 		$this->signatures = [];
+		$this->clobbered = [];
 		try {
 			// The main process walks the scripts before PHPStan loads its runtime stubs for PHP < 8 and the bootstrap files.
 			$this->runtime->prepare();
@@ -323,6 +328,26 @@ final class SummaryStore
 	public function putSignatures(array $signatures): void
 	{
 		$this->signatures = $signatures;
+	}
+
+	/**
+	 * @param array<string, array<string, Clobber>> $clobbered
+	 */
+	public function putClobbered(array $clobbered): void
+	{
+		$this->clobbered = $clobbered;
+	}
+
+	/**
+	 * The variables an analysed file others may include says it uses for itself.
+	 *
+	 * @return array<string, Clobber> whether the file writes variables by name, whether it may write this one
+	 */
+	public function clobberedBy(string $file): array
+	{
+		$this->ensureBuilt();
+
+		return $this->clobbered[$file] ?? [];
 	}
 
 	/**
@@ -416,19 +441,27 @@ final class SummaryStore
 	}
 
 	/**
-	 * What the code of a file outside the analysed paths described by its header writes without declaring it.
+	 * What a file writes though its type is not known: the code of one outside the analysed paths described by its header
+	 * without declaring it, an analysed one by name where its header says so.
 	 *
 	 * @return array<string, Overwrite> whether on every path back to the includer, whether it may assign it, whether it may
 	 *     unset it
 	 */
 	public function overwritesOf(string $file): array
 	{
-		return $this->foreign($file)['overwrites'] ?? [];
+		$overwrites = $this->foreign($file)['overwrites'] ?? [];
+		foreach ($this->clobberedBy($file) as $name => $clobber) {
+			if ($clobber['byName']) {
+				$overwrites[$name] = [true, true, true];
+			}
+		}
+
+		return $overwrites;
 	}
 
 	/**
-	 * The header (inputs, outputs, the optional inputs' names and, outside the analysed paths, the clobbered variables)
-	 * of an included file, analysed or not.
+	 * The header (inputs, outputs, the optional inputs' names and the clobbered variables) of an included file, analysed
+	 * or not.
 	 *
 	 * @return array{Declared, Declared, list<string>, array<string, true>}|null
 	 */
@@ -441,7 +474,10 @@ final class SummaryStore
 				$header[$name] = [$description, $line];
 			}
 
-			return [$header, $summary->outputs, $summary->optional, []];
+			return [$header, $summary->outputs, $summary->optional, array_fill_keys(
+				array_keys($this->clobberedBy($file)),
+				true,
+			)];
 		}
 
 		$foreign = $this->foreign($file);
@@ -609,6 +645,7 @@ final class SummaryStore
 		 *     unfollowedSites: array<string, true>,
 		 *     foreign: array<string, Foreign>,
 		 *     signatures: array<string, Signature>,
+		 *     clobbered: array<string, array<string, Clobber>>,
 		 *     constants: array<string, list<string>|null>,
 		 * } $head
 		 */
@@ -619,6 +656,7 @@ final class SummaryStore
 		$this->includeReach = IncludeReach::ofStore($store);
 		$this->foreign = $head['foreign'];
 		$this->signatures = $head['signatures'];
+		$this->clobbered = $head['clobbered'];
 		$this->constants->replace($head['constants']);
 	}
 
@@ -639,6 +677,7 @@ final class SummaryStore
 			'unfollowedSites' => $this->unfollowedSites,
 			'foreign' => $this->foreign,
 			'signatures' => $this->signatures,
+			'clobbered' => $this->clobbered,
 			'constants' => $this->constants->all(),
 		], [
 			self::Build => [self::Dependencies => serialize($this->dependencies)],

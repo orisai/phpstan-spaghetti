@@ -158,7 +158,7 @@ final class CliHeaderFixTest extends TestCase
 		file_put_contents($this->directory . '/baseline.neon', '');
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- " . self::Root . "/extension.neon\n\t- baseline.neon\n\nparameters:\n\tlevel: 2\n\ttmpDir: tmp\n"
+			"includes:\n\t- " . self::Root . "/extension.neon\n\t- baseline.neon\n\nparameters:\n\tlevel: 2\n\tprojectType: closed\n\ttmpDir: tmp\n"
 			. "\tpaths:\n\t\t- " . $sources . "\n\texcludePaths:\n\t\t- */outside/*\n",
 		);
 	}

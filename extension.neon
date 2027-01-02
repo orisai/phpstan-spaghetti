@@ -72,6 +72,13 @@ services:
 	- OriPhpstan\Spaghetti\Summary\TypeDescriptions
 	- OriPhpstan\Spaghetti\Summary\EntryUnions
 	- OriPhpstan\Spaghetti\Summary\HeaderTags
+
+	-
+		class: OriPhpstan\Spaghetti\Seam\Packages
+		arguments:
+			packageType: @orisai.trace.packageType
+			installed: @orisai.trace.installedPackages
+
 	- OriPhpstan\Spaghetti\Summary\HeaderTypes
 	- OriPhpstan\Spaghetti\Seam\Effects\OutputFlows
 
@@ -376,6 +383,11 @@ services:
 
 	-
 		class: OriPhpstan\Spaghetti\Rule\HeaderTagPlacementRule
+		tags:
+			- phpstan.rules.rule
+
+	-
+		class: OriPhpstan\Spaghetti\Rule\SharedFileHeaderRule
 		tags:
 			- phpstan.rules.rule
 

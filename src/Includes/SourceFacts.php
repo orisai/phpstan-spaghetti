@@ -6,6 +6,7 @@ use OriPhpstan\Spaghetti\Seam\BuildJob;
 use OriPhpstan\Spaghetti\Seam\BuildWorkers;
 use OriPhpstan\Spaghetti\Seam\Effects\FileVariables;
 use OriPhpstan\Spaghetti\Seam\Effects\ReadVariables;
+use OriPhpstan\Spaghetti\Seam\Packages;
 use OriPhpstan\Spaghetti\Summary\HeaderTags;
 use OriPhpstan\Spaghetti\Summary\ScopeVariables;
 use OriPhpstan\Spaghetti\Typing\OnceFlags;
@@ -107,6 +108,7 @@ use const T_INLINE_HTML;
  *     invalidOutputs: list<array{string, string, int}>,
  *     optionals: array<string, array{string, int, string}>,
  *     clobbered: array<string, true>,
+ *     internal: bool,
  *     outside: OutsideHeader|null,
  * }
  * @phpstan-import-type Encoded from PathExpressions
@@ -128,6 +130,8 @@ final class SourceFacts
 
 	private HeaderTags $headerTags;
 
+	private Packages $packages;
+
 	private string $directory;
 
 	private ?string $salt = null;
@@ -148,9 +152,11 @@ final class SourceFacts
 		PhpDocParser $phpDocParser,
 		PhpVersion $phpVersion,
 		HeaderTags $headerTags,
+		Packages $packages,
 		string $cacheDirectory
 	)
 	{
+		$this->packages = $packages;
 		$this->headerTags = $headerTags;
 		$this->sources = $sources;
 		$this->phpDocLexer = $phpDocLexer;
@@ -392,6 +398,7 @@ final class SourceFacts
 		}
 
 		$header = SeedVisitor::header($nodes, $this->headerTags);
+		$internal = SeedVisitor::isInternal($nodes, $this->headerTags);
 		[$outputs, $invalidOutputs] = $this->tagged($header, '@orisai-spaghetti-var-out');
 		[$optionals, $invalidOptionals] = $this->tagged($header, '@orisai-spaghetti-var-optional');
 
@@ -439,7 +446,10 @@ final class SourceFacts
 			'outputs' => $outputs,
 			'invalidOutputs' => array_merge($invalidOutputs, $invalidOptionals),
 			'optionals' => $optionals,
-			'clobbered' => [],
+			'clobbered' => $header !== null && !$internal && $this->packages->isOpen()
+				? $this->headerTags->clobbered($header[0])
+				: [],
+			'internal' => $internal,
 			'outside' => $this->outsideHeader($nodes),
 		];
 		if ($sites === [] && !$script) {

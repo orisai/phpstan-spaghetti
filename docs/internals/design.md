@@ -647,15 +647,36 @@ code is wrong. Read this before designing or reviewing a rule, a finding or a ch
   declares it as clobbered. So the file can say what a look at its code does not show: a write by name, through its own
   includes.
   - It is no permission: a read afterwards is reported with and without the tag, only the wording and the certainty
-    differ. The tag is not asked for anywhere.
+    differ.
   - An input may be clobbered too. An output may not: its type counts.
-  - In an analysed file the tag does nothing, as the walk of the file tells what it writes: removing it changes no other
-    finding. It makes no header there, so neither its doc comment's `@throws` counts nor is a header after it hidden.
-    Wherever it stands, it is reported (`clobberedTagNotNeeded`). What such a file writes by name is not checked for
-    overwrites (above), with the tag neither.
+  - **Where every includer is known, an analysed file needs no such tag**: in a closed project (`projectType`, read by
+    `Seam\Packages`) and in a file marked `@internal`. The walk of the file tells what it writes, so removing the tag
+    changes no other finding. It makes no header there, so neither its doc comment's `@throws` counts nor is a header
+    after it hidden. Wherever it stands, it is reported (`clobberedTagNotNeeded`). What such a file writes by name is not
+    checked for overwrites (above), with the tag neither.
   - The facts of a file are the same whether it is analysed or not, so they hold both headers: `SourceFacts::of()` reads
     the one of an analysed file, `ofOutside()` the one of a file outside. `Foreign`'s `clobbered` are among its
     `overwrites`. Pinned by `Integration\ClobberedVariableTest`.
+- **In an open project the header of a file that is not `@internal` is its contract** with includers outside the analysis,
+  which take such a file for its header alone (`Rule\SharedFileHeaderRule`, `Integration\ClobberedVariableTest`).
+  - Every variable the top level, or what it includes there, may write has to be named, as an input, an output or
+    clobbered (`headerWriteUndeclared`, once per variable, at the header): assigned, a loop variable, a temporary, one of
+    a `catch`, unset or passed by reference; also one an includer could derive from the code, as the header is what its
+    author promises and what a reader sees. Not `$this` and superglobals. An output an included file's own header declares
+    counts too: the includer does not follow through the header. Of a file writing by name only what it names itself is
+    required.
+  - A file without a header needs none: an includer outside follows its code.
+  - A tag for a variable nothing writes is reported (`headerClobberedUnused`) only when that is certain: not where the
+    file, or what it includes, writes by name, has an include that cannot be resolved or calls a function that may define
+    the variable through `global`.
+  - The tag makes a header there, as in a file outside the analysed paths. Of an analysed file the walk still tells the
+    types and the certainty; the tag decides only for one writing by name (`SummaryStore::overwritesOf()`).
+  - Such a file is summarised also when nothing includes it. Its outputs, `@throws` and `@return` are checked only where
+    an include of it is analysed.
+- **`@internal` marks a file** by a doc comment up to its first statement: the header, or one of its own, also before
+  `declare` or an import. The doc comment of a function, class or constant describes that (`SeedVisitor::isInternal()`).
+  As in PHPStan only the plain tag counts, not `@psalm-internal`. Pinned by
+  `Integration\InternalFileTest`.
 - **An include forgets the properties of the objects the file may change**, as a call does of an object it is given. The
   walk of a file collects the variables whose objects its top level hands to a call or calls a method of (PHPStan's
   `InvalidateExprNode`, which the marker after an include passes on), `$this` included; they are part of the context's

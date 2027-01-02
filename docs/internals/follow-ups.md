@@ -41,6 +41,11 @@ orisai/phpstan-trace `docs/internals/follow-ups.md`.
   known implementations of an interface's method would be an option of its own, off by default.
 - **The header of an analysed file included by a file outside the analysed paths** is not checked at that include, as
   nothing is reported there; what the file reads without declaring it is required of the analysed includer.
+- **The header of a file nobody includes in the analysis** of an open project is checked only for the variables it has to
+  name: its outputs, `@throws` and `@return` are not, and a variable it reads without declaring it is only PHPStan's "might
+  not be defined". The walk of a file without include sites (from its header alone) would tell them.
+- **A variable a file of an open project reads without declaring it** is not reported where every include in the analysis
+  passes it, though an includer outside is not told of it (`IncludeReach::readsFirstUndeclared()` knows such reads).
 - **The number of followed files outside the analysed paths** has no limit, only the size of each.
 - **Files that use variables by name** pass every variable on to their includes and are taken to read any where
   `variableDefinedByInclude` and the forms ask (`mentions`, `reads` and `writes` of the facts `null`), also where the

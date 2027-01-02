@@ -49,7 +49,8 @@ final class CliFixTest extends TestCase
 
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n\n"
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n"
+				. "\tlevel: max\n\tprojectType: closed\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n\n"
 			. "services:\n\t-\n\t\tclass: " . FixtureFixRule::class . "\n\t\ttags: [phpstan.rules.rule]\n",
 		);
 	}

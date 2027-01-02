@@ -615,6 +615,7 @@ final class SeedVisitor extends NodeVisitorAbstract
 		}
 
 		$written = self::writtenNames($first);
+		$declaration = $first->getDocComment();
 		$kept = [];
 		$moved = [];
 		foreach ($first->getComments() as $comment) {
@@ -651,7 +652,10 @@ final class SeedVisitor extends NodeVisitorAbstract
 		$first->setAttribute('comments', $kept);
 
 		$header = self::headerStatement($moved, $moved[count($moved) - 1]->getEndTokenPos() + 1);
-		$header->setAttribute(self::DeclarationAttribute, self::isDescribed($first));
+		$header->setAttribute(
+			self::DeclarationAttribute,
+			self::isDescribed($first) && !in_array($declaration, $kept, true),
+		);
 
 		return $header;
 	}
@@ -724,23 +728,66 @@ final class SeedVisitor extends NodeVisitorAbstract
 					$docs[] = [
 						$comment,
 						$written,
-						self::isDescribed($node) || $node->getAttribute(self::DeclarationAttribute) === true,
+						self::isOfDeclaration($comment, $node),
 					];
 				}
 			}
 
-			if (
-				!$node instanceof Stmt\Declare_
-				&& !$node instanceof Stmt\InlineHTML
-				&& !$node instanceof Stmt\Use_
-				&& !$node instanceof Stmt\GroupUse
-				&& !$node instanceof Stmt\Nop
-			) {
+			if (!self::isBeforeFirst($node)) {
 				break;
 			}
 		}
 
 		return $docs;
+	}
+
+	/**
+	 * Whether a doc comment up to the first statement, but for the one of a function or a class, marks the file `@internal`.
+	 *
+	 * @param array<Node> $nodes
+	 */
+	public static function isInternal(array $nodes, HeaderTags $tags): bool
+	{
+		foreach ($nodes as $node) {
+			if ($node->getAttribute(self::SyntheticAttribute) === true) {
+				continue;
+			}
+
+			foreach ($node->getComments() as $comment) {
+				if (
+					$comment instanceof Doc
+					&& $tags->isInternal($comment->getText())
+					&& !self::isOfDeclaration($comment, $node)
+				) {
+					return true;
+				}
+			}
+
+			if ($node instanceof Stmt\Namespace_) {
+				return self::isInternal($node->stmts, $tags);
+			}
+
+			if (!self::isBeforeFirst($node)) {
+				break;
+			}
+		}
+
+		return false;
+	}
+
+	private static function isOfDeclaration(Doc $comment, Node $node): bool
+	{
+		return $comment === $node->getDocComment()
+			&& (self::isDescribed($node) || $node->getAttribute(self::DeclarationAttribute) === true);
+	}
+
+	private static function isBeforeFirst(Node $node): bool
+	{
+		return $node instanceof Stmt\Declare_
+			|| $node instanceof Stmt\InlineHTML
+			|| $node instanceof Stmt\Use_
+			|| $node instanceof Stmt\GroupUse
+			|| $node instanceof Stmt\Nop;
 	}
 
 	/**

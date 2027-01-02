@@ -590,7 +590,11 @@ final class SeedEffects
 			}
 
 			if ($runs !== IncludeRuns::NoOp) {
-				$targetVariables += $this->overwritten($include, $target, $runs === IncludeRuns::Runs);
+				$targetVariables = $this->overwritten(
+					$include,
+					$target,
+					$runs === IncludeRuns::Runs,
+				) + $targetVariables;
 			}
 
 			if (in_array($target, $onceTargets, true)) {
@@ -613,7 +617,7 @@ final class SeedEffects
 	}
 
 	/**
-	 * The variables a file outside the analysed paths writes though its header does not name them.
+	 * The variables a file writes though their types are not known (SummaryStore::overwritesOf()).
 	 *
 	 * @return array<string, Effect>
 	 */

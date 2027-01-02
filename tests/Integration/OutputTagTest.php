@@ -43,7 +43,8 @@ final class OutputTagTest extends TestCase
 		@mkdir($this->directory . '/src', 0777, true);
 		file_put_contents(
 			$this->directory . '/phpstan.neon',
-			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n"
+				. "\tlevel: max\n\tprojectType: closed\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
 		);
 		file_put_contents(
 			$this->directory . '/src/page.php',
