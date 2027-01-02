@@ -57,10 +57,7 @@ final class GivenPathsTest extends TestCase
 			file_put_contents($this->directory . '/' . $file, $contents);
 		}
 
-		file_put_contents(
-			$this->directory . '/phpstan.neon',
-			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n\tpaths:\n\t\t- src\n",
-		);
+		$this->writeConfiguration("\tpaths:\n\t\t- src\n");
 	}
 
 	/**
@@ -135,6 +132,22 @@ final class GivenPathsTest extends TestCase
 
 		$this->analyse(['src/parts/part.php', 'src/twice/first.php']);
 		self::assertNotSame($stores, $this->stores());
+	}
+
+	public function testPathsOfTheCommandLineGiveTheFindingsOfThePathsOfTheConfiguration(): void
+	{
+		$configured = $this->analyse([]);
+
+		$this->writeConfiguration('');
+		self::assertSame($configured, $this->analyse(['src']));
+	}
+
+	private function writeConfiguration(string $paths): void
+	{
+		file_put_contents(
+			$this->directory . '/phpstan.neon',
+			"includes:\n\t- " . self::Root . "/extension.neon\n\nparameters:\n\tlevel: max\n\ttmpDir: tmp\n" . $paths,
+		);
 	}
 
 	/**
